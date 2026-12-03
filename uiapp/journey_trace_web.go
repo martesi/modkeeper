@@ -11,6 +11,26 @@ import (
 
 var journeyTraceReadinessByName = map[string]*journeyTraceReadiness{}
 
+// JourneyTraceContextKey gives each traced listing its own element identity.
+func JourneyTraceContextKey(c *ui.Context, name, displayedPath, listingKey string) *ui.Context {
+	return journeyTraceKey(c, name, displayedPath, listingKey)
+}
+
+// JourneyTraceElementLayout publishes bounds only after the keyed layout has run.
+func JourneyTraceElementLayout(c *ui.Context, name string, element ui.Element, key string) {
+	bounds := element.Bounds()
+	if bounds.W <= 0 || bounds.H <= 0 {
+		journeyTraceRoot().Delete(name)
+		c.Invalidate()
+		return
+	}
+	JourneyTrace(name, map[string]any{
+		"x": float64(bounds.X), "y": float64(bounds.Y),
+		"width": float64(bounds.W), "height": float64(bounds.H),
+		"focused": element.Focused(), "layoutKey": key,
+	})
+}
+
 // JourneyTrace publishes read-only state only in disposable browser journey builds.
 func JourneyTrace(name string, fields map[string]any) {
 	data, err := json.Marshal(fields)

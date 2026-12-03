@@ -310,15 +310,17 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 			}
 		})
 		ui.Text(c, "Choose a game directory: "+s.BrowsePath)
-		selectDirectory := ui.Button(c, "Select this directory")
-		uiapp.JourneyTraceElement("manage.select-directory", selectDirectory)
+		traceName := "manage.select-directory"
+		selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Select this directory")
+		uiapp.JourneyTraceElementLayout(c, traceName, selectDirectory, s.browseLayoutKey())
 		if selectDirectory.Clicked() {
 			s.GameRoot = s.BrowsePath
 		}
 		for _, entry := range s.BrowseEntries {
 			if entry.IsDir {
-				open := ui.Button(c, "Open directory "+entry.Name)
-				uiapp.JourneyTraceElement("manage.directory."+entry.Name, open)
+				traceName := "manage.directory." + entry.Name
+				open := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Open directory "+entry.Name)
+				uiapp.JourneyTraceElementLayout(c, traceName, open, s.browseLayoutKey())
 				if !open.Clicked() {
 					continue
 				}

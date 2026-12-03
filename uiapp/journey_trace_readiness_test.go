@@ -6,6 +6,32 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestJourneyTraceLayoutDoesNotReusePreviousListingBounds(t *testing.T) {
+	listing := "home"
+	var observed []ui.Rect
+	tester := ui.NewTester(func(c *ui.Context) {
+		bounds := ui.Button(journeyTraceKey(c, "select", listing, "ready"), "Select this directory").Bounds()
+		observed = append(observed, bounds)
+		if bounds.W <= 0 || bounds.H <= 0 {
+			c.Invalidate()
+		}
+	}, 800, 600)
+	tester.Frame()
+	if len(observed) == 0 || observed[len(observed)-1].W <= 0 {
+		t.Fatalf("initial listing has no bounds: %+v", observed)
+	}
+	listing = "game"
+	observed = nil
+	tester.Frame()
+	if len(observed) == 0 || (observed[0].W > 0 && observed[0].H > 0) {
+		t.Fatalf("changed listing reused bounds: %+v", observed)
+	}
+	last := observed[len(observed)-1]
+	if last.W <= 0 || last.H <= 0 {
+		t.Fatalf("changed listing has no bounds: %+v", observed)
+	}
+}
+
 func TestJourneyTraceNavRequestsOneFrameForNewBounds(t *testing.T) {
 	if !journeyTraceNeedsFrame(ui.Rect{}, false) || journeyTraceNeedsFrame(ui.Rect{}, true) {
 		t.Fatal("empty bounds must request exactly one follow-up frame")
