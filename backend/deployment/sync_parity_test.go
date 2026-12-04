@@ -68,8 +68,12 @@ func TestSyncConflictPreservesAuthenticatedOwnedDirectoryLinkAndState(t *testing
 		t.Skip("native Linux symlink fixture")
 	}
 	l := fixture(t)
+	if fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) {
+		t.Skip("source-claim fixture requires distinct case-variant source paths")
+	}
 	owner := mod(t, l, "owner", map[string]string{"SPT/user/mods/Shared/owned": "owned"})
-	if _, err := SyncWithMethod(context.Background(), l, []models.Mod{owner}, models.DeploymentMethodLink, nil); err != nil {
+	policy := models.DeploymentPolicy{TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodLink}
+	if _, err := SyncWithPolicy(context.Background(), l, []models.Mod{owner}, policy, nil); err != nil {
 		t.Fatal(err)
 	}
 	target := filepath.Join(l.GameRoot, "SPT/user/mods/Shared")
@@ -79,9 +83,15 @@ func TestSyncConflictPreservesAuthenticatedOwnedDirectoryLinkAndState(t *testing
 	must(t, err)
 	sentinel := filepath.Join(l.GameRoot, "unrelated-sentinel")
 	write(t, sentinel, "keep")
-	other := mod(t, l, "other", map[string]string{"SPT/user/mods/shared/foreign": "foreign"})
+	// Exact-path ownership remains protected; the independent case-only source
+	// prefix collision exercises source claims, not destination alias scanning.
+	other := mod(t, l, "other", map[string]string{
+		"SPT/user/mods/Shared/foreign": "foreign",
+		"BepInEx/plugins/Case/a.dll":   "a",
+		"BepInEx/plugins/case/b.dll":   "b",
+	})
 
-	_, err = SyncWithMethod(context.Background(), l, []models.Mod{owner, other}, models.DeploymentMethodLink, nil)
+	_, err = SyncWithPolicy(context.Background(), l, []models.Mod{owner, other}, policy, nil)
 	code(t, err, models.FileCollision)
 	linkAfter, err := os.Readlink(target)
 	must(t, err)
@@ -97,7 +107,7 @@ func TestSyncConflictPreservesAuthenticatedOwnedDirectoryLinkAndState(t *testing
 	content(t, sentinel, "keep")
 }
 
-func TestSyncCaseAliasGuardPreservesForeignAndDanglingDirectoryLinks(t *testing.T) {
+func TestSyncSourceClaimConflictPreservesExactPathLinks(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("native Linux symlink fixture")
 	}
@@ -111,7 +121,10 @@ func TestSyncCaseAliasGuardPreservesForeignAndDanglingDirectoryLinks(t *testing.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := fixture(t)
-			alias := filepath.Join(l.GameRoot, "BepInEx/plugins/case")
+			if fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) || fixtureFilesystemCaseInsensitive(t, l.GameRoot) {
+				t.Skip("source-claim fixture requires case-sensitive source and game filesystems")
+			}
+			link := filepath.Join(l.GameRoot, "BepInEx/plugins/case")
 			outside := filepath.Join(t.TempDir(), "foreign")
 			if !tc.dangling {
 				if err := os.MkdirAll(outside, 0755); err != nil {
@@ -123,20 +136,23 @@ func TestSyncCaseAliasGuardPreservesForeignAndDanglingDirectoryLinks(t *testing.
 			if tc.dangling {
 				linkTarget = filepath.Join(t.TempDir(), "missing")
 			}
-			if err := os.MkdirAll(filepath.Dir(alias), 0755); err != nil {
+			if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
 				t.Fatal(err)
 			}
 			if tc.name == "replaced" {
 				previous := mod(t, l, "previous", map[string]string{"BepInEx/plugins/case/old.dll": "owned"})
-				if _, err := SyncWithMethod(context.Background(), l, []models.Mod{previous}, models.DeploymentMethodLink, nil); err != nil {
+				if _, err := SyncWithPolicy(context.Background(), l, []models.Mod{previous}, models.DeploymentPolicy{TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodLink}, nil); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Remove(alias); err != nil {
+				if err := os.Remove(link); err != nil {
 					t.Fatal(err)
 				}
 			}
-			candidate := mod(t, l, "case", map[string]string{"BepInEx/plugins/Case/file.dll": "payload"})
-			if err := os.Symlink(linkTarget, alias); err != nil {
+			candidate := mod(t, l, "candidate", map[string]string{
+				"BepInEx/plugins/case/file.dll":  "payload",
+				"BepInEx/plugins/Case/other.dll": "other",
+			})
+			if err := os.Symlink(linkTarget, link); err != nil {
 				t.Fatal(err)
 			}
 			stateBefore, err := os.ReadFile(l.Paths().Deployment)
@@ -146,21 +162,20 @@ func TestSyncCaseAliasGuardPreservesForeignAndDanglingDirectoryLinks(t *testing.
 			sentinel := filepath.Join(l.GameRoot, "sentinel")
 			write(t, sentinel, "unchanged")
 
-			_, err = SyncWithPolicy(context.Background(), l, []models.Mod{candidate}, models.DeploymentPolicy{
-				TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopy,
-			}, nil)
+			_, err = SyncWithPolicy(context.Background(), l, []models.Mod{candidate}, models.DeploymentPolicy{TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopy}, nil)
 			code(t, err, models.FileCollision)
-			gotLink, err := os.Readlink(alias)
+			gotLink, err := os.Readlink(link)
 			must(t, err)
 			if gotLink != linkTarget {
 				t.Fatalf("alias link changed: got %q, want %q", gotLink, linkTarget)
 			}
 			content(t, sentinel, "unchanged")
-			if _, err := os.Lstat(filepath.Join(l.GameRoot, "BepInEx/plugins/Case")); !os.IsNotExist(err) {
-				t.Fatalf("Sync published through a case alias: %v", err)
-			}
 			stateAfter, err := os.ReadFile(l.Paths().Deployment)
-			if !os.IsNotExist(err) || string(stateAfter) != string(stateBefore) {
+			if tc.name == "replaced" {
+				if err != nil || string(stateAfter) != string(stateBefore) {
+					t.Fatalf("replaced-link conflict changed deployment state: before=%q after=%q err=%v", stateBefore, stateAfter, err)
+				}
+			} else if !os.IsNotExist(err) || string(stateAfter) != string(stateBefore) {
 				t.Fatalf("deployment state changed: before=%q after=%q err=%v", stateBefore, stateAfter, err)
 			}
 			if !tc.dangling {
@@ -193,16 +208,11 @@ func TestSyncMixedSameAndCrossModClaimsFailBeforeMutation(t *testing.T) {
 
 func TestInterruptedAuthenticatedSyncRecoversBeforeClaimConflict(t *testing.T) {
 	l := fixture(t)
-	owner := mod(t, l, "owner", map[string]string{"BepInEx/plugins/Case/a.dll": "payload"})
-	_, err := syncWithHooks(context.Background(), l, []models.Mod{owner}, nil, nil, func(boundary string) error {
-		if boundary == "pre-publication" {
-			return os.ErrProcessDone
-		}
-		return nil
-	})
-	if err == nil {
-		t.Fatal("injected interrupted Sync unexpectedly succeeded")
+	if fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) {
+		t.Skip("source-claim fixture requires distinct case-variant source paths")
 	}
+	owner := mod(t, l, "owner", map[string]string{"BepInEx/plugins/Case/a.dll": "payload"})
+	killSyncChildAt(t, l, "pre-publication")
 	stateBefore, err := os.ReadFile(l.Paths().Deployment)
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
@@ -232,7 +242,9 @@ func TestInterruptedAuthenticatedSyncRecoversBeforeClaimConflict(t *testing.T) {
 	if string(stateAfter) != string(stateBefore) {
 		t.Fatal("recovery before conflict changed persisted deployment state")
 	}
-	content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/Case/a.dll"), "payload")
+	if _, err := os.Lstat(filepath.Join(l.GameRoot, "BepInEx/plugins/Case/a.dll")); !os.IsNotExist(err) {
+		t.Fatalf("pre-publication interruption published destination payload: %v", err)
+	}
 }
 
 func TestSyncSPTRuntimeMappingWithCopyAndLinkMethods(t *testing.T) {
@@ -268,12 +280,17 @@ func TestSyncSPTRuntimeMappingWithCopyAndLinkMethods(t *testing.T) {
 
 func TestSyncSPTRuntimeMappingAttributesCasePrefixAliases(t *testing.T) {
 	l := fixture(t)
+	if fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) || fixtureFilesystemCaseInsensitive(t, l.GameRoot) {
+		t.Skip("mapped source-claim fixture requires case-sensitive source and game filesystems")
+	}
 	l.Rules.ServerExe = filepath.Join("SPT_Runtime", "SPT.Server.exe")
 	l.Rules.ServerMods = filepath.Join("SPT_Runtime", "user", "mods")
 	upper := mod(t, l, "upper", map[string]string{"SPT/user/mods/Case/a.dll": "a"})
 	lower := mod(t, l, "lower", map[string]string{"SPT/user/mods/case/b.dll": "b"})
 	independent := mod(t, l, "independent", map[string]string{"BepInEx/plugins/Independent/c.dll": "c"})
-	report, err := Sync(context.Background(), l, []models.Mod{lower, independent, upper}, nil)
+	report, err := SyncWithPolicy(context.Background(), l, []models.Mod{lower, independent, upper}, models.DeploymentPolicy{
+		TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopy,
+	}, nil)
 	if err != nil {
 		t.Fatalf("Sync() error = %v, want mapped partial conflict report", err)
 	}
