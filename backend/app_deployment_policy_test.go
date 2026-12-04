@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"errors"
 	"path/filepath"
 	"testing"
 
@@ -31,18 +30,7 @@ func TestTargetRuntimeDeploymentMethodAppWorkspaceContract(t *testing.T) {
 		LibraryID: *workspace.ActiveLibraryID, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy,
 	}
 	updated, err := app.SetDeploymentPolicy(input)
-	if initial.HostRuntime == "linux" {
-		if err != nil || updated == nil || updated.Libraries[0].Summary.TargetRuntime != models.TargetLinux || !updated.Libraries[0].Summary.DeployStale {
-			t.Fatalf("verified policy update workspace=%+v err=%v", updated, err)
-		}
-		return
-	}
-	var coded *models.Error
-	if updated != nil || !errors.As(err, &coded) || coded.Code != models.ParseError {
-		t.Fatalf("unverified host accepted policy: workspace=%+v err=%v", updated, err)
-	}
-	unchanged, err := app.GetLibraryWorkspace()
-	if err != nil || unchanged.Libraries[0].Summary.TargetRuntime != models.TargetWindows {
-		t.Fatalf("rejected policy changed workspace: %+v %v", unchanged, err)
+	if err != nil || updated == nil || updated.Libraries[0].Summary.TargetRuntime != models.TargetLinux || updated.Libraries[0].Summary.DeploymentMethod != models.DeploymentMethodCopy || !updated.Libraries[0].Summary.DeployStale {
+		t.Fatalf("verified policy update workspace=%+v err=%v", updated, err)
 	}
 }

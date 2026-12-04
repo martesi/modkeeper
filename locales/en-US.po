@@ -1637,7 +1637,7 @@ msgstr "Only .zip and .7z archives can be imported"
 #. js-lingui-explicit-id
 #: src/redesign/i18n/library-text.ts:492
 msgid "library.manage.policyActiveIdleOnly"
-msgstr "Only the active idle library can be changed. Windows and cross-runtime choices remain disabled until verified."
+msgstr "Only the active idle library can be changed."
 
 #: src/modules/mod-list/instance-switcher.tsx:150
 #~ msgid "Open"
@@ -1941,21 +1941,6 @@ msgstr "Retry is available only for the active idle library."
 #: src/redesign/i18n/registry-text.ts:350
 msgid "registry.status.retrySearch"
 msgstr "Retry Search"
-
-#. js-lingui-explicit-id
-#: src/redesign/i18n/library-text.ts:486
-msgid "library.manage.unknownHostPolicyUnverified"
-msgstr "Runtime and deployment choices are disabled because the host platform could not be verified."
-
-#. js-lingui-explicit-id
-#: src/redesign/i18n/library-text.ts:474
-msgid "library.manage.wslPolicyUnverified"
-msgstr "Runtime and deployment choices are disabled in WSL until a Windows-side consumer fixture verifies the path."
-
-#. js-lingui-explicit-id
-#: src/redesign/i18n/library-text.ts:480
-msgid "library.manage.windowsPolicyUnverified"
-msgstr "Runtime and deployment choices are disabled until native Windows consumer fixtures verify them."
 
 #. js-lingui-explicit-id
 #: src/redesign/i18n/library-text.ts:415
@@ -2499,8 +2484,8 @@ msgstr "Warning"
 
 #. js-lingui-explicit-id
 #: src/redesign/i18n/library-text.ts:448
-msgid "library.manage.windowsRuntimeUnverified"
-msgstr "Windows — not verified on this platform"
+msgid "library.manage.windowsRuntime"
+msgstr "Windows"
 
 #. js-lingui-explicit-id
 #: src/redesign/i18n/common-text.ts:16

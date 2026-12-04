@@ -99,7 +99,7 @@ func TestSyncPersistenceFailuresEmitCompletion(t *testing.T) {
 					t.Fatal(err)
 				}
 				svc.Wait()
-				if len(events) != 1 || events[0].Type != models.WorkspaceEventSyncCompleted {
+				if len(events) != 1 || events[0].Type != models.WorkspaceEventSyncCompleted || events[0].TaskID != "sync-failure" || events[0].LibraryID != svc.active.manifest.ID {
 					t.Fatalf("completion events: %#v", events)
 				}
 				wantCause := models.SyncCauseInitialPersistence
@@ -108,6 +108,9 @@ func TestSyncPersistenceFailuresEmitCompletion(t *testing.T) {
 				}
 				if events[0].Status != models.SyncFailure || events[0].Cause != wantCause {
 					t.Fatalf("wrong completion: %+v", events[0])
+				}
+				if failures, ok := events[0].Failures.([]models.ModFailure); !ok || len(failures) != 0 {
+					t.Fatalf("persistence failure details = %#v; want empty mod failures", events[0].Failures)
 				}
 				if len(events[0].Workspace.Libraries) != 1 || events[0].Workspace.Libraries[0].Summary == nil || !events[0].Workspace.Libraries[0].Summary.DeployStale {
 					t.Fatalf("completion snapshot is not dirty: %#v", events[0].Workspace.Libraries)

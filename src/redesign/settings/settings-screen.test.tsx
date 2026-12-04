@@ -5,6 +5,14 @@ import type { Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeEach, expect, test } from 'vitest'
 import { installWailsMock } from '@/wails/mock'
 import { settingsAtom } from '../state/settings-state'
+import {
+  libraryWorkspaceAtom,
+  pendingTasksAtom,
+  selectedModIdsAtom,
+  taskResultAtom,
+  workspaceStatusAtom,
+} from '../state/library-state'
+import { clearTaskHistory, taskHistoryAtom } from '../data/task-history'
 
 const browserWindow = new Window()
 const originalGlobals = new Map<string, PropertyDescriptor | undefined>()
@@ -42,6 +50,7 @@ let deferFirstSave = false
 let completeFirstSave: (() => void) | undefined
 
 beforeEach(async () => {
+  resetDefaultStore()
   getDefaultStore().set(settingsAtom, {
     theme: 'system',
     accentColor: 'default',
@@ -68,7 +77,7 @@ beforeEach(async () => {
             completeFirstSave = () => resolve({ status: 'ok', data: settings })
           })
         }
-        return { status: 'ok', data: settings }
+        return { status: 'ok', data: { ...settings, accentColor: 'teal' } }
       },
     },
   })
@@ -79,12 +88,31 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  await act(async () => root?.unmount())
-  root = null
-  removeMock?.()
-  removeMock = undefined
-  document.body.replaceChildren()
+  try {
+    await act(async () => root?.unmount())
+  } finally {
+    root = null
+    try {
+      removeMock?.()
+    } finally {
+      removeMock = undefined
+      document.body.replaceChildren()
+      resetDefaultStore()
+    }
+  }
 })
+
+function resetDefaultStore() {
+  const store = getDefaultStore()
+  store.set(settingsAtom, null)
+  store.set(libraryWorkspaceAtom, null)
+  store.set(workspaceStatusAtom, 'loading')
+  store.set(selectedModIdsAtom, new Set())
+  store.set(pendingTasksAtom, [])
+  store.set(taskResultAtom, null)
+  clearTaskHistory()
+  store.set(taskHistoryAtom, [])
+}
 
 afterAll(() => {
   for (const [name, descriptor] of originalGlobals) {
@@ -124,6 +152,8 @@ test('typing a Forge endpoint and saving persists the complete value', async () 
   expect(savedSettings).toMatchObject({
     forgeEndpoint: 'https://forge.example/api/v0',
   })
+  expect(getDefaultStore().get(settingsAtom)?.accentColor).toBe('teal')
+  expect(save.disabled).toBe(true)
 })
 
 test('editing back during a pending save keeps the newer draft', async () => {

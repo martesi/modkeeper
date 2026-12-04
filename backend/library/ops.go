@@ -61,17 +61,6 @@ func (s *Service) admit(taskID, libraryID string, op models.TaskOperation, requi
 		s.libraryMu.RUnlock()
 		return nil, nil, policyRecoveryRequired()
 	}
-	if op == models.TaskOperationSync {
-		if s.policyHostRuntime() == "unknown" {
-			s.libraryMu.RUnlock()
-			return nil, nil, models.Fail(models.ParseError, "host runtime could not be verified; Sync is disabled")
-		}
-		method := s.active.manifest.DeploymentMethod
-		if method != models.DeploymentMethodCopyFirst && !verifiedPolicy(s.policyHostRuntime(), s.active.manifest.TargetRuntime, method) {
-			s.libraryMu.RUnlock()
-			return nil, nil, models.Fail(models.ParseError, "this runtime and deployment method have not been verified on this platform")
-		}
-	}
 	if !s.modWrites.TryLock() {
 		s.libraryMu.RUnlock()
 		return nil, nil, models.Fail(models.LibraryBusy)
