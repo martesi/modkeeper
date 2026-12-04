@@ -444,11 +444,8 @@ export const libraryText = {
       id: 'library.manage.deploymentMethodLabel',
       message: 'Deployment method',
     }),
-  windowsRuntimeUnverified: () =>
-    t({
-      id: 'library.manage.windowsRuntimeUnverified',
-      message: 'Windows — not verified on this platform',
-    }),
+  windowsRuntime: () =>
+    t({ id: 'library.manage.windowsRuntime', message: 'Windows' }),
   linuxRuntime: () =>
     t({ id: 'library.manage.linuxRuntime', message: 'Linux' }),
   legacyCopyFirst: () =>
@@ -470,29 +467,10 @@ export const libraryText = {
       id: 'library.manage.refreshPolicyStatus',
       message: 'Refresh policy status',
     }),
-  wslPolicyUnverified: () =>
-    t({
-      id: 'library.manage.wslPolicyUnverified',
-      message:
-        'Runtime and deployment choices are disabled in WSL until a Windows-side consumer fixture verifies the path.',
-    }),
-  windowsPolicyUnverified: () =>
-    t({
-      id: 'library.manage.windowsPolicyUnverified',
-      message:
-        'Runtime and deployment choices are disabled until native Windows consumer fixtures verify them.',
-    }),
-  unknownHostPolicyUnverified: () =>
-    t({
-      id: 'library.manage.unknownHostPolicyUnverified',
-      message:
-        'Runtime and deployment choices are disabled because the host platform could not be verified.',
-    }),
   policyActiveIdleOnly: () =>
     t({
       id: 'library.manage.policyActiveIdleOnly',
-      message:
-        'Only the active idle library can be changed. Windows and cross-runtime choices remain disabled until verified.',
+      message: 'Only the active idle library can be changed.',
     }),
   saveDeploymentPolicy: () =>
     t({

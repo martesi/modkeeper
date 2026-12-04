@@ -26,7 +26,6 @@ func TestDeploymentPolicyLegacyDefaultsAndRoundTripsPerLibrary(t *testing.T) {
 	if err := service.Start(); err != nil {
 		t.Fatal(err)
 	}
-	service.policyHost = "linux"
 	if err := service.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &env.LibraryRoot}); err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +58,30 @@ func TestDeploymentPolicyLegacyDefaultsAndRoundTripsPerLibrary(t *testing.T) {
 	}
 	if service.active.manifest.TargetRuntime != models.TargetWindows || service.active.manifest.DeploymentMethod != models.DeploymentMethodCopyFirst {
 		t.Fatal("second library inherited the first library's policy")
+	}
+}
+
+func TestTargetOnlyPolicyChangeRetainsLegacyCopyFirst(t *testing.T) {
+	env := testenv.New(t)
+	service := createPolicyService(t, env)
+	id := service.active.manifest.ID
+	if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
+		LibraryID: id, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopyFirst,
+	}); err != nil {
+		t.Fatalf("target-only update rejected legacy method: %v", err)
+	}
+	if service.active.manifest.TargetRuntime != models.TargetLinux || service.active.manifest.DeploymentMethod != models.DeploymentMethodCopyFirst {
+		t.Fatalf("target-only update changed policy to %s/%s", service.active.manifest.TargetRuntime, service.active.manifest.DeploymentMethod)
+	}
+	if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
+		LibraryID: id, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy,
+	}); err != nil {
+		t.Fatalf("explicit migration from copy-first rejected: %v", err)
+	}
+	if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
+		LibraryID: id, TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopyFirst,
+	}); err == nil {
+		t.Fatal("newly selecting copy-first was accepted")
 	}
 }
 
@@ -106,7 +129,7 @@ func TestLegacyManifestDefaultsAndRejectsUnknownPolicyValues(t *testing.T) {
 	}
 }
 
-func TestDeploymentPolicyInvalidAndUnverifiedChoicesAreRejected(t *testing.T) {
+func TestDeploymentPolicyRejectsInvalidChoicesAndAllowsCrossTargetPolicies(t *testing.T) {
 	env := testenv.New(t)
 	service, err := New(filepath.Join(env.Root, "config.toml"))
 	if err != nil {
@@ -115,22 +138,30 @@ func TestDeploymentPolicyInvalidAndUnverifiedChoicesAreRejected(t *testing.T) {
 	if err := service.Start(); err != nil {
 		t.Fatal(err)
 	}
-	service.policyHost = "linux"
 	if err := service.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &env.LibraryRoot}); err != nil {
 		t.Fatal(err)
 	}
 	id := service.active.manifest.ID
 	for _, input := range []models.SetDeploymentPolicyInput{
 		{LibraryID: id, TargetRuntime: "macos", DeploymentMethod: models.DeploymentMethodCopy},
-		{LibraryID: id, TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodLink},
 		{LibraryID: "inactive", TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy},
 	} {
 		if err := service.SetDeploymentPolicy(input); err == nil {
-			t.Fatalf("accepted unverified or invalid policy %+v", input)
+			t.Fatalf("accepted invalid policy %+v", input)
 		}
 	}
-	if service.active.manifest.TargetRuntime != models.TargetWindows || service.active.manifest.DeploymentMethod != models.DeploymentMethodCopyFirst {
-		t.Fatal("rejected policy changed active policy")
+	if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
+		LibraryID: id, TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodLink,
+	}); err != nil {
+		t.Fatalf("Windows/link policy rejected: %v", err)
+	}
+	if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
+		LibraryID: id, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy,
+	}); err != nil {
+		t.Fatalf("Linux/copy policy rejected: %v", err)
+	}
+	if service.active.manifest.TargetRuntime != models.TargetLinux || service.active.manifest.DeploymentMethod != models.DeploymentMethodCopy {
+		t.Fatalf("accepted cross-target policy not persisted: %s/%s", service.active.manifest.TargetRuntime, service.active.manifest.DeploymentMethod)
 	}
 	service.libraryMu.RLock()
 	err = service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
@@ -140,29 +171,6 @@ func TestDeploymentPolicyInvalidAndUnverifiedChoicesAreRejected(t *testing.T) {
 	var coded *models.Error
 	if !errors.As(err, &coded) || coded.Code != models.LibraryBusy {
 		t.Fatalf("busy setting change = %v, want LibraryBusy", err)
-	}
-}
-
-func TestDeploymentPolicyRemainsDisabledInWSL(t *testing.T) {
-	if hostRuntime() != "wsl" {
-		t.Skip("requires WSL host detection")
-	}
-	env := testenv.New(t)
-	service, err := New(filepath.Join(env.Root, "config.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := service.Start(); err != nil {
-		t.Fatal(err)
-	}
-	if err := service.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &env.LibraryRoot}); err != nil {
-		t.Fatal(err)
-	}
-	err = service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
-		LibraryID: service.active.manifest.ID, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy,
-	})
-	if err == nil {
-		t.Fatal("enabled an unverified WSL policy")
 	}
 }
 
@@ -238,58 +246,64 @@ func TestDeploymentPolicyPostReplacementFailureBlocksSyncUntilRecovery(t *testin
 	}
 }
 
-func TestSyncAdmissionFailsClosedWhenHostRuntimeIsUnknown(t *testing.T) {
-	env := testenv.New(t)
-	service := createPolicyService(t, env)
-	service.policyHost = "unknown"
-	service.Inspector = process.Fake{}
-	if _, err := service.SyncMods(models.SyncModsInput{
-		TaskID: "unknown-host-sync", LibraryID: service.active.manifest.ID,
-	}, nil); err == nil || !strings.Contains(err.Error(), "host runtime could not be verified") {
-		t.Fatalf("Sync admission with unknown host = %v; want fail-closed error", err)
-	}
-}
-
 func TestLibrarySyncModsUsesPersistedDeploymentPolicy(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("native Linux consumer fixture")
+		t.Skip("native Linux filesystem fixture")
 	}
-	env := testenv.New(t)
-	service := createPolicyService(t, env)
-	service.Inspector = process.Fake{}
-	if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
-		LibraryID: service.active.manifest.ID, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodLink,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	mod := models.Mod{ID: "fixture", Enabled: true, Type: models.ModTypeServer}
-	service.active.manifest.Mods[mod.ID] = mod
-	source := filepath.Join(service.active.ModsDir, mod.ID, "SPT", "user", "mods", "Sentinel", "content.txt")
-	if err := os.MkdirAll(filepath.Dir(source), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(source, []byte("sentinel"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	unrelated := filepath.Join(env.GameRoot, "user-owned.txt")
-	if err := os.WriteFile(unrelated, []byte("keep"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.SyncMods(models.SyncModsInput{TaskID: "selected-link-sync", LibraryID: service.active.manifest.ID}, nil); err != nil {
-		t.Fatal(err)
-	}
-	service.Wait()
-	deployed := filepath.Join(env.GameRoot, "SPT", "user", "mods", "Sentinel", "content.txt")
-	contents, err := os.ReadFile(deployed)
-	if err != nil || string(contents) != "sentinel" {
-		t.Fatalf("deployed consumer read = %q, %v", contents, err)
-	}
-	if contents, err := os.ReadFile(unrelated); err != nil || string(contents) != "keep" {
-		t.Fatalf("unrelated game file = %q, %v", contents, err)
-	}
-	state, err := deployment.LoadState(deployment.Layout{LibraryRoot: env.LibraryRoot, GameRoot: env.GameRoot})
-	if err != nil || state.Method != models.DeploymentMethodLink || len(state.Artifacts) == 0 || state.Artifacts[0].Kind != "symlink" {
-		t.Fatalf("deployment state = %+v, %v", state, err)
+	for _, target := range []models.TargetRuntime{models.TargetWindows, models.TargetLinux} {
+		for _, method := range []models.DeploymentMethod{models.DeploymentMethodCopy, models.DeploymentMethodLink} {
+			t.Run(string(target)+"/"+string(method), func(t *testing.T) {
+				env := testenv.New(t)
+				service := createPolicyService(t, env)
+				service.Inspector = process.Fake{}
+				id := service.active.manifest.ID
+				if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{LibraryID: id, TargetRuntime: target, DeploymentMethod: method}); err != nil {
+					t.Fatal(err)
+				}
+				reopened, err := Load(env.LibraryRoot)
+				if err != nil || reopened.manifest.TargetRuntime != target || reopened.manifest.DeploymentMethod != method {
+					t.Fatalf("reopened policy = %+v, %v", reopened, err)
+				}
+				mod := models.Mod{ID: "fixture", Enabled: true, Type: models.ModTypeServer}
+				service.active.manifest.Mods[mod.ID] = mod
+				source := filepath.Join(service.active.ModsDir, mod.ID, "SPT", "user", "mods", "Sentinel", "content.txt")
+				if err := os.MkdirAll(filepath.Dir(source), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(source, []byte("sentinel"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				unrelated := filepath.Join(env.GameRoot, "user-owned.txt")
+				if err := os.WriteFile(unrelated, []byte("keep"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				var events []models.WorkspaceEvent
+				service.SetEventSenders(nil, func(event models.WorkspaceEvent) error { events = append(events, event); return nil })
+				if _, err := service.SyncMods(models.SyncModsInput{TaskID: "selected-policy-sync", LibraryID: id}, nil); err != nil {
+					t.Fatal(err)
+				}
+				service.Wait()
+				if len(events) != 1 || events[0].Type != models.WorkspaceEventSyncCompleted || events[0].Status != models.SyncSuccess {
+					t.Fatalf("sync terminal event = %+v", events)
+				}
+				deployed := filepath.Join(env.GameRoot, "SPT", "user", "mods", "Sentinel", "content.txt")
+				contents, err := os.ReadFile(deployed)
+				if err != nil || string(contents) != "sentinel" {
+					t.Fatalf("deployed read = %q, %v", contents, err)
+				}
+				if contents, err := os.ReadFile(unrelated); err != nil || string(contents) != "keep" {
+					t.Fatalf("unrelated file = %q, %v", contents, err)
+				}
+				state, err := deployment.LoadState(deployment.Layout{LibraryRoot: env.LibraryRoot, GameRoot: env.GameRoot})
+				wantKind := "copy"
+				if method == models.DeploymentMethodLink {
+					wantKind = "symlink"
+				}
+				if err != nil || state.Method != method || state.TargetRuntime != target || len(state.Artifacts) == 0 || state.Artifacts[0].Kind != wantKind {
+					t.Fatalf("deployment state = %+v, %v", state, err)
+				}
+			})
+		}
 	}
 }
 
@@ -302,7 +316,6 @@ func createPolicyService(t *testing.T, env *testenv.Env) *Service {
 	if err := service.Start(); err != nil {
 		t.Fatal(err)
 	}
-	service.policyHost = "linux"
 	if err := service.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &env.LibraryRoot}); err != nil {
 		t.Fatal(err)
 	}

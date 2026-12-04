@@ -401,7 +401,6 @@ type Service struct {
 	installMarkerWriter    func(string, installTransaction) error
 	restoreDirtyState      func() error
 	policySyncDir          func(string) error
-	policyHost             string
 	modWrites              sync.Mutex
 	configMu               sync.RWMutex
 }
@@ -448,7 +447,7 @@ func New(path string) (*Service, error) {
 	if e != nil {
 		return nil, e
 	}
-	return &Service{Store: &store.AppConfigStore{Path: path, Config: c}, Registry: registry.NewTaskRegistry(), Inspector: process.Default(), policySyncDir: syncLibraryDir, policyHost: hostRuntime()}, nil
+	return &Service{Store: &store.AppConfigStore{Path: path, Config: c}, Registry: registry.NewTaskRegistry(), Inspector: process.Default(), policySyncDir: syncLibraryDir}, nil
 }
 func (s *Service) Start() error {
 	s.startupMu.Lock()

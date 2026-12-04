@@ -60,8 +60,7 @@ export function LibraryDetails({ library }: { library: LibrarySummary }) {
     isActive &&
     !busy &&
     !library.policyUncertain &&
-    !policyOutcomeUnknown &&
-    library.hostRuntime === 'linux'
+    !policyOutcomeUnknown
 
   async function handleActivate() {
     setActivating(true)
@@ -122,8 +121,6 @@ export function LibraryDetails({ library }: { library: LibrarySummary }) {
   function changeRuntime(value: string) {
     if (value !== 'windows' && value !== 'linux') return
     setRuntimeDraft(value)
-    if (value === 'linux' && methodDraft === 'copy-first')
-      setMethodDraft('copy')
   }
 
   function changeMethod(value: string) {
@@ -193,13 +190,10 @@ export function LibraryDetails({ library }: { library: LibrarySummary }) {
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="windows" disabled>
-                    {libraryText.windowsRuntimeUnverified()}
+                  <SelectItem value="windows">
+                    {libraryText.windowsRuntime()}
                   </SelectItem>
-                  <SelectItem
-                    value="linux"
-                    disabled={library.hostRuntime !== 'linux'}
-                  >
+                  <SelectItem value="linux">
                     {libraryText.linuxRuntime()}
                   </SelectItem>
                 </SelectContent>
@@ -210,9 +204,7 @@ export function LibraryDetails({ library }: { library: LibrarySummary }) {
               <Select
                 value={methodDraft}
                 onValueChange={changeMethod}
-                disabled={
-                  !policyEditable || runtimeDraft !== 'linux' || savingPolicy
-                }
+                disabled={!policyEditable || savingPolicy}
               >
                 <SelectTrigger aria-label={libraryText.deploymentMethodLabel()}>
                   <SelectValue
@@ -237,13 +229,7 @@ export function LibraryDetails({ library }: { library: LibrarySummary }) {
             <p className="text-xs text-muted-foreground">
               {library.policyUncertain || policyOutcomeUnknown
                 ? libraryText.policyRecoveryRequired()
-                : library.hostRuntime === 'wsl'
-                  ? libraryText.wslPolicyUnverified()
-                  : library.hostRuntime === 'windows'
-                    ? libraryText.windowsPolicyUnverified()
-                    : library.hostRuntime !== 'linux'
-                      ? libraryText.unknownHostPolicyUnverified()
-                      : libraryText.policyActiveIdleOnly()}
+                : libraryText.policyActiveIdleOnly()}
             </p>
             <div>
               <FidelityButton

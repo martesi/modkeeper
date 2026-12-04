@@ -42,11 +42,8 @@ func (s *Service) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) err
 		return models.Fail(models.ParseError, "target runtime is required and must be supported")
 	}
 	method := input.DeploymentMethod
-	if !method.Valid() || method == models.DeploymentMethodCopyFirst {
+	if !method.Valid() {
 		return models.Fail(models.ParseError, "invalid deployment method")
-	}
-	if !verifiedPolicy(s.policyHostRuntime(), runtimeTarget, method) {
-		return models.Fail(models.ParseError, "this runtime and deployment method have not been verified on this platform")
 	}
 	if err := s.tryBeginLibraryTransition(); err != nil {
 		return err
@@ -60,6 +57,11 @@ func (s *Service) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) err
 	}
 	if s.active.PolicyUncertain {
 		return policyRecoveryRequired()
+	}
+	// Copy-first remains valid only for libraries that already use it. It is a
+	// compatibility policy, not a method users can newly select.
+	if method == models.DeploymentMethodCopyFirst && s.active.manifest.DeploymentMethod != models.DeploymentMethodCopyFirst {
+		return models.Fail(models.ParseError, "copy-first can only be retained for an existing library")
 	}
 	if s.active.manifest.TargetRuntime == runtimeTarget && s.active.manifest.DeploymentMethod == method {
 		return nil
@@ -82,20 +84,6 @@ func (s *Service) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) err
 	}
 	s.active.manifest = next
 	return nil
-}
-
-func (s *Service) policyHostRuntime() string {
-	if s.policyHost != "" {
-		return s.policyHost
-	}
-	return hostRuntime()
-}
-
-func verifiedPolicy(host string, target models.TargetRuntime, method models.DeploymentMethod) bool {
-	// New policy controls remain limited to a native Linux host and Linux game.
-	// Windows and WSL need their own consumer-side probes before support is enabled.
-	return host == "linux" && target == models.TargetLinux &&
-		(method == models.DeploymentMethodCopy || method == models.DeploymentMethodLink)
 }
 
 func policyRecoveryRequired() error {

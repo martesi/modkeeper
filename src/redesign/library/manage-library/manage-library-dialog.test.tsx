@@ -106,18 +106,15 @@ afterAll(() => {
   browserWindow.happyDOM.abort()
 })
 
-test('keeps runtime and deployment controls disabled in WSL', () => {
+test('keeps runtime and deployment controls available in WSL', () => {
   const selects =
     document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')
   expect(selects).toHaveLength(2)
-  expect(selects[0]?.disabled).toBe(true)
-  expect(selects[1]?.disabled).toBe(true)
-  expect(document.body.textContent).toContain(
-    'Runtime and deployment choices are disabled in WSL',
-  )
+  expect(selects[0]?.disabled).toBe(false)
+  expect(selects[1]?.disabled).toBe(false)
 })
 
-test('fails closed and explains when the host runtime is unknown', async () => {
+test('policy selectors do not depend on host runtime detection', async () => {
   const workspace = structuredClone(getMockWorkspace())
   for (const entry of workspace.libraries) {
     if ('id' in entry) entry.hostRuntime = 'unknown'
@@ -127,11 +124,8 @@ test('fails closed and explains when the host runtime is unknown', async () => {
   const selects =
     document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')
   expect(selects).toHaveLength(2)
-  expect(selects[0]?.disabled).toBe(true)
-  expect(selects[1]?.disabled).toBe(true)
-  expect(document.body.textContent).toContain(
-    'host platform could not be verified',
-  )
+  expect(selects[0]?.disabled).toBe(false)
+  expect(selects[1]?.disabled).toBe(false)
 })
 
 test('disables policy controls while the active library has a pending task', async () => {
