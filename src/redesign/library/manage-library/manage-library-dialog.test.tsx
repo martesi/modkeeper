@@ -10,6 +10,7 @@ import {
 } from '../../state/library-state'
 import { getMockWorkspace, setMockWorkspace } from '../../data/example-data'
 import { installWailsMock } from '@/wails/mock'
+import type { SetDeploymentPolicyInput } from '@/wails/contract'
 import { handleWorkspaceEvent } from '../../app/redesign-initializers'
 import { clearTaskHistory } from '../../data/task-history'
 const browserWindow = new Window()
@@ -192,7 +193,7 @@ test.each([
       | undefined
     const uninstall = installWailsMock({
       commands: {
-        setDeploymentPolicy: (input: any) => {
+        setDeploymentPolicy: (input: SetDeploymentPolicyInput) => {
           submitted = input
           const saved = structuredClone(workspace)
           const entry = saved.libraries.find(
@@ -272,7 +273,7 @@ test('target-only save retains legacy copy-first and explicit choices cannot res
     | undefined
   const uninstall = installWailsMock({
     commands: {
-      setDeploymentPolicy: (input: any) => {
+      setDeploymentPolicy: (input: SetDeploymentPolicyInput) => {
         submitted = input
         const saved = structuredClone(workspace)
         const entry = saved.libraries.find(
