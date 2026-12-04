@@ -1,4 +1,4 @@
-import { Provider, createStore } from 'jotai'
+import { getDefaultStore, Provider } from 'jotai'
 import { Window } from 'happy-dom'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -40,7 +40,7 @@ for (const [name, value] of Object.entries({
 
 let root: Root | null = null
 let container: HTMLDivElement
-let store: ReturnType<typeof createStore>
+let store: ReturnType<typeof getDefaultStore>
 let previousMockWorkspace = getMockWorkspace()
 
 beforeEach(async () => {
@@ -50,7 +50,7 @@ beforeEach(async () => {
     if ('id' in entry) entry.hostRuntime = 'wsl'
   }
   setMockWorkspace(workspace)
-  store = createStore()
+  store = getDefaultStore()
   store.set(libraryWorkspaceAtom, workspace)
   document.body.replaceChildren()
   container = document.createElement('div')
@@ -75,12 +75,14 @@ afterEach(async () => {
   await act(async () => root?.unmount())
   root = null
   setMockWorkspace(previousMockWorkspace)
+  store.set(libraryWorkspaceAtom, null)
+  store.set(pendingTasksAtom, [])
   document.body.replaceChildren()
 })
 
 async function renderWorkspace(workspace: ReturnType<typeof getMockWorkspace>) {
   await act(async () => root?.unmount())
-  store = createStore()
+  store = getDefaultStore()
   store.set(libraryWorkspaceAtom, workspace)
   root = createRoot(container)
   const { ManageLibraryDialog } = await import('./manage-library-dialog')
