@@ -283,8 +283,11 @@ func TestLibrarySyncModsUsesPersistedDeploymentPolicy(t *testing.T) {
 					t.Fatal(err)
 				}
 				service.Wait()
-				if len(events) != 1 || events[0].Type != models.WorkspaceEventSyncCompleted || events[0].Status != models.SyncSuccess {
+				if len(events) != 1 || events[0].Type != models.WorkspaceEventSyncCompleted || events[0].TaskID != "selected-policy-sync" || events[0].LibraryID != id || events[0].Status != models.SyncSuccess || events[0].Cause != "" {
 					t.Fatalf("sync terminal event = %+v", events)
+				}
+				if failures, ok := events[0].Failures.([]models.ModFailure); !ok || len(failures) != 0 {
+					t.Fatalf("successful sync failures = %#v; want no mod failures", events[0].Failures)
 				}
 				deployed := filepath.Join(env.GameRoot, "SPT", "user", "mods", "Sentinel", "content.txt")
 				contents, err := os.ReadFile(deployed)

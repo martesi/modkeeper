@@ -210,6 +210,105 @@ test.each([
   },
 )
 
+test('target-only save retains legacy copy-first and explicit choices cannot restore it', async () => {
+  const workspace = structuredClone(getMockWorkspace())
+  const active = workspace.libraries.find(
+    (entry) => 'id' in entry && entry.id === workspace.activeLibraryId,
+  )
+  expect(active && 'id' in active).toBe(true)
+  if (!active || !('id' in active)) return
+  active.deploymentMethod = 'copy-first'
+  active.targetRuntime = 'windows'
+  setMockWorkspace(workspace)
+  await renderWorkspace(workspace)
+
+  let submitted:
+    | { libraryId: string; targetRuntime: string; deploymentMethod: string }
+    | undefined
+  const uninstall = installWailsMock({
+    commands: {
+      setDeploymentPolicy: (input: any) => {
+        submitted = input
+        const saved = structuredClone(workspace)
+        const entry = saved.libraries.find(
+          (item) => 'id' in item && item.id === input.libraryId,
+        )
+        if (entry && 'id' in entry) {
+          entry.targetRuntime = input.targetRuntime
+          entry.deploymentMethod = input.deploymentMethod
+          entry.deployStale = true
+        }
+        return saved
+      },
+    },
+  })
+  const openOptions = async () => {
+    const method =
+      document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')[1]
+    await act(async () => {
+      method?.focus()
+      method?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+      )
+    })
+  }
+  const choose = async (label: string) => {
+    await openOptions()
+    await act(async () => {
+      Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
+        .find((option) => option.textContent?.includes(label))
+        ?.click()
+    })
+  }
+  try {
+    const runtime =
+      document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')[0]
+    await act(async () => {
+      runtime?.focus()
+      runtime?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+      )
+    })
+    await act(async () => {
+      Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
+        .find((option) => option.textContent?.includes('Linux'))
+        ?.click()
+    })
+    const save = Array.from(document.body.querySelectorAll('button')).find(
+      (button) => button.textContent?.includes('Save deployment policy'),
+    )
+    await act(async () => save?.click())
+    expect(submitted).toEqual({
+      libraryId: active.id,
+      targetRuntime: 'linux',
+      deploymentMethod: 'copy-first',
+    })
+    expect(
+      document.body.querySelectorAll('[role="combobox"]')[1]?.textContent,
+    ).toContain('Legacy copy-first')
+
+    for (const label of ['Copy', 'Symbolic link']) {
+      await choose(label)
+      expect(
+        document.body.querySelectorAll('[role="combobox"]')[1]?.textContent,
+      ).toContain(label)
+      await openOptions()
+      expect(
+        Array.from(
+          document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+        ).some((option) => option.textContent?.includes('Legacy copy-first')),
+      ).toBe(false)
+      await act(async () => {
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        )
+      })
+    }
+  } finally {
+    uninstall()
+  }
+})
+
 test('disables policy controls while the active library has a pending task', async () => {
   const workspace = structuredClone(getMockWorkspace())
   const active = workspace.libraries.find(
