@@ -497,12 +497,7 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 		return Report{}, models.Fail(models.ParseError, "invalid deployment policy")
 	}
 	planFor := func(candidate []models.Mod) (DeploymentPlan, error) {
-		if policy.DeploymentMethod == models.DeploymentMethodCopyFirst {
-			plan, err := Plan(candidate, l)
-			plan.TargetRuntime = policy.TargetRuntime
-			return plan, err
-		}
-		plan, err := planWithMethod(candidate, l, policy.DeploymentMethod, probeLink)
+		plan, err := planWithMethod(candidate, l, policy.DeploymentMethod, probeLink, policy.TargetRuntime)
 		plan.TargetRuntime = policy.TargetRuntime
 		return plan, err
 	}
@@ -516,7 +511,7 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 	if e != nil {
 		return Report{}, e
 	}
-	conflicted, unattributed := claimConflicts(claims)
+	conflicted, unattributed := claimConflicts(claims, policy.TargetRuntime)
 	if unattributed != "" {
 		return Report{}, collision(unattributed)
 	}

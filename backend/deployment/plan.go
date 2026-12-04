@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -53,28 +54,36 @@ func Plan(mods []models.Mod, l Layout) (DeploymentPlan, error) {
 	if err != nil {
 		return DeploymentPlan{}, ioError(err)
 	}
-	plan, err := PlanWithKinds(mods, l, file, directory)
+	plan, err := planWithKindsTarget(mods, l, file, directory, models.TargetWindows)
 	plan.Method = models.DeploymentMethodCopyFirst
 	return plan, err
 }
 
 func PlanWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod) (DeploymentPlan, error) {
-	return planWithMethod(mods, l, method, probeSymlinkConsumer)
+	target := models.TargetWindows
+	if method != models.DeploymentMethodCopyFirst {
+		target = models.TargetLinux
+	}
+	return planWithMethod(mods, l, method, probeSymlinkConsumer, target)
 }
 
 func PlanWithPolicy(mods []models.Mod, l Layout, policy models.DeploymentPolicy) (DeploymentPlan, error) {
 	if !policy.Valid() {
 		return DeploymentPlan{}, models.Fail(models.ParseError, "invalid deployment policy")
 	}
-	plan, err := planWithMethod(mods, l, policy.DeploymentMethod, probeSymlinkConsumer)
+	plan, err := planWithMethod(mods, l, policy.DeploymentMethod, probeSymlinkConsumer, policy.TargetRuntime)
 	plan.TargetRuntime = policy.TargetRuntime
 	return plan, err
 }
 
-func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod, probeLink func(Layout) error) (DeploymentPlan, error) {
+func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod, probeLink func(Layout) error, targets ...models.TargetRuntime) (DeploymentPlan, error) {
+	var target models.TargetRuntime
+	if len(targets) > 0 {
+		target = targets[0]
+	}
 	switch method {
 	case models.DeploymentMethodCopy:
-		plan, err := PlanWithKinds(mods, l, linker.Copy, linker.Copy)
+		plan, err := planWithKindsTarget(mods, l, linker.Copy, linker.Copy, target)
 		plan.Method = method
 		return plan, err
 	case models.DeploymentMethodLink:
@@ -89,11 +98,17 @@ func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod,
 			}
 			return DeploymentPlan{}, ioError(err)
 		}
-		plan, err := PlanWithKinds(mods, l, linker.Symlink, linker.Symlink)
+		plan, err := planWithKindsTarget(mods, l, linker.Symlink, linker.Symlink, target)
 		plan.Method = method
 		return plan, err
 	case models.DeploymentMethodCopyFirst:
-		return Plan(mods, l)
+		file, directory, err := probeMethods(l)
+		if err != nil {
+			return DeploymentPlan{}, ioError(err)
+		}
+		plan, err := planWithKindsTarget(mods, l, file, directory, target)
+		plan.Method = models.DeploymentMethodCopyFirst
+		return plan, err
 	default:
 		return DeploymentPlan{}, invalid(l, fmt.Sprintf("unknown deployment method %q", method))
 	}
@@ -157,15 +172,36 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 	return claims, owners, files, nil
 }
 
-func claimKey(p string) string {
+func claimKey(p string, windows bool) string {
 	p = pathKey(p)
-	if runtime.GOOS == "windows" {
-		return strings.ToLower(p)
+	if windows {
+		parts := strings.Split(filepath.ToSlash(p), "/")
+		for i := range parts {
+			parts[i] = simpleFold(parts[i])
+		}
+		return strings.Join(parts, "/")
 	}
 	return p
 }
 
-func claimConflicts(claims []sourceClaim) (map[string]string, string) {
+func simpleFold(s string) string {
+	return strings.Map(func(r rune) rune {
+		min := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			if next < min {
+				min = next
+			}
+		}
+		return min
+	}, s)
+}
+
+func claimConflicts(claims []sourceClaim, targets ...models.TargetRuntime) (map[string]string, string) {
+	var target models.TargetRuntime
+	if len(targets) > 0 {
+		target = targets[0]
+	}
+	windows := runtime.GOOS == "windows" || target == models.TargetWindows
 	byMod := map[string]string{}
 	var operationPath string
 	check := func(target bool) {
@@ -175,40 +211,106 @@ func claimConflicts(claims []sourceClaim) (map[string]string, string) {
 			if target {
 				p = claim.Target
 			}
-			index[claimKey(p)] = append(index[claimKey(p)], claim)
+			key := claimKey(p, windows)
+			index[key] = append(index[key], claim)
 		}
 		mark := func(entries []sourceClaim, path string) {
 			ids := map[string]bool{}
+			counts := map[string]int{}
 			for _, entry := range entries {
 				ids[entry.ModID] = true
+				counts[entry.ModID]++
 			}
-			if len(ids) < 2 {
-				if len(entries) > 1 && (operationPath == "" || path < operationPath) {
+			for _, count := range counts {
+				if count > 1 && (operationPath == "" || path < operationPath) {
 					operationPath = path
 				}
-				return
 			}
 			for id := range ids {
-				if byMod[id] == "" || path < byMod[id] {
-					byMod[id] = path
+				for other := range ids {
+					if id != other && (byMod[id] == "" || path < byMod[id]) {
+						byMod[id] = path
+					}
 				}
 			}
 		}
-		for key, entries := range index {
-			if len(entries) > 1 {
-				p := entries[0].Relative
-				if target {
-					p = entries[0].Target
+		for _, key := range sortedKeys(index) {
+			entries := index[key]
+			claimPath := func(entries []sourceClaim) string {
+				path := ""
+				for _, entry := range entries {
+					p := entry.Relative
+					if target {
+						p = entry.Target
+					}
+					if path == "" || p < path {
+						path = p
+					}
 				}
-				mark(entries, p)
+				return path
+			}
+			if len(entries) > 1 {
+				mark(entries, claimPath(entries))
 			}
 			for _, parent := range ancestors(filepath.FromSlash(key))[1:] {
-				if ancestors := index[claimKey(parent)]; len(ancestors) > 0 {
-					p := entries[0].Relative
-					if target {
-						p = entries[0].Target
+				if ancestors := index[claimKey(parent, windows)]; len(ancestors) > 0 {
+					combined := append(append([]sourceClaim{}, entries...), ancestors...)
+					mark(combined, claimPath(combined))
+				}
+			}
+		}
+		// Distinct spellings of a proper directory prefix alias on Windows, even
+		// when the complete file claims differ. Exact shared directory spelling
+		// remains valid. Track spelling per component prefix to catch mixed-mod
+		// and same-mod aliases alike.
+		prefixes := map[string]map[string]map[string]bool{}
+		for _, claim := range claims {
+			p := claim.Relative
+			if target {
+				p = claim.Target
+			}
+			parts := strings.Split(filepath.ToSlash(pathKey(p)), "/")
+			for i := 1; i < len(parts); i++ {
+				raw := strings.Join(parts[:i], "/")
+				key := claimKey(raw, windows)
+				if prefixes[key] == nil {
+					prefixes[key] = map[string]map[string]bool{}
+				}
+				if prefixes[key][raw] == nil {
+					prefixes[key][raw] = map[string]bool{}
+				}
+				prefixes[key][raw][claim.ModID] = true
+			}
+		}
+		for _, spellings := range prefixes {
+			if len(spellings) < 2 {
+				continue
+			}
+			spellingsSorted := make([]string, 0, len(spellings))
+			for spelling := range spellings {
+				spellingsSorted = append(spellingsSorted, spelling)
+			}
+			sort.Strings(spellingsSorted)
+			for i := 0; i < len(spellingsSorted); i++ {
+				for j := i + 1; j < len(spellingsSorted); j++ {
+					left, right := spellingsSorted[i], spellingsSorted[j]
+					for id := range spellings[left] {
+						if spellings[right][id] {
+							if operationPath == "" || left < operationPath {
+								operationPath = left
+							}
+						}
 					}
-					mark(append(append([]sourceClaim{}, entries...), ancestors...), p)
+					for id := range spellings[left] {
+						for other := range spellings[right] {
+							if id != other && (byMod[id] == "" || left < byMod[id]) {
+								byMod[id] = left
+							}
+							if id != other && (byMod[other] == "" || left < byMod[other]) {
+								byMod[other] = left
+							}
+						}
+					}
 				}
 			}
 		}
@@ -220,6 +322,10 @@ func claimConflicts(claims []sourceClaim) (map[string]string, string) {
 
 // PlanWithKinds supports the link fallback and deterministic capability tests.
 func PlanWithKinds(mods []models.Mod, l Layout, fileKind, dirKind linker.ArtifactKind) (DeploymentPlan, error) {
+	return planWithKindsTarget(mods, l, fileKind, dirKind, "")
+}
+
+func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.ArtifactKind, target models.TargetRuntime) (DeploymentPlan, error) {
 	state, e := LoadState(l)
 	if e != nil {
 		return DeploymentPlan{}, e
@@ -228,7 +334,7 @@ func PlanWithKinds(mods []models.Mod, l Layout, fileKind, dirKind linker.Artifac
 	if e != nil {
 		return DeploymentPlan{}, e
 	}
-	conflicts, operationConflict := claimConflicts(claims)
+	conflicts, operationConflict := claimConflicts(claims, target)
 	if operationConflict != "" {
 		return DeploymentPlan{}, collision(operationConflict)
 	}

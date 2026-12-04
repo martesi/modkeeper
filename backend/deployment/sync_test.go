@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -1023,6 +1024,69 @@ func TestSyncWithOnlyConflictingModsKeepsFailureBehavior(t *testing.T) {
 	if err != nil || len(state.Artifacts) != 0 {
 		t.Fatalf("state=%+v error=%v, want no deployment", state, err)
 	}
+}
+
+func TestSyncClaimsUseSelectedTargetCaseRules(t *testing.T) {
+	for _, tc := range []struct {
+		target  models.TargetRuntime
+		wantErr bool
+	}{
+		{target: models.TargetLinux, wantErr: runtime.GOOS == "windows"},
+		{target: models.TargetWindows, wantErr: true},
+	} {
+		t.Run(string(tc.target), func(t *testing.T) {
+			l := fixture(t)
+			if fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) {
+				t.Skip("source filesystem cannot represent distinct case-variant claims")
+			}
+			if !tc.wantErr && fixtureFilesystemCaseInsensitive(t, l.GameRoot) {
+				t.Skip("game filesystem cannot represent distinct case-variant destinations")
+			}
+			m := mod(t, l, "case-mod", map[string]string{
+				"BepInEx/plugins/Case/item.dll": "upper",
+				"BepInEx/plugins/case/item.dll": "lower",
+			})
+			_, err := SyncWithPolicy(context.Background(), l, []models.Mod{m}, models.DeploymentPolicy{
+				TargetRuntime: tc.target, DeploymentMethod: models.DeploymentMethodCopy,
+			}, nil)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("SyncWithPolicy error = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func fixtureFilesystemCaseInsensitive(t *testing.T, dir string) bool {
+	t.Helper()
+	probeDir, err := os.MkdirTemp(dir, ".case-probe-")
+	if err != nil {
+		t.Fatalf("create filesystem case probe directory: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(probeDir); err != nil {
+			t.Errorf("remove filesystem case probe directory: %v", err)
+		}
+	})
+	upper := filepath.Join(probeDir, "CaseProbe")
+	lower := filepath.Join(probeDir, "caseprobe")
+	f, err := os.OpenFile(upper, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatalf("create filesystem case probe: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("close filesystem case probe: %v", err)
+	}
+	g, err := os.OpenFile(lower, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err == nil {
+		if closeErr := g.Close(); closeErr != nil {
+			t.Fatalf("close second filesystem case probe: %v", closeErr)
+		}
+		return false
+	}
+	if !os.IsExist(err) {
+		t.Fatalf("create second filesystem case probe: %v", err)
+	}
+	return true
 }
 
 func TestSyncRefusesPartialReconciliationWhenExcludedModsHavePriorArtifacts(t *testing.T) {
