@@ -57,10 +57,7 @@ export function LibraryDetails({ library }: { library: LibrarySummary }) {
     runtimeDraft !== library.targetRuntime ||
     methodDraft !== library.deploymentMethod
   const policyEditable =
-    isActive &&
-    !busy &&
-    !library.policyUncertain &&
-    !policyOutcomeUnknown
+    isActive && !busy && !library.policyUncertain && !policyOutcomeUnknown
 
   async function handleActivate() {
     setActivating(true)
