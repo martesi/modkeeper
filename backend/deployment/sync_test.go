@@ -1027,12 +1027,15 @@ func TestSyncWithOnlyConflictingModsKeepsFailureBehavior(t *testing.T) {
 
 func TestSyncClaimsUseSelectedTargetCaseRules(t *testing.T) {
 	probeLayout := fixture(t)
-	caseInsensitive := fixtureFilesystemCaseInsensitive(t, probeLayout.GameRoot)
+	caseInsensitive := fixtureFilesystemCaseInsensitive(t, probeLayout.Paths().Mods)
+	if caseInsensitive {
+		t.Skip("source filesystem is case-insensitive; it cannot represent distinct case-variant claims")
+	}
 	for _, tc := range []struct {
 		target  models.TargetRuntime
 		wantErr bool
 	}{
-		{target: models.TargetLinux, wantErr: caseInsensitive},
+		{target: models.TargetLinux, wantErr: false},
 		{target: models.TargetWindows, wantErr: true},
 	} {
 		t.Run(string(tc.target), func(t *testing.T) {
@@ -1053,8 +1056,17 @@ func TestSyncClaimsUseSelectedTargetCaseRules(t *testing.T) {
 
 func fixtureFilesystemCaseInsensitive(t *testing.T, dir string) bool {
 	t.Helper()
-	upper := filepath.Join(dir, "CaseProbe")
-	lower := filepath.Join(dir, "caseprobe")
+	probeDir, err := os.MkdirTemp(dir, ".case-probe-")
+	if err != nil {
+		t.Fatalf("create filesystem case probe directory: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(probeDir); err != nil {
+			t.Errorf("remove filesystem case probe directory: %v", err)
+		}
+	})
+	upper := filepath.Join(probeDir, "CaseProbe")
+	lower := filepath.Join(probeDir, "caseprobe")
 	f, err := os.OpenFile(upper, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		t.Fatalf("create filesystem case probe: %v", err)

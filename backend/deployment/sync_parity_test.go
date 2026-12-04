@@ -68,7 +68,7 @@ func TestSyncConflictPreservesAuthenticatedOwnedDirectoryLinkAndState(t *testing
 		t.Skip("native Linux symlink fixture")
 	}
 	l := fixture(t)
-	owner := mod(t, l, "owner", map[string]string{"SPT/user/mods/Shared/file": "owned"})
+	owner := mod(t, l, "owner", map[string]string{"SPT/user/mods/Shared/owned": "owned"})
 	if _, err := SyncWithMethod(context.Background(), l, []models.Mod{owner}, models.DeploymentMethodLink, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestSyncConflictPreservesAuthenticatedOwnedDirectoryLinkAndState(t *testing
 	must(t, err)
 	sentinel := filepath.Join(l.GameRoot, "unrelated-sentinel")
 	write(t, sentinel, "keep")
-	other := mod(t, l, "other", map[string]string{"SPT/user/mods/Shared/file": "foreign"})
+	other := mod(t, l, "other", map[string]string{"SPT/user/mods/shared/foreign": "foreign"})
 
 	_, err = SyncWithMethod(context.Background(), l, []models.Mod{owner, other}, models.DeploymentMethodLink, nil)
 	code(t, err, models.FileCollision)
@@ -93,8 +93,81 @@ func TestSyncConflictPreservesAuthenticatedOwnedDirectoryLinkAndState(t *testing
 	if string(stateAfter) != string(stateBefore) {
 		t.Fatal("conflicting Sync changed deployment state")
 	}
-	content(t, filepath.Join(target, "file"), "owned")
+	content(t, filepath.Join(target, "owned"), "owned")
 	content(t, sentinel, "keep")
+}
+
+func TestSyncCaseAliasGuardPreservesForeignAndDanglingDirectoryLinks(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("native Linux symlink fixture")
+	}
+	for _, tc := range []struct {
+		name     string
+		dangling bool
+	}{
+		{name: "foreign"},
+		{name: "replaced"},
+		{name: "dangling", dangling: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := fixture(t)
+			alias := filepath.Join(l.GameRoot, "BepInEx/plugins/case")
+			outside := filepath.Join(t.TempDir(), "foreign")
+			if !tc.dangling {
+				if err := os.MkdirAll(outside, 0755); err != nil {
+					t.Fatal(err)
+				}
+				write(t, filepath.Join(outside, "sentinel"), "keep")
+			}
+			linkTarget := outside
+			if tc.dangling {
+				linkTarget = filepath.Join(t.TempDir(), "missing")
+			}
+			if err := os.MkdirAll(filepath.Dir(alias), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "replaced" {
+				previous := mod(t, l, "previous", map[string]string{"BepInEx/plugins/case/old.dll": "owned"})
+				if _, err := SyncWithMethod(context.Background(), l, []models.Mod{previous}, models.DeploymentMethodLink, nil); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(alias); err != nil {
+					t.Fatal(err)
+				}
+			}
+			candidate := mod(t, l, "case", map[string]string{"BepInEx/plugins/Case/file.dll": "payload"})
+			if err := os.Symlink(linkTarget, alias); err != nil {
+				t.Fatal(err)
+			}
+			stateBefore, err := os.ReadFile(l.Paths().Deployment)
+			if tc.name != "replaced" && !os.IsNotExist(err) {
+				t.Fatalf("unexpected deployment state before Sync: %v", err)
+			}
+			sentinel := filepath.Join(l.GameRoot, "sentinel")
+			write(t, sentinel, "unchanged")
+
+			_, err = SyncWithPolicy(context.Background(), l, []models.Mod{candidate}, models.DeploymentPolicy{
+				TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopy,
+			}, nil)
+			code(t, err, models.FileCollision)
+			gotLink, err := os.Readlink(alias)
+			must(t, err)
+			if gotLink != linkTarget {
+				t.Fatalf("alias link changed: got %q, want %q", gotLink, linkTarget)
+			}
+			content(t, sentinel, "unchanged")
+			if _, err := os.Lstat(filepath.Join(l.GameRoot, "BepInEx/plugins/Case")); !os.IsNotExist(err) {
+				t.Fatalf("Sync published through a case alias: %v", err)
+			}
+			stateAfter, err := os.ReadFile(l.Paths().Deployment)
+			if !os.IsNotExist(err) || string(stateAfter) != string(stateBefore) {
+				t.Fatalf("deployment state changed: before=%q after=%q err=%v", stateBefore, stateAfter, err)
+			}
+			if !tc.dangling {
+				content(t, filepath.Join(outside, "sentinel"), "keep")
+			}
+		})
+	}
 }
 
 func TestSyncMixedSameAndCrossModClaimsFailBeforeMutation(t *testing.T) {
@@ -120,7 +193,7 @@ func TestSyncMixedSameAndCrossModClaimsFailBeforeMutation(t *testing.T) {
 
 func TestInterruptedAuthenticatedSyncRecoversBeforeClaimConflict(t *testing.T) {
 	l := fixture(t)
-	owner := mod(t, l, "owner", map[string]string{"BepInEx/plugins/a.dll": "payload"})
+	owner := mod(t, l, "owner", map[string]string{"BepInEx/plugins/Case/a.dll": "payload"})
 	_, err := syncWithHooks(context.Background(), l, []models.Mod{owner}, nil, nil, func(boundary string) error {
 		if boundary == "pre-publication" {
 			return os.ErrProcessDone
@@ -134,7 +207,7 @@ func TestInterruptedAuthenticatedSyncRecoversBeforeClaimConflict(t *testing.T) {
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	other := mod(t, l, "other", map[string]string{"BepInEx/plugins/a.dll": "other"})
+	other := mod(t, l, "other", map[string]string{"BepInEx/plugins/case/b.dll": "other"})
 	_, conflictErr := Sync(context.Background(), l, []models.Mod{owner, other}, nil)
 	code(t, conflictErr, models.FileCollision)
 	if err := CheckNoPendingSync(l); err != nil {
@@ -159,7 +232,7 @@ func TestInterruptedAuthenticatedSyncRecoversBeforeClaimConflict(t *testing.T) {
 	if string(stateAfter) != string(stateBefore) {
 		t.Fatal("recovery before conflict changed persisted deployment state")
 	}
-	content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/a.dll"), "payload")
+	content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/Case/a.dll"), "payload")
 }
 
 func TestSyncSPTRuntimeMappingWithCopyAndLinkMethods(t *testing.T) {
@@ -190,5 +263,28 @@ func TestSyncSPTRuntimeMappingWithCopyAndLinkMethods(t *testing.T) {
 				t.Fatalf("mapped deployment state = %+v, want kind %q", state.Artifacts, tc.kind)
 			}
 		})
+	}
+}
+
+func TestSyncSPTRuntimeMappingAttributesCasePrefixAliases(t *testing.T) {
+	l := fixture(t)
+	l.Rules.ServerExe = filepath.Join("SPT_Runtime", "SPT.Server.exe")
+	l.Rules.ServerMods = filepath.Join("SPT_Runtime", "user", "mods")
+	upper := mod(t, l, "upper", map[string]string{"SPT/user/mods/Case/a.dll": "a"})
+	lower := mod(t, l, "lower", map[string]string{"SPT/user/mods/case/b.dll": "b"})
+	independent := mod(t, l, "independent", map[string]string{"BepInEx/plugins/Independent/c.dll": "c"})
+	report, err := Sync(context.Background(), l, []models.Mod{lower, independent, upper}, nil)
+	if err != nil {
+		t.Fatalf("Sync() error = %v, want mapped partial conflict report", err)
+	}
+	if len(report.Failures) != 2 || report.Failures[0].ModID != "lower" || report.Failures[1].ModID != "upper" || report.Deployed != 1 {
+		t.Fatalf("report = %+v, want both mapped alias owners failed and independent deployed", report)
+	}
+	absent(t, filepath.Join(l.GameRoot, "SPT_Runtime/user/mods/Case"))
+	content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/Independent/c.dll"), "c")
+	state, err := LoadState(l)
+	must(t, err)
+	if len(state.Artifacts) != 1 || state.Artifacts[0].Source != filepath.Join("mods", "independent", "BepInEx", "plugins", "Independent", "c.dll") {
+		t.Fatalf("deployment state = %+v, want only independent artifact", state.Artifacts)
 	}
 }
