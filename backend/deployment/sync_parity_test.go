@@ -47,7 +47,7 @@ func TestPublicPlanAndSyncUseMatchingLegacyTargetRules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := fixture(t)
-			if tc.caseDistinct && (fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) || fixtureFilesystemCaseInsensitive(t, l.GameRoot)) {
+			if tc.caseDistinct && !tc.wantError && (fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) || fixtureFilesystemCaseInsensitive(t, l.GameRoot)) {
 				t.Skip("case-distinct source-claim fixture requires case-sensitive source and game filesystems")
 			}
 			mods := []models.Mod{
@@ -219,7 +219,7 @@ func TestInterruptedAuthenticatedSyncRecoversBeforeClaimConflict(t *testing.T) {
 	if fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) {
 		t.Skip("source-claim fixture requires distinct case-variant source paths")
 	}
-	owner := mod(t, l, "owner", map[string]string{"BepInEx/plugins/Case/a.dll": "payload"})
+	owner := mod(t, l, "a", map[string]string{"BepInEx/plugins/Case/a.dll": "payload"})
 	killSyncChildAt(t, l, "pre-publication")
 	stateBefore, err := os.ReadFile(l.Paths().Deployment)
 	if err != nil && !os.IsNotExist(err) {
