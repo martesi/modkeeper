@@ -13,10 +13,11 @@ import (
 
 func TestPublicPlanAndSyncUseMatchingLegacyTargetRules(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		plan      func(Layout, []models.Mod) error
-		sync      func(Layout, []models.Mod) error
-		wantError bool
+		name         string
+		plan         func(Layout, []models.Mod) error
+		sync         func(Layout, []models.Mod) error
+		wantError    bool
+		caseDistinct bool
 	}{
 		{
 			name: "copy-first defaults to Windows",
@@ -40,11 +41,15 @@ func TestPublicPlanAndSyncUseMatchingLegacyTargetRules(t *testing.T) {
 				_, err := SyncWithMethod(context.Background(), l, mods, models.DeploymentMethodCopy, nil)
 				return err
 			},
-			wantError: false,
+			wantError:    false,
+			caseDistinct: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := fixture(t)
+			if tc.caseDistinct && (fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) || fixtureFilesystemCaseInsensitive(t, l.GameRoot)) {
+				t.Skip("case-distinct source-claim fixture requires case-sensitive source and game filesystems")
+			}
 			mods := []models.Mod{
 				mod(t, l, "upper", map[string]string{"BepInEx/plugins/Shared/a.dll": "a"}),
 				mod(t, l, "lower", map[string]string{"BepInEx/plugins/shared/b.dll": "b"}),
@@ -187,6 +192,9 @@ func TestSyncSourceClaimConflictPreservesExactPathLinks(t *testing.T) {
 
 func TestSyncMixedSameAndCrossModClaimsFailBeforeMutation(t *testing.T) {
 	l := fixture(t)
+	if fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) || fixtureFilesystemCaseInsensitive(t, l.GameRoot) {
+		t.Skip("mixed source-claim fixture requires case-sensitive source and game filesystems")
+	}
 	one := mod(t, l, "one", map[string]string{
 		"BepInEx/plugins/Shared/a.dll": "a",
 		"BepInEx/plugins/shared/b.dll": "b",
