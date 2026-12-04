@@ -212,18 +212,21 @@ func claimConflicts(claims []sourceClaim, targets ...models.TargetRuntime) (map[
 		}
 		mark := func(entries []sourceClaim, path string) {
 			ids := map[string]bool{}
+			counts := map[string]int{}
 			for _, entry := range entries {
 				ids[entry.ModID] = true
+				counts[entry.ModID]++
 			}
-			if len(ids) < 2 {
-				if len(entries) > 1 && (operationPath == "" || path < operationPath) {
+			for _, count := range counts {
+				if count > 1 && (operationPath == "" || path < operationPath) {
 					operationPath = path
 				}
-				return
 			}
 			for id := range ids {
-				if byMod[id] == "" || path < byMod[id] {
-					byMod[id] = path
+				for other := range ids {
+					if id != other && (byMod[id] == "" || path < byMod[id]) {
+						byMod[id] = path
+					}
 				}
 			}
 		}

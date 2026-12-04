@@ -40,6 +40,24 @@ func TestClaimConflictsWindowsDirectoryPrefixes(t *testing.T) {
 			wantOpPath: "Case",
 		},
 		{
+			name: "mixed complete file claim",
+			claims: []sourceClaim{
+				{ModID: "one", Relative: "Shared/file", Target: "Shared/file"},
+				{ModID: "one", Relative: "Shared/file", Target: "Shared/file"},
+				{ModID: "two", Relative: "Shared/file", Target: "Shared/file"},
+			},
+			wantMods: 2, wantOpPath: "Shared/file",
+		},
+		{
+			name: "mixed file and ancestor claim",
+			claims: []sourceClaim{
+				{ModID: "one", Relative: "Shared", Target: "Shared"},
+				{ModID: "one", Relative: "Shared", Target: "Shared"},
+				{ModID: "two", Relative: "Shared/child", Target: "Shared/child"},
+			},
+			wantMods: 2, wantOpPath: "Shared",
+		},
+		{
 			name: "exact shared parent",
 			claims: []sourceClaim{
 				{ModID: "one", Relative: "Case/a", Target: "Case/a"},
