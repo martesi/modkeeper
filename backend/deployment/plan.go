@@ -59,22 +59,26 @@ func Plan(mods []models.Mod, l Layout) (DeploymentPlan, error) {
 }
 
 func PlanWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod) (DeploymentPlan, error) {
-	return planWithMethod(mods, l, method, probeSymlinkConsumer)
+	return planWithMethod(mods, l, method, probeSymlinkConsumer, "")
 }
 
 func PlanWithPolicy(mods []models.Mod, l Layout, policy models.DeploymentPolicy) (DeploymentPlan, error) {
 	if !policy.Valid() {
 		return DeploymentPlan{}, models.Fail(models.ParseError, "invalid deployment policy")
 	}
-	plan, err := planWithMethod(mods, l, policy.DeploymentMethod, probeSymlinkConsumer)
+	plan, err := planWithMethod(mods, l, policy.DeploymentMethod, probeSymlinkConsumer, policy.TargetRuntime)
 	plan.TargetRuntime = policy.TargetRuntime
 	return plan, err
 }
 
-func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod, probeLink func(Layout) error) (DeploymentPlan, error) {
+func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod, probeLink func(Layout) error, targets ...models.TargetRuntime) (DeploymentPlan, error) {
+	var target models.TargetRuntime
+	if len(targets) > 0 {
+		target = targets[0]
+	}
 	switch method {
 	case models.DeploymentMethodCopy:
-		plan, err := PlanWithKinds(mods, l, linker.Copy, linker.Copy)
+		plan, err := planWithKindsTarget(mods, l, linker.Copy, linker.Copy, target)
 		plan.Method = method
 		return plan, err
 	case models.DeploymentMethodLink:
@@ -89,11 +93,17 @@ func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod,
 			}
 			return DeploymentPlan{}, ioError(err)
 		}
-		plan, err := PlanWithKinds(mods, l, linker.Symlink, linker.Symlink)
+		plan, err := planWithKindsTarget(mods, l, linker.Symlink, linker.Symlink, target)
 		plan.Method = method
 		return plan, err
 	case models.DeploymentMethodCopyFirst:
-		return Plan(mods, l)
+		file, directory, err := probeMethods(l)
+		if err != nil {
+			return DeploymentPlan{}, ioError(err)
+		}
+		plan, err := planWithKindsTarget(mods, l, file, directory, target)
+		plan.Method = models.DeploymentMethodCopyFirst
+		return plan, err
 	default:
 		return DeploymentPlan{}, invalid(l, fmt.Sprintf("unknown deployment method %q", method))
 	}
@@ -145,38 +155,6 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 			rel = pathKey(rel)
 			files[mod.ID] = append(files[mod.ID], rel)
 			claims = append(claims, sourceClaim{ModID: mod.ID, Relative: rel, Target: targetPath(l, rel)})
-			// A source directory symlink is deployed as one directory artifact.
-			// Claim its visible files as well, before that artifact collapses the
-			// tree, so aliases cannot hide collisions between mods. This bounded
-			// pass does not resolve nested source links, empty directories,
-			// destination aliases, or concurrent source changes.
-			if d.Type()&os.ModeSymlink != 0 {
-				info, statErr := os.Stat(path)
-				if statErr == nil && info.IsDir() {
-					resolved, resolveErr := filepath.EvalSymlinks(path)
-					if resolveErr != nil {
-						return resolveErr
-					}
-					statErr = filepath.WalkDir(resolved, func(child string, entry fs.DirEntry, walkErr error) error {
-						if walkErr != nil {
-							return walkErr
-						}
-						if entry.IsDir() || child == path {
-							return nil
-						}
-						inside, relErr := filepath.Rel(resolved, child)
-						if relErr != nil {
-							return relErr
-						}
-						childRel := pathKey(filepath.Join(rel, inside))
-						claims = append(claims, sourceClaim{ModID: mod.ID, Relative: childRel, Target: targetPath(l, childRel)})
-						return nil
-					})
-				}
-				if statErr != nil && !os.IsNotExist(statErr) {
-					return statErr
-				}
-			}
 			for _, p := range ancestors(rel) {
 				add(p, mod.ID)
 			}
@@ -189,9 +167,9 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 	return claims, owners, files, nil
 }
 
-func claimKey(p string) string {
+func claimKey(p string, windows bool) string {
 	p = pathKey(p)
-	if runtime.GOOS == "windows" {
+	if windows {
 		parts := strings.Split(filepath.ToSlash(p), "/")
 		for i := range parts {
 			parts[i] = strings.ToLower(parts[i])
@@ -201,7 +179,12 @@ func claimKey(p string) string {
 	return p
 }
 
-func claimConflicts(claims []sourceClaim) (map[string]string, string) {
+func claimConflicts(claims []sourceClaim, targets ...models.TargetRuntime) (map[string]string, string) {
+	var target models.TargetRuntime
+	if len(targets) > 0 {
+		target = targets[0]
+	}
+	windows := runtime.GOOS == "windows" || target == models.TargetWindows
 	byMod := map[string]string{}
 	var operationPath string
 	check := func(target bool) {
@@ -211,17 +194,8 @@ func claimConflicts(claims []sourceClaim) (map[string]string, string) {
 			if target {
 				p = claim.Target
 			}
-			key := claimKey(p)
-			duplicate := false
-			for _, existing := range index[key] {
-				if existing.ModID == claim.ModID && claimKey(existing.Relative) == claimKey(claim.Relative) {
-					duplicate = true
-					break
-				}
-			}
-			if !duplicate {
-				index[key] = append(index[key], claim)
-			}
+			key := claimKey(p, windows)
+			index[key] = append(index[key], claim)
 		}
 		mark := func(entries []sourceClaim, path string) {
 			ids := map[string]bool{}
@@ -249,7 +223,7 @@ func claimConflicts(claims []sourceClaim) (map[string]string, string) {
 				mark(entries, p)
 			}
 			for _, parent := range ancestors(filepath.FromSlash(key))[1:] {
-				if ancestors := index[claimKey(parent)]; len(ancestors) > 0 {
+				if ancestors := index[claimKey(parent, windows)]; len(ancestors) > 0 {
 					p := entries[0].Relative
 					if target {
 						p = entries[0].Target
@@ -266,6 +240,10 @@ func claimConflicts(claims []sourceClaim) (map[string]string, string) {
 
 // PlanWithKinds supports the link fallback and deterministic capability tests.
 func PlanWithKinds(mods []models.Mod, l Layout, fileKind, dirKind linker.ArtifactKind) (DeploymentPlan, error) {
+	return planWithKindsTarget(mods, l, fileKind, dirKind, "")
+}
+
+func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.ArtifactKind, target models.TargetRuntime) (DeploymentPlan, error) {
 	state, e := LoadState(l)
 	if e != nil {
 		return DeploymentPlan{}, e
@@ -274,7 +252,7 @@ func PlanWithKinds(mods []models.Mod, l Layout, fileKind, dirKind linker.Artifac
 	if e != nil {
 		return DeploymentPlan{}, e
 	}
-	conflicts, operationConflict := claimConflicts(claims)
+	conflicts, operationConflict := claimConflicts(claims, target)
 	if operationConflict != "" {
 		return DeploymentPlan{}, collision(operationConflict)
 	}
