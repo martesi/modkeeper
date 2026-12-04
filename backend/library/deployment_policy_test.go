@@ -274,16 +274,37 @@ func TestLibrarySyncModsUsesPersistedDeploymentPolicy(t *testing.T) {
 				if err := os.WriteFile(source, []byte("sentinel"), 0644); err != nil {
 					t.Fatal(err)
 				}
+				if err := service.active.Persist(); err != nil {
+					t.Fatalf("persist fixture mod: %v", err)
+				}
 				unrelated := filepath.Join(env.GameRoot, "user-owned.txt")
 				if err := os.WriteFile(unrelated, []byte("keep"), 0644); err != nil {
 					t.Fatal(err)
 				}
-				var events []models.WorkspaceEvent
-				service.SetEventSenders(nil, func(event models.WorkspaceEvent) error { events = append(events, event); return nil })
-				if _, err := service.SyncMods(models.SyncModsInput{TaskID: "selected-policy-sync", LibraryID: id}, nil); err != nil {
+				restarted, err := New(filepath.Join(env.Root, "config.toml"))
+				if err != nil {
 					t.Fatal(err)
 				}
-				service.Wait()
+				if err := restarted.Start(); err != nil {
+					t.Fatal(err)
+				}
+				if err := restarted.WaitForInitialLoad(); err != nil {
+					t.Fatal(err)
+				}
+				if restarted.active == nil || restarted.active.manifest.TargetRuntime != target || restarted.active.manifest.DeploymentMethod != method {
+					t.Fatalf("restarted policy = %+v", restarted.active)
+				}
+				restarted.Inspector = process.Fake{}
+				var events []models.WorkspaceEvent
+				restarted.SetEventSenders(nil, func(event models.WorkspaceEvent) error { events = append(events, event); return nil })
+				accepted, err := restarted.SyncMods(models.SyncModsInput{TaskID: "selected-policy-sync", LibraryID: id}, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if accepted == nil || !accepted.Accepted {
+					t.Fatalf("sync acceptance = %+v", accepted)
+				}
+				restarted.Wait()
 				if len(events) != 1 || events[0].Type != models.WorkspaceEventSyncCompleted || events[0].TaskID != "selected-policy-sync" || events[0].LibraryID != id || events[0].Status != models.SyncSuccess || events[0].Cause != "" {
 					t.Fatalf("sync terminal event = %+v", events)
 				}
