@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/martes/modkeeper/backend/deployment"
+	"github.com/martes/modkeeper/backend/linker"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/process"
 	"github.com/martes/modkeeper/backend/testenv"
@@ -298,9 +299,9 @@ func TestLibrarySyncModsUsesPersistedDeploymentPolicy(t *testing.T) {
 					t.Fatalf("unrelated file = %q, %v", contents, err)
 				}
 				state, err := deployment.LoadState(deployment.Layout{LibraryRoot: env.LibraryRoot, GameRoot: env.GameRoot})
-				wantKind := "copy"
+				wantKind := linker.Copy
 				if method == models.DeploymentMethodLink {
-					wantKind = "symlink"
+					wantKind = linker.Symlink
 				}
 				if err != nil || state.Method != method || state.TargetRuntime != target || len(state.Artifacts) == 0 || state.Artifacts[0].Kind != wantKind {
 					t.Fatalf("deployment state = %+v, %v", state, err)
