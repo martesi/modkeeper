@@ -54,13 +54,17 @@ func Plan(mods []models.Mod, l Layout) (DeploymentPlan, error) {
 	if err != nil {
 		return DeploymentPlan{}, ioError(err)
 	}
-	plan, err := PlanWithKinds(mods, l, file, directory)
+	plan, err := planWithKindsTarget(mods, l, file, directory, models.TargetWindows)
 	plan.Method = models.DeploymentMethodCopyFirst
 	return plan, err
 }
 
 func PlanWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod) (DeploymentPlan, error) {
-	return planWithMethod(mods, l, method, probeSymlinkConsumer, "")
+	target := models.TargetWindows
+	if method != models.DeploymentMethodCopyFirst {
+		target = models.TargetLinux
+	}
+	return planWithMethod(mods, l, method, probeSymlinkConsumer, target)
 }
 
 func PlanWithPolicy(mods []models.Mod, l Layout, policy models.DeploymentPolicy) (DeploymentPlan, error) {

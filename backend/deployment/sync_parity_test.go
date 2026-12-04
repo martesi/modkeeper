@@ -11,6 +11,58 @@ import (
 	"github.com/martes/modkeeper/backend/models"
 )
 
+func TestPublicPlanAndSyncUseMatchingLegacyTargetRules(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		plan      func(Layout, []models.Mod) error
+		sync      func(Layout, []models.Mod) error
+		wantError bool
+	}{
+		{
+			name: "copy-first defaults to Windows",
+			plan: func(l Layout, mods []models.Mod) error {
+				_, err := Plan(mods, l)
+				return err
+			},
+			sync: func(l Layout, mods []models.Mod) error {
+				_, err := Sync(context.Background(), l, mods, nil)
+				return err
+			},
+			wantError: true,
+		},
+		{
+			name: "explicit Copy defaults to Linux",
+			plan: func(l Layout, mods []models.Mod) error {
+				_, err := PlanWithMethod(mods, l, models.DeploymentMethodCopy)
+				return err
+			},
+			sync: func(l Layout, mods []models.Mod) error {
+				_, err := SyncWithMethod(context.Background(), l, mods, models.DeploymentMethodCopy, nil)
+				return err
+			},
+			wantError: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := fixture(t)
+			mods := []models.Mod{
+				mod(t, l, "upper", map[string]string{"BepInEx/plugins/Shared/a.dll": "a"}),
+				mod(t, l, "lower", map[string]string{"BepInEx/plugins/shared/b.dll": "b"}),
+			}
+			planErr := tc.plan(l, mods)
+			syncErr := tc.sync(l, mods)
+			if tc.wantError {
+				code(t, planErr, models.FileCollision)
+				code(t, syncErr, models.FileCollision)
+				return
+			}
+			if planErr != nil || syncErr != nil {
+				t.Fatalf("Plan error = %v, Sync error = %v; want both to accept Linux case-distinct paths", planErr, syncErr)
+			}
+		})
+	}
+}
+
 func TestSyncConflictPreservesAuthenticatedOwnedDirectoryLinkAndState(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("native Linux symlink fixture")
