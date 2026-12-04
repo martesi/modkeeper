@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -172,11 +173,23 @@ func claimKey(p string, windows bool) string {
 	if windows {
 		parts := strings.Split(filepath.ToSlash(p), "/")
 		for i := range parts {
-			parts[i] = strings.ToLower(parts[i])
+			parts[i] = simpleFold(parts[i])
 		}
 		return strings.Join(parts, "/")
 	}
 	return p
+}
+
+func simpleFold(s string) string {
+	return strings.Map(func(r rune) rune {
+		min := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			if next < min {
+				min = next
+			}
+		}
+		return min
+	}, s)
 }
 
 func claimConflicts(claims []sourceClaim, targets ...models.TargetRuntime) (map[string]string, string) {
@@ -214,21 +227,83 @@ func claimConflicts(claims []sourceClaim, targets ...models.TargetRuntime) (map[
 				}
 			}
 		}
-		for key, entries := range index {
-			if len(entries) > 1 {
-				p := entries[0].Relative
-				if target {
-					p = entries[0].Target
+		for _, key := range sortedKeys(index) {
+			entries := index[key]
+			claimPath := func(entries []sourceClaim) string {
+				path := ""
+				for _, entry := range entries {
+					p := entry.Relative
+					if target {
+						p = entry.Target
+					}
+					if path == "" || p < path {
+						path = p
+					}
 				}
-				mark(entries, p)
+				return path
+			}
+			if len(entries) > 1 {
+				mark(entries, claimPath(entries))
 			}
 			for _, parent := range ancestors(filepath.FromSlash(key))[1:] {
 				if ancestors := index[claimKey(parent, windows)]; len(ancestors) > 0 {
-					p := entries[0].Relative
-					if target {
-						p = entries[0].Target
+					combined := append(append([]sourceClaim{}, entries...), ancestors...)
+					mark(combined, claimPath(combined))
+				}
+			}
+		}
+		// Distinct spellings of a proper directory prefix alias on Windows, even
+		// when the complete file claims differ. Exact shared directory spelling
+		// remains valid. Track spelling per component prefix to catch mixed-mod
+		// and same-mod aliases alike.
+		prefixes := map[string]map[string]map[string]bool{}
+		for _, claim := range claims {
+			p := claim.Relative
+			if target {
+				p = claim.Target
+			}
+			parts := strings.Split(filepath.ToSlash(pathKey(p)), "/")
+			for i := 1; i < len(parts); i++ {
+				raw := strings.Join(parts[:i], "/")
+				key := claimKey(raw, windows)
+				if prefixes[key] == nil {
+					prefixes[key] = map[string]map[string]bool{}
+				}
+				if prefixes[key][raw] == nil {
+					prefixes[key][raw] = map[string]bool{}
+				}
+				prefixes[key][raw][claim.ModID] = true
+			}
+		}
+		for _, spellings := range prefixes {
+			if len(spellings) < 2 {
+				continue
+			}
+			spellingsSorted := make([]string, 0, len(spellings))
+			for spelling := range spellings {
+				spellingsSorted = append(spellingsSorted, spelling)
+			}
+			sort.Strings(spellingsSorted)
+			for i := 0; i < len(spellingsSorted); i++ {
+				for j := i + 1; j < len(spellingsSorted); j++ {
+					left, right := spellingsSorted[i], spellingsSorted[j]
+					for id := range spellings[left] {
+						if spellings[right][id] {
+							if operationPath == "" || left < operationPath {
+								operationPath = left
+							}
+						}
 					}
-					mark(append(append([]sourceClaim{}, entries...), ancestors...), p)
+					for id := range spellings[left] {
+						for other := range spellings[right] {
+							if id != other && (byMod[id] == "" || left < byMod[id]) {
+								byMod[id] = left
+							}
+							if id != other && (byMod[other] == "" || left < byMod[other]) {
+								byMod[other] = left
+							}
+						}
+					}
 				}
 			}
 		}
