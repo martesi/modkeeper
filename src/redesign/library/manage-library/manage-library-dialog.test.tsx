@@ -128,6 +128,88 @@ test('policy selectors do not depend on host runtime detection', async () => {
   expect(selects[1]?.disabled).toBe(false)
 })
 
+test.each([
+  ['windows', 'copy', 'Copy'],
+  ['windows', 'link', 'Symbolic link'],
+  ['linux', 'copy', 'Copy'],
+  ['linux', 'link', 'Symbolic link'],
+] as const)(
+  'saves %s target with explicit %s deployment choice',
+  async (target, method, label) => {
+    const workspace = structuredClone(getMockWorkspace())
+    const active = workspace.libraries.find(
+      (entry) => 'id' in entry && entry.id === workspace.activeLibraryId,
+    )
+    expect(active && 'id' in active).toBe(true)
+    if (!active || !('id' in active)) return
+    active.hostRuntime = 'unknown'
+    active.targetRuntime = 'windows'
+    active.deploymentMethod = 'copy-first'
+    setMockWorkspace(workspace)
+    await renderWorkspace(workspace)
+
+    let submitted:
+      | { libraryId: string; targetRuntime: string; deploymentMethod: string }
+      | undefined
+    const uninstall = installWailsMock({
+      commands: {
+        setDeploymentPolicy: (input: any) => {
+          submitted = input
+          const saved = structuredClone(workspace)
+          const entry = saved.libraries.find(
+            (item) => 'id' in item && item.id === input.libraryId,
+          )
+          if (entry && 'id' in entry) {
+            entry.targetRuntime = input.targetRuntime
+            entry.deploymentMethod = input.deploymentMethod
+            entry.deployStale = true
+          }
+          return saved
+        },
+      },
+    })
+    const choose = async (index: number, optionName: string) => {
+      const selector =
+        document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')[
+          index
+        ]
+      await act(async () => {
+        selector?.focus()
+        selector?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+        )
+      })
+      await act(async () => {
+        Array.from(
+          document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+        )
+          .find((option) => option.textContent?.includes(optionName))
+          ?.click()
+      })
+    }
+    await choose(0, target === 'windows' ? 'Windows' : 'Linux')
+    await choose(1, label)
+    const save = Array.from(document.body.querySelectorAll('button')).find(
+      (button) => button.textContent?.includes('Save deployment policy'),
+    )
+    expect(save?.disabled).toBe(false)
+    await act(async () => save?.click())
+    expect(submitted).toEqual({
+      libraryId: active.id,
+      targetRuntime: target,
+      deploymentMethod: method,
+    })
+    const selectors =
+      document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')
+    expect(selectors[0]?.textContent).toContain(
+      target === 'windows' ? 'Windows' : 'Linux',
+    )
+    expect(selectors[1]?.textContent).toContain(label)
+    expect(save?.disabled).toBe(true)
+    uninstall()
+  },
+)
+
 test('disables policy controls while the active library has a pending task', async () => {
   const workspace = structuredClone(getMockWorkspace())
   const active = workspace.libraries.find(
