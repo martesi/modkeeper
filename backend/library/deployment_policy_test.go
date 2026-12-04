@@ -265,7 +265,7 @@ func TestLibrarySyncModsUsesPersistedDeploymentPolicy(t *testing.T) {
 				if err != nil || reopened.manifest.TargetRuntime != target || reopened.manifest.DeploymentMethod != method {
 					t.Fatalf("reopened policy = %+v, %v", reopened, err)
 				}
-				mod := models.Mod{ID: "fixture", Enabled: true, Type: models.ModTypeServer}
+				mod := models.Mod{ID: "fixture", Enabled: true, Type: models.ModTypeServer, Source: models.ModSourceLocal}
 				service.active.manifest.Mods[mod.ID] = mod
 				source := filepath.Join(service.active.ModsDir, mod.ID, "SPT", "user", "mods", "Sentinel", "content.txt")
 				if err := os.MkdirAll(filepath.Dir(source), 0755); err != nil {

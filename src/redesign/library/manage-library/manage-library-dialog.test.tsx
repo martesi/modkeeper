@@ -205,7 +205,10 @@ test.each([
       target === 'windows' ? 'Windows' : 'Linux',
     )
     expect(selectors[1]?.textContent).toContain(label)
-    expect(save?.disabled).toBe(true)
+    const savedButton = Array.from(
+      document.body.querySelectorAll('button'),
+    ).find((button) => button.textContent?.includes('Save deployment policy'))
+    expect(savedButton?.disabled).toBe(true)
     uninstall()
   },
 )
