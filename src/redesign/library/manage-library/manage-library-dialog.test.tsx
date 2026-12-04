@@ -6,10 +6,10 @@ import { afterAll, afterEach, beforeEach, expect, test } from 'vitest'
 import {
   libraryWorkspaceAtom,
   pendingTasksAtom,
+  taskResultAtom,
 } from '../../state/library-state'
 import { getMockWorkspace, setMockWorkspace } from '../../data/example-data'
 import { installWailsMock } from '@/wails/mock'
-import type { WorkspaceEvent } from '../../data/redesign-types'
 import { handleWorkspaceEvent } from '../../app/redesign-initializers'
 import { clearTaskHistory } from '../../data/task-history'
 const browserWindow = new Window()
@@ -46,6 +46,7 @@ let container: HTMLDivElement
 let store: ReturnType<typeof getDefaultStore>
 let previousMockWorkspace = getMockWorkspace()
 let syncTaskSequence = 0
+let trackedTask: { taskId: string; libraryId: string } | null = null
 
 beforeEach(async () => {
   previousMockWorkspace = structuredClone(getMockWorkspace())
@@ -81,9 +82,31 @@ afterEach(async () => {
   } finally {
     root = null
     try {
-      store.set(libraryWorkspaceAtom, null)
-      store.set(pendingTasksAtom, [])
-      clearTaskHistory()
+      try {
+        if (trackedTask) {
+          store.set(pendingTasksAtom, [])
+          handleWorkspaceEvent({
+            type: 'sync_completed',
+            taskId: trackedTask.taskId,
+            libraryId: trackedTask.libraryId,
+            failures: [],
+            status: 'success',
+            workspace: getMockWorkspace(),
+          })
+        }
+      } finally {
+        try {
+          store.set(pendingTasksAtom, [])
+          store.set(taskResultAtom, null)
+          clearTaskHistory()
+        } finally {
+          try {
+            store.set(libraryWorkspaceAtom, null)
+          } finally {
+            trackedTask = null
+          }
+        }
+      }
     } finally {
       try {
         setMockWorkspace(previousMockWorkspace)
@@ -184,32 +207,32 @@ test.each([
         },
       },
     })
-    const choose = async (index: number, optionName: string) => {
-      const selector =
-        document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')[
-          index
-        ]
-      await act(async () => {
-        selector?.focus()
-        selector?.dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
-        )
-      })
-      await act(async () => {
-        Array.from(
-          document.body.querySelectorAll<HTMLElement>('[role="option"]'),
-        )
-          .find((option) => option.textContent?.includes(optionName))
-          ?.click()
-      })
-    }
-    await choose(0, target === 'windows' ? 'Windows' : 'Linux')
-    await choose(1, label)
-    const save = Array.from(document.body.querySelectorAll('button')).find(
-      (button) => button.textContent?.includes('Save deployment policy'),
-    )
-    expect(save?.disabled).toBe(false)
     try {
+      const choose = async (index: number, optionName: string) => {
+        const selector =
+          document.body.querySelectorAll<HTMLButtonElement>(
+            '[role="combobox"]',
+          )[index]
+        await act(async () => {
+          selector?.focus()
+          selector?.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+          )
+        })
+        await act(async () => {
+          Array.from(
+            document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+          )
+            .find((option) => option.textContent?.includes(optionName))
+            ?.click()
+        })
+      }
+      await choose(0, target === 'windows' ? 'Windows' : 'Linux')
+      await choose(1, label)
+      const save = Array.from(document.body.querySelectorAll('button')).find(
+        (button) => button.textContent?.includes('Save deployment policy'),
+      )
+      expect(save?.disabled).toBe(false)
       await act(async () => save?.click())
       expect(submitted).toEqual({
         libraryId: active.id,
@@ -264,25 +287,29 @@ test('target-only save retains legacy copy-first and explicit choices cannot res
       },
     },
   })
-  const openOptions = async () => {
-    const method =
-      document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')[1]
-    await act(async () => {
-      method?.focus()
-      method?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
-      )
-    })
-  }
-  const choose = async (label: string) => {
-    await openOptions()
-    await act(async () => {
-      Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
-        .find((option) => option.textContent?.includes(label))
-        ?.click()
-    })
-  }
   try {
+    const openOptions = async () => {
+      const method =
+        document.body.querySelectorAll<HTMLButtonElement>(
+          '[role="combobox"]',
+        )[1]
+      await act(async () => {
+        method?.focus()
+        method?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+        )
+      })
+    }
+    const choose = async (label: string) => {
+      await openOptions()
+      await act(async () => {
+        Array.from(
+          document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+        )
+          .find((option) => option.textContent?.includes(label))
+          ?.click()
+      })
+    }
     const runtime =
       document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')[0]
     await act(async () => {
@@ -344,6 +371,7 @@ test('disables policy controls while the active library has a pending task', asy
   setMockWorkspace(workspace)
   await renderWorkspace(workspace)
   const taskId = `sync-in-flight-${++syncTaskSequence}`
+  trackedTask = { taskId, libraryId: active.id }
   await act(async () =>
     store.set(pendingTasksAtom, [
       {
@@ -363,14 +391,6 @@ test('disables policy controls while the active library has a pending task', asy
     document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')
   expect(selects[0]?.disabled).toBe(true)
   expect(selects[1]?.disabled).toBe(true)
-  handleWorkspaceEvent({
-    type: 'sync_completed',
-    taskId,
-    libraryId: active.id,
-    failures: [],
-    status: 'success',
-    workspace: workspace,
-  } as WorkspaceEvent)
 })
 
 test('shows recovery-required controls after a post-replacement policy failure', async () => {
