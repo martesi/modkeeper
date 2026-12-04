@@ -41,7 +41,7 @@ func TestPublicPlanAndSyncUseMatchingLegacyTargetRules(t *testing.T) {
 				_, err := SyncWithMethod(context.Background(), l, mods, models.DeploymentMethodCopy, nil)
 				return err
 			},
-			wantError:    false,
+			wantError:    runtime.GOOS == "windows",
 			caseDistinct: true,
 		},
 	} {

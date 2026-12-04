@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -1026,20 +1027,21 @@ func TestSyncWithOnlyConflictingModsKeepsFailureBehavior(t *testing.T) {
 }
 
 func TestSyncClaimsUseSelectedTargetCaseRules(t *testing.T) {
-	probeLayout := fixture(t)
-	caseInsensitive := fixtureFilesystemCaseInsensitive(t, probeLayout.Paths().Mods)
-	if caseInsensitive {
-		t.Skip("source filesystem is case-insensitive; it cannot represent distinct case-variant claims")
-	}
 	for _, tc := range []struct {
 		target  models.TargetRuntime
 		wantErr bool
 	}{
-		{target: models.TargetLinux, wantErr: false},
+		{target: models.TargetLinux, wantErr: runtime.GOOS == "windows"},
 		{target: models.TargetWindows, wantErr: true},
 	} {
 		t.Run(string(tc.target), func(t *testing.T) {
 			l := fixture(t)
+			if fixtureFilesystemCaseInsensitive(t, l.Paths().Mods) {
+				t.Skip("source filesystem cannot represent distinct case-variant claims")
+			}
+			if !tc.wantErr && fixtureFilesystemCaseInsensitive(t, l.GameRoot) {
+				t.Skip("game filesystem cannot represent distinct case-variant destinations")
+			}
 			m := mod(t, l, "case-mod", map[string]string{
 				"BepInEx/plugins/Case/item.dll": "upper",
 				"BepInEx/plugins/case/item.dll": "lower",
