@@ -9,6 +9,9 @@ import {
 } from '../../state/library-state'
 import { getMockWorkspace, setMockWorkspace } from '../../data/example-data'
 import { installWailsMock } from '@/wails/mock'
+import type { WorkspaceEvent } from '../../data/redesign-types'
+import { handleWorkspaceEvent } from '../../app/redesign-initializers'
+import { clearTaskHistory } from '../../data/task-history'
 const browserWindow = new Window()
 const originalGlobals = new Map<string, PropertyDescriptor | undefined>()
 for (const [name, value] of Object.entries({
@@ -42,6 +45,7 @@ let root: Root | null = null
 let container: HTMLDivElement
 let store: ReturnType<typeof getDefaultStore>
 let previousMockWorkspace = getMockWorkspace()
+let syncTaskSequence = 0
 
 beforeEach(async () => {
   previousMockWorkspace = structuredClone(getMockWorkspace())
@@ -72,12 +76,22 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  await act(async () => root?.unmount())
-  root = null
-  setMockWorkspace(previousMockWorkspace)
-  store.set(libraryWorkspaceAtom, null)
-  store.set(pendingTasksAtom, [])
-  document.body.replaceChildren()
+  try {
+    await act(async () => root?.unmount())
+  } finally {
+    root = null
+    try {
+      store.set(libraryWorkspaceAtom, null)
+      store.set(pendingTasksAtom, [])
+      clearTaskHistory()
+    } finally {
+      try {
+        setMockWorkspace(previousMockWorkspace)
+      } finally {
+        document.body.replaceChildren()
+      }
+    }
+  }
 })
 
 async function renderWorkspace(workspace: ReturnType<typeof getMockWorkspace>) {
@@ -195,23 +209,26 @@ test.each([
       (button) => button.textContent?.includes('Save deployment policy'),
     )
     expect(save?.disabled).toBe(false)
-    await act(async () => save?.click())
-    expect(submitted).toEqual({
-      libraryId: active.id,
-      targetRuntime: target,
-      deploymentMethod: method,
-    })
-    const selectors =
-      document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')
-    expect(selectors[0]?.textContent).toContain(
-      target === 'windows' ? 'Windows' : 'Linux',
-    )
-    expect(selectors[1]?.textContent).toContain(label)
-    const savedButton = Array.from(
-      document.body.querySelectorAll('button'),
-    ).find((button) => button.textContent?.includes('Save deployment policy'))
-    expect(savedButton?.disabled).toBe(true)
-    uninstall()
+    try {
+      await act(async () => save?.click())
+      expect(submitted).toEqual({
+        libraryId: active.id,
+        targetRuntime: target,
+        deploymentMethod: method,
+      })
+      const selectors =
+        document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')
+      expect(selectors[0]?.textContent).toContain(
+        target === 'windows' ? 'Windows' : 'Linux',
+      )
+      expect(selectors[1]?.textContent).toContain(label)
+      const savedButton = Array.from(
+        document.body.querySelectorAll('button'),
+      ).find((button) => button.textContent?.includes('Save deployment policy'))
+      expect(savedButton?.disabled).toBe(true)
+    } finally {
+      uninstall()
+    }
   },
 )
 
@@ -326,10 +343,11 @@ test('disables policy controls while the active library has a pending task', asy
   active.deploymentMethod = 'copy'
   setMockWorkspace(workspace)
   await renderWorkspace(workspace)
+  const taskId = `sync-in-flight-${++syncTaskSequence}`
   await act(async () =>
     store.set(pendingTasksAtom, [
       {
-        taskId: 'sync-in-flight',
+        taskId,
         libraryId: active.id,
         source: 'sync-button',
         operation: null,
@@ -345,6 +363,14 @@ test('disables policy controls while the active library has a pending task', asy
     document.body.querySelectorAll<HTMLButtonElement>('[role="combobox"]')
   expect(selects[0]?.disabled).toBe(true)
   expect(selects[1]?.disabled).toBe(true)
+  handleWorkspaceEvent({
+    type: 'sync_completed',
+    taskId,
+    libraryId: active.id,
+    failures: [],
+    status: 'success',
+    workspace: workspace,
+  } as WorkspaceEvent)
 })
 
 test('shows recovery-required controls after a post-replacement policy failure', async () => {
