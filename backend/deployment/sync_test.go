@@ -1013,6 +1013,33 @@ func TestSyncExcludesAllModsInMultipleAndMappedDestinationConflicts(t *testing.T
 	})
 }
 
+func TestSyncClaimsFilesVisibleThroughDirectorySourceLink(t *testing.T) {
+	l := fixture(t)
+	targetTree := filepath.Join(l.Paths().Mods, "a", "payload")
+	if err := os.MkdirAll(targetTree, 0755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(targetTree, "same.dll"), "from link")
+	if err := os.MkdirAll(filepath.Join(l.Paths().Mods, "a", "BepInEx", "plugins"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(targetTree, filepath.Join(l.Paths().Mods, "a", "BepInEx", "plugins", "Linked")); err != nil {
+		if os.IsPermission(err) || strings.Contains(strings.ToLower(err.Error()), "privilege") {
+			t.Skipf("directory symlinks unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+	a := models.Mod{ID: "a", Enabled: true}
+	b := mod(t, l, "b", map[string]string{"BepInEx/plugins/Linked/same.dll": "from other mod"})
+	report, err := SyncWithPolicy(context.Background(), l, []models.Mod{a, b}, models.DeploymentPolicy{TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy}, nil)
+	if err != nil || len(report.Failures) != 2 || report.Deployed != 0 {
+		t.Fatalf("report=%+v error=%v, want both conflicting mods excluded", report, err)
+	}
+	if _, err := os.Lstat(filepath.Join(l.GameRoot, "BepInEx/plugins/Linked")); !os.IsNotExist(err) {
+		t.Fatalf("conflicting destination was published: %v", err)
+	}
+}
+
 func TestSyncWithOnlyConflictingModsKeepsFailureBehavior(t *testing.T) {
 	l := fixture(t)
 	a := mod(t, l, "a", map[string]string{"BepInEx/plugins/Shared/a.dll": "a"})

@@ -145,6 +145,38 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 			rel = pathKey(rel)
 			files[mod.ID] = append(files[mod.ID], rel)
 			claims = append(claims, sourceClaim{ModID: mod.ID, Relative: rel, Target: targetPath(l, rel)})
+			// A source directory symlink is deployed as one directory artifact.
+			// Claim its visible files as well, before that artifact collapses the
+			// tree, so aliases cannot hide collisions between mods. This bounded
+			// pass does not resolve nested source links, empty directories,
+			// destination aliases, or concurrent source changes.
+			if d.Type()&os.ModeSymlink != 0 {
+				info, statErr := os.Stat(path)
+				if statErr == nil && info.IsDir() {
+					resolved, resolveErr := filepath.EvalSymlinks(path)
+					if resolveErr != nil {
+						return resolveErr
+					}
+					statErr = filepath.WalkDir(resolved, func(child string, entry fs.DirEntry, walkErr error) error {
+						if walkErr != nil {
+							return walkErr
+						}
+						if entry.IsDir() || child == path {
+							return nil
+						}
+						inside, relErr := filepath.Rel(resolved, child)
+						if relErr != nil {
+							return relErr
+						}
+						childRel := pathKey(filepath.Join(rel, inside))
+						claims = append(claims, sourceClaim{ModID: mod.ID, Relative: childRel, Target: targetPath(l, childRel)})
+						return nil
+					})
+				}
+				if statErr != nil && !os.IsNotExist(statErr) {
+					return statErr
+				}
+			}
 			for _, p := range ancestors(rel) {
 				add(p, mod.ID)
 			}
@@ -160,7 +192,11 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 func claimKey(p string) string {
 	p = pathKey(p)
 	if runtime.GOOS == "windows" {
-		return strings.ToLower(p)
+		parts := strings.Split(filepath.ToSlash(p), "/")
+		for i := range parts {
+			parts[i] = strings.ToLower(parts[i])
+		}
+		return strings.Join(parts, "/")
 	}
 	return p
 }
@@ -175,7 +211,17 @@ func claimConflicts(claims []sourceClaim) (map[string]string, string) {
 			if target {
 				p = claim.Target
 			}
-			index[claimKey(p)] = append(index[claimKey(p)], claim)
+			key := claimKey(p)
+			duplicate := false
+			for _, existing := range index[key] {
+				if existing.ModID == claim.ModID && claimKey(existing.Relative) == claimKey(claim.Relative) {
+					duplicate = true
+					break
+				}
+			}
+			if !duplicate {
+				index[key] = append(index[key], claim)
+			}
 		}
 		mark := func(entries []sourceClaim, path string) {
 			ids := map[string]bool{}
