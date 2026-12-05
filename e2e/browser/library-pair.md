@@ -3,10 +3,12 @@
 Run from the issue worktree after committing the revision under test. The
 runner compares the current revision with the published issue #40 migration
 snapshot `e58ae641d0fdf1417c87747313f1e8f27a97b407` and the Wails reference
-`afe5897`. It verifies that these commit objects exist, then builds archived
-source in a disposable scratch tree. It does not build in the caller checkout
-or install browser packages there. Worktree edits and untracked files are not
-included. It creates
+`afe5897`. Its pre-fix comparison restores only the exact pre-fix Library
+source blob in the archived snapshot; the tracked reverse patch and blob check
+pin that source. It does not require the historical commit or its ancestry.
+The runner verifies required commit objects, then builds archived source in a
+disposable scratch tree. It does not build in the caller checkout or install
+browser packages there. Worktree edits and untracked files are not included. It creates
 75 distinct archives, including one with a
 long name, installs them through the real MyGo server, and checks that all
 three servers read the same library. It also creates a separate active empty

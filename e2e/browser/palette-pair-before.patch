@@ -1,0 +1,284 @@
+diff --git a/uiapp/palette.go b/uiapp/palette.go
+index b12b0ca..a7a3819 100644
+--- a/uiapp/palette.go
++++ b/uiapp/palette.go
+@@ -6,0 +7 @@ import (
++	"github.com/martes/modkeeper/uiapp/icons"
+@@ -11,2 +12,2 @@ type PaletteItem struct {
+-	ID, Label, Hint string
+-	OnPick          func()
++	ID, Label, Hint, Group string
++	OnPick                 func()
+@@ -23,0 +25,3 @@ type Palette struct {
++	ensureVisible bool
++	contextual    bool
++	registry      bool
+@@ -33,0 +38,3 @@ func (p *Palette) Open() {
++	if paletteTraceEnabled {
++		paletteTrace("open", map[string]any{"query": p.query})
++	}
+@@ -42,0 +50,3 @@ func (p *Palette) OpenForSearch(query string) {
++	if paletteTraceEnabled {
++		paletteTrace("open-search", map[string]any{"query": p.query})
++	}
+@@ -45 +55,6 @@ func (p *Palette) OpenForSearch(query string) {
+-func (p *Palette) Close()                { p.open = false }
++func (p *Palette) Close() {
++	if paletteTraceEnabled {
++		paletteTrace("close", map[string]any{"wasOpen": p.open})
++	}
++	p.open = false
++}
+@@ -49,0 +65,5 @@ func (p *Palette) SetItems(items []PaletteItem) {
++	previous := p.filteredItems()
++	selectedID := ""
++	if p.selection >= 0 && p.selection < len(previous) {
++		selectedID = previous[p.selection].ID
++	}
+@@ -51 +71,17 @@ func (p *Palette) SetItems(items []PaletteItem) {
+-	p.selection = 0
++	filtered := p.filteredItems()
++	if selectedID != "" {
++		for i, item := range filtered {
++			if item.ID == selectedID {
++				if i != p.selection {
++					p.selection = i
++					p.ensureVisible = true
++				}
++				return
++			}
++		}
++		p.selection = 0
++		return
++	}
++	if n := len(filtered); p.selection >= n {
++		p.selection = max(0, n-1)
++	}
+@@ -76,0 +113 @@ func (p *Palette) HandleKey(mods ui.Modifiers, key ui.Key) bool {
++			p.ensureVisible = true
+@@ -81,0 +119 @@ func (p *Palette) HandleKey(mods ui.Modifiers, key ui.Key) bool {
++			p.ensureVisible = true
+@@ -101,0 +140,3 @@ func (p *Palette) filteredItems() []PaletteItem {
++		if p.contextual && query == "" && (p.registry || item.Group != "Mods") {
++			continue
++		}
+@@ -112,0 +154,3 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
++		if paletteTraceEnabled {
++			paletteTrace("state", map[string]any{"open": false, "query": p.query})
++		}
+@@ -116 +160 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+-		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.45))
++		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.30))
+@@ -121 +165,2 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+-		panel.Width(560).MaxWidth(560).Padding(theme.SpaceUnit*4).Radius(theme.Radius).Background(panelSurface).Border(1, color(theme.Border)).Children(func() {
++		width, height := c.Size()
++		panel.Width(min(640, max(1, width-32))).MaxHeight(max(1, height-32)).Radius(theme.Radius).Background(panelSurface).Border(1, color(theme.Border)).Children(func() {
+@@ -127,5 +172,24 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+-			input := ui.TextInputBase(c, &query).Label(label).Placeholder(placeholder).FillWidth()
+-			if p.selectOnOpen {
+-				input.SetTextSelection(0, len([]rune(p.query)))
+-				p.selectOnOpen = false
+-			}
++			ui.Row(c).FillWidth().Height(56).Padding(0, 16).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(color(theme.Border)).Children(func() {
++				ui.Icon(c, icons.Search).Size(16, 16).TextColor(color(theme.MutedForeground))
++				input := ui.TextInputBase(c, &query).Label(label).Placeholder(placeholder).Grow(1).MinWidth(0).FontSize(16).
++					OnTextKey(func(key ui.TextKey) bool {
++						if key.Mods != 0 {
++							return false
++						}
++						switch key.Key {
++						case ui.KeyUp, ui.KeyDown, ui.KeyEnter:
++							return p.HandleKey(0, key.Key)
++						}
++						return false
++					})
++				if p.selectOnOpen {
++					input.SetTextSelection(0, len([]rune(p.query)))
++					p.selectOnOpen = false
++				}
++				ui.Text(c, "Esc").FontSize(10).TextColor(color(theme.MutedForeground))
++				close := ui.ButtonBase(c).Label("Close search").Size(32, 32).Center().Radius(4)
++				close.Children(func() { ui.Text(c, "×").FontSize(18).TextColor(color(theme.MutedForeground)) })
++				if close.Clicked() {
++					p.Close()
++				}
++			})
+@@ -133,0 +198 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
++				p.selection = 0
+@@ -138,0 +204,13 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
++			if paletteTraceEnabled {
++				bounds := panel.Bounds()
++				paletteTrace("panel", map[string]any{"open": p.open, "query": p.query, "count": len(items), "x": float64(bounds.X), "y": float64(bounds.Y), "w": float64(bounds.W), "h": float64(bounds.H)})
++			}
++			if len(items) == 0 && p.registry && strings.TrimSpace(p.query) == "" {
++				ui.Text(c, placeholder).Padding(12, 16).FontSize(12).TextColor(color(theme.MutedForeground))
++			} else if len(items) == 0 {
++				empty := "No results"
++				if p.contextual && !p.registry {
++					empty = "No matching mods"
++				}
++				ui.Text(c, empty).Padding(16).TextColor(color(theme.MutedForeground))
++			}
+@@ -140 +218 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+-				ui.Text(c, "No results").TextColor(color(theme.MutedForeground))
++				return
+@@ -142,6 +220,6 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+-			for i, item := range items {
+-				row := ui.ButtonBase(c).Label(item.Label).FillWidth().Padding(theme.SpaceUnit * 2).Radius(theme.Radius)
+-				if row.Clicked() {
+-					p.Close()
+-					if item.OnPick != nil {
+-						item.OnPick()
++			ui.Scroll(c).FillWidth().MaxHeight(min(320, max(1, height-112))).Padding(8).Children(func() {
++				group := ""
++				for i, item := range items {
++					if item.Group != "" && !(p.contextual && item.Group == "Mods") && item.Group != group {
++						group = item.Group
++						ui.Text(c, group).FillWidth().Padding(8, 12).FontSize(theme.FontSmall).TextColor(color(theme.MutedForeground))
+@@ -149,8 +227,4 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+-				}
+-				if i == p.selection {
+-					row.Background(color(theme.SurfaceHover))
+-				}
+-				row.Children(func() {
+-					ui.Text(c, item.Label).TextColor(color(theme.Foreground))
+-					if item.Hint != "" {
+-						ui.Text(c, item.Hint).TextColor(color(theme.MutedForeground))
++					row := ui.ButtonBase(c).Label(item.Label).FillWidth().Height(36).Padding(0, 12).Radius(theme.Radius)
++					if paletteTraceEnabled {
++						bounds := row.Bounds()
++						paletteTrace("row", map[string]any{"query": p.query, "count": len(items), "id": item.ID, "label": item.Label, "x": float64(bounds.X), "y": float64(bounds.Y), "w": float64(bounds.W), "h": float64(bounds.H)})
+@@ -158,2 +232,32 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+-				})
+-			}
++					if i == p.selection && p.ensureVisible {
++						row.ScrollIntoView()
++						p.ensureVisible = false
++					}
++					if row.Clicked() {
++						if paletteTraceEnabled {
++							paletteTrace("row-clicked", map[string]any{"id": item.ID, "query": p.query})
++						}
++						p.Close()
++						if item.OnPick != nil {
++							if paletteTraceEnabled {
++								paletteTrace("action-start", map[string]any{"id": item.ID, "open": p.open})
++							}
++							item.OnPick()
++							if paletteTraceEnabled {
++								paletteTrace("action-end", map[string]any{"id": item.ID, "open": p.open})
++							}
++						}
++					}
++					if i == p.selection || row.Hovered() {
++						row.Background(color(theme.SurfaceHover))
++					}
++					row.Children(func() {
++						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
++							ui.Text(c, item.Label).Grow(1).MinWidth(0).SingleLine().TextColor(color(theme.Foreground))
++							if item.Hint != "" {
++								ui.Text(c, item.Hint).FontSize(theme.FontSmall).TextColor(color(theme.MutedForeground))
++							}
++						})
++					})
++				}
++			})
+@@ -161,0 +266,3 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
++	if paletteTraceEnabled {
++		paletteTrace("state", map[string]any{"open": p.open, "query": p.query})
++	}
+diff --git a/uiapp/root.go b/uiapp/root.go
+index 9562202..64f8cb4 100644
+--- a/uiapp/root.go
++++ b/uiapp/root.go
+@@ -359,7 +359 @@ func (m *rootModel) view(c *ui.Context) {
+-	if m.palette.IsOpen() {
+-		for _, key := range []ui.Key{ui.KeyEscape, ui.KeyUp, ui.KeyDown, ui.KeyEnter} {
+-			if c.KeyDown(key) {
+-				m.palette.HandleKey(0, key)
+-			}
+-		}
+-	}
++	registryRendered := false
+@@ -379,0 +374 @@ func (m *rootModel) view(c *ui.Context) {
++				registryRendered = true
+@@ -407,3 +402,2 @@ func (m *rootModel) view(c *ui.Context) {
+-		OnSearch: func(query string) {
+-			m.searchQuery = query
+-			m.openPaletteForSearch()
++		OnSearch: func(_ string) {
++			m.openPalette()
+@@ -412,0 +407,3 @@ func (m *rootModel) view(c *ui.Context) {
++	if !registryRendered {
++		JourneyTraceClear("registry.detail-close")
++	}
+@@ -418,0 +416,7 @@ func (m *rootModel) view(c *ui.Context) {
++	JourneyTrace("root", map[string]any{
++		"destination": string(m.destination),
++		"manageOpen":  m.showManage,
++		"tasksOpen":   m.showTasks,
++	})
++	m.palette.contextual = m.destination == MKLibrary || m.destination == MKRegistry
++	m.palette.registry = m.destination == MKRegistry
+@@ -460,0 +465 @@ func (m *rootModel) taskPopover(c *ui.Context, anchor ui.Element, content func(*
++			JourneyTraceElement("tasks.close", close)
+@@ -477 +482 @@ func (m *rootModel) openPalette() {
+-	m.palette.SetQuery("")
++	m.palette.SetQuery(m.searchQuery)
+@@ -486,5 +491,14 @@ func (m *rootModel) paletteItems() []PaletteItem {
+-	items := []PaletteItem{
+-		{ID: "library", Label: "Library", OnPick: func() { m.destination = MKLibrary }},
+-		{ID: "registry", Label: "Registry", OnPick: func() { m.destination = MKRegistry }},
+-		{ID: "settings", Label: "Settings", OnPick: func() { m.destination = MKSettings }},
+-		{ID: "tasks", Label: "Task Center", OnPick: func() { m.showTasks = true }},
++	var items []PaletteItem
++	if workspace := m.state.Workspace(); workspace != nil && workspace.ActiveLibraryID != nil && m.destination == MKLibrary {
++		for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
++			modName := mod.Name
++			items = append(items, PaletteItem{ID: "mod:" + mod.ID, Label: modName, Hint: "Locate", Group: "Mods", OnPick: func() {
++				m.destination = MKLibrary
++				if paletteTraceEnabled {
++					paletteTrace("locate", map[string]any{"id": mod.ID, "available": m.screens.LocateMod != nil})
++				}
++				if m.screens.LocateMod != nil {
++					m.screens.LocateMod(mod.ID)
++				}
++			}})
++		}
+@@ -491,0 +506,6 @@ func (m *rootModel) paletteItems() []PaletteItem {
++	items = append(items,
++		PaletteItem{ID: "library", Label: "Library", Group: "Navigation", OnPick: func() { m.destination = MKLibrary }},
++		PaletteItem{ID: "registry", Label: "Registry", Group: "Navigation", OnPick: func() { m.destination = MKRegistry }},
++		PaletteItem{ID: "settings", Label: "Settings", Group: "Navigation", OnPick: func() { m.destination = MKSettings }},
++		PaletteItem{ID: "tasks", Label: "Task Center", Group: "Navigation", OnPick: func() { m.showTasks = true }},
++	)
+@@ -493,16 +512,0 @@ func (m *rootModel) paletteItems() []PaletteItem {
+-		if m.destination == MKLibrary {
+-			for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
+-				modName := mod.Name
+-				items = append(items, PaletteItem{ID: "mod:" + mod.ID, Label: modName, Hint: "Locate", OnPick: func() {
+-					m.destination = MKLibrary
+-					m.searchQuery = modName
+-					m.palette.SetQuery(modName)
+-					if m.screens.SetSearchQuery != nil {
+-						m.screens.SetSearchQuery(modName)
+-					}
+-					if m.screens.LocateMod != nil {
+-						m.screens.LocateMod(mod.ID)
+-					}
+-				}})
+-			}
+-		}
+@@ -510,2 +514,2 @@ func (m *rootModel) paletteItems() []PaletteItem {
+-			PaletteItem{ID: "manage-library", Label: "Manage Library", OnPick: m.openManageLibrary},
+-			PaletteItem{ID: "sync", Label: "Sync", OnPick: m.sync},
++			PaletteItem{ID: "manage-library", Label: "Manage Library", Group: "Actions", OnPick: m.openManageLibrary},
++			PaletteItem{ID: "sync", Label: "Sync", Group: "Actions", OnPick: m.sync},
+@@ -515 +519 @@ func (m *rootModel) paletteItems() []PaletteItem {
+-		items = append(items, PaletteItem{ID: "import-archives", Label: "Import archives", OnPick: m.importArchives})
++		items = append(items, PaletteItem{ID: "import-archives", Label: "Import archives", Group: "Actions", OnPick: m.importArchives})
+@@ -605 +609,3 @@ func (m *rootModel) manageDialog(c *ui.Context) {
+-			if ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(16).Top(14).Size(16, 16).Center().Children(func() { ui.Text(c, "×") }).Clicked() {
++			close := ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(16).Top(14).Size(16, 16).Center().Children(func() { ui.Text(c, "×") })
++			JourneyTraceElement("manage.close", close)
++			if close.Clicked() {

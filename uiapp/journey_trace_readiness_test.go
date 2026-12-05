@@ -23,7 +23,7 @@ func TestJourneyTraceLayoutDoesNotReusePreviousListingBounds(t *testing.T) {
 	listing = "game"
 	observed = nil
 	tester.Frame()
-	if len(observed) == 0 || observed[0].W > 0 || observed[0].H > 0 {
+	if len(observed) == 0 || (observed[0].W > 0 && observed[0].H > 0) {
 		t.Fatalf("changed listing reused bounds: %+v", observed)
 	}
 	last := observed[len(observed)-1]

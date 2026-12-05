@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Run from the task worktree. The reference and baseline are exported, never
-# checked out over another worktree. The current build includes local changes.
+# checked out over another worktree. Builds use committed HEAD content only.
 repo=$(git rev-parse --show-toplevel)
 output=${1:?Pass a new absolute output directory}
 baseline=e58ae641d0fdf1417c87747313f1e8f27a97b407
@@ -24,6 +24,15 @@ git -C "$repo" archive afe5897 | tar -x -C "$scratch/wails"
 git -C "$repo" archive "$baseline" | tar -x -C "$scratch/before"
 git -C "$repo" archive HEAD | tar -x -C "$scratch/current"
 git -C "$repo" archive HEAD e2e/browser | tar -x -C "$scratch/browser"
+# Restore only the pre-fix screen; the blob check rejects stale or shifted patches.
+git -C "$scratch/before" apply \
+  --unidiff-zero --reverse \
+  "$scratch/current/e2e/browser/library-pair-before.patch"
+before_library_blob=$(git -C "$scratch/before" hash-object uiapp/screens/library.go)
+if [ "$before_library_blob" != af173b1983fe9da7328d5256caa5b28527e5c5fe ]; then
+  echo "Pre-fix Library source hash mismatch: $before_library_blob" >&2
+  exit 1
+fi
 {
   printf 'current committed archive '; git -C "$repo" rev-parse HEAD
   printf 'baseline '; git -C "$repo" rev-parse "$baseline"

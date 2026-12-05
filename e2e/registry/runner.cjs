@@ -1139,6 +1139,7 @@ module.exports = {
   observeSearch,
   installSearchObserver,
   waitForInitialSearchError,
+  waitForPickerTarget,
   activeLibrarySummary,
   installPolicyKeyDiagnostics,
   validateSandbox,

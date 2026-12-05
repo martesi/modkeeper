@@ -17,6 +17,7 @@ const {
   observeSearch,
   waitForInitialSearchError,
   activeLibrarySummary,
+  installSearchObserver,
   installPolicyKeyDiagnostics,
   validateSandbox,
   waitFor,
@@ -138,6 +139,48 @@ test("initial error boundary rejects loading, wrong query, wrong error and absen
       assert.equal(await predicate(), false);
       throw new Error("not settled");
     }), /not settled/);
+    }
+});
+
+test("fetch observer clones only same-origin ForgeSearch responses", async () => {
+  const previousWindow = global.window;
+  const nativeCalls = [];
+  let cloneReads = 0;
+  const nativeResponse = {
+    status: 503,
+    bodyUsed: false,
+    clone() {
+      return { json: async () => { cloneReads++; return { error: "503" }; } };
+    },
+  };
+  global.window = {
+    location: { href: "http://localhost/" },
+    fetch: async (...args) => { nativeCalls.push(args); return nativeResponse; },
+  };
+  try {
+    installSearchObserver();
+    const payload = JSON.stringify({ name: "ForgeSearch", input: { query: "" } });
+    const response = await global.window.fetch("/api/command", {
+      method: "POST", body: new TextEncoder().encode(payload),
+    });
+    assert.equal(response, nativeResponse, "observer must return the app's original response");
+    assert.equal(response.bodyUsed, false, "observer must not consume the app's response");
+    assert.equal(global.window.__registrySearchObserver.length, 1);
+    const captured = await global.window.__registrySearchObserver[0].response;
+    assert.deepEqual(captured, { body: { error: "503" }, status: 503 });
+    assert.equal(cloneReads, 1);
+
+    await global.window.fetch("/api/command", {
+      method: "POST", body: JSON.stringify({ name: "GetSettings" }),
+    });
+    await global.window.fetch("http://other.test/api/command", {
+      method: "POST", body: payload,
+    });
+    assert.equal(global.window.__registrySearchObserver.length, 1);
+    assert.equal(nativeCalls.length, 3, "all requests must reach the original fetch");
+  } finally {
+    if (previousWindow === undefined) delete global.window;
+    else global.window = previousWindow;
   }
 });
 
@@ -148,29 +191,6 @@ function searchRequest(json) {
     response: async () => ({ json }),
   };
 }
-
-test("picker target requires the requested completed listing and laid-out bounds", () => {
-  const target = { x: 10, y: 20, width: 30, height: 40, layoutKey: "1:false:" };
-  const state = { browsePath: "/game", browseLoading: false, browseError: "", browseLayoutKey: "1:false:" };
-  const trace = { "manage.state": state, "manage.select-directory": target };
-  assert.equal(pickerTarget(trace, "/game", "manage.select-directory"), target);
-  assert.equal(pickerTarget(trace, "/other", "manage.select-directory"), null);
-  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseLoading: true } }, "/game", "manage.select-directory"), null);
-  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseError: "failed" } }, "/game", "manage.select-directory"), null);
-  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseLayoutKey: undefined } }, "/game", "manage.select-directory"), null);
-  assert.equal(pickerTarget({ ...trace, "manage.select-directory": null }, "/game", "manage.select-directory"), null);
-});
-
-test("picker rejects a directory trace left over from an earlier listing", () => {
-  const target = { x: 10, y: 20, width: 30, height: 40, layoutKey: "1:false:" };
-  const trace = {
-    "manage.state": { browsePath: "/first", browseLoading: false, browseError: "", browseLayoutKey: "1:false:" },
-    "manage.directory.child": target,
-  };
-  assert.equal(pickerTarget(trace, "/first", "manage.directory.child"), target);
-  trace["manage.state"] = { browsePath: "/second", browseLoading: false, browseError: "", browseLayoutKey: "2:false:" };
-  assert.equal(pickerTarget(trace, "/second", "manage.directory.child"), null);
-});
 
 test("workspace lookups use flattened summaries and ignore path-only stubs", () => {
   const summary = { id: "library-1", gameRoot: "/game", targetRuntime: "linux", deploymentMethod: "copy" };
@@ -211,14 +231,18 @@ function makeBrowser(state, errorMessage = "503", traceGate, bodyGate) {
   });
   const emitResults = (failure) => {
     const reply = response(
-        "http://127.0.0.1/api/command",
-        failure ? { error: errorMessage } : result(state === "empty"),
-      );
+      "http://127.0.0.1/api/command",
+      failure ? { error: errorMessage } : result(state === "empty"),
+    );
     if (failure && bodyGate) {
       const json = reply.json;
       reply.json = async () => { await bodyGate; return json(); };
     }
-    const request = { url: reply.url, postData: () => JSON.stringify({ name: "ForgeSearch", input: { query: "", modPage: 1, addonPage: 1, perPage: 20 } }), response: async () => reply };
+    const request = {
+      url: reply.url,
+      postData: () => JSON.stringify({ name: "ForgeSearch", input: { query: "", modPage: 1, addonPage: 1, perPage: 20 } }),
+      response: async () => reply,
+    };
     records.push(request);
     listeners.get("request")?.(request);
     if (!failure && state !== "empty") {
@@ -268,7 +292,11 @@ function makeBrowser(state, errorMessage = "503", traceGate, bodyGate) {
       }
       if (key === "registry.state") {
         if (traceGate && clickCount === 1) await traceGate;
-        return { query: "", loading: false, error: clickCount === 1 ? errorMessage : "" };
+        return {
+          query: "",
+          loading: false,
+          error: state === "error" && clickCount === 1 ? errorMessage : "",
+        };
       }
       global.window = {
         __MK_WAILS_MOCK__: mock,
@@ -414,6 +442,32 @@ test("trace-driven MyGo input targets the center of actual canvas bounds", async
     x: 31, y: 67, width: 92, height: 28,
   });
   assert.deepEqual(point, [77, 81]);
+});
+
+test("picker target requires the requested completed listing and laid-out bounds", () => {
+  const target = { x: 10, y: 20, width: 30, height: 40, layoutKey: "1:false:" };
+  const state = { browsePath: "/game", browseLoading: false, browseError: "", browseLayoutKey: "1:false:" };
+  const trace = { "manage.state": state, "manage.select-directory": target };
+  assert.equal(pickerTarget(trace, "/game", "manage.select-directory"), target);
+  assert.equal(pickerTarget(trace, "/other", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseLoading: true } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseError: "failed" } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseLayoutKey: undefined } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": { ...target, width: 0 } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": { ...target, height: 0 } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": { ...target, layoutKey: "stale" } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": null }, "/game", "manage.select-directory"), null);
+});
+
+test("picker rejects a directory trace left over from an earlier listing", () => {
+  const target = { x: 10, y: 20, width: 30, height: 40, layoutKey: "1:false:" };
+  const trace = {
+    "manage.state": { browsePath: "/first", browseLoading: false, browseError: "", browseLayoutKey: "1:false:" },
+    "manage.directory.child": target,
+  };
+  assert.equal(pickerTarget(trace, "/first", "manage.directory.child"), target);
+  trace["manage.state"] = { browsePath: "/second", browseLoading: false, browseError: "", browseLayoutKey: "2:false:" };
+  assert.equal(pickerTarget(trace, "/second", "manage.directory.child"), null);
 });
 
 test("policy workspace lookup selects one flat summary for the active library", () => {
