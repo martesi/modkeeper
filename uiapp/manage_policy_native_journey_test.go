@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,7 +153,7 @@ func runPolicySaveChild(t *testing.T, root, nonce string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^TestRootManagePolicySavesSupportedChoice$", "-test.count=1")
+	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^TestRootManagePolicySavesSupportedChoice$", "-test.count=1", "-test.v")
 	cmd.Dir = root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -162,11 +163,41 @@ func runPolicySaveChild(t *testing.T, root, nonce string) {
 	}
 	cmd.Env = append(cmd.Env, policyJourneyRootEnv+"="+root, policyJourneyNonceEnv+"="+nonce)
 	output, err := cmd.CombinedOutput()
+	forwardPolicyRootTiming(t, output)
 	if ctx.Err() != nil {
 		t.Fatalf("bounded policy-save process exceeded 60 seconds: %v\n%s", ctx.Err(), output)
 	}
 	if err != nil {
 		t.Fatalf("policy-save subprocess failed: %v\n%s", err, output)
+	}
+}
+
+func forwardPolicyRootTiming(t *testing.T, output []byte) {
+	t.Helper()
+	const marker = "POLICY_ROOT_INIT_TIMING "
+	var timing string
+	for _, line := range strings.Split(string(output), "\n") {
+		if index := strings.Index(line, marker); index >= 0 {
+			timing = strings.TrimSpace(line[index+len(marker):])
+			break
+		}
+	}
+	if timing == "" {
+		return
+	}
+	t.Logf("policy child root startup timing: %s", timing)
+	if summaryPath := os.Getenv("GITHUB_STEP_SUMMARY"); summaryPath != "" {
+		file, err := os.OpenFile(summaryPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Logf("could not write policy root timing to CI step summary: %v", err)
+			return
+		}
+		if _, err := fmt.Fprintf(file, "\n### Native policy root startup timing\n\n`%s`\n", timing); err != nil {
+			t.Logf("could not write policy root timing to CI step summary: %v", err)
+		}
+		if err := file.Close(); err != nil {
+			t.Logf("could not close policy root timing CI step summary: %v", err)
+		}
 	}
 }
 
@@ -229,7 +260,7 @@ func waitForPolicyRoot(t *testing.T, tester *ui.Tester, started time.Time, backe
 	t.Helper()
 	for frame := range 1000 {
 		if tester.HasText("Library") {
-			t.Logf("policy root ready after %d frames in %s; startup calls=%+v", frame, time.Since(started), backend.rootInitCallTimings())
+			t.Logf("POLICY_ROOT_INIT_TIMING frames=%d elapsed=%s calls=%+v", frame, time.Since(started), backend.rootInitCallTimings())
 			return
 		}
 		tester.Frame()
