@@ -82,6 +82,10 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 		return nil
 	})
 	archive := fixture.WriteArchive("local-forge-match", "payload.txt")
+	archiveBytesBefore, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatalf("read original local archive: %v", err)
+	}
 	fixture.InstallArchives(archive)
 	workspace := fixture.Workspace()
 	if workspace.ActiveLibraryID == nil {
@@ -99,7 +103,13 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if local.InstalledPath == nil {
 		t.Fatal("initial local install has no installed path")
 	}
-	sentinelPath := filepath.Join(*local.InstalledPath, "SPT", "user", "mods", "local-forge-match", "payload.txt")
+	installedRoot := filepath.Join(*local.InstalledPath, "SPT", "user", "mods", "local-forge-match")
+	payloadPath := filepath.Join(installedRoot, "payload.txt")
+	payloadBytesBefore, err := os.ReadFile(payloadPath)
+	if err != nil {
+		t.Fatalf("read original installed payload: %v", err)
+	}
+	sentinelPath := filepath.Join(installedRoot, "match-sentinel.txt")
 	const sentinel = "local payload must not change"
 	if err := os.WriteFile(sentinelPath, []byte(sentinel), 0600); err != nil {
 		t.Fatalf("write local install sentinel: %v", err)
@@ -138,7 +148,25 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer forgeServer.Close()
+	var registryState *screens.RegistryState
+	defer func() {
+		if registryState != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			waitErr := registryState.WaitForAsyncWorkForTesting(ctx)
+			cancel()
+			if waitErr != nil {
+				t.Errorf("Registry UI work did not drain before fixture cleanup: %v", waitErr)
+				_ = forgeServer.Close()
+				ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if err := registryState.WaitForAsyncWorkForTesting(ctx); err != nil {
+					t.Errorf("Registry UI work remained active after closing its owned Forge fixture: %v", err)
+				}
+				return
+			}
+		}
+		_ = forgeServer.Close()
+	}()
 	settings, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +180,13 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	}
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		return desktopRootScreensWithRegistryHook(b, bus, manage, func(state *screens.RegistryState) {
-			state.SetMatchCompletionHookForTesting(func(err error) { matchCompletions <- err })
+			registryState = state
+			state.SetMatchCompletionHookForTesting(func(err error) {
+				select {
+				case matchCompletions <- err:
+				default:
+				}
+			})
 		})
 	})
 	tester := ui.NewTester(RootView(appBackend, bus), 1200, 800)
@@ -194,14 +228,12 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	case <-time.After(10 * time.Second):
 		t.Fatalf("production Registry match wrapper did not complete: UI=%q", tester.Texts())
 	}
-	if !waitForRegistryMatchRendered(t, tester, local.Name) {
-		t.Fatalf("completed Forge match did not render selected mod, Installed badge, and disabled Match: UI=%q", tester.Texts())
+	if !waitForRegistryMatchRendered(t, tester, local.Name, "v2.4.6") {
+		t.Fatalf("completed Forge match did not render selected mod, version, Installed badge, and disabled Match: UI=%q", tester.Texts())
 	}
 	matched := registryMatchMod(t, fixture.Workspace(), libraryID, local.ID)
 	assertRegistryMatchMetadata(t, matched, local.ID)
-	if contents, err := os.ReadFile(sentinelPath); err != nil || string(contents) != sentinel {
-		t.Fatalf("local installed payload changed: %q, %v", contents, err)
-	}
+	assertRegistryMatchFilesUnchanged(t, archive, archiveBytesBefore, payloadPath, payloadBytesBefore, sentinelPath, sentinel)
 	if tester.HasText("Installed") == false {
 		t.Errorf("matched Forge version did not show Installed badge: UI=%q", tester.Texts())
 	}
@@ -212,12 +244,16 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if !found || !matchButton.Disabled {
 		t.Errorf("matched version Match button not disabled (found=%t button=%+v)", found, matchButton)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := registryState.WaitForAsyncWorkForTesting(ctx); err != nil {
+		cancel()
+		t.Fatalf("Registry UI requests/actions did not drain before fresh backend reopen: %v", err)
+	}
+	cancel()
 	fixture.Reload()
 	reopened := registryMatchMod(t, fixture.Workspace(), libraryID, local.ID)
 	assertRegistryMatchMetadata(t, reopened, local.ID)
-	if contents, err := os.ReadFile(sentinelPath); err != nil || string(contents) != sentinel {
-		t.Fatalf("local installed payload changed after backend reopen: %q, %v", contents, err)
-	}
+	assertRegistryMatchFilesUnchanged(t, archive, archiveBytesBefore, payloadPath, payloadBytesBefore, sentinelPath, sentinel)
 	for _, want := range []string{"GET /mods", "GET /addons", "GET /mod/51", "GET /mod/51/versions"} {
 		if !containsString(registryMatchRequests(&requestMu, &requests), want) {
 			t.Errorf("local Forge service did not receive metadata request %q; requests=%v", want, registryMatchRequests(&requestMu, &requests))
@@ -228,18 +264,34 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	}
 }
 
-func waitForRegistryMatchRendered(t *testing.T, tester *ui.Tester, localModName string) bool {
+func waitForRegistryMatchRendered(t *testing.T, tester *ui.Tester, localModName, versionText string) bool {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()
 		button, found := tester.AccessByRole(ui.RoleButton, "Match")
-		if tester.HasText(localModName) && tester.HasText("Installed") && found && button.Disabled {
+		if tester.HasText(localModName) && tester.HasText(versionText) && tester.HasText("Installed") && found && button.Disabled {
 			return true
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	return false
+}
+
+func assertRegistryMatchFilesUnchanged(t *testing.T, archive string, archiveBefore []byte, payloadPath string, payloadBefore []byte, sentinelPath, sentinel string) {
+	t.Helper()
+	archiveAfter, err := os.ReadFile(archive)
+	if err != nil || string(archiveAfter) != string(archiveBefore) {
+		t.Errorf("original local archive changed: %v", err)
+	}
+	payloadAfter, err := os.ReadFile(payloadPath)
+	if err != nil || string(payloadAfter) != string(payloadBefore) {
+		t.Errorf("original installed payload changed: %v", err)
+	}
+	sentinelAfter, err := os.ReadFile(sentinelPath)
+	if err != nil || string(sentinelAfter) != sentinel {
+		t.Errorf("separate installed sentinel changed: %q, %v", sentinelAfter, err)
+	}
 }
 
 func registryMatchMod(t *testing.T, workspace *models.LibraryWorkspace, libraryID, modID string) models.ModSummary {
