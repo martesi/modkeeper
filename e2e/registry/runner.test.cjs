@@ -1,0 +1,256 @@
+const assert = require("node:assert/strict");
+const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+const { test, after } = require("node:test");
+
+const root = mkdtempSync(path.join(tmpdir(), "registry-driver-test-"));
+process.env.REGISTRY_ROOT = root;
+process.env.REGISTRY_EVIDENCE = root;
+const { captureMyGo, captureWails, clickBounds, validateSandbox, waitFor } = require("./runner.cjs");
+after(() => rmSync(root, { recursive: true, force: true }));
+
+function response(url, body, status = 200) {
+  return {
+    url: () => url,
+    status: () => status,
+    request: () => ({ postData: () => '{"name":"ForgeSearch"}' }),
+    json: async () => body,
+  };
+}
+
+function makeBrowser(state, errorMessage = "503") {
+  const events = [];
+  const screenshots = [];
+  const clicks = [];
+  const texts = [];
+  const mock = { commands: {} };
+  const forwarded = [];
+  let callback;
+  let clickCount = 0;
+  const result = (empty) => ({
+    error: "",
+    result: {
+      mods: { items: empty ? [] : [{}, {}] },
+      addons: { items: empty ? [] : [{}] },
+    },
+  });
+  const emitResults = (failure) => {
+    callback(
+      response(
+        "http://127.0.0.1/api/command",
+        failure ? { error: errorMessage } : result(state === "empty"),
+      ),
+    );
+    if (!failure && state !== "empty") {
+      callback(response("http://127.0.0.1/image.png", null, 200));
+      callback(response("http://127.0.0.1/missing.png", null, 404));
+    }
+  };
+  const locator = (label) => ({
+    waitFor: async () => texts.push(label),
+    focus: async () => events.push(`focus:${label}`),
+    evaluate: async () => true,
+    getAttribute: async () => "true",
+    first() {
+      return this;
+    },
+    filter() {
+      return this;
+    },
+    click: async () => events.push(`click:${label}`),
+    evaluateAll: async () => [],
+  });
+  const page = {
+    setViewportSize: async (size) => events.push(size),
+    addInitScript: async (_, settings) => events.push(settings),
+    on: (_, listener) => {
+      callback = listener;
+    },
+    goto: async () => {},
+    locator,
+    getByRole: (role, options) => locator(`${role}:${String(options.name)}`),
+    getByText: (text) => locator(text),
+    exposeFunction: async () => {},
+    evaluate: async (fn) => {
+      global.window = {
+        __MK_WAILS_MOCK__: mock,
+        registryFixtureSearch: (...args) => forwarded.push(args),
+      };
+      fn();
+      assert.equal(global.window._wails.environment.OS, "linux");
+      delete global.window;
+    },
+    mouse: {
+      click: async (x, y) => {
+        clicks.push([x, y]);
+        clickCount++;
+        emitResults(state === "error" && clickCount === 1);
+      },
+    },
+    keyboard: {
+      press: async (key) => {
+        events.push(`key:${key}`);
+      },
+    },
+    screenshot: async (options) =>
+      screenshots.push(path.basename(options.path)),
+    close: async () => events.push("closed"),
+  };
+  return {
+    browser: { newPage: async () => page },
+    mock,
+    forwarded,
+    events,
+    screenshots,
+    clicks,
+    texts,
+  };
+}
+
+test("MyGo capture handles all states and retry at both widths", async () => {
+  for (const width of [600, 1200])
+    for (const state of ["empty", "populated", "error"]) {
+      const fake = makeBrowser(state);
+      await captureMyGo(
+        fake.browser,
+        "http://127.0.0.1",
+        width,
+        state,
+        async () => {},
+      );
+      assert.ok(fake.screenshots.includes(`mygo-${width}-${state}.png`));
+      assert.ok(fake.events.includes("key:Tab"));
+      assert.ok(fake.events.includes("closed"));
+      assert.deepEqual(fake.clicks[0], [70, 106]);
+      if (state === "error") {
+        assert.ok(fake.screenshots.includes(`mygo-${width}-retry.png`));
+        assert.equal(
+          readFileSync(path.join(root, "mode"), "utf8"),
+          "populated",
+        );
+        assert.deepEqual(fake.clicks[1], [
+          (width + 184) / 2,
+          width < 700 ? 371 : 289,
+        ]);
+      }
+    }
+});
+
+test("Wails capture waits for each state and forwards search arguments", async () => {
+  for (const width of [600, 1200])
+    for (const state of ["empty", "populated", "error"]) {
+      const fake = makeBrowser(state);
+      await captureWails(
+        fake.browser,
+        "http://127.0.0.1",
+        "http://127.0.0.1",
+        width,
+        state,
+      );
+      assert.ok(fake.screenshots.includes(`wails-${width}-${state}.png`));
+      assert.ok(fake.events.includes("key:Tab"));
+      assert.ok(fake.events.includes("closed"));
+      if (state === "empty")
+        assert.ok(
+          fake.texts.includes(
+            "No mods or addons found matching your filter criteria.",
+          ),
+        );
+      if (state === "error")
+        assert.ok(fake.events.includes("click:button:Retry Search"));
+      if (state !== "empty") {
+        assert.ok(fake.events.includes("focus:button:List view"));
+        assert.ok(fake.events.includes('focus:[role="row"]'));
+        assert.ok(fake.events.includes('focus:[role="button"][tabindex="0"]'));
+        assert.ok(
+          fake.events.filter((event) => event === "key:Enter").length >= 4,
+        );
+      }
+      global.window = {
+        registryFixtureSearch: (...args) => fake.forwarded.push(args),
+      };
+      fake.mock.commands.forgeSearch("query", 2, 3, 10);
+      delete global.window;
+      assert.deepEqual(fake.forwarded, [["query", 2, 3, 10]]);
+    }
+});
+
+test("MyGo capture rejects an unrelated search error", async () => {
+  const fake = makeBrowser("error", "unexpected transport error");
+  await assert.rejects(
+    captureMyGo(
+      fake.browser,
+      "http://127.0.0.1",
+      1200,
+      "error",
+      async () => {},
+    ),
+    /expected fixture add-on failure/,
+  );
+});
+
+test("trace-driven MyGo input targets the center of actual canvas bounds", async () => {
+  let point;
+  await clickBounds({ mouse: { click: async (x, y) => (point = [x, y]) } }, {
+    x: 31, y: 67, width: 92, height: 28,
+  });
+  assert.deepEqual(point, [77, 81]);
+});
+
+test("waitFor awaits asynchronous false-then-true predicates", async () => {
+  let checks = 0;
+  await waitFor(async () => ++checks === 3, "async fixture predicate");
+  assert.equal(checks, 3);
+});
+
+test("sandbox validation rejects disabled flags and missing renderer filters", () => {
+  const profile = "/owned/profile";
+  const valid = [
+    {
+      pid: "1",
+      parent: "0",
+      cmd: `chromium\0--user-data-dir=${profile}`,
+      status: "",
+    },
+    { pid: "2", parent: "1", cmd: "chromium\0--type=zygote", status: "" },
+    {
+      pid: "3",
+      parent: "2",
+      cmd: "chromium\0--type=renderer",
+      status: "Seccomp:\t2\nSeccomp_filters:\t3\n",
+    },
+  ];
+  assert.equal(validateSandbox(valid, profile), 1);
+  for (const flag of [
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
+    "--disable-seccomp-filter-sandbox",
+    "--disable-gpu-sandbox",
+    "--disable-web-security",
+  ]) {
+    assert.throws(
+      () =>
+        validateSandbox(
+          [{ ...valid[0], cmd: valid[0].cmd + "\0" + flag }, ...valid.slice(1)],
+          profile,
+        ),
+      /sandbox disabled/,
+    );
+  }
+  assert.throws(
+    () =>
+      validateSandbox(
+        [
+          ...valid.slice(0, 2),
+          { ...valid[2], status: "Seccomp:\t0\nSeccomp_filters:\t0\n" },
+        ],
+        profile,
+      ),
+    /seccomp/,
+  );
+  assert.throws(
+    () => validateSandbox(valid.slice(0, 2), profile),
+    /no Chromium renderer/,
+  );
+});

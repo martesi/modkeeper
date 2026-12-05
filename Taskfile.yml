@@ -1,115 +1,71 @@
 version: '3'
 
 includes:
-  windows: ./build/windows/Taskfile.yml
+  windows: build/windows/Taskfile.yml
 
 vars:
   SERVER_PORT: '{{.MODKEEPER_SERVER_PORT | default "8080"}}'
-  VITE_PORT: '{{.WAILS_VITE_PORT | default "34116"}}'
 
 tasks:
+  build:web:
+    desc: Builds the MyGo browser application and WebAssembly runtime
+    cmds:
+      - GOOS=js GOARCH=wasm go build -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
+      - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+
+  build:web:journey:
+    desc: Builds the MyGo browser app with read-only journey traces
+    cmds:
+      - GOOS=js GOARCH=wasm go build -tags journey_trace -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
+      - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+
   build:
-    cmds:
-      - bun run build:wails
-      - mkdir -p build/bin
-      - go build -o build/bin/modkeeper .
-  frontend:build:
-    internal: true
-    sources:
-      - src/**/*
-      - public/**/*
-      - locales/**/*
-      - frontend/bindings/**/*
-      - e2e/**/*
-      - index.html
-      - vite.config.ts
-      - tsconfig*.json
-      - package.json
-      - bun.lock
-    generates:
-      - dist/.wails-build
-      - dist/index.html
-    cmds:
-      - bun run build:wails
-      - printf '%s\n' 'Wails frontend bundle' > dist/.wails-build
-
-  dist:placeholder:
-    internal: true
-    summary: Creates a placeholder dist/ so go:embed compiles when no frontend is built
-    status:
-      - test -f dist/index.html
-    cmds:
-      - mkdir -p dist
-      - |
-        cat > dist/index.html <<'HTML'
-        <!doctype html>
-        <title>Modkeeper</title>
-        <p>Development backend. Open the Vite URL.</p>
-        HTML
-
-  server:build:
-    internal: true
+    desc: Builds the desktop application
+    deps:
+      - build:web
     cmds:
       - mkdir -p build/bin
-      # Wails' Linux CGO support files otherwise link GTK/WebKit even with the server tag.
-      - CGO_ENABLED=0 go build -tags server -buildvcs=false -o build/bin/modkeeper-server .
+      - go build -trimpath -o build/bin/modkeeper .
 
   build:server:
-    summary: Builds the application in Wails server mode
-    cmds:
-      - task: frontend:build
-      - task: server:build
-
-  dev:server:
-    summary: Runs a server-tagged backend with Vite HMR and real Wails IPC
-    desc: |
-      Runs the Go server on MODKEEPER_SERVER_PORT (default 8080) and Vite on
-      WAILS_VITE_PORT (default 34116). Open the Vite URL to use the app.
+    desc: Builds the headless HTTP server
     deps:
-      - task: dev:backend
-      - task: dev:vite
-
-  dev:backend:
-    internal: true
-    env:
-      MODKEEPER_SERVER_HOST: 127.0.0.1
-      MODKEEPER_SERVER_PORT: '{{.SERVER_PORT}}'
+      - build:web
     cmds:
-      - task: dist:placeholder
-      - task: server:build
-      - ./build/bin/modkeeper-server
+      - mkdir -p build/bin
+      - CGO_ENABLED=0 go build -trimpath -tags server -o build/bin/modkeeper-server .
 
-  dev:vite:
-    internal: true
-    env:
-      MODKEEPER_SERVER_DEV: '1'
-      MODKEEPER_SERVER_URL: 'http://127.0.0.1:{{.SERVER_PORT}}'
-      WAILS_APP: 'true'
-      WAILS_VITE_PORT: '{{.VITE_PORT}}'
-    cmds:
-      - bun run dev -- --host 127.0.0.1 --port {{.VITE_PORT}} --strictPort
-
-  run:server:
-    summary: Builds and runs the application in Wails server mode
+  build:server-e2e:
+    desc: Builds the headless server with E2E test hooks
     deps:
-      - build:server
+      - build:web
     cmds:
-      - ./build/bin/modkeeper-server
+      - mkdir -p build/bin
+      - CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/bin/modkeeper-server-e2e .
 
-  build:windows:
-    summary: Builds both production Windows Wails executables
+  test:
     cmds:
-      - bun run build:wails
-      - task: windows:build
+      - go test ./...
 
-  package:windows:
-    summary: Builds both Windows executables and machine/user NSIS installers
+  test:wasm-contract:
+    desc: Runs browser WebBackend contract proofs in Chromium
     cmds:
-      - sh scripts/build-windows.sh
+      - go run ./uiapp/wasmcontract
+
+  vet:
+    cmds:
+      - go vet ./...
 
   run:
+    deps:
+      - build
     cmds:
-      - go run .
-  dev:
+      - ./build/bin/modkeeper
+
+  run:server:
+    deps:
+      - build:server
+    env:
+      MODKEEPER_SERVER_PORT: '{{.SERVER_PORT}}'
     cmds:
-      - wails3 dev -config ./build/config.yml -port 34115
+      - ./build/bin/modkeeper-server

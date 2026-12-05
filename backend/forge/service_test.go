@@ -38,6 +38,20 @@ func TestApiRecordRequiresIdentityFields(t *testing.T) {
 	_, err = r.convert("mod", false, false)
 	assertCode(t, err, "ParseError")
 }
+
+func TestAddonSearchCanOmitItsOwnGUID(t *testing.T) {
+	r, err := record(json.RawMessage(`{"data":{"id":2,"name":"Example addon","mod_id":1,"mod":{"id":1,"guid":"parent-guid","name":"Parent"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.convert("addon", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["guid"] != "" || got["parentModId"] != uint64(1) || got["parentModGuid"] != "parent-guid" {
+		t.Fatalf("addon search record lost parent identity or synthesized a GUID: %#v", got)
+	}
+}
 func TestAddonSearchOmitsUnsupportedSptFilter(t *testing.T) {
 	s := testService(t, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -152,7 +166,9 @@ func TestCommandsMapMalformedJSONAndHTTPFailures(t *testing.T) {
 					_, err = s.Versions("addon", 1, 1)
 				case "DownloadVersion":
 					done := make(chan error, 1)
-					s.Hooks = InstallHooks{Admit: func(ForgeDownloadVersionInput) (string, string, error) { return "4.0.11", t.TempDir(), nil }, Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error { return nil }, Complete: func(_ ForgeDownloadVersionInput, e error) { done <- e }, Release: func(string) {}}
+					s.Hooks = InstallHooks{Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+						return "4.0.11", t.TempDir(), models.OperationAccepted{Accepted: true, ExecutionID: "execution", AdmissionCursor: 1, ServerEpoch: "epoch"}, nil
+					}, Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error { return nil }, Complete: func(_ ForgeDownloadVersionInput, e error) { done <- e }, Release: func(string) {}}
 					_, err = s.DownloadVersion(ForgeDownloadVersionInput{Kind: "mod", ItemID: 1, VersionID: 2})
 					if err == nil {
 						select {
@@ -251,7 +267,9 @@ func TestDownloadWritesBytesAndReportsProgressWithoutTouchingSourceArchive(t *te
 	var archive string
 	var stages []models.TaskProgressStage
 	s.Hooks = InstallHooks{
-		Admit: func(ForgeDownloadVersionInput) (string, string, error) { return "4.0.11", root, nil },
+		Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+			return "4.0.11", root, models.OperationAccepted{Accepted: true, ExecutionID: "execution", AdmissionCursor: 1, ServerEpoch: "epoch"}, nil
+		},
 		Install: func(_ ForgeDownloadVersionInput, path string, m InstallMetadata, c *AddonConstraint, p Progress) error {
 			archive = path
 			bytes, err := os.ReadFile(path)
@@ -266,7 +284,8 @@ func TestDownloadWritesBytesAndReportsProgressWithoutTouchingSourceArchive(t *te
 		SendProgress: func(e models.TaskProgressEvent) error { stages = append(stages, e.Stage); return nil }, Complete: func(_ ForgeDownloadVersionInput, err error) { done <- err }, Release: func(string) { close(released) },
 	}
 	accepted, err := s.DownloadVersion(ForgeDownloadVersionInput{TaskID: "t", LibraryID: "l", Kind: "mod", ItemID: 1, VersionID: 2})
-	if err != nil || string(accepted) != `{"accepted":true}` {
+	var receipt models.OperationAccepted
+	if err != nil || json.Unmarshal(accepted, &receipt) != nil || !receipt.Accepted || receipt.ExecutionID != "execution" || receipt.AdmissionCursor != 1 || receipt.ServerEpoch != "epoch" {
 		t.Fatalf("%s %v", accepted, err)
 	}
 	select {

@@ -149,6 +149,9 @@ func TestBoundForgeReadsReturnOneObjectWithKindAndPage(t *testing.T) {
 		if page.Kind != models.ForgeKindMod || page.ItemID != 7 || page.Stale {
 			t.Fatalf("versions page: %+v", page)
 		}
+		if page.SPTVersionFiltered == nil || !*page.SPTVersionFiltered {
+			t.Fatal("versions page must report the service's SPT filter")
+		}
 		if len(page.Versions) != 1 || page.Versions[0].ID != 70 || page.Versions[0].ContentLength != 10 {
 			t.Fatalf("versions: %+v", page.Versions)
 		}
@@ -170,6 +173,9 @@ func TestBoundForgeReadsReturnOneObjectWithKindAndPage(t *testing.T) {
 		}
 		if page.Kind != models.ForgeKindAddon || page.ItemID != 9 || page.Stale {
 			t.Fatalf("addon versions page: %+v", page)
+		}
+		if page.SPTVersionFiltered == nil || !*page.SPTVersionFiltered {
+			t.Fatal("addon versions page must report the service's SPT filter")
 		}
 		if len(page.Versions) != 1 || page.Versions[0].ID != 90 || page.Versions[0].ContentLength != 20 {
 			t.Fatalf("versions: %+v", page.Versions)

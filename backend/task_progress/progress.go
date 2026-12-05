@@ -20,14 +20,26 @@ const (
 type Emitter struct {
 	mu                sync.Mutex
 	taskID, libraryID string
+	receipt           models.OperationAccepted
 	operation         models.TaskOperation
 	sequence          uint32
 	send              func(models.TaskProgressEvent) error
 }
 
-func New(taskID, libraryID string, operation models.TaskOperation, send func(models.TaskProgressEvent) error) *Emitter {
-	return &Emitter{taskID: taskID, libraryID: libraryID, operation: operation, send: send}
+func New(taskID, libraryID string, operation models.TaskOperation, send func(models.TaskProgressEvent) error, executionID ...string) *Emitter {
+	e := &Emitter{taskID: taskID, libraryID: libraryID, operation: operation, send: send}
+	if len(executionID) > 0 {
+		e.receipt.ExecutionID = executionID[0]
+	}
+	return e
 }
+
+// NewWithReceipt binds every progress event to the server-issued admission.
+func NewWithReceipt(taskID, libraryID string, operation models.TaskOperation, send func(models.TaskProgressEvent) error, receipt models.OperationAccepted) *Emitter {
+	return &Emitter{taskID: taskID, libraryID: libraryID, operation: operation, send: send, receipt: receipt}
+}
+
+func (e *Emitter) Receipt() models.OperationAccepted { return e.receipt }
 
 // StartAfterAdmission emits no event when admission fails.
 func (e *Emitter) StartAfterAdmission(err error) error {
@@ -72,7 +84,7 @@ func (e *Emitter) Cancelled() {
 func (e *Emitter) emit(kind models.TaskProgressKind, stage models.TaskProgressStage, percent *float64, log *models.TaskProgressLog) {
 	e.mu.Lock()
 	e.sequence++
-	event := models.TaskProgressEvent{TaskID: e.taskID, LibraryID: e.libraryID, Operation: e.operation, Sequence: e.sequence, Kind: kind, Stage: stage, Percent: percent, Log: log}
+	event := models.TaskProgressEvent{TaskID: e.taskID, LibraryID: e.libraryID, ExecutionID: e.receipt.ExecutionID, AdmissionCursor: e.receipt.AdmissionCursor, ServerEpoch: e.receipt.ServerEpoch, ClientAttemptID: e.receipt.ClientAttemptID, Operation: e.operation, Sequence: e.sequence, Kind: kind, Stage: stage, Percent: percent, Log: log}
 	if e.send != nil {
 		_ = e.send(event)
 	}

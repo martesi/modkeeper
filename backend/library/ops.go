@@ -2,19 +2,19 @@ package library
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/deployment"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/modmanager"
 	"github.com/martes/modkeeper/backend/security"
 	"github.com/martes/modkeeper/backend/spt"
-	"github.com/martes/modkeeper/backend/stager"
 	"github.com/martes/modkeeper/backend/task_progress"
 )
 
@@ -24,15 +24,30 @@ func (s *Service) SetEventSenders(progress func(models.TaskProgressEvent) error,
 	s.sendProgress, s.sendWorkspace = progress, workspace
 }
 
-// Wait blocks until every admitted background task has finished. It exists for
-// tests and shutdown; Wails callers never wait because operations are
-// fire-and-track like the current implementation commands.
+// Wait blocks until every admitted background task has completed its deferred
+// cleanup, including task-registry release and operation-specific release
+// hooks. Server shutdown uses it after HTTP intake drains; Wails callers do not
+// wait because operations are fire-and-track like the current commands.
 func (s *Service) Wait() { s.tasks.Wait() }
 
 func (s *Service) beginTask() { s.tasks.Add(1) }
 func (s *Service) endTask()   { s.tasks.Done() }
 
-func (s *Service) admit(taskID, libraryID string, op models.TaskOperation, requireStopped bool) (*task_progress.Emitter, context.Context, error) {
+func (s *Service) admit(taskID, libraryID string, op models.TaskOperation, requireStopped bool, clientAttemptID, fingerprint string) (*task_progress.Emitter, context.Context, models.OperationAccepted, bool, error) {
+	var emitter *task_progress.Emitter
+	var ctx context.Context
+	receipt, created, err := s.Registry.AdmitAttempt(clientAttemptID, fingerprint, func() (models.OperationAccepted, error) {
+		var err error
+		emitter, ctx, err = s.admitOnce(taskID, libraryID, op, requireStopped, clientAttemptID)
+		if err != nil {
+			return models.OperationAccepted{}, err
+		}
+		return emitter.Receipt(), nil
+	})
+	return emitter, ctx, receipt, created, err
+}
+
+func (s *Service) admitOnce(taskID, libraryID string, op models.TaskOperation, requireStopped bool, clientAttemptID string) (*task_progress.Emitter, context.Context, error) {
 	if taskID == "" || libraryID == "" {
 		return nil, nil, models.Fail(models.ParseError, "taskId and libraryId are required")
 	}
@@ -66,13 +81,15 @@ func (s *Service) admit(taskID, libraryID string, op models.TaskOperation, requi
 		return nil, nil, models.Fail(models.LibraryBusy)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	if err := s.Registry.AcquireTaskWithCancellable(taskID, libraryID, cancel, op != models.TaskOperationCacheRebuild); err != nil {
+	cursor, err := s.Registry.AdmitTask(taskID, libraryID, cancel, op != models.TaskOperationCacheRebuild)
+	if err != nil {
 		s.modWrites.Unlock()
 		s.libraryMu.RUnlock()
 		cancel()
 		return nil, nil, err
 	}
-	e := task_progress.New(taskID, libraryID, op, s.sendProgress)
+	receipt := models.OperationAccepted{Accepted: true, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: clientAttemptID}
+	e := task_progress.NewWithReceipt(taskID, libraryID, op, s.sendProgress, receipt)
 	if err := e.StartAfterAdmission(nil); err != nil {
 		s.Registry.FinishTaskID(taskID)
 		s.modWrites.Unlock()
@@ -84,9 +101,17 @@ func (s *Service) admit(taskID, libraryID string, op models.TaskOperation, requi
 	return e, ctx, nil
 }
 
+func attemptFingerprint(operation models.TaskOperation, input any) string {
+	data, _ := json.Marshal(struct {
+		Operation models.TaskOperation `json:"operation"`
+		Input     any                  `json:"input"`
+	}{operation, input})
+	return string(data)
+}
+
 // runTask starts an admitted operation in the background and returns the accept
 // signal immediately, matching the current implementation fire-and-track commands.
-func (s *Service) runTask(taskID string, run func() error) *models.OperationAccepted {
+func (s *Service) runTask(taskID string, e *task_progress.Emitter, run func() error) *models.OperationAccepted {
 	go func() {
 		defer s.endTask()
 		defer s.Registry.FinishTaskID(taskID)
@@ -94,7 +119,8 @@ func (s *Service) runTask(taskID string, run func() error) *models.OperationAcce
 		defer s.modWrites.Unlock()
 		_ = run()
 	}()
-	return &models.OperationAccepted{Accepted: true}
+	returnValue := e.Receipt()
+	return &returnValue
 }
 
 func (s *Service) BulkUpdateMods(in models.BulkUpdateModsInput) error {
@@ -147,7 +173,7 @@ func (s *Service) BulkUpdateMods(in models.BulkUpdateModsInput) error {
 	return s.active.Persist()
 }
 
-// sendWorkspaceSnapshot attaches the current workspace to a completion event.
+// sendWorkspaceSnapshot attaches a workspace captured with the public lock path.
 func (s *Service) sendWorkspaceSnapshot(event models.WorkspaceEvent) {
 	if s.sendWorkspace == nil {
 		return
@@ -156,15 +182,28 @@ func (s *Service) sendWorkspaceSnapshot(event models.WorkspaceEvent) {
 	_ = s.sendWorkspace(event)
 }
 
+// sendWorkspaceSnapshotLocked is used only by task paths that already hold
+// libraryMu and modWrites. It avoids recursive acquisition when a writer waits.
+func (s *Service) sendWorkspaceSnapshotLocked(event models.WorkspaceEvent) {
+	if s.sendWorkspace == nil {
+		return
+	}
+	event.Workspace = *s.workspaceLocked()
+	_ = s.sendWorkspace(event)
+}
+
 func (s *Service) RebuildLibraryCache(in models.RebuildLibraryCacheInput, progress func(models.TaskProgressEvent) error) (*models.OperationAccepted, error) {
 	if progress != nil {
 		s.sendProgress = progress
 	}
-	e, ctx, err := s.admit(in.TaskID, in.LibraryID, models.TaskOperationCacheRebuild, false)
+	e, ctx, receipt, created, err := s.admit(in.TaskID, in.LibraryID, models.TaskOperationCacheRebuild, false, in.ClientAttemptID, attemptFingerprint(models.TaskOperationCacheRebuild, in))
 	if err != nil {
 		return nil, err
 	}
-	return s.runTask(in.TaskID, func() error {
+	if !created {
+		return &receipt, nil
+	}
+	return s.runTask(in.TaskID, e, func() error {
 		if ctx.Err() != nil {
 			e.Cancelled()
 			return ctx.Err()
@@ -183,190 +222,10 @@ func (s *Service) RebuildLibraryCache(in models.RebuildLibraryCacheInput, progre
 		rebuilt := time.Now().UTC().Format(time.RFC3339)
 		status := &models.CacheStatus{State: models.CacheStateReady, LastRebuiltAt: &rebuilt}
 		if s.sendWorkspace != nil {
-			s.sendWorkspaceSnapshot(models.WorkspaceEvent{Type: models.WorkspaceEventCacheRebuildCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, CacheStatus: status})
+			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventCacheRebuildCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, CacheStatus: status})
 		}
 		return nil
 	}), nil
-}
-
-func (s *Service) InstallModArchives(in models.InstallModArchivesInput, progress func(models.TaskProgressEvent) error) (*models.OperationAccepted, error) {
-	if progress != nil {
-		s.sendProgress = progress
-	}
-	if len(in.ArchivePaths) == 0 {
-		return nil, models.Fail(models.ParseError, "archivePaths is empty")
-	}
-	e, ctx, err := s.admit(in.TaskID, in.LibraryID, models.TaskOperationInstall, false)
-	if err != nil {
-		return nil, err
-	}
-	return s.runTask(in.TaskID, func() error {
-		failures := make([]models.ArchiveFailure, 0, len(in.ArchivePaths))
-		l := modmanager.Library{Root: s.active.ModsDir, Mods: s.active.manifest.Mods}
-		enable := s.GetSettings().EnableModsOnInstall
-		for i, path := range in.ArchivePaths {
-			if ctx.Err() != nil {
-				s.finishCancelled(e, in, l.Mods)
-				return ctx.Err()
-			}
-			e.Progress(models.TaskStageInstallArchives, task_progress.ArchiveCountPercent(i, len(in.ArchivePaths)))
-			staged, stageErr := stager.Resolve([]string{path}, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins", nil)
-			if stageErr != nil {
-				failures = append(failures, models.ArchiveFailure{ArchivePath: path, Error: archiveError(stageErr)})
-				continue
-			}
-			e.Progress(models.TaskStageInstallArchiveStage, nil)
-			for _, item := range staged {
-				if ctx.Err() != nil {
-					_ = stager.CleanUp(item.IsStaging, item.Root)
-					s.finishCancelled(e, in, l.Mods)
-					return ctx.Err()
-				}
-				err := s.installStagedMod(ctx, path, item, &l, enable, nil, func(stage models.TaskProgressStage, percent *float64) {
-					e.Progress(stage, percent)
-				})
-				if ctx.Err() != nil {
-					s.finishCancelled(e, in, l.Mods)
-					return ctx.Err()
-				}
-				if err != nil {
-					failures = append(failures, models.ArchiveFailure{ArchivePath: path, Error: archiveError(err)})
-					continue
-				}
-			}
-			e.Progress(models.TaskStageInstallArchives, task_progress.ArchiveCountPercent(i+1, len(in.ArchivePaths)))
-		}
-		if ctx.Err() != nil {
-			s.finishCancelled(e, in, l.Mods)
-			return ctx.Err()
-		}
-		e.Progress(models.TaskStageInstallCommit, nil)
-		s.active.manifest.Mods = l.Mods
-		if err := s.active.Persist(); err != nil {
-			e.Completed(task_progress.Failure)
-			return err
-		}
-		e.Completed(task_progress.ArchiveOutcome(len(failures), len(in.ArchivePaths)))
-		if s.sendWorkspace != nil {
-			s.sendWorkspaceSnapshot(models.WorkspaceEvent{Type: models.WorkspaceEventModInstallCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, Failures: failures})
-		}
-		return nil
-	}), nil
-}
-
-// installStagedMod applies one staged mod under the caller's library write
-// lock, using the same prepared/committed transaction as archive installs. It
-// owns staging cleanup and restores the mod map on failure.
-func (s *Service) installStagedMod(ctx context.Context, archivePath string, item stager.StagedMod, l *modmanager.Library, enable bool, forgeIdentity *models.ForgeIdentity, progress func(models.TaskProgressStage, *float64)) error {
-	previous, hadPrevious := l.Mods[item.FS.ID]
-	snapshot := ""
-	var err error
-	if hadPrevious {
-		snapshot, err = s.snapshotMod(item.FS.ID)
-		if err == nil && snapshot == "" {
-			hadPrevious = false
-			delete(l.Mods, item.FS.ID)
-		}
-	} else if _, statErr := os.Lstat(filepath.Join(s.active.ModsDir, item.FS.ID)); statErr == nil {
-		err = models.Fail(models.ModIdConflict, item.FS.ID, filepath.Join(s.active.ModsDir, item.FS.ID))
-	} else if !os.IsNotExist(statErr) {
-		err = statErr
-	}
-	newMod := previous
-	if !hadPrevious {
-		newMod = models.Mod{ID: item.FS.ID, Name: item.Name}
-	}
-	if item.FS.ModType != "" {
-		newMod.Type = models.ModType(item.FS.ModType)
-	}
-	newMod.ApplyInstall(enable, forgeIdentity, time.Now())
-	if err == nil {
-		l.Mods[item.FS.ID] = newMod
-	}
-	transaction := installTransaction{
-		Version: 1,
-		ID:      item.FS.ID,
-		Phase:   installPrepared,
-		HadOld:  hadPrevious,
-		NewMod:  newMod,
-	}
-	if hadPrevious {
-		old := previous
-		transaction.OldMod = &old
-	}
-	marker := installMarkerPath(s.active, item.FS.ID)
-	markerPrepared := false
-	if err == nil {
-		err = s.writeInstallMarker(marker, transaction)
-		markerPrepared = err == nil
-		if markerPrepared && s.installTransactionHook != nil {
-			s.installTransactionHook("after-prepared-marker")
-		}
-	}
-	if err == nil {
-		var metadata *modmanager.Metadata
-		if forgeIdentity != nil {
-			metadata = &modmanager.Metadata{Forge: forgeIdentity}
-		}
-		err = modmanager.AddModWithMetadata(l, item.FS.ID, item.Name, item.FS.ModType, archivePath, enable, metadata)
-	}
-	if err == nil {
-		err = s.installModTree(ctx, item.Root, item.FS.ID, func() {
-			if progress != nil {
-				progress(models.TaskStageInstallArchiveStage, nil)
-			}
-		})
-		if err == nil && progress != nil {
-			// This existing progress boundary is after replacement and
-			// before manifest persistence.
-			progress(models.TaskStageInstallArchiveStage, nil)
-		}
-	}
-	if err != nil && markerPrepared {
-		if recoveryErr := recoverInstallTransaction(
-			s.active,
-			marker,
-			installCommittedMarkerPath(s.active, item.FS.ID),
-			transaction,
-			nil,
-		); recoveryErr != nil {
-			err = fmt.Errorf("%w (recovery failed: %v)", err, recoveryErr)
-		}
-	}
-	_ = stager.CleanUp(item.IsStaging, item.Root)
-	if err != nil {
-		if hadPrevious {
-			l.Mods[item.FS.ID] = previous
-		} else {
-			delete(l.Mods, item.FS.ID)
-		}
-		s.active.manifest.Mods = l.Mods
-		if _, markerErr := os.Stat(marker); os.IsNotExist(markerErr) && snapshot != "" {
-			_ = os.RemoveAll(snapshot)
-		}
-		return err
-	}
-	committed, finishErr := s.finishInstallTransaction(transaction)
-	if finishErr == nil {
-		return nil
-	}
-	restoreErr := recoverInterruptedInstall(s.active)
-	l.Mods = s.active.manifest.Mods
-	if restoreErr != nil {
-		return fmt.Errorf("%w (recovery failed: %v)", finishErr, restoreErr)
-	}
-	if committed {
-		return nil
-	}
-	return finishErr
-}
-
-func (s *Service) finishCancelled(e *task_progress.Emitter, in models.InstallModArchivesInput, mods map[string]models.Mod) {
-	s.active.manifest.Mods = mods
-	e.Cancelled()
-	if s.sendWorkspace != nil {
-		s.sendWorkspaceSnapshot(models.WorkspaceEvent{Type: models.WorkspaceEventModInstallCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, Failures: []models.ArchiveFailure{}})
-	}
 }
 
 func (s *Service) CancelTask(taskID, libraryID string) error {
@@ -382,19 +241,22 @@ func (s *Service) SyncMods(in models.SyncModsInput, progress func(models.TaskPro
 	if progress != nil {
 		s.sendProgress = progress
 	}
-	e, ctx, err := s.admit(in.TaskID, in.LibraryID, models.TaskOperationSync, true)
+	e, ctx, receipt, created, err := s.admit(in.TaskID, in.LibraryID, models.TaskOperationSync, true, in.ClientAttemptID, attemptFingerprint(models.TaskOperationSync, in))
 	if err != nil {
 		return nil, err
+	}
+	if !created {
+		return &receipt, nil
 	}
 	policy := models.DeploymentPolicy{
 		TargetRuntime:    s.active.manifest.TargetRuntime,
 		DeploymentMethod: s.active.manifest.DeploymentMethod,
 	}
-	return s.runTask(in.TaskID, func() error {
+	return s.runTask(in.TaskID, e, func() error {
 		failures := []models.ModFailure{}
 		status, cause := models.SyncFailure, models.SyncCauseDiscovery
 		defer func() {
-			s.sendWorkspaceSnapshot(models.WorkspaceEvent{Type: models.WorkspaceEventSyncCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, Failures: failures, Status: status, Cause: cause})
+			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventSyncCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, Failures: failures, Status: status, Cause: cause})
 		}()
 		if err := ctx.Err(); err != nil {
 			status, cause = models.SyncCancelled, ""
@@ -484,14 +346,6 @@ func sanitizeSyncFailures(failures []models.ModFailure) []models.ModFailure {
 		})
 	}
 	return safe
-}
-
-func archiveError(err error) models.Error {
-	var coded *models.Error
-	if errors.As(err, &coded) {
-		return *coded
-	}
-	return models.Error{Code: "Unexpected", Data: err.Error()}
 }
 
 func copyTree(src, dst string) error {

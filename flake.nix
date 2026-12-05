@@ -13,12 +13,12 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # Webview stack. nixpkgs' wails3 already brings the GTK4 graphics
-          # half and WebKitGTK 6.0 into the build environment, plus pkg-config,
-          # so none of those are declared here. This list is the load-time
-          # closure for the shell hook's library path.
+          # MyGo native UI runtime (GTK 3 + OpenGL). Keep the WebKitGTK
+          # libraries available for existing scripts; GLib is listed directly
+          # because headless MyGo text rendering loads libgobject at runtime.
           webviewLibs = with pkgs; [
             dbus
+            glib
             gtk3
             libsoup_3
             openssl

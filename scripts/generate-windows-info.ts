@@ -3,24 +3,13 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const packagePath = resolve(root, 'package.json')
+const buildConfigPath = resolve(root, 'build/config.yml')
 const windowsDir = resolve(root, 'build/windows')
 const nsisDir = resolve(windowsDir, 'nsis')
 
-const packageJson = JSON.parse(await readFile(packagePath, 'utf8')) as {
-  version?: unknown
-}
-
-if (
-  typeof packageJson.version !== 'string' ||
-  !/^\d+\.\d+\.\d+$/.test(packageJson.version)
-) {
-  throw new Error(
-    `package.json must contain a stable semver version, got ${String(packageJson.version)}`,
-  )
-}
-
-const version = packageJson.version
+const buildConfig = await readFile(buildConfigPath, 'utf8')
+const version = buildConfig.match(/^\s*version:\s*['"]?(\d+\.\d+\.\d+)['"]?\s*$/m)?.[1]
+if (!version) throw new Error('build/config.yml must contain a stable semver version')
 const windowsVersion = `${version}.0`
 const companyName = 'Martes'
 const productName = 'Modkeeper'

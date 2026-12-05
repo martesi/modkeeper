@@ -1,0 +1,89 @@
+package screens
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp/icons"
+)
+
+var (
+	libraryManageIcon = icons.Settings2
+	librarySyncIcon   = icons.RefreshCW
+	libraryAddIcon    = libraryIcon(`<path d="M12 5v14M5 12h14"/>`)
+	librarySortIcon   = libraryIcon(`<path d="m3 8 4-4 4 4M7 4v16m6-4 4 4 4-4m-4 4V4"/>`)
+	libraryFilterIcon = libraryIcon(`<path d="M3 6h18M6 12h12M10 18h4"/>`)
+	libraryTypeIcon   = libraryIcon(`<path d="M20 13l-7-7H5v8l7 7zM8 9h.1m6-5 8 8"/>`)
+	libraryBulkIcon   = libraryIcon(`<path d="m3 6 2 2 4-4M12 6h9m-18 6 2 2 4-4m3 2h9m-18 6 2 2 4-4m3 2h9"/>`)
+	libraryListIcon   = libraryIcon(`<path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/>`)
+	libraryGridIcon   = libraryIcon(`<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>`)
+	libraryIconsIcon  = libraryIcon(`<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>`)
+)
+
+func libraryIcon(body string) *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + body + `</svg>`))
+}
+
+func libraryControl(c *ui.Context, label string, icon *ui.SVG, selected, primary, disabled bool) ui.Element {
+	theme := c.Theme()
+	button := ui.ButtonBase(c).Label(label).Tooltip(label).Selected(selected).Size(32, 32).Shrink(0).Center().Radius(4).Disabled(disabled)
+	ink := theme.Text
+	if primary {
+		button.Background(theme.Accent)
+		ink = theme.AccentText
+	} else if selected {
+		button.Background(theme.Accent.Alpha(.18))
+		ink = theme.Accent
+	} else if button.Hovered() {
+		button.Background(theme.SurfaceHover)
+	}
+	if disabled {
+		ink = theme.TextMuted
+	}
+	button.Children(func() { ui.Icon(c, icon).Size(20, 20).TextColor(ink) })
+	return button
+}
+
+type libraryOption struct{ value, label string }
+
+func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, current *string, options []libraryOption) {
+	anchor := libraryControl(c, label, icon, *open, false, false)
+	if anchor.Clicked() {
+		*open = !*open
+	}
+	if !*open {
+		return
+	}
+	ui.Popover(c, anchor, open, func() {
+		ui.Column(c).MinWidth(176).Gap(2).Children(func() {
+			for _, option := range options {
+				row := ui.RadioBase(c, current, option.value).Label(option.label).FillWidth().Padding(6, 8).Radius(4)
+				if *current == option.value {
+					row.Background(c.Theme().Accent.Alpha(.18))
+				}
+				row.Children(func() { ui.Text(c, option.label) })
+				if row.Clicked() {
+					*open = false
+				}
+			}
+		})
+	})
+}
+
+var (
+	librarySortOptions   = []libraryOption{{"name-asc", "Name (A–Z)"}, {"name-desc", "Name (Z–A)"}, {"updated-desc", "Recently updated"}, {"installed-desc", "Newest installed"}, {"installed-asc", "Oldest installed"}}
+	libraryStatusOptions = []libraryOption{{"all", "All statuses"}, {"enabled", "Enabled only"}, {"disabled", "Disabled only"}}
+	libraryTypeOptions   = []libraryOption{{"all", "All types"}, {"client", "Client mods"}, {"server", "Server mods"}, {"both", "Client and server"}, {"unknown", "Unknown type"}}
+	libraryViews         = []struct {
+		value, label string
+		icon         *ui.SVG
+	}{
+		{"list", "List view", libraryListIcon}, {"grid", "Grid view", libraryGridIcon}, {"icons", "Icons view", libraryIconsIcon},
+	}
+)
+
+var libraryBulkOptions = []struct {
+	value models.BulkAction
+	label string
+}{
+	{models.BulkActionEnable, "Enable selected"}, {models.BulkActionDisable, "Disable selected"}, {models.BulkActionDelete, "Delete selected"},
+}

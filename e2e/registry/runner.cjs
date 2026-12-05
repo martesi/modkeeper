@@ -1,0 +1,860 @@
+/* Fixture evidence only: the MyGo command endpoint is real; the Wails bridge is mocked. */
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const { mkdir, readFile, writeFile } = require("node:fs/promises");
+const net = require("node:net");
+const path = require("node:path");
+const readline = require("node:readline");
+const {
+  configureWailsRegistryMock,
+  prepareWailsRegistryFixture,
+} = require("./wails-bridge.cjs");
+const { closeTaskEventProxy, startTaskEventProxy } = require("./task-event-proxy.cjs");
+
+const root = process.env.REGISTRY_ROOT;
+const evidence = process.env.REGISTRY_EVIDENCE;
+const children = [];
+let browser;
+let serverCount = 0;
+const modeFile = path.join(root, "mode");
+
+if (require.main === module) {
+  main()
+    .finally(cleanup)
+    .catch((error) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
+}
+
+async function main() {
+  await writeFile(modeFile, "populated");
+  const fixture = start(path.join(root, "fixture"), [modeFile], process.env);
+  const fixtureURL = await firstLine(fixture);
+  assert.match(fixtureURL, /^http:\/\/127\.0\.0\.1:\d+$/);
+  const wails = await startServer("wails", path.join(root, "wails-server"));
+  if (process.env.REGISTRY_PREFLIGHT === "1") {
+    await preflight(fixtureURL);
+    console.log("Preflight passed; browser was not launched");
+    return;
+  }
+
+  const { chromium } = require(
+    path.join(root, "wails/node_modules/playwright"),
+  );
+  browser = await chromium.launchPersistentContext(
+    path.join(root, "browser-profile"),
+    browserLaunchOptions(process.env.CHROMIUM),
+  );
+  await browser.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.hostname === "127.0.0.1" ||
+      url.protocol === "data:" ||
+      url.protocol === "about:"
+    )
+      return route.continue();
+    return route.abort();
+  });
+  const sandboxPage = await browser.newPage();
+  await sandboxPage.goto("about:blank");
+  await checkSandbox(path.join(root, "browser-profile"));
+  await sandboxPage.close();
+  for (const width of [1200, 600]) {
+    for (const state of ["empty", "populated", "error"]) {
+      // Each case uses a fresh server so its Forge cache cannot mask failure.
+      let mygo = await startServer(
+        "mygo",
+        path.join(root, "mygo/build/bin/modkeeper-server"),
+      );
+      await seed(mygo.url, fixtureURL);
+      await writeFile(modeFile, state);
+      await captureMyGo(browser, mygo.url, width, state);
+      if (state === "populated" && width === 1200)
+        await captureMyGoRegistryActivation(browser, mygo.url);
+      if (state === "populated" && width === 1200)
+        mygo = await capturePolicyPersistence(browser, mygo);
+      if (state === "populated" && width === 1200)
+        await captureManagePicker(browser, mygo);
+      if (state === "populated" && width === 1200)
+        await captureSettingsPersistence(browser, mygo.url);
+      if (state === "populated" && width === 1200)
+        await captureTaskCenterFixture(browser, mygo.url);
+      await stop(mygo.child);
+      const referenceBackend = await startServer(
+        "mygo",
+        path.join(root, "mygo/build/bin/modkeeper-server"),
+      );
+      await seed(referenceBackend.url, fixtureURL);
+      await writeFile(modeFile, state);
+      await captureWails(
+        browser,
+        wails.url,
+        referenceBackend.url,
+        width,
+        state,
+      );
+      await stop(referenceBackend.child);
+    }
+  }
+  console.log(
+    "Browser checks finished. Inspect screenshots and measurements; fixture data is not live evidence.",
+  );
+}
+
+function start(file, args, env) {
+  const child = spawn(file, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  children.push(child);
+  child.stderr.on("data", (data) => process.stderr.write(data));
+  return child;
+}
+
+async function firstLine(child) {
+  const lines = readline.createInterface({ input: child.stdout });
+  const line = await Promise.race([
+    new Promise((resolve) => lines.once("line", resolve)),
+    new Promise((_, reject) =>
+      child.once("exit", (code) => reject(new Error(`fixture exited ${code}`))),
+    ),
+  ]);
+  lines.close();
+  return line;
+}
+
+async function freePort() {
+  const listener = net.createServer();
+  await new Promise((resolve, reject) =>
+    listener.once("error", reject).listen(0, "127.0.0.1", resolve),
+  );
+  const port = listener.address().port;
+  await new Promise((resolve, reject) =>
+    listener.close((err) => (err ? reject(err) : resolve())),
+  );
+  return port;
+}
+
+async function startServer(name, binary, existingHome) {
+  const home = existingHome || path.join(root, `${name}-home-${serverCount++}`);
+  await mkdir(home, { recursive: true });
+  const port = await freePort();
+  const env = {
+    ...process.env,
+    HOME: home,
+    XDG_CONFIG_HOME: path.join(home, "config"),
+    XDG_DATA_HOME: path.join(home, "data"),
+    XDG_CACHE_HOME: path.join(home, "cache"),
+    MODKEEPER_SERVER_HOST: "127.0.0.1",
+    MODKEEPER_SERVER_PORT: String(port),
+  };
+  const pickerGame = path.join(home, "picker-game");
+  await mkdir(path.join(pickerGame, "SPT/user/sptRegistry"), { recursive: true });
+  await writeFile(path.join(pickerGame, "SPT/SPT.Server.exe"), "fixture");
+  await writeFile(path.join(pickerGame, "EscapeFromTarkov.exe"), "fixture");
+  await writeFile(path.join(pickerGame, "SPT/user/sptRegistry/registry.json"), '{"SPT_Version":"SPT 4.0.11 - fixture"}');
+  delete env.MODKEEPER_DEBUG;
+  const child = start(binary, [], env);
+  child.stdout.on("data", (data) => process.stderr.write(data));
+  const url = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) throw new Error(`${name} server exited`);
+    const ready = await fetch(url, { signal: AbortSignal.timeout(1000) }).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (ready) return { url, child, home, pickerGame };
+    await delay(100);
+  }
+  throw new Error(`${name} server did not start`);
+}
+
+async function command(base, name, input) {
+  const response = await fetch(base + "/api/command", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: base,
+      "X-Modkeeper-Request": "1",
+    },
+    body: JSON.stringify({ name, input }),
+  });
+  const reply = await response.json();
+  if (!response.ok || reply.error)
+    throw new Error(reply.error || `HTTP ${response.status}`);
+  return reply.result;
+}
+
+async function seed(base, fixtureURL) {
+  const game = path.join(root, "game");
+  await mkdir(path.join(game, "SPT/user/sptRegistry"), { recursive: true });
+  await writeFile(path.join(game, "SPT/SPT.Server.exe"), "fixture");
+  await writeFile(path.join(game, "EscapeFromTarkov.exe"), "fixture");
+  await writeFile(
+    path.join(game, "SPT/user/sptRegistry/registry.json"),
+    '{"SPT_Version":"SPT 4.0.11 - 278e72"}',
+  );
+  const workspace = await command(base, "CreateLibrary", { gameRoot: game });
+  assert.ok(workspace.libraries[0]?.id, "fixture library creation failed");
+  await command(base, "ActivateLibrary", {
+    libraryId: workspace.libraries[0].id,
+  });
+  const settings = await command(base, "GetSettings", null);
+  await command(base, "SaveSettings", {
+    ...settings,
+    theme: "light",
+    accentColor: "default",
+    forgeEndpoint: fixtureURL,
+  });
+}
+
+async function search(
+  base,
+  query = "",
+  modPage = 1,
+  addonPage = 1,
+  perPage = 20,
+) {
+  return command(base, "ForgeSearch", {
+    query,
+    modPage,
+    addonPage,
+    perPage,
+  });
+}
+
+async function preflight(fixtureURL) {
+  for (const state of ["empty", "populated", "error"]) {
+    const server = await startServer(
+      "mygo",
+      path.join(root, "mygo/build/bin/modkeeper-server"),
+    );
+    await seed(server.url, fixtureURL);
+    await writeFile(modeFile, state);
+    if (state === "error") {
+      await assert.rejects(search(server.url), /503/);
+      await writeFile(modeFile, "populated");
+    }
+    const result = await search(server.url);
+    assert.equal(result.mods.items.length, state === "empty" ? 0 : 2);
+    assert.equal(result.addons.items.length, state === "empty" ? 0 : 1);
+    console.log(`preflight ${state}: expected ForgeSearch result`);
+    await stop(server.child);
+  }
+}
+
+async function captureMyGo(browser, base, width, state, pause = delay) {
+  const page = await browser.newPage();
+  await page.setViewportSize({ width, height: 800 });
+  const responses = [];
+  const images = [];
+  page.on("response", (response) => {
+    if (
+      response.url().endsWith("/api/command") &&
+      response.request().postData()?.includes("ForgeSearch")
+    ) {
+      responses.push(response.json());
+    }
+    if (/\/(?:image|missing)\.png$/.test(response.url()))
+      images.push([new URL(response.url()).pathname, response.status()]);
+  });
+  await page.goto(base, { waitUntil: "load" });
+  await page.locator("canvas").waitFor();
+  await pause(1500);
+  await page.mouse.click(70, 106);
+  await waitFor(() => responses.length > 0, "MyGo Registry search");
+  const first = await responses[0];
+  if (state === "error")
+    assert.match(String(first.error), /503/, "expected fixture add-on failure");
+  else {
+    assert.equal(first.error || "", "");
+    assert.equal(first.result.mods.items.length, state === "empty" ? 0 : 2);
+    assert.equal(first.result.addons.items.length, state === "empty" ? 0 : 1);
+  }
+  if (state === "populated")
+    await waitFor(() => images.length >= 2, "fixture thumbnail requests");
+  await pause(1000);
+  await page.screenshot({
+    path: path.join(evidence, `mygo-${width}-${state}.png`),
+  });
+  if (state === "error") {
+    await writeFile(modeFile, "populated");
+    // Measured in TestRegistryRetryBoundsInShell with the same Registry error
+    // state. Allow small font-metric differences while staying inside the button.
+    const retryY = width < 700 ? 371 : 289;
+    for (const offset of [0, -6, 6]) {
+      await page.mouse.click((width + 184) / 2, retryY + offset);
+      await pause(500);
+      if (responses.length > 1) break;
+    }
+    await waitFor(
+      () => responses.length > 1,
+      "MyGo Retry Search click; inspect error screenshot if coordinates differ",
+    );
+    const retry = await responses.at(-1);
+    assert.equal(retry.error || "", "");
+    assert.equal(retry.result.mods.items.length, 2);
+    assert.equal(retry.result.addons.items.length, 1);
+    await waitFor(
+      () => images.length >= 2,
+      "fixture thumbnail requests after retry",
+    );
+    await pause(1000);
+    await page.screenshot({
+      path: path.join(evidence, `mygo-${width}-retry.png`),
+    });
+  }
+  await page.keyboard.press("Tab");
+  await page.screenshot({
+    path: path.join(evidence, `mygo-${width}-${state}-keyboard.png`),
+  });
+  if (state !== "empty") {
+    assert.ok(
+      images.some(([name, status]) => name === "/image.png" && status === 200),
+    );
+    assert.ok(
+      images.some(
+        ([name, status]) => name === "/missing.png" && status === 404,
+      ),
+    );
+  }
+  console.log(
+    `MyGo ${width} ${state}: captured; ForgeSearch checked; thumbnail responses ${JSON.stringify(images)}`,
+  );
+  await page.close();
+}
+
+async function captureWails(browser, base, mygo, width, state) {
+  const page = await browser.newPage();
+  await page.setViewportSize({ width, height: 800 });
+  await page.addInitScript(prepareWailsRegistryFixture, {
+    theme: "light",
+    accentColor: "default",
+    language: "en-US",
+    enableModsOnInstall: true,
+    warnIncompatibleForgeInstall: true,
+    forgeEndpoint: "",
+  });
+  await page.exposeFunction("registryFixtureSearch", (...args) =>
+    search(mygo, ...args),
+  );
+  await page.goto(base, { waitUntil: "load" });
+  const registry = page.getByRole("link", { name: /registry/i });
+  await registry.waitFor();
+  await page.evaluate(configureWailsRegistryMock);
+  await registry.click();
+  if (state === "error") await page.getByText("Forge search failed").waitFor();
+  if (state === "populated") {
+    await page.getByText("Pinned Mod", { exact: true }).first().waitFor();
+    await page.getByText("Pinned Addon", { exact: true }).first().waitFor();
+  }
+  if (state === "empty")
+    await page
+      .getByText("No mods or addons found matching your filter criteria.")
+      .waitFor();
+  await page.screenshot({
+    path: path.join(evidence, `wails-${width}-${state}.png`),
+  });
+  const controls = await page.locator("button,input").evaluateAll((elements) =>
+    elements
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        return {
+          label:
+            e.getAttribute("aria-label") ||
+            e.textContent?.trim() ||
+            e.getAttribute("placeholder"),
+          x: r.x,
+          y: r.y,
+          width: r.width,
+          height: r.height,
+        };
+      })
+      .filter((item) => item.width && item.height),
+  );
+  await writeFile(
+    path.join(evidence, `wails-${width}-${state}-bounds.json`),
+    JSON.stringify(controls, null, 2),
+  );
+  if (state === "error") {
+    await writeFile(modeFile, "populated");
+    await page.getByRole("button", { name: "Retry Search" }).click();
+    await page.getByText("Pinned Mod", { exact: true }).first().waitFor();
+    await page.screenshot({
+      path: path.join(evidence, `wails-${width}-retry.png`),
+    });
+    await exerciseRegistryKeyboard(page);
+  } else if (state === "populated") {
+    await exerciseRegistryKeyboard(page);
+  }
+  await page.keyboard.press("Tab");
+  await page.screenshot({
+    path: path.join(evidence, `wails-${width}-${state}-keyboard.png`),
+  });
+  console.log(
+    `Wails ${width} ${state}: captured; reference uses fixture-backed mock transport`,
+  );
+  await page.close();
+}
+
+// This journey uses the actual canvas-rendered MyGo controls. The trace hook
+// supplies bounds and MyGo focus state only; Playwright sends real pointer and
+// keyboard input to Chromium.
+async function captureMyGoRegistryActivation(browser, base) {
+  const page = await browser.newPage();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const commands = [];
+  page.on("request", (request) => {
+    if (!request.url().endsWith("/api/command")) return;
+    try {
+      commands.push(JSON.parse(request.postData() || "{}").name);
+    } catch {}
+  });
+  try {
+    await page.goto(base, { waitUntil: "load" });
+    await page.locator("canvas").waitFor();
+    const nav = await waitForTrace(page, "shell.nav.registry");
+    await clickBounds(page, nav);
+    await waitForTrace(page, "registry.search");
+    await waitFor(() => commands.includes("ForgeSearch"), "actual Registry search");
+    await tabUntilFocused(page, "registry.view.list");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await traceValue(page, "registry.state"))?.view === "list",
+      "MyGo list view keyboard activation");
+    await tabUntilFocused(page, "registry.item.Pinned Mod");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => {
+      const state = await traceValue(page, "registry.state");
+      return state?.selected === "Pinned Mod" && state?.detail === true;
+    }, "MyGo list result Enter activation and details");
+    await waitFor(
+      () => commands.includes("ForgeModDetail") && commands.includes("ForgeModVersions"),
+      "real Forge detail and version commands",
+    );
+    await waitForTrace(page, "registry.detail-close");
+    await clickBounds(page, await waitForTrace(page, "shell.nav.settings"));
+    await waitFor(async () => (await traceValue(page, "root"))?.destination === "Settings",
+      "navigating away from open Registry details");
+    await waitFor(async () => (await traceValue(page, "registry.detail-close")) == null,
+      "clearing detail close trace when leaving Registry");
+    await clickBounds(page, await waitForTrace(page, "shell.nav.registry"));
+    await waitFor(async () => (await traceValue(page, "root"))?.destination === "Registry",
+      "returning to Registry details");
+    await clickBounds(page, await waitForTrace(page, "registry.detail-close"));
+    await waitFor(async () => (await traceValue(page, "registry.state"))?.detail === false,
+      "closing MyGo list result details");
+    await waitFor(async () => (await traceValue(page, "registry.detail-close")) == null,
+      "clearing MyGo detail close trace");
+    await tabUntilFocused(page, "registry.view.grid");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await traceValue(page, "registry.state"))?.view === "grid",
+      "MyGo grid view keyboard activation");
+    await tabUntilFocused(page, "registry.item.Pinned Mod");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => {
+      const state = await traceValue(page, "registry.state");
+      return state?.selected === "Pinned Mod" && state?.detail === true;
+    }, "MyGo grid result Enter activation and details");
+    await waitForTrace(page, "registry.detail-close");
+    const state = await traceValue(page, "registry.state");
+    const focused = await traceValue(page, "registry.item.Pinned Mod");
+    assert.equal(state.selected, "Pinned Mod");
+    assert.equal(state.detail, true);
+    assert.equal(focused.focused, true, "MyGo result did not report keyboard focus");
+    await page.screenshot({ path: path.join(evidence, "mygo-registry-activated.png") });
+    console.log("MyGo Registry: real canvas pointer + Enter activated Pinned Mod; detail and versions fetched");
+  } catch (error) {
+    console.error("MyGo Registry activation diagnostics:", await page.evaluate(() => ({
+      trace: window.__modkeeperJourneyTrace ?? null,
+      canvas: (() => { const r = document.querySelector("canvas")?.getBoundingClientRect(); return r?.toJSON() ?? null; })(),
+    })).catch(() => null), { commands });
+    await page.screenshot({ path: path.join(evidence, "mygo-registry-activation-failure.png") }).catch(() => {});
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+async function captureManagePicker(browser, server) {
+  const page = await browser.newPage();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const commands = [];
+  page.on("request", (request) => {
+    if (!request.url().endsWith("/api/command")) return;
+    try { commands.push(JSON.parse(request.postData() || "{}")); } catch {}
+  });
+  try {
+    await page.goto(server.url, { waitUntil: "load" });
+    await page.locator("canvas").waitFor();
+    await clickBounds(page, await waitForTrace(page, "library.manage"));
+    await clickBounds(page, await waitForTrace(page, "manage.add"));
+    await clickBounds(page, await waitForTrace(page, "manage.browse"));
+    await waitFor(() => commands.some((entry) => entry.name === "HomeDirectory"), "real HomeDirectory command");
+    await waitFor(() => commands.some((entry) => entry.name === "ListDirectory"), "real ListDirectory command");
+    await waitFor(async () => (await traceValue(page, "manage.state"))?.browsePath === server.home,
+      "picker listing server home");
+    await clickBounds(page, await waitForTrace(page, "manage.directory.picker-game"));
+    await waitFor(async () => (await traceValue(page, "manage.state"))?.browsePath === server.pickerGame,
+      "picker opening disposable game directory");
+    await clickBounds(page, await waitForTrace(page, "manage.select-directory"));
+    await clickBounds(page, await waitForTrace(page, "manage.library-name"));
+    await page.keyboard.type("Picker Journey Library");
+    await clickBounds(page, await waitForTrace(page, "manage.create"));
+    await waitFor(() => commands.some((entry) => entry.name === "CreateLibrary"), "real CreateLibrary command");
+    await waitFor(async () => (await traceValue(page, "manage.state"))?.adding === false,
+      "manage picker library creation");
+    const workspace = await command(server.url, "GetLibraryWorkspace", null);
+    assert.ok(workspace.libraries.some((entry) => entry.summary?.gameRoot === server.pickerGame),
+      "the real picker path was not used to create the library");
+    assert.ok(commands.some((entry) => entry.name === "HomeDirectory"));
+    assert.ok(commands.filter((entry) => entry.name === "ListDirectory").length >= 2);
+    await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-created.png") });
+    console.log("MyGo Manage: pointer/keyboard picker used HomeDirectory/ListDirectory and created a disposable library");
+  } catch (error) {
+    await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-failure.png") }).catch(() => {});
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+async function capturePolicyPersistence(browser, server) {
+  if (process.platform !== "linux") {
+    console.log("MyGo Manage policy: skipped; the browser process is not on Linux");
+    return server;
+  }
+  const page = await browser.newPage();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const journey = async () => {
+    await page.goto(server.url, { waitUntil: "load" });
+    await page.locator("canvas").waitFor();
+    await clickBounds(page, await waitForTrace(page, "library.manage"));
+    await waitFor(async () => (await traceValue(page, "manage.policy-state"))?.active !== undefined,
+      "deployment policy state trace");
+    const policy = await traceValue(page, "manage.policy-state");
+    assert.equal(policy.hostRuntime, "linux", "deployment policy journey requires an eligible Linux host");
+    assert.equal(policy.enabled, true, "deployment policy UI is not eligible; no policy override is allowed");
+    await tabUntilFocused(page, "manage.policy.target-runtime");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await tabUntilFocused(page, "manage.policy.deployment-method");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => {
+      const current = await traceValue(page, "manage.policy-state");
+      return current?.draftTargetRuntime === "linux" && current?.draftDeploymentMethod === "copy";
+    }, "deployment policy keyboard selections");
+    await clickBounds(page, await waitForTrace(page, "manage.save-policy"));
+    await waitFor(async () => {
+      const current = await traceValue(page, "manage.policy-state");
+      return current?.targetRuntime === "linux" && current?.deploymentMethod === "copy";
+    }, "eligible Linux deployment policy save");
+    const workspace = await command(server.url, "GetLibraryWorkspace", null);
+    const activeId = workspace.activeLibraryId;
+    const saved = workspace.libraries.find((entry) => entry.summary?.id === activeId)?.summary;
+    assert.equal(saved?.targetRuntime, "linux");
+    assert.equal(saved?.deploymentMethod, "copy");
+    await page.screenshot({ path: path.join(evidence, "mygo-policy-saved.png") });
+  };
+  await journey().catch(async (error) => {
+    await page.screenshot({ path: path.join(evidence, "mygo-policy-failure.png") }).catch(() => {});
+    throw error;
+  }).finally(() => page.close());
+  await stop(server.child);
+  const restarted = await startServer("mygo-policy-restart", path.join(root, "mygo/build/bin/modkeeper-server"), server.home);
+  const reopened = await browser.newPage();
+  await reopened.setViewportSize({ width: 1200, height: 800 });
+  const verify = async () => {
+    await reopened.goto(restarted.url, { waitUntil: "load" });
+    await reopened.locator("canvas").waitFor();
+    await clickBounds(reopened, await waitForTrace(reopened, "library.manage"));
+    await waitFor(async () => {
+      const policy = await traceValue(reopened, "manage.policy-state");
+      return policy?.targetRuntime === "linux" && policy?.deploymentMethod === "copy";
+    }, "deployment policy UI after server restart");
+    const workspace = await command(restarted.url, "GetLibraryWorkspace", null);
+    const saved = workspace.libraries.find((entry) => entry.summary?.id === workspace.activeLibraryId)?.summary;
+    assert.equal(saved?.targetRuntime, "linux");
+    assert.equal(saved?.deploymentMethod, "copy");
+    await reopened.screenshot({ path: path.join(evidence, "mygo-policy-reopened.png") });
+  };
+  await verify().catch(async (error) => {
+    await reopened.screenshot({ path: path.join(evidence, "mygo-policy-reopen-failure.png") }).catch(() => {});
+    throw error;
+  }).finally(() => reopened.close());
+  console.log("MyGo Manage policy: eligible Linux UI save and new-server reopen verified without overrides");
+  return restarted;
+}
+
+async function captureSettingsPersistence(browser, base) {
+  const page = await browser.newPage();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const saves = [];
+  page.on("request", (request) => {
+    if (!request.url().endsWith("/api/command")) return;
+    try {
+      const body = JSON.parse(request.postData() || "{}");
+      if (body.name === "SaveSettings") saves.push(body.input);
+    } catch {}
+  });
+  try {
+    await page.goto(base, { waitUntil: "load" });
+    await page.locator("canvas").waitFor();
+    await clickBounds(page, await waitForTrace(page, "shell.nav.settings"));
+    await waitFor(async () => (await traceValue(page, "settings.state"))?.theme === "light",
+      "initial persisted settings");
+    const theme = await waitForTrace(page, "settings.theme");
+    await page.mouse.click(theme.x + theme.width * 0.86, theme.y + theme.height / 2);
+    await waitFor(() => saves.some((settings) => settings?.theme === "dark"),
+      "real Settings UI save to dark theme");
+    assert.equal((await command(base, "GetSettings", null)).theme, "dark");
+    await page.reload({ waitUntil: "load" });
+    await page.locator("canvas").waitFor();
+    await clickBounds(page, await waitForTrace(page, "shell.nav.settings"));
+    await waitFor(async () => (await traceValue(page, "settings.state"))?.theme === "dark",
+      "settings UI reload persistence");
+    await page.screenshot({ path: path.join(evidence, "mygo-settings-persisted.png") });
+    console.log("MyGo Settings: real pointer changed theme; GetSettings and a fresh page verified persistence");
+  } catch (error) {
+    await page.screenshot({ path: path.join(evidence, "mygo-settings-failure.png") }).catch(() => {});
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+async function captureTaskCenterFixture(browser, base) {
+  const proxy = await startTaskEventProxy(base);
+  const page = await browser.newPage();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const journey = async () => {
+    await page.goto(proxy.url, { waitUntil: "load" });
+    await page.locator("canvas").waitFor();
+    await clickBounds(page, await waitForTrace(page, "library.sync"));
+    await waitFor(() => proxy.fixture.task !== null, "simulated SyncMods admission");
+    const task = proxy.fixture.task;
+    assert.ok(task.clientAttemptId, "simulated admission omitted the submitted client attempt ID");
+    assert.ok(proxy.fixture.events.every((event) => event.data.clientAttemptId === task.clientAttemptId),
+      "simulated progress event omitted the submitted client attempt ID");
+    await clickBounds(page, await waitForTrace(page, "shell.tasks"));
+    await waitFor(async () => {
+      const state = await traceValue(page, "tasks.state");
+      return state?.active?.some((item) =>
+        item.taskId === task.taskId && item.stage === "sync_deploy" && item.percent === 42,
+      );
+    }, "simulated task progress in Task Center");
+    await page.screenshot({ path: path.join(evidence, "mygo-task-center-simulated-progress.png") });
+    await clickBounds(page, await waitForTrace(page, `tasks.cancel.${task.taskId}`));
+    await waitFor(() => proxy.fixture.cancelRequests.length === 1, "CancelTask with exact IDs");
+    const cancel = proxy.fixture.cancelRequests[0];
+    assert.equal(cancel.taskId, task.taskId);
+    assert.equal(cancel.libraryId, task.libraryId);
+    await waitFor(async () => {
+      const state = await traceValue(page, "tasks.state");
+      return state?.history?.some((item) => item.taskId === task.taskId && item.status === "cancelled");
+    }, "simulated terminal cancellation state");
+    await tabUntilFocused(page, "tasks.close");
+    const close = await traceValue(page, "tasks.close");
+    assert.equal(close.focused, true, "Task Center close did not receive MyGo keyboard focus");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === false,
+      "Task Center keyboard close");
+    await waitFor(async () => (await traceValue(page, "shell.tasks"))?.focused === true,
+      "focus return to Task Center launcher");
+    await page.screenshot({ path: path.join(evidence, "mygo-task-center-simulated-cancelled.png") });
+    console.log("Task Center isolated simulated session: fixture-only journal, progress, cancel IDs, terminal state, keyboard close, and focus return; no live task events, sync, cancellation, or restart coverage");
+  };
+  await journey().catch(async (error) => {
+    await page.screenshot({ path: path.join(evidence, "mygo-task-center-failure.png") }).catch(() => {});
+    throw error;
+  }).finally(async () => {
+    await page.close();
+    await closeTaskEventProxy(proxy);
+  });
+}
+
+async function traceValue(page, name) {
+  return page.evaluate((key) => window.__modkeeperJourneyTrace?.[key] ?? null, name);
+}
+
+async function waitForTrace(page, name) {
+  let value;
+  await waitFor(async () => {
+    value = await traceValue(page, name);
+    return value && value.width > 0 && value.height > 0;
+  }, `MyGo trace ${name}`);
+  return value;
+}
+
+async function clickBounds(page, bounds) {
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+}
+
+async function tabUntilFocused(page, name) {
+  for (let i = 0; i < 60; i++) {
+    if ((await traceValue(page, name))?.focused === true) return;
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(40);
+  }
+  assert.fail(`MyGo keyboard focus did not reach ${name}`);
+}
+
+async function exerciseRegistryKeyboard(page) {
+  const listMode = page.getByRole("button", { name: "List view" });
+  await listMode.focus();
+  assert.ok(
+    await listMode.evaluate((element) => element === document.activeElement),
+    "List view did not receive keyboard focus",
+  );
+  await page.keyboard.press("Enter");
+  assert.equal(await listMode.getAttribute("aria-pressed"), "true");
+  const row = page
+    .locator('[role="row"]')
+    .filter({ hasText: "Pinned Mod" })
+    .first();
+  await row.focus();
+  assert.ok(
+    await row.evaluate((element) => element === document.activeElement),
+    "Registry list result did not receive keyboard focus",
+  );
+  await page.keyboard.press("Enter");
+  assert.equal(await row.getAttribute("aria-selected"), "true");
+  await page.getByRole("button", { name: "Close details" }).waitFor();
+
+  const gridMode = page.getByRole("button", { name: "Grid view" });
+  await gridMode.focus();
+  assert.ok(
+    await gridMode.evaluate((element) => element === document.activeElement),
+    "Grid view did not receive keyboard focus",
+  );
+  await page.keyboard.press("Enter");
+  assert.equal(await gridMode.getAttribute("aria-pressed"), "true");
+  const card = page
+    .locator('[role="button"][tabindex="0"]')
+    .filter({ hasText: "Pinned Mod" })
+    .first();
+  await card.focus();
+  assert.ok(
+    await card.evaluate((element) => element === document.activeElement),
+    "Registry grid result did not receive keyboard focus",
+  );
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Close details" }).waitFor();
+  await page.screenshot({
+    path: path.join(evidence, "wails-registry-keyboard-selected.png"),
+  });
+  await page.getByRole("button", { name: "Close details" }).click();
+  await page.getByRole("button", { name: "Close details" }).waitFor({ state: "hidden" });
+}
+
+async function checkSandbox(profile) {
+  // The browser process contains the unique profile path; inspect its descendants.
+  const { readdir } = require("node:fs/promises");
+  const entries = (await readdir("/proc")).filter((s) => /^\d+$/.test(s));
+  const processes = await Promise.all(
+    entries.map(async (pid) => {
+      const cmd = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(
+        () => "",
+      );
+      const status = await readFile(`/proc/${pid}/status`, "utf8").catch(
+        () => "",
+      );
+      return { pid, cmd, status, parent: status.match(/^PPid:\s*(\d+)/m)?.[1] };
+    }),
+  );
+  const count = validateSandbox(processes, profile);
+  console.log(
+    `Chromium sandbox: ${count} owned renderer(s), seccomp mode 2, no disabled sandbox flags`,
+  );
+}
+
+function validateSandbox(processes, profile) {
+  const owner = processes.find(
+    (p) => p.cmd.includes(profile) && !p.cmd.includes("--type="),
+  );
+  assert.ok(owner, "could not identify owned Chromium process");
+  const owned = new Set([owner.pid]);
+  for (let i = 0; i < 5; i++)
+    for (const p of processes) if (owned.has(p.parent)) owned.add(p.pid);
+  const renderers = processes.filter(
+    (p) => owned.has(p.pid) && p.cmd.includes("--type=renderer"),
+  );
+  assert.ok(renderers.length, "no Chromium renderer found");
+  for (const p of processes.filter((p) => owned.has(p.pid))) {
+    assert.doesNotMatch(
+      p.cmd,
+      /--(?:no-sandbox|disable-setuid-sandbox|disable-seccomp-filter-sandbox|disable-gpu-sandbox|disable-web-security)(?:\0|\s|$)/,
+      "sandbox disabled",
+    );
+  }
+  for (const p of renderers) {
+    assert.match(
+      p.status,
+      /^Seccomp:\s*2$/m,
+      "renderer seccomp is not enabled",
+    );
+    assert.ok(
+      Number(p.status.match(/^Seccomp_filters:\s*(\d+)/m)?.[1]) > 0,
+      "renderer has no seccomp filter",
+    );
+  }
+  return renderers.length;
+}
+
+function browserLaunchOptions(executablePath) {
+  return {
+    executablePath,
+    chromiumSandbox: true,
+    headless: true,
+    args: ["--disable-gpu", "--no-first-run"],
+    ignoreDefaultArgs: [
+      "--enable-unsafe-swiftshader",
+      "--unsafely-disable-devtools-self-xss-warnings",
+    ],
+    viewport: { width: 1200, height: 800 },
+  };
+}
+
+module.exports = {
+  browserLaunchOptions,
+  captureMyGo,
+  captureMyGoRegistryActivation,
+  captureManagePicker,
+  captureSettingsPersistence,
+  captureTaskCenterFixture,
+  captureWails,
+  clickBounds,
+  validateSandbox,
+  waitFor,
+};
+
+async function waitFor(predicate, label) {
+  for (let i = 0; i < 100; i++) {
+    if (await predicate()) return;
+    await delay(100);
+  }
+  throw new Error(`Timed out waiting for ${label}`);
+}
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function cleanup() {
+  if (browser) await browser.close();
+  await Promise.all(children.map(stop));
+}
+
+function stop(child) {
+  if (child.exitCode !== null || child.signalCode !== null)
+    return Promise.resolve();
+  return new Promise((resolve) => {
+    let timer;
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    timer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }, 3000);
+    timer.unref();
+    child.kill("SIGTERM");
+  });
+}
