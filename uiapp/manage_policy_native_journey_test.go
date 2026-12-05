@@ -275,7 +275,20 @@ func TestParsePolicyRootTimingOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	validLine := "    manage_policy_native_journey_test.go:232: " + policyRootTimingMarker + string(payload)
+	validLine := policyRootTimingLine(t, validRecord)
+	invalidCallCount := validRecord
+	invalidCallCount.Calls = validRecord.Calls[:3]
+	invalidCallOrder := validRecord
+	invalidCallOrder.Calls = append([]rootInitCallTiming(nil), validRecord.Calls...)
+	invalidCallOrder.Calls[0], invalidCallOrder.Calls[1] = invalidCallOrder.Calls[1], invalidCallOrder.Calls[0]
+	invalidElapsed := validRecord
+	invalidElapsed.Elapsed = maxPolicyRootInitDuration + time.Nanosecond
+	invalidCallElapsed := validRecord
+	invalidCallElapsed.Calls = append([]rootInitCallTiming(nil), validRecord.Calls...)
+	invalidCallElapsed.Calls[2].Elapsed = maxPolicyRootInitDuration + time.Nanosecond
+	failedRequiredCall := validRecord
+	failedRequiredCall.Calls = append([]rootInitCallTiming(nil), validRecord.Calls...)
+	failedRequiredCall.Calls[0].Failed = true
 
 	tests := []struct {
 		name    string
@@ -284,6 +297,11 @@ func TestParsePolicyRootTimingOutput(t *testing.T) {
 		want    bool
 	}{
 		{name: "valid timing record", output: []byte(validLine), want: true},
+		{name: "invalid call count", output: []byte(policyRootTimingLine(t, invalidCallCount)), wantErr: true},
+		{name: "invalid call order", output: []byte(policyRootTimingLine(t, invalidCallOrder)), wantErr: true},
+		{name: "elapsed duration exceeds startup bound", output: []byte(policyRootTimingLine(t, invalidElapsed)), wantErr: true},
+		{name: "backend call duration exceeds startup bound", output: []byte(policyRootTimingLine(t, invalidCallElapsed)), wantErr: true},
+		{name: "failed required startup call", output: []byte(policyRootTimingLine(t, failedRequiredCall)), wantErr: true},
 		{name: "malformed JSON", output: []byte("manage_policy_native_journey_test.go:232: " + policyRootTimingMarker + "{bad}"), wantErr: true},
 		{name: "oversized record", output: []byte("manage_policy_native_journey_test.go:232: " + policyRootTimingMarker + strings.Repeat("x", maxPolicyRootTimingRecordBytes+1)), wantErr: true},
 		{name: "unrelated marker-containing input", output: []byte("untrusted output " + policyRootTimingMarker + string(payload)), wantErr: true},
@@ -300,6 +318,15 @@ func TestParsePolicyRootTimingOutput(t *testing.T) {
 			}
 		})
 	}
+}
+
+func policyRootTimingLine(t *testing.T, record policyRootTimingRecord) string {
+	t.Helper()
+	payload, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "    manage_policy_native_journey_test.go:232: " + policyRootTimingMarker + string(payload)
 }
 
 func validatePolicyRootTimingRecord(record policyRootTimingRecord) error {
