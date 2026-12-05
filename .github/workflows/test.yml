@@ -42,8 +42,8 @@ jobs:
         run: nix develop .#default -c go vet ./...
 
       - name: Go tests
-        # Screen geometry tests intentionally use MyGo Tester's stable fallback
-        # metrics. Keep Pango enabled for actual desktop and browser journeys.
+        # Screen geometry tests use MyGo Tester's stable fallback metrics.
+        # Native-window and browser journeys keep the full runtime library path.
         run: nix develop .#e2e -c bash -c 'LD_LIBRARY_PATH="$MYGO_HEADLESS_TEST_LD_LIBRARY_PATH" go test ./...'
 
       - name: Registry journey trace WASM test
