@@ -29,9 +29,7 @@ jobs:
         run: |
           nix develop .#e2e -c bash -c '
             set -euo pipefail
-            version="$(chromium --version | awk "{print \$2}")"
-            helper_dir="$(find /nix/store -maxdepth 1 -type d -name "*-chromium-${version}-sandbox" -print -quit)"
-            helper="$helper_dir/bin/__chromium-suid-sandbox"
+            helper="$CHROMIUM_SUID_SANDBOX"
             test -x "$helper"
             sudo install -o root -g root -m 4755 "$helper" "$CHROME_DEVEL_SANDBOX"
             test "$(stat -c "%U:%G %a" "$CHROME_DEVEL_SANDBOX")" = "root:root 4755"
@@ -44,9 +42,9 @@ jobs:
         run: nix develop .#default -c go vet ./...
 
       - name: Go tests
-        # The e2e shell pins Fontconfig to the same bundled fonts used by
-        # browser journeys, so MyGo's headless text measurements stay stable.
-        run: nix develop .#e2e -c go test ./...
+        # Screen geometry tests intentionally use MyGo Tester's stable fallback
+        # metrics. Keep Pango enabled for actual desktop and browser journeys.
+        run: nix develop .#e2e -c bash -c 'LD_LIBRARY_PATH="$MYGO_HEADLESS_TEST_LD_LIBRARY_PATH" go test ./...'
 
       - name: Registry journey trace WASM test
         run: |

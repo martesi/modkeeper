@@ -13,10 +13,10 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # MyGo native UI runtime (GTK 3 + OpenGL). Keep the WebKitGTK
-          # libraries available for existing scripts; GLib is listed directly
-          # because headless MyGo text rendering loads libgobject at runtime.
-          webviewLibs = with pkgs; [
+          # Libraries for Go's headless Tester: MyGo falls back to its stable
+          # built-in text metrics when the optional Pango engine is not on this
+          # path. Native-window shells add Pango for real GTK text rendering.
+          headlessTestLibs = with pkgs; [
             dbus
             glib
             gtk3
@@ -25,6 +25,7 @@
             webkitgtk_4_1
             webkitgtk_6_0
           ];
+          webviewLibs = headlessTestLibs;
           # wails3 bundles its own go-task, but the Taskfile entry points are
           # also run directly from the shell, which needs the CLI.
           goPackages = [ pkgs.go pkgs.go-task pkgs.wails3 pkgs.xvfb-run ];
@@ -33,6 +34,7 @@
           # Vitest's fork workers require Node rather than Bun's Node compatibility.
           basePackages = [ pkgs.bun pkgs.nodejs pkgs.curl ] ++ webviewLibs ++ goPackages;
           webviewHook = ''
+            export MYGO_HEADLESS_TEST_LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath headlessTestLibs}:$LD_LIBRARY_PATH"
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath webviewLibs}:$LD_LIBRARY_PATH"
             export __EGL_VENDOR_LIBRARY_DIRS="''${__EGL_VENDOR_LIBRARY_DIRS:-${pkgs.mesa}/share/glvnd/egl_vendor.d}"
             export XDG_DATA_DIRS="${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:$XDG_DATA_DIRS"
@@ -50,6 +52,7 @@
           e2eHook = commonHook + ''
             export PLAYWRIGHT_FIREFOX_EXECUTABLE="''${PLAYWRIGHT_FIREFOX_EXECUTABLE:-${pkgs.firefox}/bin/firefox}"
             export PLAYWRIGHT_CHROMIUM_EXECUTABLE="''${PLAYWRIGHT_CHROMIUM_EXECUTABLE:-${pkgs.chromium}/bin/chromium}"
+            export CHROMIUM_SUID_SANDBOX="${pkgs.chromium.sandbox}/bin/${pkgs.chromium.sandboxExecutableName}"
             export DISPLAY="''${DISPLAY:-:99}"
             export FONTCONFIG_FILE="''${FONTCONFIG_FILE:-${
               pkgs.makeFontsConf {
