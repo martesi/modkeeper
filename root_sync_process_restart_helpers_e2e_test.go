@@ -125,10 +125,12 @@ func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRo
 	for _, target := range expectedTargets {
 		wantTargets[target] = true
 	}
-	digest := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(stagedTarget)))))
-	stageName := ".modkeeper-stage-" + record.Token + "-" + hex.EncodeToString(digest[:6])
-	stagePath := filepath.ToSlash(filepath.Join(filepath.Dir(filepath.FromSlash(stagedTarget)), stageName))
-	wantTargets[stagePath] = true
+	if stagedTarget != "" {
+		digest := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(stagedTarget)))))
+		stageName := ".modkeeper-stage-" + record.Token + "-" + hex.EncodeToString(digest[:6])
+		stagePath := filepath.ToSlash(filepath.Join(filepath.Dir(filepath.FromSlash(stagedTarget)), stageName))
+		wantTargets[stagePath] = true
+	}
 	actualTargets := make(map[string]bool, len(record.Targets))
 	for _, target := range record.Targets {
 		actualTargets[filepath.ToSlash(target.Path)] = true
@@ -144,7 +146,7 @@ func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRo
 	return record.Token
 }
 
-func assertProductionRootSyncRetryState(t *testing.T, libraryRoot, gameRoot, interruptedToken, expectedTarget string) {
+func assertProductionRootSyncRetryState(t *testing.T, libraryRoot, gameRoot, interruptedToken string, expectedTargets []string) {
 	t.Helper()
 	completed := map[string]bool{}
 	intents := map[string]bool{}
@@ -204,13 +206,18 @@ func assertProductionRootSyncRetryState(t *testing.T, libraryRoot, gameRoot, int
 	if !intents[state.SyncToken] || !completed[state.SyncToken] {
 		t.Fatalf("persisted retry token %q has no completed journal transaction (intents=%v completed=%v)", state.SyncToken, intents, completed)
 	}
-	targetCount := 0
-	for _, artifact := range state.Artifacts {
-		if filepath.ToSlash(artifact.Target) == expectedTarget {
-			targetCount++
-		}
+	if len(state.Artifacts) != len(expectedTargets) {
+		t.Fatalf("persisted deployment has %d artifacts, want %d: %+v", len(state.Artifacts), len(expectedTargets), state.Artifacts)
 	}
-	if targetCount != 1 {
-		t.Fatalf("persisted deployment has %d artifacts for target %q, want one: %+v", targetCount, expectedTarget, state.Artifacts)
+	for _, expectedTarget := range expectedTargets {
+		targetCount := 0
+		for _, artifact := range state.Artifacts {
+			if filepath.ToSlash(artifact.Target) == expectedTarget {
+				targetCount++
+			}
+		}
+		if targetCount != 1 {
+			t.Fatalf("persisted deployment has %d artifacts for target %q, want one: %+v", targetCount, expectedTarget, state.Artifacts)
+		}
 	}
 }
