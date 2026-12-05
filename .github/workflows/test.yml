@@ -32,6 +32,9 @@ jobs:
       - name: Go tests
         run: nix develop .#default -c go test ./...
 
+      - name: Headless real-service Sync and cancellation journeys
+        run: nix develop .#e2e -c task test:headless-sync-e2e
+
       - name: Registry journey trace WASM test
         run: |
           nix develop .#default -c bash -c '

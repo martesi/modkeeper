@@ -20,6 +20,7 @@
             dbus
             glib
             gtk3
+            pango
             libsoup_3
             openssl
             webkitgtk_4_1

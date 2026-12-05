@@ -64,6 +64,11 @@ tasks:
     cmds:
       - go test ./...
 
+  test:headless-sync-e2e:
+    desc: Runs headless real-service Sync journeys and fixture observer coverage
+    cmds:
+      - go test -tags e2e -count=1 ./uiapp ./uiapp/testkit -run '^(TestHeadless(RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle)$'
+
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium
     cmds:

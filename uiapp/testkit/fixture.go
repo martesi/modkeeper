@@ -25,6 +25,8 @@ type Fixture struct {
 	sequence    uint64
 	t           testing.TB
 	apps        []*backend.App
+	setup       func(*Fixture) func()
+	observers   []func()
 	eventCursor int
 }
 
@@ -33,9 +35,23 @@ func NewFixture(t testing.TB) *Fixture {
 	return NewFixtureAt(t, t.TempDir())
 }
 
+// NewFixtureWithAppSetup lets a test configure each application before Start
+// binds its event sink and loads the active library. setup runs again after
+// Reload. It may return a cleanup for a passive observer; the fixture closes it
+// after draining app tasks and before opening the replacement app.
+func NewFixtureWithAppSetup(t testing.TB, setup func(*Fixture) func()) *Fixture {
+	t.Helper()
+	return newFixtureAt(t, t.TempDir(), setup)
+}
+
 // NewFixtureAt creates a real backend fixture under a caller-owned root. Use it
 // when a subprocess must leave persistent test data for a later process.
 func NewFixtureAt(t testing.TB, root string) *Fixture {
+	t.Helper()
+	return newFixtureAt(t, root, nil)
+}
+
+func newFixtureAt(t testing.TB, root string, setup func(*Fixture) func()) *Fixture {
 	t.Helper()
 	env := testenv.NewAt(t, root)
 	configPath := filepath.Join(env.Root, "config", "config.toml")
@@ -45,7 +61,10 @@ func NewFixtureAt(t testing.TB, root string) *Fixture {
 	if err := os.WriteFile(configPath, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	f := &Fixture{Env: env, ConfigPath: configPath, Events: NewRecorder(), t: t}
+	f := &Fixture{Env: env, ConfigPath: configPath, Events: NewRecorder(), t: t, setup: setup}
+	// Register before Start so even a startup or fixture-initialization failure
+	// drains any goroutine the app has already started.
+	t.Cleanup(f.waitApps)
 	f.open(t)
 	if err := f.App.Start(); err != nil {
 		t.Fatal(err)
@@ -54,9 +73,6 @@ func NewFixtureAt(t testing.TB, root string) *Fixture {
 	if _, err := f.App.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &libraryRoot}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		f.waitApps()
-	})
 	return f
 }
 
@@ -66,8 +82,17 @@ func (f *Fixture) open(t testing.TB) {
 	if f.App.InitErr != nil {
 		t.Fatal(f.App.InitErr)
 	}
-	f.App.Sink = f.Events
 	f.apps = append(f.apps, f.App)
+	if f.setup == nil {
+		f.App.Sink = f.Events
+		return
+	}
+	if cleanup := f.setup(f); cleanup != nil {
+		f.observers = append(f.observers, cleanup)
+	}
+	if f.App.Sink == nil {
+		f.App.Sink = f.Events
+	}
 }
 
 func (f *Fixture) WriteArchive(name, file string) string {
@@ -190,6 +215,9 @@ func (f *Fixture) WaitForWorkspaceEventAfter(cursor int, eventType, taskID, libr
 }
 
 func (f *Fixture) waitApps() {
+	// Join only work owned by fixture app instances. EventBus observer removal is
+	// not a callback barrier for unrelated publishers; callers must stop and join
+	// those producers separately before fixture cleanup.
 	for _, app := range f.apps {
 		if app == nil || app.Library == nil {
 			continue
@@ -199,4 +227,8 @@ func (f *Fixture) waitApps() {
 		}
 		app.Library.Wait()
 	}
+	for i := len(f.observers) - 1; i >= 0; i-- {
+		f.observers[i]()
+	}
+	f.observers = nil
 }
