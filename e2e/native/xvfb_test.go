@@ -40,8 +40,17 @@ func requireIsolatedXvfb(t *testing.T) xvfbProcess {
 		t.Fatalf("DISPLAY=%q is not the private local display provided by xvfb-run", display)
 	}
 	displayArg := ":" + match[1]
-	if _, err := exec.Command("xdpyinfo").CombinedOutput(); err != nil {
-		t.Fatalf("cannot query isolated X display %s: %v", display, err)
+	output, err := runNativeDiagnosticCommand("xdpyinfo")
+	if err != nil {
+		t.Fatalf("cannot query isolated X display %s: %v; output=%q", display, err, output)
+	}
+	width, height, err := parseXDisplayDimensions(output)
+	if err != nil {
+		t.Fatalf("cannot parse isolated X display %s dimensions: %v; output=%q", display, err, output)
+	}
+	t.Logf("verified_xvfb_display=%s dimensions=%dx%d", display, width, height)
+	if width < 1200 || height < 800 {
+		t.Fatalf("isolated X display is %dx%d; native journey requires at least 1200x800", width, height)
 	}
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
@@ -77,6 +86,32 @@ func requireIsolatedXvfb(t *testing.T) xvfbProcess {
 		t.Fatal(err)
 	}
 	return matches[0]
+}
+
+func parseXDisplayDimensions(output string) (int, int, error) {
+	match := regexp.MustCompile(`(?m)^\s*dimensions:\s*([0-9]+)x([0-9]+) pixels`).FindStringSubmatch(output)
+	if len(match) != 3 {
+		return 0, 0, fmt.Errorf("xdpyinfo dimensions line not found")
+	}
+	width, err := strconv.Atoi(match[1])
+	if err != nil {
+		return 0, 0, fmt.Errorf("parse display width: %w", err)
+	}
+	height, err := strconv.Atoi(match[2])
+	if err != nil {
+		return 0, 0, fmt.Errorf("parse display height: %w", err)
+	}
+	return width, height, nil
+}
+
+func TestParseXDisplayDimensions(t *testing.T) {
+	width, height, err := parseXDisplayDimensions("name of display: :99\n  dimensions: 1280x900 pixels (338x238 millimeters)\n")
+	if err != nil || width != 1280 || height != 900 {
+		t.Fatalf("display dimensions = %dx%d, %v; want 1280x900", width, height, err)
+	}
+	if _, _, err := parseXDisplayDimensions("no dimensions here"); err == nil {
+		t.Fatal("malformed xdpyinfo output unexpectedly parsed")
+	}
 }
 
 func (x xvfbProcess) verify() error {
