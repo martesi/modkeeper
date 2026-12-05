@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,6 +77,7 @@ func productionRootSyncPathWithin(root, path string) bool {
 }
 
 type productionSyncIntentRecord struct {
+	Version     int    `toml:"version"`
 	Token       string `toml:"token"`
 	Completed   bool   `toml:"completed"`
 	LibraryRoot string `toml:"library_root"`
@@ -84,6 +86,8 @@ type productionSyncIntentRecord struct {
 		Path string `toml:"path"`
 	} `toml:"targets"`
 }
+
+const productionSyncIntentVersion = 3
 
 func productionRootSyncJournalPaths(t *testing.T, libraryRoot string) []string {
 	t.Helper()
@@ -97,9 +101,23 @@ func productionRootSyncJournalPaths(t *testing.T, libraryRoot string) []string {
 
 func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRoot string, expectedTargets []string, stagedTarget string) string {
 	t.Helper()
-	intents := map[string]productionSyncIntentRecord{}
-	completed := map[string]bool{}
-	for _, path := range productionRootSyncJournalPaths(t, libraryRoot) {
+	incomplete, err := readProductionRootSyncIncompleteIntents(productionRootSyncJournalPaths(t, libraryRoot))
+	if err != nil {
+		t.Fatalf("read interrupted Sync journal state: %v", err)
+	}
+	if len(incomplete) != 1 {
+		t.Fatalf("interrupted Sync journals have %d incomplete intents, want exactly one: %+v", len(incomplete), incomplete)
+	}
+	record := incomplete[0]
+	if err := validateProductionRootSyncInterruptedIntent(record, libraryRoot, gameRoot, expectedTargets, stagedTarget); err != nil {
+		t.Fatal(err)
+	}
+	return record.Token
+}
+
+func readProductionRootSyncIncompleteIntents(paths []string) ([]productionSyncIntentRecord, error) {
+	var incomplete []productionSyncIntentRecord
+	for _, path := range paths {
 		var journal struct {
 			Records []productionSyncIntentRecord `toml:"records"`
 		}
@@ -107,37 +125,59 @@ func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRo
 			if os.IsNotExist(err) {
 				continue
 			}
-			t.Fatalf("read interrupted Sync journal %q: %v", path, err)
+			return nil, fmt.Errorf("read %q: %w", path, err)
 		}
+		if err := validateProductionRootSyncOperationJournalPath(path, journal.Records); err != nil {
+			return nil, err
+		}
+		intents := map[string]productionSyncIntentRecord{}
+		completed := map[string]bool{}
 		for _, record := range journal.Records {
 			if record.Token == "" {
-				t.Fatalf("interrupted Sync journal %q has an empty token: %+v", path, record)
+				return nil, fmt.Errorf("Sync journal %q has an empty token: %+v", path, record)
 			}
 			if record.Completed {
-				if _, ok := intents[record.Token]; !ok || completed[record.Token] {
-					t.Fatalf("interrupted Sync journal %q has an unmatched or duplicate completion for %q", path, record.Token)
+				if record.Version != productionSyncIntentVersion || len(record.Targets) != 0 || record.LibraryRoot != "" || record.GameRoot != "" || intents[record.Token].Token == "" || completed[record.Token] {
+					return nil, fmt.Errorf("Sync journal %q has an unmatched or invalid completion for %q", path, record.Token)
 				}
 				completed[record.Token] = true
 				continue
 			}
-			if _, exists := intents[record.Token]; exists {
-				t.Fatalf("interrupted Sync journals have duplicate intent token %q", record.Token)
+			if record.Version != productionSyncIntentVersion || record.Targets == nil || intents[record.Token].Token != "" {
+				return nil, fmt.Errorf("Sync journal %q has an invalid or duplicate intent for %q", path, record.Token)
 			}
 			intents[record.Token] = record
 		}
-	}
-	incomplete := make([]productionSyncIntentRecord, 0, len(intents))
-	for token, record := range intents {
-		if !completed[token] {
-			incomplete = append(incomplete, record)
+		for token, record := range intents {
+			if !completed[token] {
+				incomplete = append(incomplete, record)
+			}
 		}
 	}
-	if len(incomplete) != 1 {
-		t.Fatalf("interrupted Sync journals have %d incomplete intents, want exactly one: %+v", len(incomplete), incomplete)
+	return incomplete, nil
+}
+
+func validateProductionRootSyncOperationJournalPath(path string, records []productionSyncIntentRecord) error {
+	name := filepath.Base(path)
+	const prefix, suffix = ".sync-intent-op-", ".toml"
+	if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
+		return nil
 	}
-	record := incomplete[0]
+	token := strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix)
+	if token == "" || len(records) == 0 || len(records) > 2 {
+		return fmt.Errorf("per-operation Sync journal %q has invalid token or record count %d", path, len(records))
+	}
+	for _, record := range records {
+		if record.Token != token {
+			return fmt.Errorf("per-operation Sync journal %q contains token %q, want filename token %q", path, record.Token, token)
+		}
+	}
+	return nil
+}
+
+func validateProductionRootSyncInterruptedIntent(record productionSyncIntentRecord, libraryRoot, gameRoot string, expectedTargets []string, stagedTarget string) error {
 	if record.Token == "" || record.LibraryRoot != libraryRoot || record.GameRoot != gameRoot {
-		t.Fatalf("interrupted Sync intent roots/token = %q, %q, %q; want nonempty token and roots %q, %q", record.Token, record.LibraryRoot, record.GameRoot, libraryRoot, gameRoot)
+		return fmt.Errorf("interrupted Sync intent roots/token = %q, %q, %q; want nonempty token and roots %q, %q", record.Token, record.LibraryRoot, record.GameRoot, libraryRoot, gameRoot)
 	}
 	wantTargets := make(map[string]bool, len(expectedTargets)+1)
 	for _, target := range expectedTargets {
@@ -154,14 +194,14 @@ func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRo
 		actualTargets[filepath.ToSlash(target.Path)] = true
 	}
 	if len(record.Targets) != len(wantTargets) || len(actualTargets) != len(wantTargets) {
-		t.Fatalf("interrupted Sync targets = %+v, want exactly %v", record.Targets, wantTargets)
+		return fmt.Errorf("interrupted Sync targets = %+v, want exactly %v", record.Targets, wantTargets)
 	}
 	for target := range wantTargets {
 		if !actualTargets[target] {
-			t.Fatalf("interrupted Sync targets = %+v, want exactly %v", record.Targets, wantTargets)
+			return fmt.Errorf("interrupted Sync targets = %+v, want exactly %v", record.Targets, wantTargets)
 		}
 	}
-	return record.Token
+	return nil
 }
 
 func assertProductionRootSyncRetryState(t *testing.T, libraryRoot, gameRoot, interruptedToken string, expectedTargets []string) {

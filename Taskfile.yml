@@ -72,7 +72,7 @@ tasks:
   test:headless-sync-e2e:
     desc: Runs headless real-service Sync, archive-drop, Forge, and Registry journeys
     cmds:
-      - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopRootRegistryInstallsForgeVersion|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestProductionRootSyncPathWithin|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle)$'
+      - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopRootRegistryInstallsForgeVersion|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestProductionRootSync(PathWithin|JournalFixtures)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle)$'
 
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium
