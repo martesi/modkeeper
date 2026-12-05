@@ -47,6 +47,11 @@ type ManageLibraryState struct {
 }
 
 func NewManageLibraryState() *ManageLibraryState { return &ManageLibraryState{} }
+
+func (s *ManageLibraryState) browseLayoutKey() string {
+	return fmt.Sprintf("%d:%t:%s", s.browseRequest, s.BrowseLoading, s.BrowseError)
+}
+
 func (s *ManageLibraryState) Open() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -135,7 +140,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 		"browsePath": s.BrowsePath, "gameRoot": s.GameRoot,
 		"name": s.Name, "browseLoading": s.BrowseLoading,
 		"error": s.Error, "browseError": s.BrowseError,
-		"browseEntries": browseEntries,
+		"browseEntries": browseEntries, "browseLayoutKey": s.browseLayoutKey(),
 	})
 	empty := len(entries) == 0
 	headerTop, headerBottom := float32(20), float32(4)
