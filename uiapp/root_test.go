@@ -212,6 +212,17 @@ func TestRootManagePolicyKeyboardSelectsNextRuntimeOption(t *testing.T) {
 	}
 }
 
+func focusRootControl(t *testing.T, tester *ui.Tester, label string) {
+	t.Helper()
+	for range 100 {
+		if tester.Focused(label) {
+			return
+		}
+		tester.Key(0, ui.KeyTab)
+	}
+	t.Fatalf("keyboard focus did not reach %q: %q", label, tester.Texts())
+}
+
 type blockingRegistryOpenBackend struct {
 	uiapp.Backend
 	entered chan struct{}
