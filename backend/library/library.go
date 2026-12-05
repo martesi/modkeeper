@@ -403,6 +403,9 @@ type Service struct {
 	policySyncDir          func(string) error
 	modWrites              sync.Mutex
 	configMu               sync.RWMutex
+	revisionMu             sync.Mutex
+	workspaceRevision      uint64
+	checkpointSampled      func()
 }
 
 // DeriveLibraryRoot returns the default library location for a game install.

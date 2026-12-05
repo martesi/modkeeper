@@ -18,6 +18,22 @@ func (a *App) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
 	workspace.ConfigWarning = a.Library.TakeStartupWarning()
 	return workspace, nil
 }
+
+func (a *App) GetCheckpoint() (*models.LibraryCheckpoint, error) {
+	return a.GetCheckpointAtCursor(0)
+}
+
+// GetCheckpointAtCursor pairs a workspace capture with the replay-journal
+// cursor sampled by the caller before capture begins.
+func (a *App) GetCheckpointAtCursor(cursor uint64) (*models.LibraryCheckpoint, error) {
+	if a.Library == nil {
+		return nil, a.initFailure()
+	}
+	if err := a.Library.WaitForInitialLoad(); err != nil {
+		return nil, err
+	}
+	return a.Library.GetCheckpointAtCursor(cursor), nil
+}
 func (a *App) CreateLibrary(input models.CreateLibraryInput) (*models.LibraryWorkspace, error) {
 	if a.Library == nil {
 		return nil, a.initFailure()

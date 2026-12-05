@@ -7,15 +7,28 @@ import (
 )
 
 type LibraryWorkspace struct {
-	ActiveLibraryID  *string                  `json:"activeLibraryId,omitempty"`
-	Libraries        []LibraryEntry           `json:"libraries"`
-	ModsByLibraryID  map[string][]ModSummary  `json:"modsByLibraryId"`
-	ToolsByLibraryID map[string][]ToolSummary `json:"toolsByLibraryId"`
-	Settings         config.AppSettings       `json:"settings"`
-	ConfigWarning    *string                  `json:"configWarning,omitempty"`
+	ServerEpoch       string                   `json:"serverEpoch"`
+	WorkspaceRevision uint64                   `json:"workspaceRevision"`
+	ActiveLibraryID   *string                  `json:"activeLibraryId,omitempty"`
+	Libraries         []LibraryEntry           `json:"libraries"`
+	ModsByLibraryID   map[string][]ModSummary  `json:"modsByLibraryId"`
+	ToolsByLibraryID  map[string][]ToolSummary `json:"toolsByLibraryId"`
+	Settings          config.AppSettings       `json:"settings"`
+	ConfigWarning     *string                  `json:"configWarning,omitempty"`
 }
 type OperationAccepted struct {
-	Accepted bool `json:"accepted"`
+	Accepted        bool   `json:"accepted"`
+	ExecutionID     string `json:"executionId"`
+	AdmissionCursor uint64 `json:"admissionCursor"`
+	ServerEpoch     string `json:"serverEpoch"`
+	ClientAttemptID string `json:"clientAttemptId,omitempty"`
+}
+
+// LibraryCheckpoint pairs a journal cursor with a coherent workspace capture.
+type LibraryCheckpoint struct {
+	Epoch              string           `json:"epoch"`
+	AfterCursor        uint64           `json:"afterCursor"`
+	VersionedWorkspace LibraryWorkspace `json:"versionedWorkspace"`
 }
 type ArchiveFailure struct {
 	ArchivePath string `json:"archivePath"`
@@ -71,24 +84,29 @@ type BulkUpdateModsInput struct {
 	Action    BulkAction `json:"action"`
 }
 type SyncModsInput struct {
-	TaskID    string `json:"taskId"`
-	LibraryID string `json:"libraryId"`
+	TaskID          string `json:"taskId"`
+	LibraryID       string `json:"libraryId"`
+	ClientAttemptID string `json:"clientAttemptId,omitempty"`
 }
 type RebuildLibraryCacheInput struct {
-	TaskID    string `json:"taskId"`
-	LibraryID string `json:"libraryId"`
+	TaskID          string `json:"taskId"`
+	LibraryID       string `json:"libraryId"`
+	ClientAttemptID string `json:"clientAttemptId,omitempty"`
 }
 type InstallModArchivesInput struct {
-	TaskID       string   `json:"taskId"`
-	LibraryID    string   `json:"libraryId"`
-	ArchivePaths []string `json:"archivePaths"`
+	TaskID          string   `json:"taskId"`
+	LibraryID       string   `json:"libraryId"`
+	ExecutionID     string   `json:"executionId,omitempty"` // Deprecated; client execution IDs are ignored.
+	ClientAttemptID string   `json:"clientAttemptId,omitempty"`
+	ArchivePaths    []string `json:"archivePaths"`
 }
 type ForgeDownloadVersionInput struct {
-	TaskID    string    `json:"taskId"`
-	LibraryID string    `json:"libraryId"`
-	Kind      ForgeKind `json:"kind"`
-	ItemID    uint64    `json:"itemId"`
-	VersionID uint64    `json:"versionId"`
+	TaskID          string    `json:"taskId"`
+	LibraryID       string    `json:"libraryId"`
+	ClientAttemptID string    `json:"clientAttemptId,omitempty"`
+	Kind            ForgeKind `json:"kind"`
+	ItemID          uint64    `json:"itemId"`
+	VersionID       uint64    `json:"versionId"`
 }
 type ForgeMatchInstalledModInput struct {
 	LibraryID      string    `json:"libraryId"`

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 )
 
 // Service requires a live-library resolver; an empty SPT version is valid if
@@ -15,6 +16,15 @@ type Service struct {
 	Endpoint      func() string
 	ActiveVersion func() (string, error)
 	Hooks         InstallHooks
+	attemptMu     sync.Mutex
+	attempts      map[string]*downloadAttempt
+}
+
+type downloadAttempt struct {
+	fingerprint string
+	done        chan struct{}
+	result      json.RawMessage
+	err         error
 }
 
 func NewService(client *Client, activeVersion func() (string, error)) *Service {
@@ -159,7 +169,7 @@ func (s *Service) versions(kind string, id uint64, p int, version string) (objec
 		}
 		items = append(items, o)
 	}
-	return object{"kind": kind, "itemId": id, "versions": items, "pagination": meta, "stale": stale}, stale, nil
+	return object{"kind": kind, "itemId": id, "versions": items, "pagination": meta, "sptVersionFiltered": true, "stale": stale}, stale, nil
 }
 
 // Versions returns one ForgeVersionsPage wire object with the requested page

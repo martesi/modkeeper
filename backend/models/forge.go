@@ -89,9 +89,10 @@ type ForgeVersion struct {
 }
 
 type ForgeVersionsPage struct {
-	Kind       ForgeKind      `json:"kind"`
-	ItemID     uint32         `json:"itemId"`
-	Versions   []ForgeVersion `json:"versions"`
-	Pagination ForgePageInfo  `json:"pagination"`
-	Stale      bool           `json:"stale"`
+	Kind               ForgeKind      `json:"kind"`
+	ItemID             uint32         `json:"itemId"`
+	Versions           []ForgeVersion `json:"versions"`
+	Pagination         ForgePageInfo  `json:"pagination"`
+	SPTVersionFiltered *bool          `json:"sptVersionFiltered,omitempty"`
+	Stale              bool           `json:"stale"`
 }

@@ -43,6 +43,7 @@ const (
 	ConfigSaveFailed        = "ConfigSaveFailed"
 	TaskIdInUse             = "TaskIdInUse"
 	TaskNotFound            = "TaskNotFound"
+	ClientAttemptConflict   = "ClientAttemptConflict"
 	TaskAlreadyCancelled    = "TaskAlreadyCancelled"
 	TaskNotCancellable      = "TaskNotCancellable"
 	LibraryBusy             = "LibraryBusy"

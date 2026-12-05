@@ -59,6 +59,10 @@ apm_modules/
 !/build/windows/nsis/project.nsi
 !/build/windows/nsis/wails_tools.nsh
 
+# Generated MyGo browser assets (built by task build:web).
+/web/modkeeper.wasm
+/web/wasm_exec.js
+
 # Wails arch-specific build outputs that may escape the build/ ignore
 /wails_windows_*.syso
 

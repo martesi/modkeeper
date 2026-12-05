@@ -23,11 +23,21 @@ type Service struct{ Store *store.AppConfigStore }
 type TaskRegistry struct {
 	mu          sync.Mutex
 	tasks       map[string]taskEntry
+	attempts    map[string]*attemptAdmission
+	epoch       string
+	cursor      uint64
 	activeID    string
 	active      bool
 	startup     chan struct{}
 	startupErr  error
 	startupOnce sync.Once
+}
+
+type attemptAdmission struct {
+	fingerprint string
+	done        chan struct{}
+	receipt     models.OperationAccepted
+	err         error
 }
 
 // StartupLoadTimeout bounds the initial library handshake. It is exported so
@@ -42,7 +52,64 @@ type taskEntry struct {
 }
 
 func NewTaskRegistry() *TaskRegistry {
-	return &TaskRegistry{tasks: make(map[string]taskEntry), startup: make(chan struct{})}
+	return &TaskRegistry{tasks: make(map[string]taskEntry), attempts: make(map[string]*attemptAdmission), startup: make(chan struct{}), epoch: config.NewID()}
+}
+
+// AdmitAttempt retains the authoritative result for a client attempt for the
+// lifetime of this server process. Repeating the same request returns its
+// original outcome without running admission again.
+func (r *TaskRegistry) AdmitAttempt(id, fingerprint string, admit func() (models.OperationAccepted, error)) (models.OperationAccepted, bool, error) {
+	if id == "" {
+		receipt, err := admit()
+		return receipt, true, err
+	}
+	r.mu.Lock()
+	if previous, ok := r.attempts[id]; ok {
+		if previous.fingerprint != fingerprint {
+			r.mu.Unlock()
+			return models.OperationAccepted{}, false, models.Fail(models.ClientAttemptConflict, "clientAttemptId was already used for a different request")
+		}
+		r.mu.Unlock()
+		<-previous.done
+		return previous.receipt, false, previous.err
+	}
+	current := &attemptAdmission{fingerprint: fingerprint, done: make(chan struct{})}
+	r.attempts[id] = current
+	r.mu.Unlock()
+
+	current.receipt, current.err = admit()
+	r.mu.Lock()
+	close(current.done)
+	r.mu.Unlock()
+	return current.receipt, true, current.err
+}
+
+// ServerEpoch is shared by workspace snapshots and the event journal for this
+// process session. A new registry gets a fresh, non-repeating identifier.
+func (r *TaskRegistry) ServerEpoch() string {
+	return r.epoch
+}
+
+// CheckpointCursor samples the last admitted journal position.
+func (r *TaskRegistry) CheckpointCursor() (string, uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.epoch, r.cursor
+}
+
+// AdmitTask atomically reserves the task ID and assigns its server cursor.
+func (r *TaskRegistry) AdmitTask(id, libraryID string, cancel context.CancelFunc, cancellable bool) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if id == "" {
+		return 0, models.Fail(models.ParseError, "taskId is required")
+	}
+	if _, exists := r.tasks[id]; exists {
+		return 0, models.Fail(models.TaskIdInUse, id)
+	}
+	r.cursor++
+	r.tasks[id] = taskEntry{libraryID: libraryID, cancel: cancel, cancellable: cancellable}
+	return r.cursor, nil
 }
 
 func (r *TaskRegistry) SetActive(id string, active bool) {
