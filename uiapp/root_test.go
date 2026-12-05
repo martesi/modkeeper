@@ -25,6 +25,10 @@ var installedLibraryState *screens.LibraryState
 var installedRegistryState *screens.RegistryState
 
 func installRootScreens(settingsTheme *uiapp.Theme) {
+	installRootScreensWithSettingsChanged(settingsTheme, nil)
+}
+
+func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSettingsChanged func(config.AppSettings)) {
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		var taskCenterErr error
 		installedTaskCenter, taskCenterErr = screens.NewTaskCenter(bus, nil, b)
@@ -49,7 +53,12 @@ func installRootScreens(settingsTheme *uiapp.Theme) {
 			},
 			SetSettingsChanged: func(changed func(config.AppSettings)) {
 				if settings != nil {
-					settings.OnSettingsChanged = changed
+					settings.OnSettingsChanged = func(saved config.AppSettings) {
+						changed(saved)
+						if onSettingsChanged != nil {
+							onSettingsChanged(saved)
+						}
+					}
 				}
 			},
 			OnManageOpen:  manageState.Open,
@@ -108,7 +117,10 @@ func TestRootAppliesSettingsThemeChange(t *testing.T) {
 func TestRootSettingsSaveChangesRegistryWarningBehavior(t *testing.T) {
 	fixture := testkit.NewFixture(t)
 	bus := uiapp.NewEventBus()
-	installRootScreens(new(uiapp.Theme))
+	settingsChanged := make(chan config.AppSettings, 1)
+	installRootScreensWithSettingsChanged(new(uiapp.Theme), func(settings config.AppSettings) {
+		settingsChanged <- settings
+	})
 	tester := ui.NewTester(uiapp.NewRootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), 1200, 800)
 	waitForRoot(t, tester)
 	externalSettings, err := fixture.App.GetSettings()
@@ -127,13 +139,17 @@ func TestRootSettingsSaveChangesRegistryWarningBehavior(t *testing.T) {
 		t.Fatal("warning preference switch is missing")
 	}
 	tester.ClickAt(switchControl.Bounds.X+switchControl.Bounds.W/2, switchControl.Bounds.Y+switchControl.Bounds.H/2)
-	deadline := time.Now().Add(2 * time.Second)
-	for bus.SessionState().Workspace().Settings.WarnIncompatibleForgeInstall {
-		if time.Now().After(deadline) {
-			t.Fatal("settings save did not update the root session workspace")
+	select {
+	case saved := <-settingsChanged:
+		if saved.WarnIncompatibleForgeInstall {
+			t.Fatal("settings save callback still reported incompatible-version warnings enabled")
 		}
-		tester.Frame()
-		runtime.Gosched()
+	case <-time.After(2 * time.Second):
+		t.Fatal("settings save did not complete through the root settings callback")
+	}
+	tester.Frame()
+	if bus.SessionState().Workspace().Settings.WarnIncompatibleForgeInstall {
+		t.Fatal("settings save did not update the root session workspace")
 	}
 	settingsAfterSave, err := fixture.App.GetSettings()
 	if err != nil {
@@ -159,6 +175,40 @@ func TestRootSettingsSaveChangesRegistryWarningBehavior(t *testing.T) {
 	}
 	if tester.HasText("Install anyway") || !installed {
 		t.Fatalf("Registry used a stale warning preference: installed=%v texts=%q", installed, tester.Texts())
+	}
+}
+
+func TestRootManagePolicyKeyboardSelectsNextRuntimeOption(t *testing.T) {
+	fixture := testkit.NewFixture(t)
+	bus := uiapp.NewEventBus()
+	installRootScreens(new(uiapp.Theme))
+	tester := ui.NewTester(uiapp.NewRootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), 1200, 800)
+	waitForRoot(t, tester)
+	if err := tester.Click("Manage Library"); err != nil {
+		t.Fatal(err)
+	}
+
+	selection, found := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !found || selection.Value != string(models.TargetWindows) {
+		t.Fatalf("starting runtime selection = %+v, found=%v; want Windows", selection, found)
+	}
+	focusRootControl(t, tester, "Target runtime")
+	tester.Key(0, ui.KeyDown) // open on the current Windows choice
+	selection, found = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !found || !selection.Expanded || selection.Value != string(models.TargetWindows) {
+		t.Fatalf("ArrowDown should open the Windows selection: %+v, found=%v", selection, found)
+	}
+	tester.Key(0, ui.KeyDown) // move the highlight to Linux without choosing it
+	linux, found := tester.AccessByRole(ui.RoleOption, string(models.TargetLinux))
+	selection, selectionFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !found || !linux.Focused || !selectionFound || !selection.Expanded || selection.Value != string(models.TargetWindows) {
+		t.Fatalf("second ArrowDown should highlight Linux while Windows remains selected: option=%+v found=%v selection=%+v found=%v",
+			linux, found, selection, selectionFound)
+	}
+	tester.Key(0, ui.KeyEnter)
+	selection, found = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !found || selection.Expanded || selection.Value != string(models.TargetLinux) {
+		t.Fatalf("Enter did not choose the highlighted Linux runtime: %+v, found=%v", selection, found)
 	}
 }
 
