@@ -67,6 +67,9 @@ jobs:
             GOOS=js GOARCH=wasm go build -trimpath -o build/ci/modkeeper.wasm ./cmd/modkeeper-web
           '
 
+      - name: Native-window shell journey (Linux/Xvfb)
+        run: nix develop .#e2e -c task test:native-e2e
+
       - name: Sandboxed Chromium browser shell journey (Linux)
         run: |
           nix develop .#e2e -c bash -c '
