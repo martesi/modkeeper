@@ -291,8 +291,9 @@ func productionRootSyncRetryChild(t *testing.T) {
 }
 
 type productionRootSyncApp struct {
-	app *backend.App
-	bus *uiapp.EventBus
+	app       *backend.App
+	bus       *uiapp.EventBus
+	uiBackend uiapp.Backend
 }
 
 func openProductionRootSyncApp(t *testing.T, root string) productionRootSyncApp {
@@ -312,7 +313,7 @@ func openProductionRootSyncApp(t *testing.T, root string) productionRootSyncApp 
 		t.Fatal(app.InitErr)
 	}
 	bus := uiapp.NewEventBus()
-	app.Sink = bus
+	uiBackend := uiapp.NewDesktopBackend(app, bus)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -320,13 +321,13 @@ func openProductionRootSyncApp(t *testing.T, root string) productionRootSyncApp 
 		t.Fatal(err)
 	}
 	desktopTaskStateDir = filepath.Join(root, "task-state")
-	return productionRootSyncApp{app: app, bus: bus}
+	return productionRootSyncApp{app: app, bus: bus, uiBackend: uiBackend}
 }
 
 func newProductionRootSyncTester(t *testing.T, app productionRootSyncApp) *ui.Tester {
 	t.Helper()
 	uiapp.RegisterRootScreens(desktopRootScreens)
-	tester := ui.NewTester(RootView(uiapp.NewDesktopBackend(app.app, app.bus), app.bus), 1200, 800)
+	tester := ui.NewTester(RootView(app.uiBackend, app.bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, app.bus)
 	return tester
 }
