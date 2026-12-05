@@ -156,7 +156,7 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 			cancel()
 			if waitErr != nil {
 				t.Errorf("Registry UI work did not drain before fixture cleanup: %v", waitErr)
-				_ = forgeServer.Close()
+				forgeServer.Close()
 				ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
 				if err := registryState.WaitForAsyncWorkForTesting(ctx); err != nil {
@@ -165,7 +165,7 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 				return
 			}
 		}
-		_ = forgeServer.Close()
+		forgeServer.Close()
 	}()
 	settings, err := fixture.App.GetSettings()
 	if err != nil {
