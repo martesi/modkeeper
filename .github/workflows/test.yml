@@ -205,6 +205,9 @@ jobs:
         run: |
           nix develop .#e2e -c bash -c '
             set -euo pipefail
+            short_tmp="$(mktemp -d /tmp/mks.XXXXXX)"
+            trap '\''rm -rf -- "$short_tmp"'\'' EXIT
+            export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
             bun install --cwd e2e/browser --frozen-lockfile --ignore-scripts
             mkdir -p build/e2e-artifacts/shell
             MODKEEPER_E2E_ARTIFACTS="$PWD/build/e2e-artifacts/shell" \
