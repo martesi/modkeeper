@@ -1,14 +1,17 @@
 package uiapp_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -37,12 +40,22 @@ type recordingPolicyBackend struct {
 }
 
 type rootInitCallTiming struct {
-	Call         string
-	StartedAfter time.Duration
-	Elapsed      time.Duration
-	Finished     bool
-	Failed       bool
+	Call         string        `json:"call"`
+	StartedAfter time.Duration `json:"startedAfter"`
+	Elapsed      time.Duration `json:"elapsed"`
+	Finished     bool          `json:"finished"`
+	Failed       bool          `json:"failed"`
 }
+
+type policyRootTimingRecord struct {
+	Frames  int                  `json:"frames"`
+	Elapsed time.Duration        `json:"elapsed"`
+	Calls   []rootInitCallTiming `json:"calls"`
+}
+
+const policyRootTimingMarker = "POLICY_ROOT_INIT_TIMING "
+const maxPolicyRootTimingRecordBytes = 2048
+const maxPolicyRootInitDuration = 15 * time.Second
 
 type rootInitTimingBackend struct {
 	uiapp.Backend
@@ -174,13 +187,10 @@ func runPolicySaveChild(t *testing.T, root, nonce string) {
 
 func forwardPolicyRootTiming(t *testing.T, output []byte) {
 	t.Helper()
-	const marker = "POLICY_ROOT_INIT_TIMING "
-	var timing string
-	for _, line := range strings.Split(string(output), "\n") {
-		if index := strings.Index(line, marker); index >= 0 {
-			timing = strings.TrimSpace(line[index+len(marker):])
-			break
-		}
+	timing, err := parsePolicyRootTimingOutput(output)
+	if err != nil {
+		t.Logf("omitted invalid policy child timing record: %v", err)
+		return
 	}
 	if timing == "" {
 		return
@@ -199,6 +209,116 @@ func forwardPolicyRootTiming(t *testing.T, output []byte) {
 			t.Logf("could not close policy root timing CI step summary: %v", err)
 		}
 	}
+}
+
+func parsePolicyRootTimingOutput(output []byte) (string, error) {
+	for _, line := range strings.Split(string(output), "\n") {
+		markerAt := strings.Index(line, policyRootTimingMarker)
+		if markerAt < 0 {
+			continue
+		}
+		if markerAt < len(": ") {
+			return "", fmt.Errorf("timing marker has an invalid log prefix")
+		}
+		prefix := strings.TrimSpace(line[:markerAt])
+		const sourcePrefix = "manage_policy_native_journey_test.go:"
+		if !strings.HasPrefix(prefix, sourcePrefix) {
+			return "", fmt.Errorf("timing marker came from an unexpected log line")
+		}
+		lineAndSeparator := strings.TrimPrefix(prefix, sourcePrefix)
+		lineNumber, suffix, ok := strings.Cut(lineAndSeparator, ":")
+		if !ok || lineNumber == "" || suffix != "" {
+			return "", fmt.Errorf("timing marker has an invalid source line")
+		}
+		for _, digit := range lineNumber {
+			if digit < '0' || digit > '9' {
+				return "", fmt.Errorf("timing marker has an invalid source line")
+			}
+		}
+		if _, err := strconv.Atoi(lineNumber); err != nil {
+			return "", fmt.Errorf("timing marker has an invalid source line")
+		}
+		if strings.TrimSpace(line[markerAt-len(": "):markerAt]) != ":" {
+			return "", fmt.Errorf("timing marker has an invalid log prefix")
+		}
+		payload := strings.TrimSpace(line[markerAt+len(policyRootTimingMarker):])
+		if len(payload) == 0 || len(payload) > maxPolicyRootTimingRecordBytes {
+			return "", fmt.Errorf("timing record length is outside the allowed bound")
+		}
+		var record policyRootTimingRecord
+		if err := json.Unmarshal([]byte(payload), &record); err != nil {
+			return "", fmt.Errorf("timing record is not valid JSON")
+		}
+		canonical, err := json.Marshal(record)
+		if err != nil || !bytes.Equal(canonical, []byte(payload)) {
+			return "", fmt.Errorf("timing record is not in the expected canonical format")
+		}
+		if err := validatePolicyRootTimingRecord(record); err != nil {
+			return "", err
+		}
+		return string(canonical), nil
+	}
+	return "", nil
+}
+
+func TestParsePolicyRootTimingOutput(t *testing.T) {
+	validRecord := policyRootTimingRecord{
+		Frames: 4, Elapsed: 12 * time.Millisecond,
+		Calls: []rootInitCallTiming{
+			{Call: "GetSettings", StartedAfter: time.Millisecond, Elapsed: time.Millisecond, Finished: true},
+			{Call: "GetCheckpoint", StartedAfter: 2 * time.Millisecond, Elapsed: time.Millisecond, Finished: true},
+			{Call: "GetLibraryWorkspace", StartedAfter: 3 * time.Millisecond, Elapsed: time.Millisecond, Finished: true},
+			{Call: "ApplyWindowEffect", StartedAfter: 4 * time.Millisecond, Elapsed: time.Millisecond, Finished: true},
+		},
+	}
+	payload, err := json.Marshal(validRecord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validLine := "    manage_policy_native_journey_test.go:232: " + policyRootTimingMarker + string(payload)
+
+	tests := []struct {
+		name    string
+		output  []byte
+		wantErr bool
+		want    bool
+	}{
+		{name: "valid timing record", output: []byte(validLine), want: true},
+		{name: "malformed JSON", output: []byte("manage_policy_native_journey_test.go:232: " + policyRootTimingMarker + "{bad}"), wantErr: true},
+		{name: "oversized record", output: []byte("manage_policy_native_journey_test.go:232: " + policyRootTimingMarker + strings.Repeat("x", maxPolicyRootTimingRecordBytes+1)), wantErr: true},
+		{name: "unrelated marker-containing input", output: []byte("untrusted output " + policyRootTimingMarker + string(payload)), wantErr: true},
+		{name: "marker without log prefix", output: []byte(policyRootTimingMarker + string(payload)), wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := parsePolicyRootTimingOutput(test.output)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("parse error = %v, wantErr %t", err, test.wantErr)
+			}
+			if (got != "") != test.want {
+				t.Fatalf("parsed timing present = %t, want %t", got != "", test.want)
+			}
+		})
+	}
+}
+
+func validatePolicyRootTimingRecord(record policyRootTimingRecord) error {
+	if record.Frames < 0 || record.Frames >= 1000 || record.Elapsed < 0 || record.Elapsed > maxPolicyRootInitDuration {
+		return fmt.Errorf("timing record is outside the root startup bounds")
+	}
+	wantCalls := []string{"GetSettings", "GetCheckpoint", "GetLibraryWorkspace", "ApplyWindowEffect"}
+	if len(record.Calls) != len(wantCalls) {
+		return fmt.Errorf("timing record has an unexpected backend call count")
+	}
+	for index, call := range record.Calls {
+		if call.Call != wantCalls[index] || !call.Finished || call.StartedAfter < 0 || call.StartedAfter > maxPolicyRootInitDuration || call.Elapsed < 0 || call.Elapsed > maxPolicyRootInitDuration {
+			return fmt.Errorf("timing record has an invalid backend call entry")
+		}
+		if index < 2 && call.Failed {
+			return fmt.Errorf("timing record shows a failed required initialization call")
+		}
+	}
+	return nil
 }
 
 func policySaveJourneyChild(t *testing.T, root string) {
@@ -260,7 +380,13 @@ func waitForPolicyRoot(t *testing.T, tester *ui.Tester, started time.Time, backe
 	t.Helper()
 	for frame := range 1000 {
 		if tester.HasText("Library") {
-			t.Logf("POLICY_ROOT_INIT_TIMING frames=%d elapsed=%s calls=%+v", frame, time.Since(started), backend.rootInitCallTimings())
+			record := policyRootTimingRecord{Frames: frame, Elapsed: time.Since(started), Calls: backend.rootInitCallTimings()}
+			encoded, err := json.Marshal(record)
+			if err != nil {
+				t.Logf("could not encode policy root timing diagnostics: %v", err)
+			} else {
+				t.Logf("%s%s", policyRootTimingMarker, encoded)
+			}
 			return
 		}
 		tester.Frame()
