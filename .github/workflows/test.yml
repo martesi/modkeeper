@@ -2,6 +2,10 @@ name: test
 
 on:
   push:
+    # Diagnostic-only branch: keep the host-security-changing browser setup
+    # out of this proof. Do not carry this exception to other branches or PRs.
+    branches-ignore:
+      - 'task/issue-41-bwrap-capability-probe'
   pull_request:
     branches: [main]
   workflow_dispatch:

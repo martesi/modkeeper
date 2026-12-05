@@ -56,6 +56,21 @@ jobs:
           stat -c 'bwrap metadata: %A mode=%a owner=%U:%G type=%F path=%n' "$bwrap" || blocker "could not stat $bwrap"
           mode="$(stat -c '%a' "$bwrap")" || blocker "could not read mode for $bwrap"
           (( (8#$mode & 04000) == 0 )) || blocker "$bwrap has the setuid bit"
+          (( (8#$mode & 02000) == 0 )) || blocker "$bwrap has the setgid bit"
+
+          getcap=/usr/sbin/getcap
+          [[ -f "$getcap" && -x "$getcap" ]] || blocker "trusted getcap utility is absent or not executable at $getcap"
+          getcap_owner="$(stat -c '%u' "$getcap")" || blocker "could not inspect ownership of $getcap"
+          getcap_mode="$(stat -c '%a' "$getcap")" || blocker "could not inspect mode of $getcap"
+          [[ "$getcap_owner" == 0 ]] || blocker "$getcap is not owned by root"
+          (( (8#$getcap_mode & 0022) == 0 )) || blocker "$getcap is group- or world-writable"
+          stat -c 'getcap metadata: %A mode=%a owner=%U:%G type=%F path=%n' "$getcap" || blocker "could not stat $getcap"
+          if ! file_capabilities="$("$getcap" "$bwrap")"; then
+            blocker "trusted getcap could not inspect $bwrap security.capability xattr"
+          fi
+          printf 'bwrap security.capability: %s\n' "${file_capabilities:-<none>}"
+          [[ -z "$file_capabilities" ]] || blocker "$bwrap has file capabilities"
+
           "$bwrap" --version || blocker "$bwrap --version failed"
           "$bwrap" --help | grep -q -- '--close-fds' || blocker 'bwrap lacks --close-fds support or could not report its options'
 
