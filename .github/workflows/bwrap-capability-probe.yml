@@ -1,0 +1,86 @@
+name: bwrap capability probe
+
+on:
+  push:
+    branches:
+      - 'task/issue-41-bwrap-capability-probe'
+
+permissions: {}
+
+jobs:
+  probe:
+    name: Inspect runner and test unprivileged bwrap capability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report runner facts and probe bwrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          blocker() {
+            printf 'BLOCKER: %s\n' "$*" >&2
+            exit 1
+          }
+
+          printf 'Runner image: ImageOS=%s ImageVersion=%s\n' "${ImageOS:-<unset>}" "${ImageVersion:-<unset>}"
+          printf 'Runner identity: '
+          id || blocker 'could not report runner identity'
+
+          for setting in \
+            /proc/sys/kernel/apparmor_restrict_unprivileged_userns \
+            /proc/sys/kernel/unprivileged_userns_clone \
+            /proc/sys/user/max_user_namespaces; do
+            if [[ -r "$setting" ]]; then
+              printf '%s=' "$setting"
+              cat -- "$setting" || blocker "could not read $setting"
+            else
+              printf '%s=<absent or unreadable>\n' "$setting"
+            fi
+          done
+          if [[ -r /proc/self/attr/current ]]; then
+            printf '/proc/self/attr/current='
+            cat -- /proc/self/attr/current || blocker 'could not read AppArmor process profile'
+          else
+            echo '/proc/self/attr/current=<absent or unreadable>'
+          fi
+
+          printf 'Merged-/usr paths:\n'
+          for path in /bin /sbin /lib /lib64; do
+            ls -ld -- "$path" 2>&1 || true
+          done
+
+          bwrap=/usr/bin/bwrap
+          [[ -e "$bwrap" ]] || blocker "$bwrap is absent"
+          [[ -f "$bwrap" ]] || blocker "$bwrap is not a regular file"
+          [[ -x "$bwrap" ]] || blocker "$bwrap is not executable"
+          stat -c 'bwrap metadata: %A mode=%a owner=%U:%G type=%F path=%n' "$bwrap" || blocker "could not stat $bwrap"
+          mode="$(stat -c '%a' "$bwrap")" || blocker "could not read mode for $bwrap"
+          (( (8#$mode & 04000) == 0 )) || blocker "$bwrap has the setuid bit"
+          "$bwrap" --version || blocker "$bwrap --version failed"
+          "$bwrap" --help | grep -q -- '--close-fds' || blocker 'bwrap lacks --close-fds support or could not report its options'
+
+          [[ -d /usr/lib ]] || blocker '/usr/lib is absent; cannot expose the required merged-/usr library path'
+          [[ -d /usr/lib64 ]] || blocker '/usr/lib64 is absent; cannot expose the required merged-/usr lib64 path'
+          [[ -x /usr/bin/true ]] || blocker '/usr/bin/true is absent or not executable'
+          command -v timeout >/dev/null || blocker 'timeout is unavailable'
+          command -v env >/dev/null || blocker 'env is unavailable'
+
+          echo 'Starting bounded, empty-environment, non-setuid bwrap capability check.'
+          if timeout --signal=TERM --kill-after=5s 20s env -i \
+            "$bwrap" \
+              --close-fds \
+              --unshare-user --unshare-pid --unshare-ipc --unshare-uts --unshare-net \
+              --ro-bind /usr /usr \
+              --symlink usr/lib /lib \
+              --symlink usr/lib64 /lib64 \
+              --proc /proc \
+              --dev /dev \
+              --tmpfs /tmp \
+              --chdir / \
+              -- /usr/bin/true </dev/null; then
+            :
+          else
+            status=$?
+            blocker "bounded bwrap invocation failed or timed out (status $status)"
+          fi
+          echo 'Capability check passed: bwrap launched /usr/bin/true with required namespaces and mounts.'
