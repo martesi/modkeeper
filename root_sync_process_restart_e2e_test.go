@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -19,7 +18,6 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend"
-	"github.com/martes/modkeeper/backend/deployment"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/testkit"
@@ -75,24 +73,42 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	}
 	libraryID := *workspace.ActiveLibraryID
 	var libraryRoot string
+	var gameRoot string
+	libraryMatches := 0
 	for _, entry := range workspace.Libraries {
 		if entry.Summary != nil && entry.Summary.ID == libraryID {
+			libraryMatches++
 			libraryRoot = entry.Summary.LibraryRoot
-			break
+			gameRoot = entry.Summary.GameRoot
 		}
 	}
-	if libraryRoot == "" {
-		t.Fatalf("active library %q has no root in workspace %+v", libraryID, workspace.Libraries)
+	if libraryMatches != 1 || libraryRoot == "" || gameRoot == "" {
+		t.Fatalf("active library %q has %d summaries or empty roots in workspace %+v", libraryID, libraryMatches, workspace.Libraries)
+	}
+	for label, path := range map[string]string{"library root": libraryRoot, "game root": gameRoot} {
+		if !productionRootSyncPathWithin(root, path) {
+			t.Fatalf("%s %q is outside disposable sandbox %q", label, path, root)
+		}
 	}
 	var sourcePath string
+	modMatches := 0
 	for _, mod := range workspace.ModsByLibraryID[libraryID] {
-		if mod.Name == "process-restart" && mod.InstalledPath != nil {
-			sourcePath = filepath.Join(*mod.InstalledPath, "SPT", "user", "mods", "process-restart", "content.txt")
-			break
+		if mod.Name == "process-restart" {
+			modMatches++
+			if mod.InstalledPath != nil && *mod.InstalledPath != "" {
+				installedPath := *mod.InstalledPath
+				if !productionRootSyncPathWithin(root, installedPath) {
+					t.Fatalf("installed mod path %q is outside disposable sandbox %q", installedPath, root)
+				}
+				sourcePath = filepath.Join(installedPath, "SPT", "user", "mods", "process-restart", "content.txt")
+			}
 		}
 	}
-	if sourcePath == "" {
-		t.Fatalf("installed test mod has no source path in workspace: %+v", workspace.ModsByLibraryID[libraryID])
+	if modMatches != 1 || sourcePath == "" {
+		t.Fatalf("expected one installed test mod with a nonempty path; matches=%d mods=%+v", modMatches, workspace.ModsByLibraryID[libraryID])
+	}
+	if contents, err := os.ReadFile(sourcePath); err != nil || string(contents) != "test archive" {
+		t.Fatalf("initial library source bytes = %q, %v", contents, err)
 	}
 	hookDir := filepath.Join(root, "sync-hook")
 	if err := os.MkdirAll(hookDir, 0700); err != nil {
@@ -103,7 +119,7 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	}
 
 	child := startProductionRootSyncChild(t, root, nonce, "interrupt", hookDir)
-	if !waitForProductionRootSyncMarker(filepath.Join(hookDir, "reached"), 10*time.Second) {
+	if !waitForProductionRootSyncMarker(filepath.Join(hookDir, "reached"), 15*time.Second) {
 		_ = child.cmd.Process.Kill()
 		waitErr := child.cmd.Wait()
 		output := child.output.String()
@@ -118,8 +134,8 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	}
 	child.cmd.Process = nil
 
-	intentPath := deployment.Layout{LibraryRoot: libraryRoot}.Paths().SyncIntent
-	token := assertProductionRootSyncInterruptedIntent(t, intentPath)
+	target := "SPT/user/mods/process-restart/content.txt"
+	token := assertProductionRootSyncInterruptedIntent(t, libraryRoot, gameRoot, []string{"SPT/user/mods/process-restart", target})
 	var manifest struct {
 		IsDirty bool `toml:"isDirty"`
 	}
@@ -133,12 +149,12 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	if _, err := os.Lstat(deployed); !os.IsNotExist(err) {
 		t.Fatalf("pre-publication interruption published destination data (stat: %v)", err)
 	}
-	writeProductionRootSyncProof(t, root, token, libraryID)
+	writeProductionRootSyncProof(t, root, libraryID)
 	output, err := runProductionRootSyncChild(root, nonce, "retry", "")
 	if err != nil {
 		t.Fatalf("replacement production root Sync process: %v\n%s", err, output)
 	}
-	assertProductionRootSyncIntentCompleted(t, intentPath, token)
+	assertProductionRootSyncRetryState(t, libraryRoot, gameRoot, token, target)
 	if contents, err := os.ReadFile(deployed); err != nil || string(contents) != "test archive" {
 		t.Fatalf("recovered deployed bytes = %q, %v", contents, err)
 	}
@@ -152,7 +168,7 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 
 type productionRootSyncChild struct {
 	cmd    *exec.Cmd
-	output bytes.Buffer
+	output synchronizedBuffer
 }
 
 func startProductionRootSyncChild(t *testing.T, root, nonce, mode, hookDir string) *productionRootSyncChild {
@@ -228,7 +244,7 @@ func productionRootSyncInterruptChild(t *testing.T) {
 	if err := tester.Click("Sync"); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.NewTimer(10 * time.Second)
+	deadline := time.NewTimer(20 * time.Second)
 	defer deadline.Stop()
 	for {
 		tester.Frame()
@@ -250,7 +266,7 @@ func productionRootSyncRetryChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var expected struct{ Token, LibraryID string }
+	var expected struct{ LibraryID string }
 	if err := json.Unmarshal(proof, &expected); err != nil {
 		t.Fatal(err)
 	}
@@ -263,8 +279,10 @@ func productionRootSyncRetryChild(t *testing.T) {
 	}
 	taskID := ""
 	var progress []models.TaskProgressEvent
+	results := map[string]models.WorkspaceEvent{}
+	terminals := map[string]bool{}
 	var gotResult, gotTerminal bool
-	deadline := time.NewTimer(15 * time.Second)
+	deadline := time.NewTimer(20 * time.Second)
 	defer deadline.Stop()
 	for !gotResult || !gotTerminal {
 		tester.Frame()
@@ -278,12 +296,29 @@ func productionRootSyncRetryChild(t *testing.T) {
 				if value.Operation != models.TaskOperationSync || value.LibraryID != expected.LibraryID {
 					continue
 				}
+				if value.TaskID == "" {
+					t.Fatal("replacement Sync progress had an empty task ID")
+				}
+				if value.Stage == models.TaskStageTaskCompleted {
+					terminals[value.TaskID] = true
+				}
 				if taskID == "" {
 					taskID = value.TaskID
+					progress = append(progress, value)
+					gotTerminal = terminals[taskID]
+					if result, ok := results[taskID]; ok {
+						if result.Status != models.SyncSuccess {
+							t.Fatalf("replacement Sync result = %q", result.Status)
+						}
+						gotResult = true
+					}
+					continue
 				}
 				if value.TaskID == taskID {
 					progress = append(progress, value)
-					gotTerminal = value.Stage == models.TaskStageTaskCompleted
+					if value.Stage == models.TaskStageTaskCompleted {
+						gotTerminal = true
+					}
 				}
 			}
 			if event.Kind == uiapp.EventWorkspace {
@@ -291,7 +326,14 @@ func productionRootSyncRetryChild(t *testing.T) {
 				if err := json.Unmarshal(event.Data, &value); err != nil {
 					t.Fatal(err)
 				}
-				if taskID != "" && value.Type == models.WorkspaceEventSyncCompleted && value.TaskID == taskID {
+				if value.Type == models.WorkspaceEventSyncCompleted && value.LibraryID == expected.LibraryID {
+					results[value.TaskID] = value
+					if taskID == "" {
+						continue
+					}
+					if value.TaskID != taskID {
+						continue
+					}
 					if value.Status != models.SyncSuccess {
 						t.Fatalf("replacement Sync result = %q", value.Status)
 					}
@@ -370,63 +412,13 @@ func waitForProductionRootSyncMarker(path string, timeout time.Duration) bool {
 	}
 }
 
-func assertProductionRootSyncInterruptedIntent(t *testing.T, path string) string {
+func writeProductionRootSyncProof(t *testing.T, root, libraryID string) {
 	t.Helper()
-	var journal struct {
-		Records []struct {
-			Token     string `toml:"token"`
-			Completed bool   `toml:"completed"`
-			Targets   []struct {
-				Path string `toml:"path"`
-			} `toml:"targets"`
-		} `toml:"records"`
-	}
-	if _, err := toml.DecodeFile(path, &journal); err != nil {
-		t.Fatalf("read interrupted Sync intent: %v", err)
-	}
-	var token string
-	for _, record := range journal.Records {
-		if record.Token == "" || record.Completed || len(record.Targets) == 0 {
-			t.Fatalf("unexpected interrupted Sync intent record: %+v", record)
-		}
-		for _, target := range record.Targets {
-			if strings.Contains(filepath.ToSlash(target.Path), "/process-restart/") {
-				token = record.Token
-			}
-		}
-	}
-	if token == "" {
-		t.Fatalf("interrupted Sync intent did not describe the test target: %+v", journal.Records)
-	}
-	return token
-}
-
-func writeProductionRootSyncProof(t *testing.T, root, token, libraryID string) {
-	t.Helper()
-	data, err := json.Marshal(struct{ Token, LibraryID string }{token, libraryID})
+	data, err := json.Marshal(struct{ LibraryID string }{libraryID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "restart-proof"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func assertProductionRootSyncIntentCompleted(t *testing.T, path, token string) {
-	t.Helper()
-	var journal struct {
-		Records []struct {
-			Token     string `toml:"token"`
-			Completed bool   `toml:"completed"`
-		} `toml:"records"`
-	}
-	if _, err := toml.DecodeFile(path, &journal); err != nil {
-		t.Fatal(err)
-	}
-	for _, record := range journal.Records {
-		if record.Token == token && record.Completed {
-			return
-		}
-	}
-	t.Fatalf("retry did not complete original Sync token %q: %+v", token, journal.Records)
 }

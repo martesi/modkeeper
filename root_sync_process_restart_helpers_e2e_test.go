@@ -1,0 +1,206 @@
+//go:build e2e && !server
+
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/BurntSushi/toml"
+	"github.com/martes/modkeeper/backend/deployment"
+)
+
+func TestProductionRootSyncPathWithin(t *testing.T) {
+	temp := t.TempDir()
+	root := filepath.Join(temp, "sandbox")
+	inside := filepath.Join(root, "fixture", "library")
+	outside := filepath.Join(temp, "outside")
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(inside, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(outside, "library"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{inside, true},
+		{root, false},
+		{filepath.Join(outside, "library"), false},
+		{filepath.Dir(root), false},
+	} {
+		if got := productionRootSyncPathWithin(root, tc.path); got != tc.want {
+			t.Errorf("productionRootSyncPathWithin(%q, %q) = %t, want %t", root, tc.path, got, tc.want)
+		}
+	}
+}
+
+type synchronizedBuffer struct {
+	sync.Mutex
+	bytes.Buffer
+}
+
+func (b *synchronizedBuffer) Write(p []byte) (int, error) {
+	b.Lock()
+	defer b.Unlock()
+	return b.Buffer.Write(p)
+}
+
+func (b *synchronizedBuffer) String() string {
+	b.Lock()
+	defer b.Unlock()
+	return b.Buffer.String()
+}
+
+func productionRootSyncPathWithin(root, path string) bool {
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	pathReal, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(rootReal, pathReal)
+	return err == nil && rel != "." && rel != ".." && !filepath.IsAbs(rel) && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+type productionSyncIntentRecord struct {
+	Token       string `toml:"token"`
+	Completed   bool   `toml:"completed"`
+	LibraryRoot string `toml:"library_root"`
+	GameRoot    string `toml:"game_root"`
+	Targets     []struct {
+		Path string `toml:"path"`
+	} `toml:"targets"`
+}
+
+func productionRootSyncJournalPaths(t *testing.T, libraryRoot string) []string {
+	t.Helper()
+	paths := []string{deployment.Layout{LibraryRoot: libraryRoot}.Paths().SyncIntent}
+	operations, err := filepath.Glob(filepath.Join(libraryRoot, ".sync-intent-op-*.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(paths, operations...)
+}
+
+func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRoot string, expectedTargets []string) string {
+	t.Helper()
+	var incomplete []productionSyncIntentRecord
+	for _, path := range productionRootSyncJournalPaths(t, libraryRoot) {
+		var journal struct {
+			Records []productionSyncIntentRecord `toml:"records"`
+		}
+		if _, err := toml.DecodeFile(path, &journal); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			t.Fatalf("read interrupted Sync journal %q: %v", path, err)
+		}
+		for _, record := range journal.Records {
+			if !record.Completed {
+				incomplete = append(incomplete, record)
+			}
+		}
+	}
+	if len(incomplete) != 1 {
+		t.Fatalf("interrupted Sync journals have %d incomplete intents, want exactly one: %+v", len(incomplete), incomplete)
+	}
+	record := incomplete[0]
+	if record.Token == "" || record.LibraryRoot != libraryRoot || record.GameRoot != gameRoot {
+		t.Fatalf("interrupted Sync intent roots/token = %q, %q, %q; want nonempty token and roots %q, %q", record.Token, record.LibraryRoot, record.GameRoot, libraryRoot, gameRoot)
+	}
+	actualTargets := make(map[string]bool, len(record.Targets))
+	for _, target := range record.Targets {
+		actualTargets[filepath.ToSlash(target.Path)] = true
+	}
+	if len(actualTargets) != len(expectedTargets) {
+		t.Fatalf("interrupted Sync targets = %+v, want exactly %q", record.Targets, expectedTargets)
+	}
+	for _, target := range expectedTargets {
+		if !actualTargets[target] {
+			t.Fatalf("interrupted Sync targets = %+v, want exactly %q", record.Targets, expectedTargets)
+		}
+	}
+	return record.Token
+}
+
+func assertProductionRootSyncRetryState(t *testing.T, libraryRoot, gameRoot, interruptedToken, expectedTarget string) {
+	t.Helper()
+	completed := map[string]bool{}
+	intents := map[string]bool{}
+	for _, path := range productionRootSyncJournalPaths(t, libraryRoot) {
+		var journal struct {
+			Records []productionSyncIntentRecord `toml:"records"`
+		}
+		if _, err := toml.DecodeFile(path, &journal); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			t.Fatalf("read post-retry Sync journal %q: %v", path, err)
+		}
+		for _, record := range journal.Records {
+			if record.Token == "" {
+				t.Fatalf("post-retry journal has empty token: %+v", record)
+			}
+			if record.Completed {
+				if !intents[record.Token] || completed[record.Token] {
+					t.Fatalf("post-retry journal has unmatched or duplicate completion for %q", record.Token)
+				}
+				completed[record.Token] = true
+				continue
+			}
+			if intents[record.Token] || record.LibraryRoot != libraryRoot || record.GameRoot != gameRoot {
+				t.Fatalf("post-retry intent is duplicate or has unexpected roots: %+v", record)
+			}
+			intents[record.Token] = true
+		}
+	}
+	for token := range intents {
+		if !completed[token] {
+			t.Fatalf("post-retry Sync left token %q incomplete", token)
+		}
+	}
+	var manifest struct {
+		IsDirty bool `toml:"isDirty"`
+	}
+	if _, err := toml.DecodeFile(filepath.Join(libraryRoot, "manifest.toml"), &manifest); err != nil || manifest.IsDirty {
+		t.Fatalf("post-retry manifest dirty=%t, err=%v; want clean", manifest.IsDirty, err)
+	}
+	var state struct {
+		SyncToken string `toml:"sync_token"`
+		Artifacts []struct {
+			Target string `toml:"target"`
+		} `toml:"artifacts"`
+	}
+	if _, err := toml.DecodeFile(filepath.Join(libraryRoot, "deployment-v2.toml"), &state); err != nil {
+		t.Fatalf("read persisted deployment state: %v", err)
+	}
+	if state.SyncToken == "" || state.SyncToken == interruptedToken {
+		t.Fatalf("persisted Sync token %q; want retry transaction token distinct from interrupted %q", state.SyncToken, interruptedToken)
+	}
+	if !intents[interruptedToken] || !completed[interruptedToken] {
+		t.Fatalf("interrupted token %q was not completed during recovery (intents=%v completed=%v)", interruptedToken, intents, completed)
+	}
+	if !intents[state.SyncToken] || !completed[state.SyncToken] {
+		t.Fatalf("persisted retry token %q has no completed journal transaction (intents=%v completed=%v)", state.SyncToken, intents, completed)
+	}
+	targetCount := 0
+	for _, artifact := range state.Artifacts {
+		if filepath.ToSlash(artifact.Target) == expectedTarget {
+			targetCount++
+		}
+	}
+	if targetCount != 1 {
+		t.Fatalf("persisted deployment has %d artifacts for target %q, want one: %+v", targetCount, expectedTarget, state.Artifacts)
+	}
+}
