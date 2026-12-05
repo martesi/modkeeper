@@ -106,6 +106,30 @@ func TestHeadlessTaskCenterCancelsRealSyncAtDeploymentBoundary(t *testing.T) {
 	if !tester.HasText("Cancelled") {
 		t.Fatalf("Task Center did not display cancelled history: %q", tester.Texts())
 	}
+	assertVisibleTaskHistoryStatus(t, tester, taskID, "Cancelled")
+	focusRootControl(t, tester, "Close task center")
+	assertTaskCenterCloseTooltip(t, tester, true)
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if _, ok := tester.Find("task-center.popover"); !ok {
+		t.Fatalf("first Escape closed Task Center instead of only its focused tooltip: %q", tester.Texts())
+	}
+	assertTaskCenterCloseTooltip(t, tester, false)
+	tester.Key(0, ui.KeyEscape)
+	if _, ok := tester.Find("task-center.popover"); ok {
+		t.Fatalf("second Escape did not close Task Center: %q", tester.Texts())
+	}
+	if !tester.Focused("Tasks") {
+		t.Fatalf("second Escape did not return focus to Tasks launcher: %q", tester.Texts())
+	}
+	tester.Key(0, ui.KeyEnter)
+	if _, ok := tester.Find("task-center.popover"); !ok {
+		t.Fatalf("Enter from Tasks launcher did not reopen Task Center: %q", tester.Texts())
+	}
+	assertVisibleTaskHistoryStatus(t, tester, taskID, "Cancelled")
+	if err := waitForTaskHistory(t, tester, taskID, "cancelled"); err != nil {
+		t.Fatal(err)
+	}
 	deployed := filepath.Join(fixture.Env.GameRoot, "SPT", "user", "mods", "cancel-sync", "content.txt")
 	if _, err := os.Lstat(deployed); !os.IsNotExist(err) {
 		t.Fatalf("cancelled pre-publication sync left deployed content (stat error %v)", err)
