@@ -13,9 +13,8 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # Libraries for Go's headless Tester: MyGo falls back to its stable
-          # built-in text metrics when the optional Pango engine is not on this
-          # path. Native-window shells add Pango for real GTK text rendering.
+          # Keep Pango off the library path used by Go's headless Tester.
+          # MyGo then uses its built-in fallback text metrics for these tests.
           headlessTestLibs = with pkgs; [
             dbus
             glib
