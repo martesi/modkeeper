@@ -35,7 +35,7 @@ jobs:
             helper_identity=
 
             write_state() {
-              printf 'wrappers_created=%s\nbin_created=%s\nhelper_identity=%s\n' \
+              printf '%s\n%s\n%s\n' \
                 "$wrappers_created" "$bin_created" "$helper_identity" > "$state_dir/state"
             }
 
@@ -49,7 +49,8 @@ jobs:
               fi
               if (( bin_created )); then sudo rmdir /run/wrappers/bin 2>/dev/null || true; fi
               if (( wrappers_created )); then sudo rmdir /run/wrappers 2>/dev/null || true; fi
-              rm -rf -- "$state_dir" || cleanup_status=$?
+              rm -f -- "$state_dir/state" || cleanup_status=$?
+              rmdir -- "$state_dir" 2>/dev/null || cleanup_status=$?
               return "$cleanup_status"
             }
 
@@ -92,18 +93,19 @@ jobs:
               set -o noclobber
               created=0
               identity=
+              created_target="$1"
               cleanup_created() {
                 if (( created )); then
-                  current="$(stat -c "%d:%i" "$1" 2>/dev/null || true)"
-                  if [[ -e "$1" && ! -L "$1" && ( -z "$identity" || "$current" == "$identity" ) ]]; then
-                    rm -- "$1"
+                  current="$(stat -c "%d:%i" "$created_target" 2>/dev/null || true)"
+                  if [[ -e "$created_target" && ! -L "$created_target" && ( -z "$identity" || "$current" == "$identity" ) ]]; then
+                    rm -- "$created_target"
                   fi
                 fi
               }
               trap cleanup_created EXIT
-              : > "$1"
+              : > "$created_target"
               created=1
-              identity="$(stat -c "%d:%i" "$1")"
+              identity="$(stat -c "%d:%i" "$created_target")"
               printf "%s" "$identity"
               trap - EXIT
             ' _ "$target")"
@@ -190,7 +192,27 @@ jobs:
         if: always()
         run: |
           if [[ -n "${CHROMIUM_SANDBOX_STATE_DIR:-}" && -d "$CHROMIUM_SANDBOX_STATE_DIR" && ! -L "$CHROMIUM_SANDBOX_STATE_DIR" ]]; then
-            source "$CHROMIUM_SANDBOX_STATE_DIR/state"
+            state_file="$CHROMIUM_SANDBOX_STATE_DIR/state"
+            if [[ ! -f "$state_file" || -L "$state_file" ]]; then
+              echo "Chromium sandbox cleanup state is missing or unsafe" >&2
+              exit 1
+            fi
+            mapfile -t state_values < "$state_file"
+            if (( ${#state_values[@]} != 3 )); then
+              echo "Chromium sandbox cleanup state has an invalid field count" >&2
+              exit 1
+            fi
+            wrappers_created="${state_values[0]}"
+            bin_created="${state_values[1]}"
+            helper_identity="${state_values[2]}"
+            [[ "$wrappers_created" =~ ^[01]$ && "$bin_created" =~ ^[01]$ ]] || {
+              echo "Chromium sandbox cleanup state has invalid directory flags" >&2
+              exit 1
+            }
+            [[ -z "$helper_identity" || "$helper_identity" =~ ^[0-9]+:[0-9]+$ ]] || {
+              echo "Chromium sandbox cleanup state has an invalid helper identity" >&2
+              exit 1
+            }
             target=/run/wrappers/bin/__chromium-suid-sandbox
             cleanup_status=0
             if [[ -n "$helper_identity" && ! -L "$target" && -e "$target" ]]; then
@@ -201,7 +223,8 @@ jobs:
             fi
             if (( bin_created )); then sudo rmdir /run/wrappers/bin 2>/dev/null || true; fi
             if (( wrappers_created )); then sudo rmdir /run/wrappers 2>/dev/null || true; fi
-            rm -rf -- "$CHROMIUM_SANDBOX_STATE_DIR" || cleanup_status=$?
+            rm -f -- "$state_file" || cleanup_status=$?
+            rmdir -- "$CHROMIUM_SANDBOX_STATE_DIR" 2>/dev/null || cleanup_status=$?
             exit "$cleanup_status"
           fi
 
