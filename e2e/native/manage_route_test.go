@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -92,10 +93,16 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	})
 
 	closeManage := `[button] "Close manage library"`
-	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, closeManage)
-	tree = waitManageRouteTree(t, cli, root, "close Manage from Library", func(tree string) bool {
+	closeClick := prepareCloseClick(t, xserver, app.Process.Pid, windowID, tree, closeManage, "library")
+	clickPreparedClose(t, closeClick)
+	var closeErr error
+	tree, closeErr = waitManageRouteTreeResult(t, cli, root, "close Manage from Library", func(tree string) bool {
 		return emptyLibraryTree(tree) && !strings.Contains(tree, `"Create a library"`) && !strings.Contains(tree, `"Manage Library"`)
 	})
+	if closeErr != nil {
+		closeClick.captureTimeoutScreenshot()
+		t.Fatal(closeClickWaitFailure(closeErr, closeClick.summary()))
+	}
 
 	// Follow real shell navigation to Registry, open the same dialog, and close it.
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Registry"`)
@@ -104,10 +111,15 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	tree = waitManageRouteTree(t, cli, root, "open Manage from Registry", func(tree string) bool {
 		return strings.Contains(tree, `"Manage Library"`) && strings.Contains(tree, `[button] "Add library"`)
 	})
-	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, closeManage)
-	tree = waitManageRouteTree(t, cli, root, "close Manage from Registry", func(tree string) bool {
+	closeClick = prepareCloseClick(t, xserver, app.Process.Pid, windowID, tree, closeManage, "registry")
+	clickPreparedClose(t, closeClick)
+	tree, closeErr = waitManageRouteTreeResult(t, cli, root, "close Manage from Registry", func(tree string) bool {
 		return emptyRegistryTree(tree) && !strings.Contains(tree, `"Manage Library"`)
 	})
+	if closeErr != nil {
+		closeClick.captureTimeoutScreenshot()
+		t.Fatal(closeClickWaitFailure(closeErr, closeClick.summary()))
+	}
 	if err := xserver.verify(); err != nil {
 		t.Fatal(err)
 	}
@@ -144,16 +156,21 @@ func TestManageRouteSnapshotRetainsStaticAndInteractiveEvidence(t *testing.T) {
 
 func waitManageRouteTree(t *testing.T, cli, home, stage string, ready func(string) bool) string {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	ctx, cancel := context.WithDeadline(context.Background(), deadline)
-	defer cancel()
-	tree, err := waitSemanticTree(ctx, stage, ready, func(ctx context.Context) (string, error) {
-		return runBoundedAutomationCommand(ctx, cli, home, manageRouteSnapshotArgs()...)
-	})
+	tree, err := waitManageRouteTreeResult(t, cli, home, stage, ready)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return tree
+}
+
+func waitManageRouteTreeResult(t *testing.T, cli, home, stage string, ready func(string) bool) (string, error) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	return waitSemanticTree(ctx, stage, ready, func(ctx context.Context) (string, error) {
+		return runBoundedAutomationCommand(ctx, cli, home, manageRouteSnapshotArgs()...)
+	})
 }
 
 func waitSemanticTree(ctx context.Context, stage string, ready func(string) bool, snapshot func(context.Context) (string, error)) (string, error) {

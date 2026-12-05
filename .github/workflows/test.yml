@@ -205,7 +205,10 @@ jobs:
           '
 
       - name: Native-window shell journey (Linux/Xvfb)
-        run: nix develop .#e2e -c task test:native-e2e
+        run: |
+          mkdir -p build/e2e-artifacts/native
+          MODKEEPER_E2E_ARTIFACTS="$PWD/build/e2e-artifacts/native" \
+            nix develop .#e2e -c task test:native-e2e
 
       - name: Sandboxed Chromium browser shell journey (Linux)
         run: |
