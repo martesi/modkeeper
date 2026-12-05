@@ -7,12 +7,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend"
+	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/testkit"
@@ -30,6 +33,72 @@ type policyBackendResult struct {
 type recordingPolicyBackend struct {
 	uiapp.Backend
 	results chan policyBackendResult
+}
+
+type rootInitCallTiming struct {
+	Call         string
+	StartedAfter time.Duration
+	Elapsed      time.Duration
+	Finished     bool
+	Failed       bool
+}
+
+type rootInitTimingBackend struct {
+	uiapp.Backend
+	startedAt time.Time
+	mu        sync.Mutex
+	calls     []rootInitCallTiming
+}
+
+func (b *rootInitTimingBackend) beginRootInitCall(name string) (int, time.Time) {
+	started := time.Now()
+	b.mu.Lock()
+	index := len(b.calls)
+	b.calls = append(b.calls, rootInitCallTiming{Call: name, StartedAfter: started.Sub(b.startedAt)})
+	b.mu.Unlock()
+	return index, started
+}
+
+func (b *rootInitTimingBackend) finishRootInitCall(index int, started time.Time, err error) {
+	b.mu.Lock()
+	b.calls[index].Elapsed = time.Since(started)
+	b.calls[index].Finished = true
+	b.calls[index].Failed = err != nil
+	b.mu.Unlock()
+}
+
+func (b *rootInitTimingBackend) rootInitCallTimings() []rootInitCallTiming {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]rootInitCallTiming(nil), b.calls...)
+}
+
+func (b *rootInitTimingBackend) GetSettings() (config.AppSettings, error) {
+	index, started := b.beginRootInitCall("GetSettings")
+	settings, err := b.Backend.GetSettings()
+	b.finishRootInitCall(index, started, err)
+	return settings, err
+}
+
+func (b *rootInitTimingBackend) GetCheckpoint() (*models.LibraryCheckpoint, error) {
+	index, started := b.beginRootInitCall("GetCheckpoint")
+	checkpoint, err := b.Backend.GetCheckpoint()
+	b.finishRootInitCall(index, started, err)
+	return checkpoint, err
+}
+
+func (b *rootInitTimingBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
+	index, started := b.beginRootInitCall("GetLibraryWorkspace")
+	workspace, err := b.Backend.GetLibraryWorkspace()
+	b.finishRootInitCall(index, started, err)
+	return workspace, err
+}
+
+func (b *rootInitTimingBackend) ApplyWindowEffect(isDark *bool) error {
+	index, started := b.beginRootInitCall("ApplyWindowEffect")
+	err := b.Backend.ApplyWindowEffect(isDark)
+	b.finishRootInitCall(index, started, err)
+	return err
 }
 
 func (b *recordingPolicyBackend) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) (*models.LibraryWorkspace, error) {
@@ -121,8 +190,10 @@ func policySaveJourneyChild(t *testing.T, root string) {
 	bus := uiapp.NewEventBus()
 	recorder := &recordingPolicyBackend{Backend: uiapp.NewDesktopBackend(fixture.App, bus), results: make(chan policyBackendResult, 1)}
 	installRootScreens(new(uiapp.Theme))
-	tester := ui.NewTester(uiapp.NewRootView(recorder, bus), 1200, 800)
-	waitForRoot(t, tester)
+	rootStarted := time.Now()
+	timedBackend := &rootInitTimingBackend{Backend: recorder, startedAt: rootStarted}
+	tester := ui.NewTester(uiapp.NewRootView(timedBackend, bus), 1200, 800)
+	waitForPolicyRoot(t, tester, rootStarted, timedBackend)
 	completions := make(chan manageAsyncCompletion, 2)
 	installedManageState.SetAsyncCompletionHookForTesting(func(operation string, err error) {
 		completions <- manageAsyncCompletion{operation: operation, err: err}
@@ -149,6 +220,22 @@ func policySaveJourneyChild(t *testing.T, root string) {
 		t.Fatal("real policy save returned no workspace")
 	}
 	waitPolicyLiveState(t, tester, bus)
+}
+
+// waitForPolicyRoot keeps the existing 1,000-frame readiness bound and reports
+// only elapsed times and completion flags for the real root-startup backend
+// calls. It does not expose settings, workspace content, paths, or error text.
+func waitForPolicyRoot(t *testing.T, tester *ui.Tester, started time.Time, backend *rootInitTimingBackend) {
+	t.Helper()
+	for frame := range 1000 {
+		if tester.HasText("Library") {
+			t.Logf("policy root ready after %d frames in %s; startup calls=%+v", frame, time.Since(started), backend.rootInitCallTimings())
+			return
+		}
+		tester.Frame()
+		runtime.Gosched()
+	}
+	t.Fatalf("policy root did not finish initialization after 1,000 frames in %s: texts=%q; startup calls=%+v", time.Since(started), tester.Texts(), backend.rootInitCallTimings())
 }
 
 func selectLinuxCopyPolicy(t *testing.T, tester *ui.Tester) {
