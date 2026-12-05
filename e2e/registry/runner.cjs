@@ -752,6 +752,13 @@ async function capturePolicyPersistence(browser, server) {
         keyEvents: (window.__policyKeyEvents ?? []).slice(-24),
       };
     });
+    const readPolicyInteractionForTimeout = async () => {
+      try {
+        return { state: await readPolicyInteraction(), readError: null };
+      } catch (error) {
+        return { state: null, readError: String(error) };
+      }
+    };
     const capturePolicyKeyState = async (step, key, stage) => {
       const sequence = policyKeyDiagnostics.length + 1;
       const stamp = new Date().toISOString().replaceAll(":", "-");
@@ -791,10 +798,11 @@ async function capturePolicyPersistence(browser, server) {
         if (current?.[field] === value) return;
         await delay(100);
       }
-      const current = await readPolicyInteraction();
+      const { state: current, readError } = await readPolicyInteractionForTimeout();
       const diagnostic = JSON.stringify({
         expected: { [field]: value },
         current,
+        currentReadError: readError,
         keySnapshots: policyKeyDiagnostics,
       });
       throw new Error(
@@ -807,8 +815,8 @@ async function capturePolicyPersistence(browser, server) {
         await page.keyboard.press("Tab");
         await page.waitForTimeout(40);
       }
-      const current = await readPolicyInteraction();
-      const diagnostic = JSON.stringify(current);
+      const { state: current, readError } = await readPolicyInteractionForTimeout();
+      const diagnostic = JSON.stringify({ current, currentReadError: readError });
       throw new Error(
         `Timed out waiting for MyGo focus on ${name}; policy keyboard diagnostics=${diagnostic}`,
       );
