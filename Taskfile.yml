@@ -58,7 +58,12 @@ tasks:
       MODKEEPER_NATIVE_E2E_BINARY: '{{.ROOT_DIR}}/build/bin/modkeeper-native-e2e'
       MYGO_AUTOMATION_BINARY: '{{.ROOT_DIR}}/build/bin/mygo-automation'
     cmds:
-      - xvfb-run -a env -u WAYLAND_DISPLAY GDK_BACKEND=x11 MODKEEPER_NATIVE_E2E_ISOLATED_XVFB=1 go test -count=1 -v ./e2e/native
+      - |
+        set -eu
+        short_tmp="$(mktemp -d /tmp/mkn.XXXXXX)"
+        trap 'rm -rf -- "$short_tmp"' EXIT
+        export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
+        xvfb-run -a env -u WAYLAND_DISPLAY GDK_BACKEND=x11 MODKEEPER_NATIVE_E2E_ISOLATED_XVFB=1 go test -count=1 -v ./e2e/native
 
   test:
     cmds:

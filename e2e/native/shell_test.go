@@ -30,6 +30,10 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 		}
 	}
 	socket := filepath.Join(root, "automation.sock")
+	// Linux sockaddr_un.sun_path is 108 bytes including its trailing NUL.
+	if len(socket) >= 108 {
+		t.Fatalf("native automation socket path is too long (%d bytes): %s; run with a short TMPDIR", len(socket), socket)
+	}
 	env := map[string]string{
 		"HOME": root, "USERPROFILE": root, "APPDATA": filepath.Join(root, "config"),
 		"LOCALAPPDATA":    filepath.Join(root, "local"),
@@ -74,10 +78,13 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	// or a successful automation handshake.
 	readyBy := time.Now().Add(30 * time.Second)
 	var initial string
+	var lastOpenErr error
+	var lastOpenOutput []byte
 	for time.Now().Before(readyBy) {
 		cmd := exec.Command(cli, "open", "--socket", socket)
 		cmd.Env = automationEnv(os.Environ(), root)
-		_, openErr := cmd.CombinedOutput()
+		openOutput, openErr := cmd.CombinedOutput()
+		lastOpenErr, lastOpenOutput = openErr, openOutput
 		if openErr == nil {
 			initial = runAutomation(t, cli, root, "snapshot", "-i", "--full")
 			if strings.Contains(initial, "key=shell.navigation-toggle") && strings.Contains(initial, `[button] "Manage libraries"`) {
@@ -93,7 +100,7 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if !strings.Contains(initial, `key=shell.navigation-toggle`) || !strings.Contains(initial, `[button] "Manage libraries"`) {
-		t.Fatalf("first settled shell tree did not become ready:\n%s", initial)
+		t.Fatalf("first settled shell tree did not become ready:\n%s\nlast automation open error: %v\nlast automation open output:\n%s\ndesktop app output:\n%s", initial, lastOpenErr, lastOpenOutput, appOutput.String())
 	}
 	assert := func(want, step string) string {
 		t.Helper()
