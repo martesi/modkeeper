@@ -63,7 +63,7 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 		cmd.Env = automationEnv(os.Environ(), root)
 		lastOpenOutput, lastOpenErr = cmd.CombinedOutput()
 		if lastOpenErr == nil {
-			tree = runAutomation(t, cli, root, "snapshot", "-i", "--full")
+			tree = runAutomation(t, cli, root, manageRouteSnapshotArgs()...)
 			if emptyLibraryTree(tree) {
 				break
 			}
@@ -121,13 +121,34 @@ func emptyRegistryTree(tree string) bool {
 	return strings.Contains(tree, `"No Active SPT Library"`) && strings.Contains(tree, `[button] "Manage Libraries"`)
 }
 
+func manageRouteSnapshotArgs() []string {
+	return []string{"snapshot", "--full"}
+}
+
+func TestManageRouteSnapshotRetainsStaticAndInteractiveEvidence(t *testing.T) {
+	args := manageRouteSnapshotArgs()
+	if len(args) != 2 || args[0] != "snapshot" || args[1] != "--full" {
+		t.Fatalf("manage route snapshot args = %q, want [snapshot --full] without interactive-only filtering", args)
+	}
+
+	if !emptyLibraryTree(`[text] "Activate a library"` + "\n" + `[button] "Manage libraries"`) {
+		t.Fatal("empty Library readiness rejected its static message and Manage button")
+	}
+	if emptyLibraryTree(`[button] "Manage libraries"`) {
+		t.Fatal("empty Library readiness accepted the Manage button without its static message")
+	}
+	if emptyLibraryTree(`[text] "Activate a library"`) {
+		t.Fatal("empty Library readiness accepted its static message without the Manage button")
+	}
+}
+
 func waitManageRouteTree(t *testing.T, cli, home, stage string, ready func(string) bool) string {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
 	tree, err := waitSemanticTree(ctx, stage, ready, func(ctx context.Context) (string, error) {
-		return runBoundedAutomationCommand(ctx, cli, home, "snapshot", "-i", "--full")
+		return runBoundedAutomationCommand(ctx, cli, home, manageRouteSnapshotArgs()...)
 	})
 	if err != nil {
 		t.Fatal(err)
