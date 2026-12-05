@@ -34,6 +34,16 @@
           # it, and the dev shell must not depend on a host-provided curl.
           # Vitest's fork workers require Node rather than Bun's Node compatibility.
           basePackages = [ pkgs.bun pkgs.nodejs pkgs.curl ] ++ webviewLibs ++ goPackages;
+          # Keep the Nix Chromium wrapper's library setup, but allow CI to point
+          # CHROME_DEVEL_SANDBOX at a helper on a host mount that permits exec.
+          chromiumRuntimeSandbox = pkgs.runCommand "chromium-runtime-sandbox-wrapper" {
+            nativeBuildInputs = [ pkgs.gnused ];
+          } ''
+            mkdir -p "$out/bin"
+            sed 's|/run/wrappers/bin/__chromium-suid-sandbox|''${CHROMIUM_SUID_SANDBOX_RUNTIME:-/run/wrappers/bin/__chromium-suid-sandbox}|g' \
+              ${pkgs.chromium}/bin/chromium > "$out/bin/chromium"
+            chmod 0755 "$out/bin/chromium"
+          '';
           webviewHook = ''
             export MYGO_HEADLESS_TEST_LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath headlessTestLibs}"
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath webviewLibs}:$LD_LIBRARY_PATH"
@@ -44,17 +54,20 @@
           '';
           commonHook = webviewHook;
           e2ePackages = basePackages ++ (with pkgs; [
+            acl
             chromium
             imagemagick
             xdpyinfo
             xdotool
             xprop
             xvfb
-          ]);
+          ]) ++ [ chromiumRuntimeSandbox ];
           e2eHook = commonHook + ''
+            export PATH="${chromiumRuntimeSandbox}/bin:$PATH"
             export PLAYWRIGHT_FIREFOX_EXECUTABLE="''${PLAYWRIGHT_FIREFOX_EXECUTABLE:-${pkgs.firefox}/bin/firefox}"
-            export PLAYWRIGHT_CHROMIUM_EXECUTABLE="''${PLAYWRIGHT_CHROMIUM_EXECUTABLE:-${pkgs.chromium}/bin/chromium}"
+            export PLAYWRIGHT_CHROMIUM_EXECUTABLE="''${PLAYWRIGHT_CHROMIUM_EXECUTABLE:-${chromiumRuntimeSandbox}/bin/chromium}"
             export CHROMIUM_SUID_SANDBOX="${pkgs.chromium.sandbox}/bin/${pkgs.chromium.sandboxExecutableName}"
+            export CHROMIUM_SUID_SETACL="${pkgs.acl}/bin/setfacl"
             export DISPLAY="''${DISPLAY:-:99}"
             export FONTCONFIG_FILE="''${FONTCONFIG_FILE:-${
               pkgs.makeFontsConf {
