@@ -22,12 +22,25 @@ does not verify native window behavior or screen-reader access to the canvas.
 ## Paired palette browser comparison
 
 Run this from the committed issue branch in an environment that supports a
-sandboxed Chromium. It builds the branch, its pre-palette MyGo base, and the
-Wails reference from Git archives in a disposable directory. It seeds one real
-archive in a disposable game and serves the three apps sequentially with the
-same data. Servers and Chromium CDP bind only to loopback. Chromium is launched
-directly with its sandbox enabled; the runner checks renderer command lines and
-Linux seccomp state. It does not use the shell regression's sandbox override.
+sandboxed Chromium. It builds the branch, a sanitized pre-fix MyGo palette
+snapshot, and the Wails reference from Git archives in a disposable directory.
+It seeds one real archive in a disposable game and serves the three apps
+sequentially with the same data. Servers and Chromium CDP bind only to loopback.
+Chromium is launched directly with its sandbox enabled; the runner checks
+renderer command lines and Linux seccomp state. It does not use the shell
+regression's sandbox override.
+
+The pre-fix snapshot uses the same archived `HEAD` application and dependency
+tree as the current build, with only `uiapp/palette.go` and `uiapp/root.go`
+restored to their exact pre-fix source blobs
+`b12b0cafb572df7492a9d2d5d38dcd1bd5cebb26` and
+`95622026cba1b4b2477c5a064155a18e61d8c4ee`. The tracked patch records these
+source changes, and the runner verifies both blob hashes before building. This
+is a controlled pre-fix-palette comparison, not a claim that it reproduces the
+entire historical `de0bef4` tree. It does not require or publish that commit or
+its ancestors. The #41 `e58ae64` snapshot is not used as the `before` build:
+its palette and root source blobs match this `HEAD` and would self-compare. The
+Wails comparison and real server fixture remain unchanged.
 
 The runner uses frozen Bun lockfiles and Go module checksums for all three
 builds. It needs Go, Bun, Task,
