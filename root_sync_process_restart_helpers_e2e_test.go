@@ -97,7 +97,8 @@ func productionRootSyncJournalPaths(t *testing.T, libraryRoot string) []string {
 
 func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRoot string, expectedTargets []string, stagedTarget string) string {
 	t.Helper()
-	var incomplete []productionSyncIntentRecord
+	intents := map[string]productionSyncIntentRecord{}
+	completed := map[string]bool{}
 	for _, path := range productionRootSyncJournalPaths(t, libraryRoot) {
 		var journal struct {
 			Records []productionSyncIntentRecord `toml:"records"`
@@ -109,9 +110,26 @@ func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRo
 			t.Fatalf("read interrupted Sync journal %q: %v", path, err)
 		}
 		for _, record := range journal.Records {
-			if !record.Completed {
-				incomplete = append(incomplete, record)
+			if record.Token == "" {
+				t.Fatalf("interrupted Sync journal %q has an empty token: %+v", path, record)
 			}
+			if record.Completed {
+				if _, ok := intents[record.Token]; !ok || completed[record.Token] {
+					t.Fatalf("interrupted Sync journal %q has an unmatched or duplicate completion for %q", path, record.Token)
+				}
+				completed[record.Token] = true
+				continue
+			}
+			if _, exists := intents[record.Token]; exists {
+				t.Fatalf("interrupted Sync journals have duplicate intent token %q", record.Token)
+			}
+			intents[record.Token] = record
+		}
+	}
+	incomplete := make([]productionSyncIntentRecord, 0, len(intents))
+	for token, record := range intents {
+		if !completed[token] {
+			incomplete = append(incomplete, record)
 		}
 	}
 	if len(incomplete) != 1 {
