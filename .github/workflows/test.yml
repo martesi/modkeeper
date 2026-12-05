@@ -12,8 +12,6 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    env:
-      CHROME_DEVEL_SANDBOX: /usr/local/sbin/chrome-devel-sandbox
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,9 +29,19 @@ jobs:
             set -euo pipefail
             helper="$CHROMIUM_SUID_SANDBOX"
             test -x "$helper"
-            sudo install -o root -g root -m 4755 "$helper" "$CHROME_DEVEL_SANDBOX"
-            test "$(stat -c "%U:%G %a" "$CHROME_DEVEL_SANDBOX")" = "root:root 4755"
+            test ! -L /run/wrappers
+            test ! -L /run/wrappers/bin
+            test ! -e /run/wrappers/bin/__chromium-suid-sandbox
+            touch .ci-chromium-sandbox-installed
+            sudo install -d -o root -g root -m 0755 /run/wrappers /run/wrappers/bin
+            sudo install -o root -g root -m 4755 "$helper" /run/wrappers/bin/__chromium-suid-sandbox
+            test "$(stat -c "%U:%G %a" /run/wrappers)" = "root:root 755"
+            test "$(stat -c "%U:%G %a" /run/wrappers/bin)" = "root:root 755"
+            test "$(stat -c "%U:%G %a" /run/wrappers/bin/__chromium-suid-sandbox)" = "root:root 4755"
           '
+
+      - name: Verify Chromium launches with its sandbox enabled
+        run: nix develop .#e2e -c chromium --headless --disable-gpu --dump-dom about:blank
 
       - name: Check Go formatting
         run: nix develop .#default -c bash -c 'test -z "$(gofmt -l $(git ls-files "*.go"))"'
@@ -104,6 +112,14 @@ jobs:
 
       - name: Sandboxed palette interaction comparison (Linux)
         run: nix develop .#e2e -c bash -c 'mkdir -p build/e2e-artifacts; export TMPDIR=/tmp PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)"; bash e2e/browser/palette-pair.sh "$PWD/build/e2e-artifacts/palette"'
+
+      - name: Remove Chromium sandbox helper
+        if: always()
+        run: |
+          if test -e .ci-chromium-sandbox-installed; then
+            sudo rm -f /run/wrappers/bin/__chromium-suid-sandbox
+            rm -f .ci-chromium-sandbox-installed
+          fi
 
       - name: Upload browser diagnostics
         if: always()

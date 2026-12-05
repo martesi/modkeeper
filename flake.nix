@@ -13,8 +13,8 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # Libraries for Go's headless Tester. Keep Pango off this path so
-          # Tester uses MyGo's stable built-in text metrics.
+          # Keep Pango off Go's headless Tester path. These tests use MyGo's
+          # fallback metrics; this does not validate native Pango geometry.
           headlessTestLibs = with pkgs; [
             dbus
             glib
