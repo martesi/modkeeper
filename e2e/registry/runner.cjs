@@ -726,14 +726,47 @@ async function capturePolicyPersistence(browser, server) {
         keyEvents: (window.__policyKeyEvents ?? []).slice(-24),
       };
     });
+    const readPolicyCanvasFrame = () => page.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      if (!canvas || canvas.width === 0 || canvas.height === 0) return null;
+      try {
+        return canvas.toDataURL("image/png");
+      } catch {
+        return null;
+      }
+    });
+    const waitForPolicyStep = async (predicate, label) => {
+      try {
+        await waitFor(predicate, label);
+      } catch (error) {
+        const current = await readPolicyInteraction();
+        throw new Error(
+          `${error.message}; policy keyboard diagnostics=${JSON.stringify({ current, recentSteps: policyKeys })}`,
+          { cause: error },
+        );
+      }
+    };
     const pressPolicyKey = async (step, key) => {
+      const beforeFrame = await readPolicyCanvasFrame();
       await page.keyboard.press(key);
+      await waitForPolicyStep(async () => {
+        const observed = await readPolicyInteraction();
+        const event = [...observed.keyEvents].reverse().find((entry) => entry.key === key);
+        return observed[step.startsWith("target-runtime") ? "runtimeControl" : "methodControl"]?.focused === true
+          && event?.trusted === true
+          && event?.defaultPrevented === true;
+      }, `${step} delivery and MyGo frame input`);
+      await waitForPolicyStep(async () => {
+        const frame = await readPolicyCanvasFrame();
+        return beforeFrame !== null && frame !== null && frame !== beforeFrame;
+      }, `${step} canvas repaint`);
       const observed = await readPolicyInteraction();
       policyKeys.push({
         step,
         key,
         ...observed,
         keyEvents: observed.keyEvents.slice(-4),
+        canvasChanged: true,
       });
       if (policyKeys.length > 8) policyKeys.shift();
     };
@@ -778,11 +811,7 @@ async function capturePolicyPersistence(browser, server) {
     );
     await focusPolicyControl("manage.policy.deployment-method");
     await pressPolicyKey("deployment method open", "ArrowDown");
-    // The browser canvas reliably handles arrow navigation after opening. Home
-    // was not consumed by the focused select in CI, so step from copy-first
-    // through link to copy and assert the persisted result below.
-    await pressPolicyKey("deployment method previous option", "ArrowUp");
-    await pressPolicyKey("deployment method first option", "ArrowUp");
+    await pressPolicyKey("deployment method first option", "Home");
     await pressPolicyKey("deployment method choose", "Enter");
     await waitForPolicyDraft(
       "draftDeploymentMethod",
