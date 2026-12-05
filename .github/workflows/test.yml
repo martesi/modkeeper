@@ -12,6 +12,8 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    env:
+      CHROME_DEVEL_SANDBOX: /usr/local/sbin/chrome-devel-sandbox
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,6 +25,18 @@ jobs:
         with:
           extra_nix_config: experimental-features = nix-command flakes
 
+      - name: Install root-owned Chromium sandbox helper
+        run: |
+          nix develop .#e2e -c bash -c '
+            set -euo pipefail
+            version="$(chromium --version | awk "{print \$2}")"
+            helper_dir="$(find /nix/store -maxdepth 1 -type d -name "*-chromium-${version}-sandbox" -print -quit)"
+            helper="$helper_dir/bin/__chromium-suid-sandbox"
+            test -x "$helper"
+            sudo install -o root -g root -m 4755 "$helper" "$CHROME_DEVEL_SANDBOX"
+            test "$(stat -c "%U:%G %a" "$CHROME_DEVEL_SANDBOX")" = "root:root 4755"
+          '
+
       - name: Check Go formatting
         run: nix develop .#default -c bash -c 'test -z "$(gofmt -l $(git ls-files "*.go"))"'
 
@@ -30,7 +44,9 @@ jobs:
         run: nix develop .#default -c go vet ./...
 
       - name: Go tests
-        run: nix develop .#default -c go test ./...
+        # The e2e shell pins Fontconfig to the same bundled fonts used by
+        # browser journeys, so MyGo's headless text measurements stay stable.
+        run: nix develop .#e2e -c go test ./...
 
       - name: Registry journey trace WASM test
         run: |
