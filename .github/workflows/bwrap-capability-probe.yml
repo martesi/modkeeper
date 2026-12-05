@@ -16,15 +16,93 @@ jobs:
       - name: Report runner facts and probe bwrap
         shell: bash
         run: |
+          # Trust boundary: this runner-provided Bash and /usr/bin/setpriv are
+          # the bootstrap. Bash builtins only run before setpriv. no_new_privs
+          # then prevents privilege gain from setuid, setgid, or file caps on
+          # later execs, including a symlink target.
+          {
+            set -euo pipefail
+            bootstrap_blocker() {
+              printf 'BLOCKER before setpriv: %s\n' "$*" >&2
+              exit 1
+            }
+
+            [[ -x /usr/bin/setpriv ]] || bootstrap_blocker '/usr/bin/setpriv is absent or not executable'
+            [[ -x /usr/bin/bwrap ]] || bootstrap_blocker '/usr/bin/bwrap is absent or not executable'
+            [[ "$UID" =~ ^[0-9]+$ && "$EUID" == "$UID" && "$EUID" != 0 ]] || bootstrap_blocker 'initial uid/euid is not known to be the same non-root identity'
+            image_os=${ImageOS:-<unset>}
+            image_version=${ImageVersion:-<unset>}
+
+            cap_eff=
+            cap_prm=
+            cap_inh=
+            cap_amb=
+            while IFS=$' \t' read -r field value _; do
+              case "$field" in
+                CapEff:) cap_eff=$value ;;
+                CapPrm:) cap_prm=$value ;;
+                CapInh:) cap_inh=$value ;;
+                CapAmb:) cap_amb=$value ;;
+              esac
+            done < "/proc/$BASHPID/status"
+            for capability_set in "$cap_eff" "$cap_prm" "$cap_inh" "$cap_amb"; do
+              [[ "$capability_set" =~ ^0+$ ]] || bootstrap_blocker 'initial effective, permitted, inheritable, or ambient capabilities are nonzero or unknown'
+            done
+
+            # Expand /proc through Bash, then close every inherited FD > 2.
+            # The whole group is parsed before this can close Bash script FDs.
+            shopt -s nullglob
+            for fd_path in "/proc/$BASHPID/fd"/*; do
+              fd=${fd_path##*/}
+              if [[ "$fd" =~ ^[0-9]+$ ]] && (( 10#$fd > 2 )); then
+                exec {fd}>&- || bootstrap_blocker "could not close inherited file descriptor $fd"
+              fi
+            done
+
+            # -c clears the environment. setpriv closes from 3 again as a
+            # second boundary, then starts an empty-environment target shell.
+            exec -c /usr/bin/setpriv --no-new-privs --close-from 3 -- \
+              /usr/bin/bash --noprofile --norc -s "$image_os" "$image_version" <<'TARGET'
           set -euo pipefail
           blocker() {
-            printf 'BLOCKER: %s\n' "$*" >&2
+            printf 'BLOCKER after setpriv: %s\n' "$*" >&2
             exit 1
           }
 
-          printf 'Runner image: ImageOS=%s ImageVersion=%s\n' "${ImageOS:-<unset>}" "${ImageVersion:-<unset>}"
-          printf 'Runner identity: '
-          id || blocker 'could not report runner identity'
+          nnp=
+          while IFS=$' \t' read -r field value _; do
+            case "$field" in
+              NoNewPrivs:) nnp=$value ;;
+            esac
+          done < "/proc/$BASHPID/status"
+          [[ "$nnp" == 1 ]] || blocker 'target process does not report NoNewPrivs=1'
+
+          env_entries=0
+          while IFS= read -r -d '' entry; do
+            ((env_entries += 1))
+          done < "/proc/$BASHPID/environ"
+          (( env_entries == 0 )) || blocker "target process started with $env_entries environment entries"
+
+          shopt -s nullglob
+          fd_paths=("/proc/$BASHPID/fd"/*)
+          seen_0=0
+          seen_1=0
+          seen_2=0
+          for fd_path in "${fd_paths[@]}"; do
+            fd=${fd_path##*/}
+            case "$fd" in
+              0) seen_0=1 ;;
+              1) seen_1=1 ;;
+              2) seen_2=1 ;;
+              *) blocker "target process has unapproved file descriptor $fd" ;;
+            esac
+          done
+          (( seen_0 && seen_1 && seen_2 )) || blocker 'target process does not have the approved fd set 0,1,2'
+
+          printf 'Target identity: '
+          /usr/bin/id || blocker 'could not report target identity'
+          printf 'Runner image: ImageOS=%s ImageVersion=%s\n' "${1:-<unset>}" "${2:-<unset>}"
+          printf 'Target security: NoNewPrivs=%s; initial target environment empty; open FDs=0,1,2\n' "$nnp"
 
           for setting in \
             /proc/sys/kernel/apparmor_restrict_unprivileged_userns \
@@ -32,57 +110,38 @@ jobs:
             /proc/sys/user/max_user_namespaces; do
             if [[ -r "$setting" ]]; then
               printf '%s=' "$setting"
-              cat -- "$setting" || blocker "could not read $setting"
+              while IFS= read -r setting_value; do printf '%s\n' "$setting_value"; done < "$setting"
             else
               printf '%s=<absent or unreadable>\n' "$setting"
             fi
           done
           if [[ -r /proc/self/attr/current ]]; then
             printf '/proc/self/attr/current='
-            cat -- /proc/self/attr/current || blocker 'could not read AppArmor process profile'
+            while IFS= read -r profile; do printf '%s\n' "$profile"; done < /proc/self/attr/current
           else
             echo '/proc/self/attr/current=<absent or unreadable>'
           fi
 
           printf 'Merged-/usr paths:\n'
           for path in /bin /sbin /lib /lib64; do
-            ls -ld -- "$path" 2>&1 || true
+            /usr/bin/ls -ld -- "$path" 2>&1 || true
           done
 
-          bwrap=/usr/bin/bwrap
-          [[ -e "$bwrap" ]] || blocker "$bwrap is absent"
-          [[ -f "$bwrap" ]] || blocker "$bwrap is not a regular file"
-          [[ -x "$bwrap" ]] || blocker "$bwrap is not executable"
-          stat -c 'bwrap metadata: %A mode=%a owner=%U:%G type=%F path=%n' "$bwrap" || blocker "could not stat $bwrap"
-          mode="$(stat -c '%a' "$bwrap")" || blocker "could not read mode for $bwrap"
-          (( (8#$mode & 04000) == 0 )) || blocker "$bwrap has the setuid bit"
-          (( (8#$mode & 02000) == 0 )) || blocker "$bwrap has the setgid bit"
-
-          getcap=/usr/sbin/getcap
-          [[ -f "$getcap" && -x "$getcap" ]] || blocker "trusted getcap utility is absent or not executable at $getcap"
-          getcap_owner="$(stat -c '%u' "$getcap")" || blocker "could not inspect ownership of $getcap"
-          getcap_mode="$(stat -c '%a' "$getcap")" || blocker "could not inspect mode of $getcap"
-          [[ "$getcap_owner" == 0 ]] || blocker "$getcap is not owned by root"
-          (( (8#$getcap_mode & 0022) == 0 )) || blocker "$getcap is group- or world-writable"
-          stat -c 'getcap metadata: %A mode=%a owner=%U:%G type=%F path=%n' "$getcap" || blocker "could not stat $getcap"
-          if ! file_capabilities="$("$getcap" "$bwrap")"; then
-            blocker "trusted getcap could not inspect $bwrap security.capability xattr"
-          fi
-          printf 'bwrap security.capability: %s\n' "${file_capabilities:-<none>}"
-          [[ -z "$file_capabilities" ]] || blocker "$bwrap has file capabilities"
-
-          "$bwrap" --version || blocker "$bwrap --version failed"
-          "$bwrap" --help | grep -q -- '--close-fds' || blocker 'bwrap lacks --close-fds support or could not report its options'
-
+          [[ -x /usr/bin/timeout ]] || blocker '/usr/bin/timeout is absent or not executable'
+          [[ -x /usr/bin/env ]] || blocker '/usr/bin/env is absent or not executable'
+          [[ -x /usr/bin/true ]] || blocker '/usr/bin/true is absent or not executable'
           [[ -d /usr/lib ]] || blocker '/usr/lib is absent; cannot expose the required merged-/usr library path'
           [[ -d /usr/lib64 ]] || blocker '/usr/lib64 is absent; cannot expose the required merged-/usr lib64 path'
-          [[ -x /usr/bin/true ]] || blocker '/usr/bin/true is absent or not executable'
-          command -v timeout >/dev/null || blocker 'timeout is unavailable'
-          command -v env >/dev/null || blocker 'env is unavailable'
 
-          echo 'Starting bounded, empty-environment, non-setuid bwrap capability check.'
-          if timeout --signal=TERM --kill-after=5s 20s env -i \
-            "$bwrap" \
+          /usr/bin/bwrap --version || blocker '/usr/bin/bwrap --version failed'
+          if ! bwrap_help="$(/usr/bin/bwrap --help)"; then
+            blocker 'bwrap could not report its options'
+          fi
+          [[ "$bwrap_help" == *--close-fds* ]] || blocker 'bwrap lacks --close-fds support'
+
+          echo 'Starting bounded bwrap capability check with an empty environment and no network namespace access.'
+          if /usr/bin/timeout --signal=TERM --kill-after=5s 20s \
+            /usr/bin/env -i /usr/bin/bwrap \
               --close-fds \
               --unshare-user --unshare-pid --unshare-ipc --unshare-uts --unshare-net \
               --ro-bind /usr /usr \
@@ -98,4 +157,6 @@ jobs:
             status=$?
             blocker "bounded bwrap invocation failed or timed out (status $status)"
           fi
-          echo 'Capability check passed: bwrap launched /usr/bin/true with required namespaces and mounts.'
+          echo 'Capability check passed: non-root, NoNewPrivs=1 target launched /usr/bin/true in the requested namespaces. This is not proof of confinement; namespace-local capabilities do not imply host root.'
+          TARGET
+          }
