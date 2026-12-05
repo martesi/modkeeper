@@ -532,16 +532,18 @@ async function capturePolicyPersistence(browser, server) {
     const policy = await traceValue(page, "manage.policy-state");
     assert.equal(policy.hostRuntime, "linux", "deployment policy journey requires an eligible Linux host");
     assert.equal(policy.enabled, true, "deployment policy UI is not eligible; no policy override is allowed");
+    assert.equal(policy.targetRuntime, "windows", "policy journey must start from the seeded Windows runtime");
+    assert.equal(policy.deploymentMethod, "copy-first", "policy journey must start from the seeded legacy deployment method");
     await tabUntilFocused(page, "manage.policy.target-runtime");
-    // MyGo's custom select uses ArrowDown once to open its popup, then again
-    // to move the highlight. The initial value may not be one of the options
-    // (for example, the legacy copy-first deployment method).
+    // MyGo's custom select uses ArrowDown to open its popup. Home then moves
+    // the highlight to the first available option, regardless of its current
+    // value (which may be absent, such as legacy copy-first).
     await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Home");
     await page.keyboard.press("Enter");
     await tabUntilFocused(page, "manage.policy.deployment-method");
     await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Home");
     await page.keyboard.press("Enter");
     await waitFor(async () => {
       const current = await traceValue(page, "manage.policy-state");
