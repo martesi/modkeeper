@@ -181,7 +181,7 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 }
 
 func manageLibraryPolicy(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState, l *models.LibrarySummary, active, idle, busy bool) {
-	known := !l.PolicyUncertain && l.HostRuntime == "linux" && l.TargetRuntime != "" && l.DeploymentMethod.Valid()
+	known := !l.PolicyUncertain && l.TargetRuntime != "" && l.DeploymentMethod.Valid()
 	policyEnabled := active && idle && !busy && known
 	runtime, ok := s.RuntimeDrafts[l.ID]
 	if s.RuntimeDrafts == nil {
@@ -212,7 +212,7 @@ func manageLibraryPolicy(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 			uiapp.JourneyTraceElement("manage.policy."+strings.ToLower(strings.ReplaceAll(accessLabel, " ", "-")), control)
 		}).FillWidth()
 	}
-	policyField("Game runtime", "Target runtime", &runtime, []string{"linux"})
+	policyField("Game runtime", "Target runtime", &runtime, []string{"windows", "linux"})
 	s.RuntimeDrafts[l.ID] = runtime
 	method, ok := s.MethodDrafts[l.ID]
 	if s.MethodDrafts == nil {
@@ -224,7 +224,11 @@ func manageLibraryPolicy(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 	if method == "" {
 		method = "copy"
 	}
-	policyField("Deployment method", "Deployment method", &method, []string{"copy", "link"})
+	methods := []string{"copy", "link"}
+	if l.DeploymentMethod == models.DeploymentMethodCopyFirst {
+		methods = append(methods, string(models.DeploymentMethodCopyFirst))
+	}
+	policyField("Deployment method", "Deployment method", &method, methods)
 	s.MethodDrafts[l.ID] = method
 	ui.Column(c).Gap(8).AlignItems(ui.Start).Children(func() {
 		if !policyEnabled {

@@ -244,27 +244,30 @@ async function preflight(fixtureURL) {
 async function captureMyGo(browser, base, width, state, pause = delay) {
   const page = await browser.newPage();
   await page.setViewportSize({ width, height: 800 });
-  const responses = [];
+  await page.addInitScript(installSearchObserver);
   const images = [];
-  page.on("response", (response) => {
-    if (
-      response.url().endsWith("/api/command") &&
-      response.request().postData()?.includes("ForgeSearch")
-    ) {
-      responses.push(response.json());
-    }
+  const observeImages = (response) => {
     if (/\/(?:image|missing)\.png$/.test(response.url()))
       images.push([new URL(response.url()).pathname, response.status()]);
-  });
+  };
+  page.on("response", observeImages);
+  // The page and its listeners must be released even when an assertion fails.
+  try {
   await page.goto(base, { waitUntil: "load" });
   await page.locator("canvas").waitFor();
   await pause(1500);
-  await page.mouse.click(70, 106);
-  await waitFor(() => responses.length > 0, "MyGo Registry search");
-  const first = await responses[0];
-  if (state === "error")
+  const first = await observeSearch(page, async (requests) => {
+    await page.mouse.click(70, 106);
+    await waitFor(() => requests.length > 0, "MyGo Registry search");
+  }, async (reply) => {
+    if (state !== "error") return;
+    assert.match(String(reply.error), /503/, "expected fixture add-on failure");
+    // The initial empty query has no pending debounce on this fresh page.
+    await waitForInitialSearchError(page);
+  });
+  if (state === "error") {
     assert.match(String(first.error), /503/, "expected fixture add-on failure");
-  else {
+  } else {
     assert.equal(first.error || "", "");
     assert.equal(first.result.mods.items.length, state === "empty" ? 0 : 2);
     assert.equal(first.result.addons.items.length, state === "empty" ? 0 : 1);
@@ -280,16 +283,20 @@ async function captureMyGo(browser, base, width, state, pause = delay) {
     // Measured in TestRegistryRetryBoundsInShell with the same Registry error
     // state. Allow small font-metric differences while staying inside the button.
     const retryY = width < 700 ? 371 : 289;
-    for (const offset of [0, -6, 6]) {
-      await page.mouse.click((width + 184) / 2, retryY + offset);
-      await pause(500);
-      if (responses.length > 1) break;
-    }
-    await waitFor(
-      () => responses.length > 1,
-      "MyGo Retry Search click; inspect error screenshot if coordinates differ",
-    );
-    const retry = await responses.at(-1);
+    const retry = await observeSearch(page, async (requests) => {
+      for (const offset of [0, -6, 6]) {
+        await page.mouse.click((width + 184) / 2, retryY + offset);
+        await pause(500);
+        if (requests.length > 0) break;
+      }
+      await waitFor(() => requests.length > 0,
+        "MyGo Retry Search click; inspect error screenshot if coordinates differ");
+    }, async () => {
+      await waitFor(async () => {
+        const current = await traceValue(page, "registry.state");
+        return current?.query === "" && current.loading === false && current.error === "";
+      }, "empty-query Registry retry applied");
+    });
     assert.equal(retry.error || "", "");
     assert.equal(retry.result.mods.items.length, 2);
     assert.equal(retry.result.addons.items.length, 1);
@@ -319,7 +326,82 @@ async function captureMyGo(browser, base, width, state, pause = delay) {
   console.log(
     `MyGo ${width} ${state}: captured; ForgeSearch checked; thumbnail responses ${JSON.stringify(images)}`,
   );
-  await page.close();
+  } finally {
+    page.off("response", observeImages);
+    await page.close();
+  }
+}
+
+async function waitForInitialSearchError(page, wait = waitFor) {
+  await wait(async () => {
+    const state = await traceValue(page, "registry.state");
+    return state?.query === "" && state.loading === false &&
+      typeof state.error === "string" && /503/.test(state.error);
+  }, "initial empty-query Registry 503 applied before retry");
+}
+
+async function observeSearch(page, action, afterResponse = async () => {}) {
+  const requests = [];
+  const start = await page.evaluate(() => window.__registrySearchObserver.length);
+  const listener = (request) => {
+    if (!request.url().endsWith("/api/command")) return;
+    const body = parseCommand(request.postData());
+    if (body?.name === "ForgeSearch" && body.input?.query === "" &&
+        body.input.modPage === 1 && body.input.addonPage === 1 && body.input.perPage === 20)
+      requests.push(request);
+  };
+  page.on("request", listener);
+  // Listener cleanup is required on action, response, and body failures.
+  try {
+    await action(requests);
+    assert.equal(requests.length, 1, "ambiguous ForgeSearch requests after action");
+    const captured = await page.evaluate(async ({ start, request }) => {
+      const matches = window.__registrySearchObserver.slice(start)
+        .filter((record) => record.request === request);
+      return Promise.all(matches.map((record) => record.response));
+    }, { start, request: requests[0].postData() });
+    assert.equal(captured.length, 1, "ambiguous or missing captured ForgeSearch response");
+    assert.equal(captured[0].error, undefined, captured[0].error);
+    const body = captured[0].body;
+    await afterResponse(body);
+    assert.equal(requests.length, 1, "ambiguous ForgeSearch requests after action");
+    return body;
+  } finally {
+    page.off("request", listener);
+  }
+}
+
+function installSearchObserver() {
+  const fetch = window.fetch;
+  const records = window.__registrySearchObserver = [];
+  window.fetch = function (...args) {
+    let request;
+    // Go's WASM transport passes fetch(url, options) with a Uint8Array body.
+    // Read only that input (or a fixture string), never another request stream.
+    try {
+      const location = new URL(window.location.href);
+      const url = new URL(args[0], location);
+      const body = args[1]?.body;
+      if (url.origin === location.origin && url.pathname === "/api/command") {
+        request = typeof body === "string" ? body :
+          body instanceof Uint8Array ? new TextDecoder().decode(body) : undefined;
+        if (request && JSON.parse(request)?.name !== "ForgeSearch") request = undefined;
+      }
+    } catch {
+      request = undefined;
+    }
+    const response = fetch.apply(this, args);
+    if (!request) return response;
+    const body = response.then((value) => value.clone().json().then((body) => ({ body, status: value.status })))
+      .then((result) => result, (error) => ({ error: String(error) }));
+    records.push({ request, response: body });
+    return response;
+  };
+}
+
+function parseCommand(data) {
+  // Other requests can contain non-JSON data; they are not command matches.
+  try { return JSON.parse(data || "null"); } catch { return null; }
 }
 
 async function captureWails(browser, base, mygo, width, state) {
@@ -473,13 +555,32 @@ async function captureMyGoRegistryActivation(browser, base) {
   }
 }
 
+function libraryByGameRoot(workspace, gameRoot) {
+  return workspace.libraries.find((entry) => entry.gameRoot === gameRoot);
+}
+
+function activeLibrary(workspace) {
+  return workspace.libraries.find((entry) => entry.id && entry.id === workspace.activeLibraryId);
+}
+
 async function captureManagePicker(browser, server) {
   const page = await browser.newPage();
   await page.setViewportSize({ width: 1200, height: 800 });
   const commands = [];
+  const createResponses = [];
   page.on("request", (request) => {
     if (!request.url().endsWith("/api/command")) return;
     try { commands.push(JSON.parse(request.postData() || "{}")); } catch {}
+  });
+  page.on("response", (response) => {
+    if (!response.url().endsWith("/api/command")) return;
+    const request = response.request();
+    const body = request.postDataJSON();
+    if (body?.name !== "CreateLibrary") return;
+    createResponses.push(response.json().then(
+      (reply) => ({ input: body.input, status: response.status(), reply }),
+      (error) => ({ input: body.input, status: response.status(), error: String(error) }),
+    ));
   });
   try {
     await page.goto(server.url, { waitUntil: "load" });
@@ -489,26 +590,35 @@ async function captureManagePicker(browser, server) {
     await clickBounds(page, await waitForTrace(page, "manage.browse"));
     await waitFor(() => commands.some((entry) => entry.name === "HomeDirectory"), "real HomeDirectory command");
     await waitFor(() => commands.some((entry) => entry.name === "ListDirectory"), "real ListDirectory command");
-    await waitFor(async () => (await traceValue(page, "manage.state"))?.browsePath === server.home,
-      "picker listing server home");
-    await clickBounds(page, await waitForTrace(page, "manage.directory.picker-game"));
-    await waitFor(async () => (await traceValue(page, "manage.state"))?.browsePath === server.pickerGame,
-      "picker opening disposable game directory");
-    await clickBounds(page, await waitForTrace(page, "manage.select-directory"));
+    await clickBounds(page, await waitForPickerTarget(page, server.home, "manage.directory.picker-game"));
+    const selectBounds = await waitForPickerTarget(page, server.pickerGame, "manage.select-directory");
+    await clickBounds(page, selectBounds);
+    await waitFor(async () => (await traceValue(page, "manage.state"))?.gameRoot === server.pickerGame,
+      `picker selecting ${server.pickerGame}; target ${JSON.stringify(selectBounds)}`);
+    assert.equal((await traceValue(page, "manage.state")).gameRoot, server.pickerGame);
     await clickBounds(page, await waitForTrace(page, "manage.library-name"));
     await page.keyboard.type("Picker Journey Library");
     await clickBounds(page, await waitForTrace(page, "manage.create"));
     await waitFor(() => commands.some((entry) => entry.name === "CreateLibrary"), "real CreateLibrary command");
+    assert.equal(commands.find((entry) => entry.name === "CreateLibrary").input.gameRoot, server.pickerGame);
     await waitFor(async () => (await traceValue(page, "manage.state"))?.adding === false,
       "manage picker library creation");
     const workspace = await command(server.url, "GetLibraryWorkspace", null);
-    assert.ok(workspace.libraries.some((entry) => entry.summary?.gameRoot === server.pickerGame),
+    assert.ok(libraryByGameRoot(workspace, server.pickerGame),
       "the real picker path was not used to create the library");
     assert.ok(commands.some((entry) => entry.name === "HomeDirectory"));
     assert.ok(commands.filter((entry) => entry.name === "ListDirectory").length >= 2);
     await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-created.png") });
     console.log("MyGo Manage: pointer/keyboard picker used HomeDirectory/ListDirectory and created a disposable library");
   } catch (error) {
+    console.error("MyGo Manage picker diagnostics:", {
+      commands: commands.filter((entry) => entry.name === "CreateLibrary"),
+      createResponses: await Promise.all(createResponses),
+      state: await traceValue(page, "manage.state").catch((cause) => ({ error: String(cause) })),
+      selectTarget: await traceValue(page, "manage.select-directory").catch((cause) => ({ error: String(cause) })),
+      gameTarget: await traceValue(page, "manage.directory.picker-game").catch((cause) => ({ error: String(cause) })),
+      workspace: await command(server.url, "GetLibraryWorkspace", null).catch((cause) => ({ error: String(cause) })),
+    });
     await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-failure.png") }).catch(() => {});
     throw error;
   } finally {
@@ -548,8 +658,7 @@ async function capturePolicyPersistence(browser, server) {
       return current?.targetRuntime === "linux" && current?.deploymentMethod === "copy";
     }, "eligible Linux deployment policy save");
     const workspace = await command(server.url, "GetLibraryWorkspace", null);
-    const activeId = workspace.activeLibraryId;
-    const saved = workspace.libraries.find((entry) => entry.summary?.id === activeId)?.summary;
+    const saved = activeLibrary(workspace);
     assert.equal(saved?.targetRuntime, "linux");
     assert.equal(saved?.deploymentMethod, "copy");
     await page.screenshot({ path: path.join(evidence, "mygo-policy-saved.png") });
@@ -571,7 +680,7 @@ async function capturePolicyPersistence(browser, server) {
       return policy?.targetRuntime === "linux" && policy?.deploymentMethod === "copy";
     }, "deployment policy UI after server restart");
     const workspace = await command(restarted.url, "GetLibraryWorkspace", null);
-    const saved = workspace.libraries.find((entry) => entry.summary?.id === workspace.activeLibraryId)?.summary;
+    const saved = activeLibrary(workspace);
     assert.equal(saved?.targetRuntime, "linux");
     assert.equal(saved?.deploymentMethod, "copy");
     await reopened.screenshot({ path: path.join(evidence, "mygo-policy-reopened.png") });
@@ -657,9 +766,12 @@ async function captureTaskCenterFixture(browser, base) {
     await page.keyboard.press("Enter");
     await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === false,
       "Task Center keyboard close");
-    await waitFor(async () => (await traceValue(page, "shell.tasks"))?.focused === true,
-      "focus return to Task Center launcher");
     await page.screenshot({ path: path.join(evidence, "mygo-task-center-simulated-cancelled.png") });
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === true,
+      "Task Center keyboard reopen");
+    assert.equal((await traceValue(page, "shell.tasks"))?.focused, true,
+      "Task Center launcher did not retain keyboard focus");
     console.log("Task Center isolated simulated session: fixture-only journal, progress, cancel IDs, terminal state, keyboard close, and focus return; no live task events, sync, cancellation, or restart coverage");
   };
   await journey().catch(async (error) => {
@@ -682,6 +794,24 @@ async function waitForTrace(page, name) {
     return value && value.width > 0 && value.height > 0;
   }, `MyGo trace ${name}`);
   return value;
+}
+
+function pickerTarget(trace, expectedPath, name) {
+  const state = trace?.["manage.state"];
+  const target = trace?.[name];
+  if (state?.browsePath !== expectedPath || state.browseLoading !== false || state.browseError) return null;
+  if (typeof state.browseLayoutKey !== "string" || target?.layoutKey !== state.browseLayoutKey) return null;
+  return target?.width > 0 && target?.height > 0 ? target : null;
+}
+
+async function waitForPickerTarget(page, expectedPath, name) {
+  let target;
+  await waitFor(async () => {
+    const trace = await page.evaluate(() => window.__modkeeperJourneyTrace ?? null);
+    target = pickerTarget(trace, expectedPath, name);
+    return target;
+  }, `picker ready at ${expectedPath} with ${name}`);
+  return target;
 }
 
 async function clickBounds(page, bounds) {
@@ -718,6 +848,8 @@ async function exerciseRegistryKeyboard(page) {
   await page.keyboard.press("Enter");
   assert.equal(await row.getAttribute("aria-selected"), "true");
   await page.getByRole("button", { name: "Close details" }).waitFor();
+  await page.getByRole("button", { name: "Close details" }).click();
+  await page.getByRole("button", { name: "Close details" }).waitFor({ state: "hidden" });
 
   const gridMode = page.getByRole("button", { name: "Grid view" });
   await gridMode.focus();
@@ -814,6 +946,8 @@ function browserLaunchOptions(executablePath) {
 }
 
 module.exports = {
+  libraryByGameRoot,
+  activeLibrary,
   browserLaunchOptions,
   captureMyGo,
   captureMyGoRegistryActivation,
@@ -822,6 +956,10 @@ module.exports = {
   captureTaskCenterFixture,
   captureWails,
   clickBounds,
+  pickerTarget,
+  observeSearch,
+  installSearchObserver,
+  waitForInitialSearchError,
   validateSandbox,
   waitFor,
 };

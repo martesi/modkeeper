@@ -11,6 +11,10 @@ type journeyTraceReadiness struct {
 	requested bool
 }
 
+func journeyTraceKey(c *ui.Context, name, displayedPath, listingKey string) *ui.Context {
+	return c.Key([3]string{name, displayedPath, listingKey})
+}
+
 func (s *journeyTraceReadiness) update(bounds *ui.Rect, publish, clear, invalidate func()) {
 	if bounds == nil {
 		s.requested = false

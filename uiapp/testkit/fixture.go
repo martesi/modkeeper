@@ -44,6 +44,14 @@ func NewFixtureWithAppSetup(t testing.TB, setup func(*Fixture) func()) *Fixture 
 	return newFixtureAt(t, t.TempDir(), setup)
 }
 
+// NewFixtureAtWithAppSetup creates a real backend fixture beneath a
+// caller-owned root and configures each app before Start. Use it when a parent
+// process must retain fixture data until a child process has exited.
+func NewFixtureAtWithAppSetup(t testing.TB, root string, setup func(*Fixture) func()) *Fixture {
+	t.Helper()
+	return newFixtureAt(t, root, setup)
+}
+
 // NewFixtureAt creates a real backend fixture under a caller-owned root. Use it
 // when a subprocess must leave persistent test data for a later process.
 func NewFixtureAt(t testing.TB, root string) *Fixture {

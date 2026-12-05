@@ -38,7 +38,7 @@ func (b *recordingPolicyBackend) SetDeploymentPolicy(input models.SetDeploymentP
 	return workspace, err
 }
 
-func TestRootManagePolicyRespectsHostEligibility(t *testing.T) {
+func TestRootManagePolicySavesSupportedChoice(t *testing.T) {
 	root := os.Getenv(policyJourneyRootEnv)
 	if root == "" {
 		root = t.TempDir()
@@ -79,7 +79,11 @@ func runPolicySaveChild(t *testing.T, root, nonce string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRootManagePolicyRespectsHostEligibility$", "-test.count=1")
+	testBinary, err := filepath.Abs(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^TestRootManagePolicySavesSupportedChoice$", "-test.count=1")
 	cmd.Dir = root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -111,9 +115,8 @@ func policySaveJourneyChild(t *testing.T, root string) {
 	if library.PolicyUncertain || library.TargetRuntime == "" || !library.DeploymentMethod.Valid() {
 		t.Fatalf("fixture policy state is invalid, so host eligibility cannot be distinguished: %+v", library)
 	}
-	eligible := library.HostRuntime == "linux"
 	baseBackend := uiapp.NewDesktopBackend(fixture.App, nil)
-	if eligible && (library.TargetRuntime != models.TargetLinux || library.DeploymentMethod != models.DeploymentMethodLink) {
+	if library.TargetRuntime != models.TargetLinux || library.DeploymentMethod != models.DeploymentMethodLink {
 		if _, err := baseBackend.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
 			LibraryID: library.ID, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodLink,
 		}); err != nil {
@@ -133,18 +136,14 @@ func policySaveJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Manage Library"); err != nil {
 		t.Fatal(err)
 	}
-	if !eligible {
-		assertIneligiblePolicyCannotBeSaved(t, tester, recorder)
-		return
-	}
-	selectEligibleLinuxCopyPolicy(t, tester)
+	selectLinuxCopyPolicy(t, tester)
 	if err := tester.Click("Save deployment policy"); err != nil {
 		t.Fatal(err)
 	}
 	saved := awaitPolicyBackendResult(t, recorder.results)
 	completionErr := waitManageAsyncCompletion(t, completions, "policy")
 	if saved.err != nil {
-		t.Fatalf("save eligible-host deployment policy: %v (wrapper completion error: %v)", saved.err, completionErr)
+		t.Fatalf("save cross-target deployment policy: %v (wrapper completion error: %v)", saved.err, completionErr)
 	}
 	if completionErr != nil {
 		t.Fatalf("deployment policy wrapper returned an error: %v", completionErr)
@@ -158,32 +157,22 @@ func policySaveJourneyChild(t *testing.T, root string) {
 	waitPolicyLiveState(t, tester, bus)
 }
 
-func assertIneligiblePolicyCannotBeSaved(t *testing.T, tester *ui.Tester, recorder *recordingPolicyBackend) {
+func selectLinuxCopyPolicy(t *testing.T, tester *ui.Tester) {
 	t.Helper()
-	runtimeControl, runtimeFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	methodControl, methodFound := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
-	saveControl, saveFound := tester.AccessByRole(ui.RoleButton, "Save deployment policy")
-	if !runtimeFound || !methodFound || !saveFound || !runtimeControl.Disabled || !methodControl.Disabled || !saveControl.Disabled {
-		t.Fatalf("ineligible host policy controls were not explicitly disabled: runtime=%+v method=%+v save=%+v found=%v/%v/%v", runtimeControl, methodControl, saveControl, runtimeFound, methodFound, saveFound)
+	runtimeSelection, runtimeFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !runtimeFound {
+		t.Fatal("target runtime control not found")
 	}
-	_ = tester.Click("Save deployment policy")
-	select {
-	case result := <-recorder.results:
-		t.Fatalf("ineligible host dispatched a policy write: %+v", result)
-	case <-time.After(200 * time.Millisecond):
+	if runtimeSelection.Value != string(models.TargetLinux) {
+		focusRootControl(t, tester, "Target runtime")
+		tester.Key(0, ui.KeyDown)
+		tester.Key(0, ui.KeyEnter)
 	}
-}
-
-func selectEligibleLinuxCopyPolicy(t *testing.T, tester *ui.Tester) {
-	t.Helper()
-	focusRootControl(t, tester, "Target runtime")
-	tester.Key(0, ui.KeyDown)
-	tester.Key(0, ui.KeyEnter)
 	focusRootControl(t, tester, "Deployment method")
 	tester.Key(0, ui.KeyDown)
 	tester.Key(0, ui.KeyUp)
 	tester.Key(0, ui.KeyEnter)
-	runtimeSelection, runtimeFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	runtimeSelection, runtimeFound = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
 	if !runtimeFound || runtimeSelection.Value != string(models.TargetLinux) {
 		t.Fatalf("UI target runtime = %+v, found=%v; want Linux", runtimeSelection, runtimeFound)
 	}
@@ -258,10 +247,6 @@ func verifyPolicyAfterChildExit(t *testing.T, root string) {
 		t.Fatal("reopened policy fixture has no active library")
 	}
 	t.Logf("reopened fixture host runtime: %q", library.HostRuntime)
-	if library.HostRuntime != "linux" {
-		t.Log("eligible-host save/reopen is not exercised on this host")
-		return // The subprocess verified the ineligible disabled/no-write branch.
-	}
 	if library.TargetRuntime != models.TargetLinux || library.DeploymentMethod != models.DeploymentMethodCopy {
 		t.Fatalf("fresh-process policy = %+v; want Linux/copy", library)
 	}

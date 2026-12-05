@@ -25,6 +25,9 @@ func (b *dropAttemptBackend) InstallModArchives(models.InstallModArchivesInput) 
 	return &models.OperationAccepted{Accepted: true, ExecutionID: "drop-execution"}, nil
 }
 
+// This component test isolates drop validation and admission with a recording
+// installer. The real desktop root/service path is covered by the tagged
+// TestHeadlessProductionDesktopRootArchiveDropInstallsRealArchive journey.
 func TestDesktopArchiveDropUsesSessionAdmission(t *testing.T) {
 	fixture := testkit.NewFixture(t)
 	bus := uiapp.NewEventBus()

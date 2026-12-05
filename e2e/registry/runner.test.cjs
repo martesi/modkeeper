@@ -7,8 +7,166 @@ const { test, after } = require("node:test");
 const root = mkdtempSync(path.join(tmpdir(), "registry-driver-test-"));
 process.env.REGISTRY_ROOT = root;
 process.env.REGISTRY_EVIDENCE = root;
-const { captureMyGo, captureWails, clickBounds, validateSandbox, waitFor } = require("./runner.cjs");
+const { captureMyGo, captureWails, clickBounds, validateSandbox, waitFor, libraryByGameRoot, activeLibrary, pickerTarget, observeSearch, waitForInitialSearchError } = require("./runner.cjs");
 after(() => rmSync(root, { recursive: true, force: true }));
+
+function searchPage() {
+  const { EventEmitter } = require("node:events");
+  const page = new EventEmitter();
+  const records = [];
+  page.on("request", (request) => records.push(request));
+  page.evaluate = async (_, arg) => {
+    if (!arg) return records.length;
+    return Promise.all(records.slice(arg.start).filter((request) => request.postData() === arg.request).map(async (request) => {
+      const response = await request.response();
+      if (!response) return { request: arg.request, error: "without a response" };
+      return response.json().then((body) => ({ request: arg.request, body }), (error) => ({ request: arg.request, error: String(error) }));
+    }));
+  };
+  return page;
+}
+
+test("search observer binds the action request, ignores unrelated and late responses", async () => {
+  const page = searchPage();
+  const input = { query: "", modPage: 1, addonPage: 1, perPage: 20 };
+  const request = (name, reply, args = input) => ({
+    url: () => "http://localhost/api/command",
+    postData: () => JSON.stringify({ name, input: args }),
+    response: async () => ({ json: reply }),
+  });
+  let release;
+  const old = request("ForgeSearch", () => new Promise((resolve) => { release = resolve; }));
+  const first = observeSearch(page, async () => page.emit("request", old));
+  await new Promise((resolve) => setImmediate(resolve));
+  release({ error: "503" });
+  assert.deepEqual(await first, { error: "503" });
+  const unrelated = request("NotForgeSearch", async () => { throw new Error("unrelated body"); });
+  const retry = request("ForgeSearch", async () => ({ result: "retry" }));
+  const late = request("ForgeSearch", async () => { throw new Error("late body must not be read"); });
+  page.emit("request", late);
+  const result = await observeSearch(page, async () => {
+    page.emit("request", unrelated);
+    page.emit("request", request("ForgeSearch", async () => { throw new Error("wrong input"); }, { ...input, query: "other" }));
+    page.emit("response", { request: () => late });
+    page.emit("request", retry);
+  });
+  assert.deepEqual(result, { result: "retry" });
+  assert.equal(page.listenerCount("request"), 1);
+  await assert.rejects(observeSearch(page, async () => page.emit("request", request("ForgeSearch", async () => { throw new Error("required body"); }))), /required body/);
+  await assert.rejects(observeSearch(page, async () => { page.emit("request", retry); page.emit("request", retry); }), /ambiguous/);
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("search observer waits for an action even if its response arrives first", async () => {
+  const page = searchPage();
+  let finishAction;
+  let finished = false;
+  const request = searchRequest(async () => ({ result: "early" }));
+  const observed = observeSearch(page, async () => {
+    page.emit("request", request);
+    page.emit("response", { request: () => request });
+    await new Promise((resolve) => { finishAction = resolve; });
+  }).then((result) => { finished = true; return result; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(finished, false);
+  finishAction();
+  assert.deepEqual(await observed, { result: "early" });
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("search observer rejects a second matching request while reading the body", async () => {
+  const page = searchPage();
+  let finishBody;
+  const first = searchRequest(() => new Promise((resolve) => { finishBody = resolve; }));
+  const observed = observeSearch(page, async () => page.emit("request", first));
+  await new Promise((resolve) => setImmediate(resolve));
+  page.emit("request", searchRequest(async () => ({})));
+  finishBody({});
+  await assert.rejects(observed, /ambiguous/);
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("search observer stays active until the UI applies the response", async () => {
+  const page = searchPage();
+  let settle;
+  const gate = new Promise((resolve) => { settle = resolve; });
+  const observed = observeSearch(page,
+    async () => page.emit("request", searchRequest(async () => ({}))),
+    async () => gate);
+  await new Promise((resolve) => setImmediate(resolve));
+  page.emit("request", searchRequest(async () => ({})));
+  settle();
+  await assert.rejects(observed, /ambiguous/);
+  assert.equal(page.listenerCount("request"), 1);
+  await assert.rejects(observeSearch(page,
+    async () => page.emit("request", searchRequest(async () => ({}))),
+    async () => { throw new Error("UI did not settle"); }), /UI did not settle/);
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("search observer handles missing response and action failure and removes listener", async () => {
+  const page = searchPage();
+  const missing = searchRequest(async () => ({}));
+  missing.response = async () => null;
+  await assert.rejects(observeSearch(page, async () => page.emit("request", missing)), /without a response/);
+  assert.equal(page.listenerCount("request"), 1);
+  await assert.rejects(observeSearch(page, async () => {}), /ambiguous/);
+  assert.equal(page.listenerCount("request"), 1);
+  await assert.rejects(observeSearch(page, async () => { throw new Error("action failed"); }), /action failed/);
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("initial error boundary rejects loading, wrong query, wrong error and absent trace", async () => {
+  for (const state of [null, { query: "", loading: true, error: "503" },
+    { query: "other", loading: false, error: "503" },
+    { query: "", loading: false, error: "other" }]) {
+    const page = { evaluate: async () => state };
+    await assert.rejects(waitForInitialSearchError(page, async (predicate) => {
+      assert.equal(await predicate(), false);
+      throw new Error("not settled");
+    }), /not settled/);
+  }
+});
+
+function searchRequest(json) {
+  return {
+    url: () => "http://localhost/api/command",
+    postData: () => JSON.stringify({ name: "ForgeSearch", input: { query: "", modPage: 1, addonPage: 1, perPage: 20 } }),
+    response: async () => ({ json }),
+  };
+}
+
+test("picker target requires the requested completed listing and laid-out bounds", () => {
+  const target = { x: 10, y: 20, width: 30, height: 40, layoutKey: "1:false:" };
+  const state = { browsePath: "/game", browseLoading: false, browseError: "", browseLayoutKey: "1:false:" };
+  const trace = { "manage.state": state, "manage.select-directory": target };
+  assert.equal(pickerTarget(trace, "/game", "manage.select-directory"), target);
+  assert.equal(pickerTarget(trace, "/other", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseLoading: true } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseError: "failed" } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseLayoutKey: undefined } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": null }, "/game", "manage.select-directory"), null);
+});
+
+test("picker rejects a directory trace left over from an earlier listing", () => {
+  const target = { x: 10, y: 20, width: 30, height: 40, layoutKey: "1:false:" };
+  const trace = {
+    "manage.state": { browsePath: "/first", browseLoading: false, browseError: "", browseLayoutKey: "1:false:" },
+    "manage.directory.child": target,
+  };
+  assert.equal(pickerTarget(trace, "/first", "manage.directory.child"), target);
+  trace["manage.state"] = { browsePath: "/second", browseLoading: false, browseError: "", browseLayoutKey: "2:false:" };
+  assert.equal(pickerTarget(trace, "/second", "manage.directory.child"), null);
+});
+
+test("workspace lookups use flattened summaries and ignore path-only stubs", () => {
+  const summary = { id: "library-1", gameRoot: "/game", targetRuntime: "linux", deploymentMethod: "copy" };
+  const workspace = { activeLibraryId: "library-1", libraries: [{ path: "/missing" }, summary] };
+  assert.equal(libraryByGameRoot(workspace, "/game"), summary);
+  assert.equal(libraryByGameRoot(workspace, "/missing"), undefined);
+  assert.equal(activeLibrary(workspace), summary);
+  assert.equal(activeLibrary({ ...workspace, activeLibraryId: "missing" }), undefined);
+});
 
 function response(url, body, status = 200) {
   return {
@@ -19,15 +177,18 @@ function response(url, body, status = 200) {
   };
 }
 
-function makeBrowser(state, errorMessage = "503") {
+function makeBrowser(state, errorMessage = "503", traceGate, bodyGate) {
   const events = [];
   const screenshots = [];
   const clicks = [];
   const texts = [];
   const mock = { commands: {} };
   const forwarded = [];
-  let callback;
+  const listeners = new Map();
+  const records = [];
   let clickCount = 0;
+  let detailsOpen = false;
+  let focused = "";
   const result = (empty) => ({
     error: "",
     result: {
@@ -36,20 +197,33 @@ function makeBrowser(state, errorMessage = "503") {
     },
   });
   const emitResults = (failure) => {
-    callback(
-      response(
+    const reply = response(
         "http://127.0.0.1/api/command",
         failure ? { error: errorMessage } : result(state === "empty"),
-      ),
-    );
+      );
+    if (failure && bodyGate) {
+      const json = reply.json;
+      reply.json = async () => { await bodyGate; return json(); };
+    }
+    const request = { url: reply.url, postData: () => JSON.stringify({ name: "ForgeSearch", input: { query: "", modPage: 1, addonPage: 1, perPage: 20 } }), response: async () => reply };
+    records.push(request);
+    listeners.get("request")?.(request);
     if (!failure && state !== "empty") {
-      callback(response("http://127.0.0.1/image.png", null, 200));
-      callback(response("http://127.0.0.1/missing.png", null, 404));
+      listeners.get("response")?.(response("http://127.0.0.1/image.png", null, 200));
+      listeners.get("response")?.(response("http://127.0.0.1/missing.png", null, 404));
     }
   };
   const locator = (label) => ({
-    waitFor: async () => texts.push(label),
-    focus: async () => events.push(`focus:${label}`),
+    waitFor: async (options) => {
+      texts.push(label);
+      if (label === "button:Close details")
+        assert.equal(detailsOpen, options?.state !== "hidden");
+    },
+    focus: async () => {
+      if (label === "button:Grid view") assert.equal(detailsOpen, false);
+      focused = label;
+      events.push(`focus:${label}`);
+    },
     evaluate: async () => true,
     getAttribute: async () => "true",
     first() {
@@ -58,21 +232,31 @@ function makeBrowser(state, errorMessage = "503") {
     filter() {
       return this;
     },
-    click: async () => events.push(`click:${label}`),
+    click: async () => {
+      if (label === "button:Close details") detailsOpen = false;
+      events.push(`click:${label}`);
+    },
     evaluateAll: async () => [],
   });
   const page = {
     setViewportSize: async (size) => events.push(size),
     addInitScript: async (_, settings) => events.push(settings),
-    on: (_, listener) => {
-      callback = listener;
-    },
+    on: (event, listener) => listeners.set(event, listener),
+    off: (event) => listeners.delete(event),
     goto: async () => {},
     locator,
     getByRole: (role, options) => locator(`${role}:${String(options.name)}`),
     getByText: (text) => locator(text),
     exposeFunction: async () => {},
-    evaluate: async (fn) => {
+    evaluate: async (fn, key) => {
+      if (fn.toString().includes("__registrySearchObserver")) {
+        if (!key) return records.length;
+        return Promise.all(records.slice(key.start).filter((request) => request.postData() === key.request).map(async (request) => ({ request: key.request, body: await (await request.response()).json() })));
+      }
+      if (key === "registry.state") {
+        if (traceGate && clickCount === 1) await traceGate;
+        return { query: "", loading: false, error: clickCount === 1 ? errorMessage : "" };
+      }
       global.window = {
         __MK_WAILS_MOCK__: mock,
         registryFixtureSearch: (...args) => forwarded.push(args),
@@ -91,6 +275,7 @@ function makeBrowser(state, errorMessage = "503") {
     keyboard: {
       press: async (key) => {
         events.push(`key:${key}`);
+        if (key === "Enter" && (focused === '[role="row"]' || focused === '[role="button"][tabindex="0"]')) detailsOpen = true;
       },
     },
     screenshot: async (options) =>
@@ -107,6 +292,26 @@ function makeBrowser(state, errorMessage = "503") {
     texts,
   };
 }
+
+test("retry waits for the delayed initial response to be applied", async () => {
+  require("node:fs").writeFileSync(path.join(root, "mode"), "error");
+  let settle;
+  let deliver;
+  const gate = new Promise((resolve) => { settle = resolve; });
+  const bodyGate = new Promise((resolve) => { deliver = resolve; });
+  const fake = makeBrowser("error", "503", gate, bodyGate);
+  const capture = captureMyGo(fake.browser, "http://127.0.0.1", 1200, "error", async () => {});
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.clicks.length, 1, "retry must not click before the initial response");
+  assert.equal(readFileSync(path.join(root, "mode"), "utf8"), "error");
+  deliver();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.clicks.length, 1, "retry must not click before the initial UI error is applied");
+  assert.equal(readFileSync(path.join(root, "mode"), "utf8"), "error");
+  settle();
+  await capture;
+  assert.equal(fake.clicks.length, 2);
+});
 
 test("MyGo capture handles all states and retry at both widths", async () => {
   for (const width of [600, 1200])
