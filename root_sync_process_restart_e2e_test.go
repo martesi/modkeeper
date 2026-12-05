@@ -74,6 +74,16 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 		t.Fatal("fixture has no active library")
 	}
 	libraryID := *workspace.ActiveLibraryID
+	var libraryRoot string
+	for _, entry := range workspace.Libraries {
+		if entry.Summary != nil && entry.Summary.ID == libraryID {
+			libraryRoot = entry.Summary.LibraryRoot
+			break
+		}
+	}
+	if libraryRoot == "" {
+		t.Fatalf("active library %q has no root in workspace %+v", libraryID, workspace.Libraries)
+	}
 	hookDir := filepath.Join(root, "sync-hook")
 	if err := os.MkdirAll(hookDir, 0700); err != nil {
 		t.Fatal(err)
@@ -98,12 +108,12 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	}
 	child.cmd.Process = nil
 
-	intentPath := deployment.Layout{LibraryRoot: fixture.Env.LibraryRoot}.Paths().SyncIntent
+	intentPath := deployment.Layout{LibraryRoot: libraryRoot}.Paths().SyncIntent
 	token := assertProductionRootSyncInterruptedIntent(t, intentPath)
 	var manifest struct {
 		IsDirty bool `toml:"isDirty"`
 	}
-	if _, err := toml.DecodeFile(filepath.Join(fixture.Env.LibraryRoot, "manifest.toml"), &manifest); err != nil {
+	if _, err := toml.DecodeFile(filepath.Join(libraryRoot, "manifest.toml"), &manifest); err != nil {
 		t.Fatalf("read interrupted manifest: %v", err)
 	}
 	if !manifest.IsDirty {
@@ -122,7 +132,7 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	if contents, err := os.ReadFile(deployed); err != nil || string(contents) != "test archive" {
 		t.Fatalf("recovered deployed bytes = %q, %v", contents, err)
 	}
-	source := filepath.Join(fixture.Env.LibraryRoot, "mods", "process-restart", "content.txt")
+	source := filepath.Join(libraryRoot, "mods", "process-restart", "content.txt")
 	if contents, err := os.ReadFile(source); err != nil || string(contents) != "test archive" {
 		t.Fatalf("library source bytes = %q, %v", contents, err)
 	}
