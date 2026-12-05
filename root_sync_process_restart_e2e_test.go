@@ -135,7 +135,7 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	child.cmd.Process = nil
 
 	target := "SPT/user/mods/process-restart/content.txt"
-	token := assertProductionRootSyncInterruptedIntent(t, libraryRoot, gameRoot, []string{"SPT/user/mods/process-restart", target})
+	token := assertProductionRootSyncInterruptedIntent(t, libraryRoot, gameRoot, []string{"SPT/user/mods/process-restart", target}, target)
 	var manifest struct {
 		IsDirty bool `toml:"isDirty"`
 	}

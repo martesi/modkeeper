@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +95,7 @@ func productionRootSyncJournalPaths(t *testing.T, libraryRoot string) []string {
 	return append(paths, operations...)
 }
 
-func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRoot string, expectedTargets []string) string {
+func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRoot string, expectedTargets []string, stagedTarget string) string {
 	t.Helper()
 	var incomplete []productionSyncIntentRecord
 	for _, path := range productionRootSyncJournalPaths(t, libraryRoot) {
@@ -119,16 +121,24 @@ func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRo
 	if record.Token == "" || record.LibraryRoot != libraryRoot || record.GameRoot != gameRoot {
 		t.Fatalf("interrupted Sync intent roots/token = %q, %q, %q; want nonempty token and roots %q, %q", record.Token, record.LibraryRoot, record.GameRoot, libraryRoot, gameRoot)
 	}
+	wantTargets := make(map[string]bool, len(expectedTargets)+1)
+	for _, target := range expectedTargets {
+		wantTargets[target] = true
+	}
+	digest := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(stagedTarget)))))
+	stageName := ".modkeeper-stage-" + record.Token + "-" + hex.EncodeToString(digest[:6])
+	stagePath := filepath.ToSlash(filepath.Join(filepath.Dir(filepath.FromSlash(stagedTarget)), stageName))
+	wantTargets[stagePath] = true
 	actualTargets := make(map[string]bool, len(record.Targets))
 	for _, target := range record.Targets {
 		actualTargets[filepath.ToSlash(target.Path)] = true
 	}
-	if len(actualTargets) != len(expectedTargets) {
-		t.Fatalf("interrupted Sync targets = %+v, want exactly %q", record.Targets, expectedTargets)
+	if len(record.Targets) != len(wantTargets) || len(actualTargets) != len(wantTargets) {
+		t.Fatalf("interrupted Sync targets = %+v, want exactly %v", record.Targets, wantTargets)
 	}
-	for _, target := range expectedTargets {
+	for target := range wantTargets {
 		if !actualTargets[target] {
-			t.Fatalf("interrupted Sync targets = %+v, want exactly %q", record.Targets, expectedTargets)
+			t.Fatalf("interrupted Sync targets = %+v, want exactly %v", record.Targets, wantTargets)
 		}
 	}
 	return record.Token
