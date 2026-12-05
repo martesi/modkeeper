@@ -516,26 +516,54 @@ async function captureManagePicker(browser, server) {
     await clickBounds(page, await waitForTrace(page, "manage.browse"));
     await waitFor(() => commands.some((entry) => entry.name === "HomeDirectory"), "real HomeDirectory command");
     await waitFor(() => commands.some((entry) => entry.name === "ListDirectory"), "real ListDirectory command");
-    await waitFor(async () => (await traceValue(page, "manage.state"))?.browsePath === server.home,
-      "picker listing server home");
-    await clickBounds(page, await waitForTrace(page, "manage.directory.picker-game"));
-    await waitFor(async () => (await traceValue(page, "manage.state"))?.browsePath === server.pickerGame,
-      "picker opening disposable game directory");
-    await clickBounds(page, await waitForTrace(page, "manage.select-directory"));
+    await clickBounds(page, await waitForPickerTarget(page, server.home, "manage.directory.picker-game"));
+    const selectBounds = await waitForPickerTarget(page, server.pickerGame, "manage.select-directory");
+    await clickBounds(page, selectBounds);
+    await waitFor(async () => (await traceValue(page, "manage.state"))?.gameRoot === server.pickerGame,
+      `picker selecting ${server.pickerGame}; target ${JSON.stringify(selectBounds)}`);
+    assert.equal((await traceValue(page, "manage.state")).gameRoot, server.pickerGame);
     await clickBounds(page, await waitForTrace(page, "manage.library-name"));
     await page.keyboard.type("Picker Journey Library");
     await clickBounds(page, await waitForTrace(page, "manage.create"));
     await waitFor(() => commands.some((entry) => entry.name === "CreateLibrary"), "real CreateLibrary command");
+    assert.equal(commands.find((entry) => entry.name === "CreateLibrary").input.gameRoot, server.pickerGame);
     await waitFor(async () => (await traceValue(page, "manage.state"))?.adding === false,
       "manage picker library creation");
     const workspace = await command(server.url, "GetLibraryWorkspace", null);
-    assert.ok(workspace.libraries.some((entry) => entry.summary?.gameRoot === server.pickerGame),
+    assert.ok(workspace.libraries.some((entry) => entry.gameRoot === server.pickerGame),
       "the real picker path was not used to create the library");
     assert.ok(commands.some((entry) => entry.name === "HomeDirectory"));
     assert.ok(commands.filter((entry) => entry.name === "ListDirectory").length >= 2);
     await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-created.png") });
     console.log("MyGo Manage: pointer/keyboard picker used HomeDirectory/ListDirectory and created a disposable library");
   } catch (error) {
+    const ui = await page.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      const rect = canvas?.getBoundingClientRect();
+      const trace = window.__modkeeperJourneyTrace ?? null;
+      return {
+        trace,
+        focusedTraceEntries: Object.entries(trace ?? {}).filter(([, value]) => value?.focused === true),
+        canvas: rect ? {
+          x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+          backingWidth: canvas.width, backingHeight: canvas.height,
+        } : null,
+        activeElement: document.activeElement?.tagName ?? null,
+      };
+    }).catch((cause) => ({ error: String(cause) }));
+    const details = {
+      expectedHome: server.home,
+      expectedGamePath: server.pickerGame,
+      directoryCommands: commands.filter((entry) => entry.name === "HomeDirectory" || entry.name === "ListDirectory"),
+      createCommands: commands.filter((entry) => entry.name === "CreateLibrary"),
+      state: await traceValue(page, "manage.state").catch((cause) => ({ error: String(cause) })),
+      selectTarget: await traceValue(page, "manage.select-directory").catch((cause) => ({ error: String(cause) })),
+      gameTarget: await traceValue(page, "manage.directory.picker-game").catch((cause) => ({ error: String(cause) })),
+      ui,
+      workspace: await command(server.url, "GetLibraryWorkspace", null).catch((cause) => ({ error: String(cause) })),
+    };
+    await writeFile(path.join(evidence, "mygo-manage-picker-diagnostics.json"), JSON.stringify(details, null, 2)).catch(() => {});
+    console.error("MyGo Manage picker diagnostics:", details);
     await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-failure.png") }).catch(() => {});
     throw error;
   } finally {
@@ -842,6 +870,24 @@ async function waitForTrace(page, name) {
   return value;
 }
 
+function pickerTarget(trace, expectedPath, name) {
+  const state = trace?.["manage.state"];
+  const target = trace?.[name];
+  if (state?.browsePath !== expectedPath || state.browseLoading !== false || state.browseError) return null;
+  if (typeof state.browseLayoutKey !== "string" || target?.layoutKey !== state.browseLayoutKey) return null;
+  return target?.width > 0 && target?.height > 0 ? target : null;
+}
+
+async function waitForPickerTarget(page, expectedPath, name) {
+  let target;
+  await waitFor(async () => {
+    const trace = await page.evaluate(() => window.__modkeeperJourneyTrace ?? null);
+    target = pickerTarget(trace, expectedPath, name);
+    return target;
+  }, `picker ready at ${expectedPath} with ${name}`);
+  return target;
+}
+
 async function clickBounds(page, bounds) {
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
 }
@@ -980,6 +1026,8 @@ module.exports = {
   captureTaskCenterFixture,
   captureWails,
   clickBounds,
+  pickerTarget,
+  waitForPickerTarget,
   activeLibrarySummary,
   installPolicyKeyDiagnostics,
   validateSandbox,

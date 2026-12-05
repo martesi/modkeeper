@@ -11,6 +11,7 @@ const {
   captureMyGo,
   captureWails,
   clickBounds,
+  pickerTarget,
   activeLibrarySummary,
   installPolicyKeyDiagnostics,
   validateSandbox,
@@ -204,6 +205,32 @@ test("trace-driven MyGo input targets the center of actual canvas bounds", async
     x: 31, y: 67, width: 92, height: 28,
   });
   assert.deepEqual(point, [77, 81]);
+});
+
+test("picker target requires the requested completed listing and laid-out bounds", () => {
+  const target = { x: 10, y: 20, width: 30, height: 40, layoutKey: "1:false:" };
+  const state = { browsePath: "/game", browseLoading: false, browseError: "", browseLayoutKey: "1:false:" };
+  const trace = { "manage.state": state, "manage.select-directory": target };
+  assert.equal(pickerTarget(trace, "/game", "manage.select-directory"), target);
+  assert.equal(pickerTarget(trace, "/other", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseLoading: true } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseError: "failed" } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.state": { ...state, browseLayoutKey: undefined } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": { ...target, width: 0 } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": { ...target, height: 0 } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": { ...target, layoutKey: "stale" } }, "/game", "manage.select-directory"), null);
+  assert.equal(pickerTarget({ ...trace, "manage.select-directory": null }, "/game", "manage.select-directory"), null);
+});
+
+test("picker rejects a directory trace left over from an earlier listing", () => {
+  const target = { x: 10, y: 20, width: 30, height: 40, layoutKey: "1:false:" };
+  const trace = {
+    "manage.state": { browsePath: "/first", browseLoading: false, browseError: "", browseLayoutKey: "1:false:" },
+    "manage.directory.child": target,
+  };
+  assert.equal(pickerTarget(trace, "/first", "manage.directory.child"), target);
+  trace["manage.state"] = { browsePath: "/second", browseLoading: false, browseError: "", browseLayoutKey: "2:false:" };
+  assert.equal(pickerTarget(trace, "/second", "manage.directory.child"), null);
 });
 
 test("policy workspace lookup selects one flat summary for the active library", () => {
