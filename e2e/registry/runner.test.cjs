@@ -11,13 +11,184 @@ const {
   captureMyGo,
   captureWails,
   clickBounds,
+  observeSearch,
   pickerTarget,
   activeLibrarySummary,
+  installSearchObserver,
+  waitForInitialSearchError,
   installPolicyKeyDiagnostics,
   validateSandbox,
   waitFor,
 } = require("./runner.cjs");
 after(() => rmSync(root, { recursive: true, force: true }));
+
+function searchPage() {
+  const { EventEmitter } = require("node:events");
+  const page = new EventEmitter();
+  const records = [];
+  page.on("request", (request) => records.push(request));
+  page.evaluate = async (_, arg) => {
+    if (!arg) return records.length;
+    return Promise.all(records.slice(arg.start).filter((request) => request.postData() === arg.request).map(async (request) => {
+      const response = await request.response();
+      if (!response) return { request: arg.request, error: "without a response" };
+      return response.json().then((body) => ({ request: arg.request, body }), (error) => ({ request: arg.request, error: String(error) }));
+    }));
+  };
+  return page;
+}
+
+test("search observer binds the action request, ignores unrelated and late responses", async () => {
+  const page = searchPage();
+  const input = { query: "", modPage: 1, addonPage: 1, perPage: 20 };
+  const request = (name, reply, args = input) => ({
+    url: () => "http://localhost/api/command",
+    postData: () => JSON.stringify({ name, input: args }),
+    response: async () => ({ json: reply }),
+  });
+  let release;
+  const old = request("ForgeSearch", () => new Promise((resolve) => { release = resolve; }));
+  const first = observeSearch(page, async () => page.emit("request", old));
+  await new Promise((resolve) => setImmediate(resolve));
+  release({ error: "503" });
+  assert.deepEqual(await first, { error: "503" });
+  const unrelated = request("NotForgeSearch", async () => { throw new Error("unrelated body"); });
+  const retry = request("ForgeSearch", async () => ({ result: "retry" }));
+  const late = request("ForgeSearch", async () => { throw new Error("late body must not be read"); });
+  page.emit("request", late);
+  const result = await observeSearch(page, async () => {
+    page.emit("request", unrelated);
+    page.emit("request", request("ForgeSearch", async () => { throw new Error("wrong input"); }, { ...input, query: "other" }));
+    page.emit("response", { request: () => late });
+    page.emit("request", retry);
+  });
+  assert.deepEqual(result, { result: "retry" });
+  assert.equal(page.listenerCount("request"), 1);
+  await assert.rejects(observeSearch(page, async () => page.emit("request", request("ForgeSearch", async () => { throw new Error("required body"); }))), /required body/);
+  await assert.rejects(observeSearch(page, async () => { page.emit("request", retry); page.emit("request", retry); }), /ambiguous/);
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("search observer waits for an action even if its response arrives first", async () => {
+  const page = searchPage();
+  let finishAction;
+  let finished = false;
+  const request = searchRequest(async () => ({ result: "early" }));
+  const observed = observeSearch(page, async () => {
+    page.emit("request", request);
+    page.emit("response", { request: () => request });
+    await new Promise((resolve) => { finishAction = resolve; });
+  }).then((result) => { finished = true; return result; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(finished, false);
+  finishAction();
+  assert.deepEqual(await observed, { result: "early" });
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("search observer rejects a second matching request while reading the body", async () => {
+  const page = searchPage();
+  let finishBody;
+  const first = searchRequest(() => new Promise((resolve) => { finishBody = resolve; }));
+  const observed = observeSearch(page, async () => page.emit("request", first));
+  await new Promise((resolve) => setImmediate(resolve));
+  page.emit("request", searchRequest(async () => ({})));
+  finishBody({});
+  await assert.rejects(observed, /ambiguous/);
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("search observer stays active until the UI applies the response", async () => {
+  const page = searchPage();
+  let settle;
+  const gate = new Promise((resolve) => { settle = resolve; });
+  const observed = observeSearch(page,
+    async () => page.emit("request", searchRequest(async () => ({}))),
+    async () => gate);
+  await new Promise((resolve) => setImmediate(resolve));
+  page.emit("request", searchRequest(async () => ({})));
+  settle();
+  await assert.rejects(observed, /ambiguous/);
+  assert.equal(page.listenerCount("request"), 1);
+  await assert.rejects(observeSearch(page,
+    async () => page.emit("request", searchRequest(async () => ({}))),
+    async () => { throw new Error("UI did not settle"); }), /UI did not settle/);
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("search observer handles missing response and action failure and removes listener", async () => {
+  const page = searchPage();
+  const missing = searchRequest(async () => ({}));
+  missing.response = async () => null;
+  await assert.rejects(observeSearch(page, async () => page.emit("request", missing)), /without a response/);
+  assert.equal(page.listenerCount("request"), 1);
+  await assert.rejects(observeSearch(page, async () => {}), /ambiguous/);
+  assert.equal(page.listenerCount("request"), 1);
+  await assert.rejects(observeSearch(page, async () => { throw new Error("action failed"); }), /action failed/);
+  assert.equal(page.listenerCount("request"), 1);
+});
+
+test("initial error boundary rejects loading, wrong query, wrong error and absent trace", async () => {
+  for (const state of [null, { query: "", loading: true, error: "503" },
+    { query: "other", loading: false, error: "503" },
+    { query: "", loading: false, error: "other" }]) {
+    const page = { evaluate: async () => state };
+    await assert.rejects(waitForInitialSearchError(page, async (predicate) => {
+      assert.equal(await predicate(), false);
+      throw new Error("not settled");
+    }), /not settled/);
+  }
+});
+
+test("fetch observer clones only same-origin ForgeSearch responses", async () => {
+  const previousWindow = global.window;
+  const nativeCalls = [];
+  let cloneReads = 0;
+  const nativeResponse = {
+    status: 503,
+    bodyUsed: false,
+    clone() {
+      return { json: async () => { cloneReads++; return { error: "503" }; } };
+    },
+  };
+  global.window = {
+    location: { href: "http://localhost/" },
+    fetch: async (...args) => { nativeCalls.push(args); return nativeResponse; },
+  };
+  try {
+    installSearchObserver();
+    const payload = JSON.stringify({ name: "ForgeSearch", input: { query: "" } });
+    const response = await global.window.fetch("/api/command", {
+      method: "POST", body: new TextEncoder().encode(payload),
+    });
+    assert.equal(response, nativeResponse, "observer must return the app's original response");
+    assert.equal(response.bodyUsed, false, "observer must not consume the app's response");
+    assert.equal(global.window.__registrySearchObserver.length, 1);
+    const captured = await global.window.__registrySearchObserver[0].response;
+    assert.deepEqual(captured, { body: { error: "503" }, status: 503 });
+    assert.equal(cloneReads, 1);
+
+    await global.window.fetch("/api/command", {
+      method: "POST", body: JSON.stringify({ name: "GetSettings" }),
+    });
+    await global.window.fetch("http://other.test/api/command", {
+      method: "POST", body: payload,
+    });
+    assert.equal(global.window.__registrySearchObserver.length, 1);
+    assert.equal(nativeCalls.length, 3, "all requests must reach the original fetch");
+  } finally {
+    if (previousWindow === undefined) delete global.window;
+    else global.window = previousWindow;
+  }
+});
+
+function searchRequest(json) {
+  return {
+    url: () => "http://localhost/api/command",
+    postData: () => JSON.stringify({ name: "ForgeSearch", input: { query: "", modPage: 1, addonPage: 1, perPage: 20 } }),
+    response: async () => ({ json }),
+  };
+}
 
 function response(url, body, status = 200) {
   return {
@@ -28,14 +199,15 @@ function response(url, body, status = 200) {
   };
 }
 
-function makeBrowser(state, errorMessage = "503") {
+function makeBrowser(state, errorMessage = "503", traceGate, bodyGate) {
   const events = [];
   const screenshots = [];
   const clicks = [];
   const texts = [];
   const mock = { commands: {} };
   const forwarded = [];
-  let callback;
+  const listeners = new Map();
+  const records = [];
   let clickCount = 0;
   let detailsOpen = false;
   let focused = "";
@@ -47,15 +219,24 @@ function makeBrowser(state, errorMessage = "503") {
     },
   });
   const emitResults = (failure) => {
-    callback(
-      response(
-        "http://127.0.0.1/api/command",
-        failure ? { error: errorMessage } : result(state === "empty"),
-      ),
+    const reply = response(
+      "http://127.0.0.1/api/command",
+      failure ? { error: errorMessage } : result(state === "empty"),
     );
+    if (failure && bodyGate) {
+      const json = reply.json;
+      reply.json = async () => { await bodyGate; return json(); };
+    }
+    const request = {
+      url: reply.url,
+      postData: () => JSON.stringify({ name: "ForgeSearch", input: { query: "", modPage: 1, addonPage: 1, perPage: 20 } }),
+      response: async () => reply,
+    };
+    records.push(request);
+    listeners.get("request")?.(request);
     if (!failure && state !== "empty") {
-      callback(response("http://127.0.0.1/image.png", null, 200));
-      callback(response("http://127.0.0.1/missing.png", null, 404));
+      listeners.get("response")?.(response("http://127.0.0.1/image.png", null, 200));
+      listeners.get("response")?.(response("http://127.0.0.1/missing.png", null, 404));
     }
   };
   const locator = (label) => ({
@@ -86,15 +267,28 @@ function makeBrowser(state, errorMessage = "503") {
   const page = {
     setViewportSize: async (size) => events.push(size),
     addInitScript: async (_, settings) => events.push(settings),
-    on: (_, listener) => {
-      callback = listener;
-    },
+    on: (event, listener) => listeners.set(event, listener),
+    off: (event) => listeners.delete(event),
     goto: async () => {},
     locator,
     getByRole: (role, options) => locator(`${role}:${String(options.name)}`),
     getByText: (text) => locator(text),
     exposeFunction: async () => {},
-    evaluate: async (fn) => {
+    evaluate: async (fn, key) => {
+      if (fn.toString().includes("__registrySearchObserver")) {
+        if (!key) return records.length;
+        return Promise.all(records.slice(key.start)
+          .filter((request) => request.postData() === key.request)
+          .map(async (request) => ({ request: key.request, body: await (await request.response()).json() })));
+      }
+      if (key === "registry.state") {
+        if (traceGate && clickCount === 1) await traceGate;
+        return {
+          query: "",
+          loading: false,
+          error: state === "error" && clickCount === 1 ? errorMessage : "",
+        };
+      }
       global.window = {
         __MK_WAILS_MOCK__: mock,
         registryFixtureSearch: (...args) => forwarded.push(args),
@@ -161,7 +355,27 @@ test("MyGo capture handles all states and retry at both widths", async () => {
           width < 700 ? 371 : 289,
         ]);
       }
-    }
+  }
+});
+
+test("retry waits for the delayed initial response to be applied", async () => {
+  require("node:fs").writeFileSync(path.join(root, "mode"), "error");
+  let settle;
+  let deliver;
+  const gate = new Promise((resolve) => { settle = resolve; });
+  const bodyGate = new Promise((resolve) => { deliver = resolve; });
+  const fake = makeBrowser("error", "503", gate, bodyGate);
+  const capture = captureMyGo(fake.browser, "http://127.0.0.1", 1200, "error", async () => {});
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.clicks.length, 1, "retry must not click before the initial response");
+  assert.equal(readFileSync(path.join(root, "mode"), "utf8"), "error");
+  deliver();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.clicks.length, 1, "retry must not click before the initial UI error");
+  assert.equal(readFileSync(path.join(root, "mode"), "utf8"), "error");
+  settle();
+  await capture;
+  assert.equal(fake.clicks.length, 2);
 });
 
 test("Wails capture waits for each state and forwards search arguments", async () => {

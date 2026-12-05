@@ -271,27 +271,29 @@ async function preflight(fixtureURL) {
 async function captureMyGo(browser, base, width, state, pause = delay) {
   const page = await browser.newPage();
   await page.setViewportSize({ width, height: 800 });
-  const responses = [];
+  await page.addInitScript(installSearchObserver);
   const images = [];
-  page.on("response", (response) => {
-    if (
-      response.url().endsWith("/api/command") &&
-      response.request().postData()?.includes("ForgeSearch")
-    ) {
-      responses.push(response.json());
-    }
+  const observeImages = (response) => {
     if (/\/(?:image|missing)\.png$/.test(response.url()))
       images.push([new URL(response.url()).pathname, response.status()]);
-  });
+  };
+  page.on("response", observeImages);
+  try {
   await page.goto(base, { waitUntil: "load" });
   await page.locator("canvas").waitFor();
   await pause(1500);
-  await page.mouse.click(70, 106);
-  await waitFor(() => responses.length > 0, "MyGo Registry search");
-  const first = await responses[0];
-  if (state === "error")
+  const first = await observeSearch(page, async (requests) => {
+    await page.mouse.click(70, 106);
+    await waitFor(() => requests.length > 0, "MyGo Registry search");
+  }, async (reply) => {
+    if (state !== "error") return;
+    assert.match(String(reply.error), /503/, "expected fixture add-on failure");
+    // The initial empty query has no pending debounce on this fresh page.
+    await waitForInitialSearchError(page);
+  });
+  if (state === "error") {
     assert.match(String(first.error), /503/, "expected fixture add-on failure");
-  else {
+  } else {
     assert.equal(first.error || "", "");
     assert.equal(first.result.mods.items.length, state === "empty" ? 0 : 2);
     assert.equal(first.result.addons.items.length, state === "empty" ? 0 : 1);
@@ -307,16 +309,20 @@ async function captureMyGo(browser, base, width, state, pause = delay) {
     // Measured in TestRegistryRetryBoundsInShell with the same Registry error
     // state. Allow small font-metric differences while staying inside the button.
     const retryY = width < 700 ? 371 : 289;
-    for (const offset of [0, -6, 6]) {
-      await page.mouse.click((width + 184) / 2, retryY + offset);
-      await pause(500);
-      if (responses.length > 1) break;
-    }
-    await waitFor(
-      () => responses.length > 1,
-      "MyGo Retry Search click; inspect error screenshot if coordinates differ",
-    );
-    const retry = await responses.at(-1);
+    const retry = await observeSearch(page, async (requests) => {
+      for (const offset of [0, -6, 6]) {
+        await page.mouse.click((width + 184) / 2, retryY + offset);
+        await pause(500);
+        if (requests.length > 0) break;
+      }
+      await waitFor(() => requests.length > 0,
+        "MyGo Retry Search click; inspect error screenshot if coordinates differ");
+    }, async () => {
+      await waitFor(async () => {
+        const current = await traceValue(page, "registry.state");
+        return current?.query === "" && current.loading === false && current.error === "";
+      }, "empty-query Registry retry applied");
+    });
     assert.equal(retry.error || "", "");
     assert.equal(retry.result.mods.items.length, 2);
     assert.equal(retry.result.addons.items.length, 1);
@@ -346,7 +352,82 @@ async function captureMyGo(browser, base, width, state, pause = delay) {
   console.log(
     `MyGo ${width} ${state}: captured; ForgeSearch checked; thumbnail responses ${JSON.stringify(images)}`,
   );
-  await page.close();
+  } finally {
+    page.off("response", observeImages);
+    await page.close();
+  }
+}
+
+async function waitForInitialSearchError(page, wait = waitFor) {
+  await wait(async () => {
+    const state = await traceValue(page, "registry.state");
+    return state?.query === "" && state.loading === false &&
+      typeof state.error === "string" && /503/.test(state.error);
+  }, "initial empty-query Registry 503 applied before retry");
+}
+
+async function observeSearch(page, action, afterResponse = async () => {}) {
+  const requests = [];
+  const start = await page.evaluate(() => window.__registrySearchObserver.length);
+  const listener = (request) => {
+    if (!request.url().endsWith("/api/command")) return;
+    const body = parseCommand(request.postData());
+    if (body?.name === "ForgeSearch" && body.input?.query === "" &&
+        body.input.modPage === 1 && body.input.addonPage === 1 && body.input.perPage === 20)
+      requests.push(request);
+  };
+  page.on("request", listener);
+  // Listener cleanup is required on action, response, and body failures.
+  try {
+    await action(requests);
+    assert.equal(requests.length, 1, "ambiguous ForgeSearch requests after action");
+    const captured = await page.evaluate(async ({ start, request }) => {
+      const matches = window.__registrySearchObserver.slice(start)
+        .filter((record) => record.request === request);
+      return Promise.all(matches.map((record) => record.response));
+    }, { start, request: requests[0].postData() });
+    assert.equal(captured.length, 1, "ambiguous or missing captured ForgeSearch response");
+    assert.equal(captured[0].error, undefined, captured[0].error);
+    const body = captured[0].body;
+    await afterResponse(body);
+    assert.equal(requests.length, 1, "ambiguous ForgeSearch requests after action");
+    return body;
+  } finally {
+    page.off("request", listener);
+  }
+}
+
+function installSearchObserver() {
+  const fetch = window.fetch;
+  const records = window.__registrySearchObserver = [];
+  window.fetch = function (...args) {
+    let request;
+    // Go's WASM transport passes fetch(url, options) with a Uint8Array body.
+    // Read only that input (or a fixture string), never another request stream.
+    try {
+      const location = new URL(window.location.href);
+      const url = new URL(args[0], location);
+      const body = args[1]?.body;
+      if (url.origin === location.origin && url.pathname === "/api/command") {
+        request = typeof body === "string" ? body :
+          body instanceof Uint8Array ? new TextDecoder().decode(body) : undefined;
+        if (request && JSON.parse(request)?.name !== "ForgeSearch") request = undefined;
+      }
+    } catch {
+      request = undefined;
+    }
+    const response = fetch.apply(this, args);
+    if (!request) return response;
+    const body = response.then((value) => value.clone().json().then((body) => ({ body, status: value.status })))
+      .then((result) => result, (error) => ({ error: String(error) }));
+    records.push({ request, response: body });
+    return response;
+  };
+}
+
+function parseCommand(data) {
+  // Other requests can contain non-JSON data; they are not command matches.
+  try { return JSON.parse(data || "null"); } catch { return null; }
 }
 
 async function captureWails(browser, base, mygo, width, state) {
@@ -1031,9 +1112,12 @@ module.exports = {
   captureTaskCenterFixture,
   captureWails,
   clickBounds,
+  observeSearch,
   pickerTarget,
   waitForPickerTarget,
   activeLibrarySummary,
+  installSearchObserver,
+  waitForInitialSearchError,
   installPolicyKeyDiagnostics,
   validateSandbox,
   waitFor,
