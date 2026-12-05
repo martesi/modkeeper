@@ -11,21 +11,27 @@ import (
 func assertTaskCenterCloseTooltip(t *testing.T, tester *ui.Tester, wantVisible bool) {
 	t.Helper()
 	var closeButton, tooltip ui.AccessInfo
-	var foundClose, foundTooltip bool
+	var closeCount, tooltipCount int
 	for _, element := range tester.AccessAll() {
 		if element.Role == ui.RoleButton && element.Name == "Close task center" {
-			closeButton, foundClose = element, true
+			closeButton = element
+			closeCount++
 		}
 		if element.Role == ui.RoleTooltip && element.Name == "Close task center" {
-			tooltip, foundTooltip = element, true
+			tooltip = element
+			tooltipCount++
 		}
 	}
-	if !foundClose || !closeButton.Focused {
-		t.Fatalf("Close task center is not the semantically focused button: %+v", closeButton)
+	if closeCount != 1 || !closeButton.Focused {
+		t.Fatalf("found %d Close task center buttons; want one semantically focused button: %+v", closeCount, closeButton)
 	}
-	if foundTooltip != wantVisible {
-		t.Fatalf("Close task center tooltip visible=%t, want %t (button=%+v tooltip=%+v)",
-			foundTooltip, wantVisible, closeButton, tooltip)
+	wantTooltipCount := 0
+	if wantVisible {
+		wantTooltipCount = 1
+	}
+	if tooltipCount != wantTooltipCount {
+		t.Fatalf("found %d Close task center tooltips, want %d (button=%+v tooltip=%+v)",
+			tooltipCount, wantTooltipCount, closeButton, tooltip)
 	}
 	if wantVisible && (tooltip.Bounds.W <= 0 || tooltip.Bounds.H <= 0 ||
 		tooltip.Bounds.X < 0 || tooltip.Bounds.Y < 0 ||
