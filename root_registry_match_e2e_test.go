@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/screens"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
@@ -75,6 +76,7 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	desktopTaskStateDir = filepath.Join(root, "task-state")
 	bus := uiapp.NewEventBus()
 	var appBackend uiapp.Backend
+	matchCompletions := make(chan error, 1)
 	fixture := testkit.NewFixtureAtWithAppSetup(t, filepath.Join(root, "app"), func(fixture *testkit.Fixture) func() {
 		appBackend = uiapp.NewDesktopBackend(fixture.App, bus)
 		return nil
@@ -105,6 +107,8 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 
 	var requestMu sync.Mutex
 	var requests []string
+	var searchQueries []string
+	const searchQuery = "modkeeper local match exact 51"
 	var forgeServer *httptest.Server
 	forgeServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestMu.Lock()
@@ -113,7 +117,15 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/mods":
-			_, _ = fmt.Fprint(w, `{"data":[{"id":51,"guid":"local-match-guid","name":"Local Match Fixture","slug":"local-match-fixture"}],"meta":{"current_page":1,"last_page":1}}`)
+			query := r.URL.Query().Get("query")
+			requestMu.Lock()
+			searchQueries = append(searchQueries, query)
+			requestMu.Unlock()
+			if query == searchQuery {
+				_, _ = fmt.Fprint(w, `{"data":[{"id":51,"guid":"local-match-guid","name":"Local Match Fixture","slug":"local-match-fixture"}],"meta":{"current_page":1,"last_page":1}}`)
+				return
+			}
+			_, _ = fmt.Fprint(w, `{"data":[],"meta":{"current_page":1,"last_page":1}}`)
 		case "/addons":
 			_, _ = fmt.Fprint(w, `{"data":[],"meta":{"current_page":1,"last_page":1}}`)
 		case "/mod/51":
@@ -138,14 +150,26 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if err := fixture.App.Library.WaitForInitialLoad(); err != nil {
 		t.Fatalf("wait for real backend startup: %v", err)
 	}
-	uiapp.RegisterRootScreens(desktopRootScreens)
+	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+		return desktopRootScreensWithRegistryHook(b, bus, manage, func(state *screens.RegistryState) {
+			state.SetMatchCompletionHookForTesting(func(err error) { matchCompletions <- err })
+		})
+	})
 	tester := ui.NewTester(RootView(appBackend, bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, bus)
 	if err := tester.Click("Registry"); err != nil {
 		t.Fatalf("open production Registry route: %v; UI=%q", err, tester.Texts())
 	}
+	if err := tester.Click("Search Forge"); err != nil {
+		t.Fatalf("focus Registry search: %v; UI=%q", err, tester.Texts())
+	}
+	tester.Type(searchQuery)
 	if !waitForDesktopRootText(t, tester, "Local Match Fixture") {
-		t.Fatalf("local Forge result missing; UI=%q", tester.Texts())
+		t.Fatalf("local Forge result missing for query %q; UI=%q requests=%v", searchQuery, tester.Texts(), registryMatchRequests(&requestMu, &requests))
+	}
+	queries := registryMatchSearchQueries(&requestMu, &searchQueries)
+	if !containsString(queries, searchQuery) {
+		t.Fatalf("Forge fixture did not receive exact search query %q before item selection; queries=%v", searchQuery, queries)
 	}
 	if err := tester.Click("Local Match Fixture"); err != nil {
 		t.Fatalf("open local Forge detail: %v; UI=%q", err, tester.Texts())
@@ -162,11 +186,16 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Match"); err != nil {
 		t.Fatalf("match local install through production Registry UI: %v; UI=%q", err, tester.Texts())
 	}
-	if !waitForRegistryMatchWorkspace(t, tester, fixture, libraryID, local.ID) {
-		t.Fatalf("local mod did not acquire Forge identity: UI=%q", tester.Texts())
+	select {
+	case err := <-matchCompletions:
+		if err != nil {
+			t.Fatalf("production Registry match wrapper failed: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("production Registry match wrapper did not complete: UI=%q", tester.Texts())
 	}
-	if !tester.HasText(local.Name) {
-		t.Errorf("Registry selector does not show the selected local mod %q: UI=%q", local.Name, tester.Texts())
+	if !waitForRegistryMatchRendered(t, tester, local.Name) {
+		t.Fatalf("completed Forge match did not render selected mod, Installed badge, and disabled Match: UI=%q", tester.Texts())
 	}
 	matched := registryMatchMod(t, fixture.Workspace(), libraryID, local.ID)
 	assertRegistryMatchMetadata(t, matched, local.ID)
@@ -199,13 +228,13 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	}
 }
 
-func waitForRegistryMatchWorkspace(t *testing.T, tester *ui.Tester, fixture *testkit.Fixture, libraryID, modID string) bool {
+func waitForRegistryMatchRendered(t *testing.T, tester *ui.Tester, localModName string) bool {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		mod := registryMatchMod(t, fixture.Workspace(), libraryID, modID)
-		if mod.ForgeID != nil && *mod.ForgeID == 51 && mod.ForgeVersionID != nil && *mod.ForgeVersionID == 5101 {
+		button, found := tester.AccessByRole(ui.RoleButton, "Match")
+		if tester.HasText(localModName) && tester.HasText("Installed") && found && button.Disabled {
 			return true
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -235,4 +264,10 @@ func registryMatchRequests(mu *sync.Mutex, requests *[]string) []string {
 	mu.Lock()
 	defer mu.Unlock()
 	return append([]string(nil), (*requests)...)
+}
+
+func registryMatchSearchQueries(mu *sync.Mutex, queries *[]string) []string {
+	mu.Lock()
+	defer mu.Unlock()
+	return append([]string(nil), (*queries)...)
 }

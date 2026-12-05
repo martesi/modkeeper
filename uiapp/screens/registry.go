@@ -48,9 +48,18 @@ type RegistryState struct {
 	ShellLayout                                           bool
 	OnInstall                                             func(string, models.ForgeVersion)
 	OnManageLibraries                                     func()
+	matchCompletionHookForTesting                         func(error)
 	mu                                                    sync.Mutex
 	openGeneration                                        uint64
 	searchGeneration                                      uint64
+}
+
+// SetMatchCompletionHookForTesting observes completion after the real match
+// command returns and the Registry view invalidates. It is unset in production.
+func (s *RegistryState) SetMatchCompletionHookForTesting(hook func(error)) {
+	s.mu.Lock()
+	s.matchCompletionHookForTesting = hook
+	s.mu.Unlock()
 }
 
 func (s *RegistryState) ScheduleSearch(query string, now time.Time) {
@@ -607,8 +616,12 @@ func (s *RegistryState) matchLocal(c *ui.Context, installedID string, v models.F
 		} else {
 			s.Error = ""
 		}
+		hook := s.matchCompletionHookForTesting
 		s.mu.Unlock()
 		c.Invalidate()
+		if hook != nil {
+			hook(err)
+		}
 	}()
 }
 

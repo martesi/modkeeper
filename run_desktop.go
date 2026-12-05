@@ -28,8 +28,15 @@ var RootView = uiapp.NewRootView
 var desktopTaskStateDir string
 
 func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+	return desktopRootScreensWithRegistryHook(b, bus, manage, nil)
+}
+
+func desktopRootScreensWithRegistryHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState)) uiapp.RootScreens {
 	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewDesktopTaskHistoryStore(desktopTaskStateDir), b)
 	registry := &screens.RegistryState{Backend: b, ShellLayout: true}
+	if registryHook != nil {
+		registryHook(registry)
+	}
 	registry.OnManageLibraries = manage
 	var registryMu sync.Mutex
 	libraryState := screens.NewLibraryState()
