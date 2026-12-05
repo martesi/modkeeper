@@ -76,7 +76,10 @@ func TestRootSettingsSaveChangesRegistryWarningBehavior(t *testing.T) {
 func rootSettingsSaveChangesRegistryWarningBehaviorChild(t *testing.T, root string) {
 	fixture := testkit.NewFixtureAt(t, root)
 	bus := uiapp.NewEventBus()
-	installRootScreens(new(uiapp.Theme))
+	settingsChanged := make(chan config.AppSettings, 1)
+	installRootScreensWithSettingsChanged(new(uiapp.Theme), func(settings config.AppSettings) {
+		settingsChanged <- settings
+	})
 	tester := ui.NewTester(uiapp.NewRootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), 1200, 800)
 	waitForRoot(t, tester)
 	externalSettings, err := fixture.App.GetSettings()
@@ -95,13 +98,17 @@ func rootSettingsSaveChangesRegistryWarningBehaviorChild(t *testing.T, root stri
 		t.Fatal("warning preference switch is missing")
 	}
 	tester.ClickAt(switchControl.Bounds.X+switchControl.Bounds.W/2, switchControl.Bounds.Y+switchControl.Bounds.H/2)
-	deadline := time.Now().Add(2 * time.Second)
-	for bus.SessionState().Workspace().Settings.WarnIncompatibleForgeInstall {
-		if time.Now().After(deadline) {
-			t.Fatal("settings save did not update the root session workspace")
+	select {
+	case saved := <-settingsChanged:
+		if saved.WarnIncompatibleForgeInstall {
+			t.Fatal("settings save callback still reported incompatible-version warnings enabled")
 		}
-		tester.Frame()
-		runtime.Gosched()
+	case <-time.After(2 * time.Second):
+		t.Fatal("settings save did not complete through the root settings callback")
+	}
+	tester.Frame()
+	if bus.SessionState().Workspace().Settings.WarnIncompatibleForgeInstall {
+		t.Fatal("settings save did not update the root session workspace")
 	}
 	settingsAfterSave, err := fixture.App.GetSettings()
 	if err != nil {

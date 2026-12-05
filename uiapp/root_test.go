@@ -20,6 +20,10 @@ var installedRegistryState *screens.RegistryState
 var installedManageState *screens.ManageLibraryState
 
 func installRootScreens(settingsTheme *uiapp.Theme) {
+	installRootScreensWithSettingsChanged(settingsTheme, nil)
+}
+
+func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSettingsChanged func(config.AppSettings)) {
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		var taskCenterErr error
 		installedTaskCenter, taskCenterErr = screens.NewTaskCenter(bus, nil, b)
@@ -44,7 +48,12 @@ func installRootScreens(settingsTheme *uiapp.Theme) {
 			},
 			SetSettingsChanged: func(changed func(config.AppSettings)) {
 				if settings != nil {
-					settings.OnSettingsChanged = changed
+					settings.OnSettingsChanged = func(saved config.AppSettings) {
+						changed(saved)
+						if onSettingsChanged != nil {
+							onSettingsChanged(saved)
+						}
+					}
 				}
 			},
 			OnManageOpen:  manageState.Open,
@@ -67,6 +76,40 @@ func installRootScreens(settingsTheme *uiapp.Theme) {
 			},
 		}
 	})
+}
+
+func TestRootManagePolicyKeyboardSelectsNextRuntimeOption(t *testing.T) {
+	fixture := testkit.NewFixture(t)
+	bus := uiapp.NewEventBus()
+	installRootScreens(new(uiapp.Theme))
+	tester := ui.NewTester(uiapp.NewRootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), 1200, 800)
+	waitForRoot(t, tester)
+	if err := tester.Click("Manage Library"); err != nil {
+		t.Fatal(err)
+	}
+
+	selection, found := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !found || selection.Value != string(models.TargetWindows) {
+		t.Fatalf("starting runtime selection = %+v, found=%v; want Windows", selection, found)
+	}
+	focusRootControl(t, tester, "Target runtime")
+	tester.Key(0, ui.KeyDown) // open on the current Windows choice
+	selection, found = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !found || !selection.Expanded || selection.Value != string(models.TargetWindows) {
+		t.Fatalf("ArrowDown should open the Windows selection: %+v, found=%v", selection, found)
+	}
+	tester.Key(0, ui.KeyDown) // move the highlight to Linux without choosing it
+	linux, found := tester.AccessByRole(ui.RoleOption, string(models.TargetLinux))
+	selection, selectionFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !found || !linux.Focused || !selectionFound || !selection.Expanded || selection.Value != string(models.TargetWindows) {
+		t.Fatalf("second ArrowDown should highlight Linux while Windows remains selected: option=%+v found=%v selection=%+v found=%v",
+			linux, found, selection, selectionFound)
+	}
+	tester.Key(0, ui.KeyEnter)
+	selection, found = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !found || selection.Expanded || selection.Value != string(models.TargetLinux) {
+		t.Fatalf("Enter did not choose the highlighted Linux runtime: %+v, found=%v", selection, found)
+	}
 }
 
 type blockingRegistryOpenBackend struct {

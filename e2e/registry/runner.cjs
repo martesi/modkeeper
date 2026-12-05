@@ -732,11 +732,10 @@ async function capturePolicyPersistence(browser, server) {
       );
     };
     await focusPolicyControl("manage.policy.target-runtime");
-    // MyGo's custom select uses ArrowDown to open its popup. Home then moves
-    // the highlight to the first available option, regardless of its current
-    // value (which may be absent, such as legacy copy-first).
+    // MyGo's select opens on the current value. A second ArrowDown highlights
+    // the next option; Enter then chooses it. Home would select Windows again.
     await pressPolicyKey("target-runtime open", "ArrowDown");
-    await pressPolicyKey("target-runtime first option", "Home");
+    await pressPolicyKey("target-runtime next option", "ArrowDown");
     await pressPolicyKey("target-runtime choose", "Enter");
     await waitForPolicyDraft(
       "draftTargetRuntime",
