@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -340,8 +341,8 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	}
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", beta.ID, 2)
 	// The completion observer runs after Invalidate, but the tester still needs
-	// to render the new session snapshot before the active-state label changes.
-	waitForRootText(t, tester, "Activated")
+	// to render the new session snapshot before active-state text changes.
+	waitForManageLifecycleTexts(t, tester, []string{"Alpha", "Beta renamed", "Activated"}, nil)
 
 	if err := tester.Click("Alpha"); err != nil {
 		t.Fatal(err)
@@ -370,10 +371,39 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 		t.Fatalf("Manage delete wrapper failed: %v", err)
 	}
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", beta.ID, 1)
-	if tester.HasText("Alpha") || !tester.HasText("Beta renamed") || !tester.HasText("Activated") {
-		t.Fatalf("Manage did not reconcile delete/active state: %q", tester.Texts())
-	}
+	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed", "Activated"}, []string{"Alpha"})
 	assertManageLifecycleWorkspace(t, deleted.workspace, beta.ID, "Beta renamed", beta.ID, 1)
+}
+
+func waitForManageLifecycleTexts(t *testing.T, tester *ui.Tester, present, absent []string) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for {
+		// Frame first, then evaluate every condition against the same rendered UI.
+		tester.Frame()
+		ready := true
+		for _, text := range present {
+			if !tester.HasText(text) {
+				ready = false
+				break
+			}
+		}
+		if ready {
+			for _, text := range absent {
+				if tester.HasText(text) {
+					ready = false
+					break
+				}
+			}
+		}
+		if ready {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Manage UI did not render expected state; want present=%q absent=%q; got %q", present, absent, tester.Texts())
+		}
+		runtime.Gosched()
+	}
 }
 
 func awaitManageLifecycleBackendResult(t *testing.T, results <-chan manageLifecycleBackendResult, operation string) manageLifecycleBackendResult {
@@ -475,9 +505,7 @@ func verifyManageLifecycleAfterChild(t *testing.T, root string) {
 	if err := tester.Click("Manage Library"); err != nil {
 		t.Fatal(err)
 	}
-	if !tester.HasText("Beta renamed") || !tester.HasText("Activated") || tester.HasText("Alpha") {
-		t.Fatalf("fresh root UI did not show persisted rename/activation/deletion: %q", tester.Texts())
-	}
+	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed", "Activated"}, []string{"Alpha"})
 }
 
 func assertLifecycleSentinelsRetained(t *testing.T, root string) {
