@@ -37,6 +37,8 @@ function makeBrowser(state, errorMessage = "503") {
   const forwarded = [];
   let callback;
   let clickCount = 0;
+  let detailsOpen = false;
+  let focused = "";
   const result = (empty) => ({
     error: "",
     result: {
@@ -57,8 +59,16 @@ function makeBrowser(state, errorMessage = "503") {
     }
   };
   const locator = (label) => ({
-    waitFor: async () => texts.push(label),
-    focus: async () => events.push(`focus:${label}`),
+    waitFor: async (options) => {
+      texts.push(label);
+      if (label === "button:Close details")
+        assert.equal(detailsOpen, options?.state !== "hidden");
+    },
+    focus: async () => {
+      if (label === "button:Grid view") assert.equal(detailsOpen, false);
+      focused = label;
+      events.push(`focus:${label}`);
+    },
     evaluate: async () => true,
     getAttribute: async () => "true",
     first() {
@@ -67,7 +77,10 @@ function makeBrowser(state, errorMessage = "503") {
     filter() {
       return this;
     },
-    click: async () => events.push(`click:${label}`),
+    click: async () => {
+      if (label === "button:Close details") detailsOpen = false;
+      events.push(`click:${label}`);
+    },
     evaluateAll: async () => [],
   });
   const page = {
@@ -100,6 +113,11 @@ function makeBrowser(state, errorMessage = "503") {
     keyboard: {
       press: async (key) => {
         events.push(`key:${key}`);
+        if (
+          key === "Enter" &&
+          (focused === '[role="row"]' || focused === '[role="button"][tabindex="0"]')
+        )
+          detailsOpen = true;
       },
     },
     screenshot: async (options) =>

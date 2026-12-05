@@ -925,6 +925,8 @@ async function exerciseRegistryKeyboard(page) {
   await page.keyboard.press("Enter");
   assert.equal(await row.getAttribute("aria-selected"), "true");
   await page.getByRole("button", { name: "Close details" }).waitFor();
+  await page.getByRole("button", { name: "Close details" }).click();
+  await page.getByRole("button", { name: "Close details" }).waitFor({ state: "hidden" });
 
   const gridMode = page.getByRole("button", { name: "Grid view" });
   await gridMode.focus();
