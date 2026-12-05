@@ -113,6 +113,7 @@ jobs:
             sudo bash -c 'set -euo pipefail; cat -- "$1" > "$2"; chown root:root "$2"; chmod 4755 "$2"' _ "$helper" "$target"
             [[ "$(sudo stat -c '%U:%G %a' "$target")" == 'root:root 4755' ]]
             [[ "$(sudo stat -c '%d:%i' "$target")" == "$helper_identity" ]]
+            sudo stat -c 'Installed Chromium helper: %A %a %U:%G %d:%i %n' "$target"
 
             printf 'CHROMIUM_SANDBOX_STATE_DIR=%s\n' "$state_dir" >> "$GITHUB_ENV"
             setup_succeeded=1
@@ -122,7 +123,30 @@ jobs:
       - name: Smoke-test Chromium launch with default sandbox settings
         # This confirms startup only. It does not prove that Chromium executed
         # the SUID helper; the browser journeys exercise the normal wrapper too.
-        run: nix develop .#e2e -c bash -c 'test -x /run/wrappers/bin/__chromium-suid-sandbox && chromium --headless --disable-gpu --dump-dom about:blank'
+        run: |
+          nix develop .#e2e -c bash -s <<'BASH'
+            set -uo pipefail
+            helper=/run/wrappers/bin/__chromium-suid-sandbox
+            chromium_bin="$(command -v chromium)"
+            printf 'Chromium executable: %s\n' "$chromium_bin"
+            printf 'Effective user: %s\n' "$(id -un)"
+            if [[ -e "$helper" || -L "$helper" ]]; then
+              stat -c 'Visible Chromium helper: %A %a %U:%G %d:%i %n' "$helper" || true
+            else
+              echo "Chromium helper is not visible at the Nix wrapper path: $helper" >&2
+              ls -ld /run /run/wrappers /run/wrappers/bin 2>&1 || true
+              exit 1
+            fi
+            if [[ ! -x "$helper" ]]; then
+              echo "Chromium helper exists but is not executable: $helper" >&2
+              exit 1
+            fi
+            grep -n -E 'run/wrappers/bin|CHROME_DEVEL_SANDBOX' "$chromium_bin" || true
+            chromium --headless --disable-gpu --dump-dom about:blank
+            status=$?
+            printf 'Chromium smoke exit status: %s\n' "$status"
+            exit "$status"
+          BASH
 
       - name: Check Go formatting
         run: nix develop .#default -c bash -c 'test -z "$(gofmt -l $(git ls-files "*.go"))"'
