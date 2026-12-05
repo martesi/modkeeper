@@ -843,8 +843,11 @@ async function captureTaskCenterFixture(browser, base) {
     await page.keyboard.press("Enter");
     await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === false,
       "Task Center keyboard close");
-    await waitFor(async () => (await traceValue(page, "shell.tasks"))?.focused === true,
-      "focus return to Task Center launcher");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === true,
+      "Task Center keyboard reopen");
+    assert.equal((await traceValue(page, "shell.tasks"))?.focused, true,
+      "Task Center launcher did not retain keyboard focus");
     await page.screenshot({ path: path.join(evidence, "mygo-task-center-simulated-cancelled.png") });
     console.log("Task Center isolated simulated session: fixture-only journal, progress, cancel IDs, terminal state, keyboard close, and focus return; no live task events, sync, cancellation, or restart coverage");
   };
