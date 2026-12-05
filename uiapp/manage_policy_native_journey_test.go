@@ -56,6 +56,7 @@ type policyRootTimingRecord struct {
 const policyRootTimingMarker = "POLICY_ROOT_INIT_TIMING "
 const maxPolicyRootTimingRecordBytes = 2048
 const maxPolicyRootInitDuration = 15 * time.Second
+const policyRootReadinessPollInterval = time.Millisecond
 
 type rootInitTimingBackend struct {
 	uiapp.Backend
@@ -283,6 +284,10 @@ func TestParsePolicyRootTimingOutput(t *testing.T) {
 	invalidCallOrder.Calls[0], invalidCallOrder.Calls[1] = invalidCallOrder.Calls[1], invalidCallOrder.Calls[0]
 	invalidElapsed := validRecord
 	invalidElapsed.Elapsed = maxPolicyRootInitDuration + time.Nanosecond
+	largeFrameCount := validRecord
+	largeFrameCount.Frames = 1001
+	negativeFrameCount := validRecord
+	negativeFrameCount.Frames = -1
 	invalidCallElapsed := validRecord
 	invalidCallElapsed.Calls = append([]rootInitCallTiming(nil), validRecord.Calls...)
 	invalidCallElapsed.Calls[2].Elapsed = maxPolicyRootInitDuration + time.Nanosecond
@@ -297,6 +302,8 @@ func TestParsePolicyRootTimingOutput(t *testing.T) {
 		want    bool
 	}{
 		{name: "valid timing record", output: []byte(validLine), want: true},
+		{name: "valid timing record after 1,000 frames", output: []byte(policyRootTimingLine(t, largeFrameCount)), want: true},
+		{name: "negative frame count", output: []byte(policyRootTimingLine(t, negativeFrameCount)), wantErr: true},
 		{name: "invalid call count", output: []byte(policyRootTimingLine(t, invalidCallCount)), wantErr: true},
 		{name: "invalid call order", output: []byte(policyRootTimingLine(t, invalidCallOrder)), wantErr: true},
 		{name: "elapsed duration exceeds startup bound", output: []byte(policyRootTimingLine(t, invalidElapsed)), wantErr: true},
@@ -330,7 +337,7 @@ func policyRootTimingLine(t *testing.T, record policyRootTimingRecord) string {
 }
 
 func validatePolicyRootTimingRecord(record policyRootTimingRecord) error {
-	if record.Frames < 0 || record.Frames >= 1000 || record.Elapsed < 0 || record.Elapsed > maxPolicyRootInitDuration {
+	if record.Frames < 0 || record.Elapsed < 0 || record.Elapsed > maxPolicyRootInitDuration {
 		return fmt.Errorf("timing record is outside the root startup bounds")
 	}
 	wantCalls := []string{"GetSettings", "GetCheckpoint", "GetLibraryWorkspace", "ApplyWindowEffect"}
@@ -400,26 +407,81 @@ func policySaveJourneyChild(t *testing.T, root string) {
 	waitPolicyLiveState(t, tester, bus)
 }
 
-// waitForPolicyRoot keeps the existing 1,000-frame readiness bound and reports
-// only elapsed times and completion flags for the real root-startup backend
-// calls. It does not expose settings, workspace content, paths, or error text.
+// waitForPolicyRoot bounds readiness by elapsed time, not frame count. Startup
+// includes asynchronous backend work, so each poll must yield time for it to run.
+// Diagnostics contain only elapsed times and completion flags.
 func waitForPolicyRoot(t *testing.T, tester *ui.Tester, started time.Time, backend *rootInitTimingBackend) {
 	t.Helper()
-	for frame := range 1000 {
+	record, err := waitForPolicyRootWithBounds(tester, started, backend, maxPolicyRootInitDuration, policyRootReadinessPollInterval)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		t.Logf("could not encode policy root timing diagnostics: %v", err)
+		return
+	}
+	t.Logf("%s%s", policyRootTimingMarker, encoded)
+}
+
+func waitForPolicyRootWithBounds(tester *ui.Tester, started time.Time, backend *rootInitTimingBackend, timeout, pollInterval time.Duration) (policyRootTimingRecord, error) {
+	deadline := started.Add(timeout)
+	frames := 0
+	for {
 		if tester.HasText("Library") {
-			record := policyRootTimingRecord{Frames: frame, Elapsed: time.Since(started), Calls: backend.rootInitCallTimings()}
-			encoded, err := json.Marshal(record)
-			if err != nil {
-				t.Logf("could not encode policy root timing diagnostics: %v", err)
-			} else {
-				t.Logf("%s%s", policyRootTimingMarker, encoded)
+			observedAt := time.Now()
+			if observedAt.After(deadline) {
+				break
 			}
-			return
+			record := policyRootTimingRecord{Frames: frames, Elapsed: observedAt.Sub(started), Calls: backend.rootInitCallTimings()}
+			return record, nil
+		}
+		if !time.Now().Before(deadline) {
+			break
 		}
 		tester.Frame()
+		frames++
 		runtime.Gosched()
+		if pollInterval > 0 {
+			time.Sleep(pollInterval)
+		}
 	}
-	t.Fatalf("policy root did not finish initialization after 1,000 frames in %s: texts=%q; startup calls=%+v", time.Since(started), tester.Texts(), backend.rootInitCallTimings())
+	return policyRootTimingRecord{}, fmt.Errorf("policy root did not finish initialization before %s deadline (elapsed %s, frames %d): texts=%q; startup calls=%+v", timeout, time.Since(started), frames, tester.Texts(), backend.rootInitCallTimings())
+}
+
+func TestWaitForPolicyRootAllowsMoreThan1000Frames(t *testing.T) {
+	framesRendered := 0
+	tester := ui.NewTester(func(c *ui.Context) {
+		framesRendered++
+		if framesRendered > 2000 {
+			ui.Text(c, "Library")
+		}
+	}, 800, 600)
+	started := time.Now()
+	record, err := waitForPolicyRootWithBounds(tester, started, &rootInitTimingBackend{startedAt: started}, time.Second, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Frames <= 1000 {
+		t.Fatalf("readiness completed after %d frames; want more than 1,000", record.Frames)
+	}
+	if record.Elapsed < 0 || record.Elapsed > time.Second {
+		t.Fatalf("recorded elapsed time %s is outside the readiness deadline", record.Elapsed)
+	}
+}
+
+func TestWaitForPolicyRootTimeoutReportsDiagnostics(t *testing.T) {
+	tester := ui.NewTester(func(c *ui.Context) {}, 800, 600)
+	started := time.Now()
+	_, err := waitForPolicyRootWithBounds(tester, started, &rootInitTimingBackend{startedAt: started}, 2*time.Millisecond, 0)
+	if err == nil {
+		t.Fatal("wait unexpectedly succeeded without Library readiness")
+	}
+	for _, diagnostic := range []string{"2ms deadline", "frames", "texts=", "startup calls="} {
+		if !strings.Contains(err.Error(), diagnostic) {
+			t.Errorf("timeout error %q does not include %q", err, diagnostic)
+		}
+	}
 }
 
 func selectLinuxCopyPolicy(t *testing.T, tester *ui.Tester) {
