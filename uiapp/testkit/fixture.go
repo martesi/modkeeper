@@ -30,7 +30,14 @@ type Fixture struct {
 
 func NewFixture(t testing.TB) *Fixture {
 	t.Helper()
-	env := testenv.New(t)
+	return NewFixtureAt(t, t.TempDir())
+}
+
+// NewFixtureAt creates a real backend fixture under a caller-owned root. Use it
+// when a subprocess must leave persistent test data for a later process.
+func NewFixtureAt(t testing.TB, root string) *Fixture {
+	t.Helper()
+	env := testenv.NewAt(t, root)
 	configPath := filepath.Join(env.Root, "config", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(configPath), 0700); err != nil {
 		t.Fatal(err)
@@ -43,8 +50,8 @@ func NewFixture(t testing.TB) *Fixture {
 	if err := f.App.Start(); err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(env.Root, "library")
-	if _, err := f.App.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &root}); err != nil {
+	libraryRoot := filepath.Join(env.Root, "library")
+	if _, err := f.App.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &libraryRoot}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

@@ -13,8 +13,8 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # MyGo native UI runtime (GTK 3 + OpenGL). Keep the WebKitGTK
-          # libraries available for existing scripts; GLib is listed directly
+          # MyGo native UI runtime. Keep the WebKitGTK libraries available for
+          # existing scripts; GLib is listed directly
           # because headless MyGo text rendering loads libgobject at runtime.
           webviewLibs = with pkgs; [
             dbus
@@ -45,6 +45,7 @@
             imagemagick
             xdpyinfo
             xdotool
+            xprop
             xvfb
           ]);
           e2eHook = commonHook + ''

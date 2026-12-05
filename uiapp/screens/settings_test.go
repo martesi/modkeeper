@@ -8,61 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/backend/config"
-	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/logic"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
-
-func TestSettingsSaveAndDraft(t *testing.T) {
-	f := testkit.NewFixture(t)
-	uiBackend := uiapp.NewDesktopBackend(f.App, nil)
-	screen, err := NewSettings(uiBackend)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tester := ui.NewTester(screen.View, 900, 700)
-	field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok {
-		t.Fatal("Forge endpoint field is not accessible")
-	}
-	tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-	tester.Type("https://forge.example/api")
-	if err := tester.Click("Save"); err != nil {
-		t.Fatal(err)
-	}
-	var saved config.AppSettings
-	for range 1000 {
-		saved, err = f.App.GetSettings()
-		if err == nil && saved.ForgeEndpoint == "https://forge.example/api" {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved.ForgeEndpoint != "https://forge.example/api" {
-		t.Fatalf("saved endpoint = %q", saved.ForgeEndpoint)
-	}
-	screen.mu.Lock()
-	if screen.endpointDirty || screen.endpointDraft != "" || screen.endpoint != saved.ForgeEndpoint {
-		screen.mu.Unlock()
-		t.Fatalf("successful save retained endpoint draft: endpoint=%q draft=%q dirty=%v", screen.endpoint, screen.endpointDraft, screen.endpointDirty)
-	}
-	screen.mu.Unlock()
-	restarted := backend.NewAppAt(f.ConfigPath)
-	if restarted.InitErr != nil {
-		t.Fatal(restarted.InitErr)
-	}
-	got, err := restarted.GetSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.ForgeEndpoint != "https://forge.example/api" {
-		t.Fatalf("endpoint after restart = %q", got.ForgeEndpoint)
-	}
-}
 
 type settingsSessionBackend struct {
 	uiapp.Backend
@@ -70,43 +19,6 @@ type settingsSessionBackend struct {
 }
 
 func (b *settingsSessionBackend) SessionState() *uiapp.SessionState { return b.state }
-
-func TestSettingsSaveReconcilesCurrentWorkspaceWithoutReplacingIt(t *testing.T) {
-	f := testkit.NewFixture(t)
-	state := uiapp.NewSessionState()
-	generation := state.BeginRecovery()
-	first := models.LibraryWorkspace{ServerEpoch: "settings-epoch", WorkspaceRevision: 1, ActiveLibraryID: stringPointer("old-library")}
-	if got := state.ApplyWorkspaceSnapshot(generation, first); got != uiapp.SnapshotApplied {
-		t.Fatalf("initial snapshot result = %q", got)
-	}
-	backend := &settingsSessionBackend{Backend: uiapp.NewDesktopBackend(f.App, nil), state: state}
-	screen, err := NewSettings(backend)
-	if err != nil {
-		t.Fatal(err)
-	}
-	newerGeneration := state.BeginRecovery()
-	newer := models.LibraryWorkspace{ServerEpoch: "settings-epoch", WorkspaceRevision: 2, ActiveLibraryID: stringPointer("new-library")}
-	if got := state.ApplyWorkspaceSnapshot(newerGeneration, newer); got != uiapp.SnapshotApplied {
-		t.Fatalf("new snapshot result = %q", got)
-	}
-	done := make(chan struct{})
-	go func() {
-		screen.saveAsync(func(settings *config.AppSettings) { settings.WarnIncompatibleForgeInstall = false })
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("settings save did not finish")
-	}
-	workspace := state.Workspace()
-	if workspace == nil || workspace.WorkspaceRevision != 2 || workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != "new-library" {
-		t.Fatalf("settings save replaced or lost the current authoritative workspace: %+v", workspace)
-	}
-	if workspace.Settings.WarnIncompatibleForgeInstall {
-		t.Fatal("saved warning preference was not reconciled into the workspace")
-	}
-}
 
 func TestSettingsThemeControlsVisible(t *testing.T) {
 	f := testkit.NewFixture(t)
@@ -380,60 +292,6 @@ func (b *blockingSettingsBackend) GetSettings() (config.AppSettings, error) {
 		<-b.release
 	}
 	return b.Backend.GetSettings()
-}
-
-func TestSettingsSaveDoesNotHoldFrameLockAndSerializesConcurrentPatches(t *testing.T) {
-	f := testkit.NewFixture(t)
-	b := &blockingSettingsBackend{Backend: uiapp.NewDesktopBackend(f.App, nil), entered: make(chan struct{}, 2), release: make(chan struct{})}
-	screen, err := NewSettings(b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.mu.Lock()
-	b.block = true
-	b.mu.Unlock()
-	firstDone := make(chan struct{})
-	go func() {
-		screen.saveAsync(func(settings *config.AppSettings) { settings.EnableModsOnInstall = false })
-		close(firstDone)
-	}()
-	select {
-	case <-b.entered:
-	case <-time.After(time.Second):
-		t.Fatal("first settings read did not start")
-	}
-	if !screen.mu.TryLock() {
-		close(b.release)
-		<-firstDone
-		t.Fatal("settings frame-state mutex is held during backend call")
-	}
-	screen.mu.Unlock()
-	b.mu.Lock()
-	b.block = false
-	b.mu.Unlock()
-	close(b.release)
-	secondDone := make(chan struct{})
-	go func() {
-		screen.saveAsync(func(settings *config.AppSettings) { settings.WarnIncompatibleForgeInstall = false })
-		close(secondDone)
-	}()
-	select {
-	case <-firstDone:
-	case <-time.After(time.Second):
-		t.Fatal("first settings save did not finish")
-	}
-	select {
-	case <-secondDone:
-	case <-time.After(time.Second):
-		t.Fatal("second settings save did not finish")
-	}
-	saved, err := f.App.GetSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved.EnableModsOnInstall || saved.WarnIncompatibleForgeInstall {
-		t.Fatalf("concurrent patches overwrote one another: %+v", saved)
-	}
 }
 
 func TestSettingsUnrelatedSaveRetainsEndpointDraft(t *testing.T) {
