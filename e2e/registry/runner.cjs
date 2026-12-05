@@ -32,16 +32,16 @@ async function main() {
   const fixture = start(path.join(root, "fixture"), [modeFile], process.env);
   const fixtureURL = await firstLine(fixture);
   assert.match(fixtureURL, /^http:\/\/127\.0\.0\.1:\d+$/);
-  const wails = await startServer("wails", path.join(root, "wails-server"));
   if (process.env.REGISTRY_PREFLIGHT === "1") {
     await preflight(fixtureURL);
     console.log("Preflight passed; browser was not launched");
     return;
   }
 
-  const { chromium } = require(
-    path.join(root, "wails/node_modules/playwright"),
-  );
+  const playwrightPath =
+    process.env.REGISTRY_PLAYWRIGHT ||
+    path.join(root, "wails/node_modules/playwright");
+  const { chromium } = require(playwrightPath);
   browser = await chromium.launchPersistentContext(
     path.join(root, "browser-profile"),
     browserLaunchOptions(process.env.CHROMIUM),
@@ -60,6 +60,19 @@ async function main() {
   await sandboxPage.goto("about:blank");
   await checkSandbox(path.join(root, "browser-profile"));
   await sandboxPage.close();
+  if (process.env.REGISTRY_POLICY_ONLY === "1") {
+    const mygo = await startServer(
+      "mygo",
+      path.join(root, "mygo/build/bin/modkeeper-server"),
+    );
+    await seed(mygo.url, fixtureURL);
+    const restarted = await capturePolicyPersistence(browser, mygo);
+    await stop(restarted.child);
+    console.log("Policy-only browser journey passed");
+    return;
+  }
+
+  const wails = await startServer("wails", path.join(root, "wails-server"));
   for (const width of [1200, 600]) {
     for (const state of ["empty", "populated", "error"]) {
       // Each case uses a fresh server so its Forge cache cannot mask failure.
@@ -634,31 +647,114 @@ async function capturePolicyPersistence(browser, server) {
   const page = await browser.newPage();
   await page.setViewportSize({ width: 1200, height: 800 });
   const journey = async () => {
+    await page.addInitScript(() => {
+      window.__policyKeyEvents = [];
+      document.addEventListener("keydown", (event) => {
+        const target = event.target;
+        const active = document.activeElement;
+        const events = window.__policyKeyEvents;
+        events.push({
+          key: event.key,
+          code: event.code,
+          trusted: event.isTrusted,
+          defaultPrevented: event.defaultPrevented,
+          target: target?.tagName ?? null,
+          active: active?.tagName ?? null,
+        });
+        if (events.length > 32) events.shift();
+      });
+    });
     await page.goto(server.url, { waitUntil: "load" });
     await page.locator("canvas").waitFor();
     await clickBounds(page, await waitForTrace(page, "library.manage"));
-    await waitFor(async () => (await traceValue(page, "manage.policy-state"))?.active !== undefined,
+    await waitFor(
+      async () => (await traceValue(page, "manage.policy-state"))?.active !== undefined,
       "deployment policy state trace");
     const policy = await traceValue(page, "manage.policy-state");
-    assert.equal(policy.hostRuntime, "linux", "deployment policy journey requires an eligible Linux host");
-    assert.equal(policy.enabled, true, "deployment policy UI is not eligible; no policy override is allowed");
-    assert.equal(policy.targetRuntime, "windows", "policy journey must start from the seeded Windows runtime");
-    assert.equal(policy.deploymentMethod, "copy-first", "policy journey must start from the seeded legacy deployment method");
+    assert.equal(
+      policy.hostRuntime,
+      "linux",
+      "deployment policy journey requires an eligible Linux host",
+    );
+    assert.equal(
+      policy.enabled,
+      true,
+      "deployment policy UI is not eligible; no policy override is allowed",
+    );
+    assert.equal(
+      policy.targetRuntime,
+      "windows",
+      "policy journey must start from the seeded Windows runtime",
+    );
+    assert.equal(
+      policy.deploymentMethod,
+      "copy-first",
+      "policy journey must start from the seeded legacy deployment method",
+    );
+    const policyKeys = [];
+    const readPolicyInteraction = () => page.evaluate(() => {
+      const trace = window.__modkeeperJourneyTrace ?? {};
+      const active = document.activeElement;
+      return {
+        policy: trace["manage.policy-state"] ?? null,
+        runtimeControl: trace["manage.policy.target-runtime"] ?? null,
+        methodControl: trace["manage.policy.deployment-method"] ?? null,
+        activeElement: active ? {
+          tag: active.tagName,
+          id: active.id,
+          className: typeof active.className === "string" ? active.className : "",
+        } : null,
+        keyEvents: (window.__policyKeyEvents ?? []).slice(-24),
+      };
+    });
+    const pressPolicyKey = async (step, key) => {
+      await page.keyboard.press(key);
+      const observed = await readPolicyInteraction();
+      policyKeys.push({
+        step,
+        key,
+        ...observed,
+        keyEvents: observed.keyEvents.slice(-4),
+      });
+      if (policyKeys.length > 8) policyKeys.shift();
+    };
+    const waitForPolicyDraft = async (field, value, label) => {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const current = await traceValue(page, "manage.policy-state");
+        if (current?.[field] === value) return;
+        await delay(100);
+      }
+      const current = await readPolicyInteraction();
+      const diagnostic = JSON.stringify({
+        expected: { [field]: value },
+        current,
+        recentSteps: policyKeys,
+      });
+      throw new Error(
+        `Timed out waiting for ${label}; policy keyboard diagnostics=${diagnostic}`,
+      );
+    };
     await tabUntilFocused(page, "manage.policy.target-runtime");
     // MyGo's custom select uses ArrowDown to open its popup. Home then moves
     // the highlight to the first available option, regardless of its current
     // value (which may be absent, such as legacy copy-first).
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Home");
-    await page.keyboard.press("Enter");
+    await pressPolicyKey("target-runtime open", "ArrowDown");
+    await pressPolicyKey("target-runtime first option", "Home");
+    await pressPolicyKey("target-runtime choose", "Enter");
+    await waitForPolicyDraft(
+      "draftTargetRuntime",
+      "linux",
+      "target runtime keyboard selection",
+    );
     await tabUntilFocused(page, "manage.policy.deployment-method");
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Home");
-    await page.keyboard.press("Enter");
-    await waitFor(async () => {
-      const current = await traceValue(page, "manage.policy-state");
-      return current?.draftTargetRuntime === "linux" && current?.draftDeploymentMethod === "copy";
-    }, "deployment policy keyboard selections");
+    await pressPolicyKey("deployment method open", "ArrowDown");
+    await pressPolicyKey("deployment method first option", "Home");
+    await pressPolicyKey("deployment method choose", "Enter");
+    await waitForPolicyDraft(
+      "draftDeploymentMethod",
+      "copy",
+      "deployment method keyboard selection",
+    );
     await clickBounds(page, await waitForTrace(page, "manage.save-policy"));
     await waitFor(async () => {
       const current = await traceValue(page, "manage.policy-state");
