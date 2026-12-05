@@ -681,6 +681,32 @@ async function capturePolicyPersistence(browser, server) {
   const page = await browser.newPage();
   await page.setViewportSize({ width: 1200, height: 800 });
   const policyKeyDiagnostics = [];
+  const policyDiagnosticFailures = [];
+  const reportPolicyDiagnosticFailure = (step, key, stage, error) => {
+    const failure = {
+      step,
+      key,
+      stage,
+      timestamp: new Date().toISOString(),
+      error: String(error),
+    };
+    policyDiagnosticFailures.push(failure);
+    console.warn("MyGo policy diagnostic capture failed:", JSON.stringify(failure));
+  };
+  const persistPolicyKeyDiagnostics = async (journeyError) => {
+    try {
+      await writeFile(
+        path.join(evidence, "mygo-policy-key-diagnostics.json"),
+        JSON.stringify({
+          journeyError: journeyError ? String(journeyError) : null,
+          snapshots: policyKeyDiagnostics,
+          diagnosticFailures: policyDiagnosticFailures,
+        }, null, 2),
+      );
+    } catch (error) {
+      reportPolicyDiagnosticFailure("policy journey", "", "write diagnostics JSON", error);
+    }
+  };
   const journey = async () => {
     await page.addInitScript(installPolicyKeyDiagnostics);
     await page.goto(server.url, { waitUntil: "load" });
@@ -730,23 +756,29 @@ async function capturePolicyPersistence(browser, server) {
       const sequence = policyKeyDiagnostics.length + 1;
       const stamp = new Date().toISOString().replaceAll(":", "-");
       const screenshot = `mygo-policy-key-${String(sequence).padStart(2, "0")}-${stage}-${stamp}.png`;
-      const state = await readPolicyInteraction();
       const record = {
         sequence,
         step,
         key,
         stage,
         capturedAt: new Date().toISOString(),
-        state,
         screenshot,
       };
-      await page.screenshot({ path: path.join(evidence, screenshot) });
-      record.screenshotCompletedAt = new Date().toISOString();
+      try {
+        record.state = await readPolicyInteraction();
+      } catch (error) {
+        record.stateError = String(error);
+        reportPolicyDiagnosticFailure(step, key, `${stage} state read`, error);
+      }
+      try {
+        await page.screenshot({ path: path.join(evidence, screenshot) });
+        record.screenshotCompletedAt = new Date().toISOString();
+      } catch (error) {
+        record.screenshotError = String(error);
+        reportPolicyDiagnosticFailure(step, key, `${stage} screenshot`, error);
+      }
       policyKeyDiagnostics.push(record);
-      await writeFile(
-        path.join(evidence, "mygo-policy-key-diagnostics.json"),
-        JSON.stringify(policyKeyDiagnostics, null, 2),
-      );
+      await persistPolicyKeyDiagnostics();
     };
     const pressPolicyKey = async (step, key) => {
       await capturePolicyKeyState(step, key, "before");
@@ -813,13 +845,21 @@ async function capturePolicyPersistence(browser, server) {
     await page.screenshot({ path: path.join(evidence, "mygo-policy-saved.png") });
   };
   await journey().catch(async (error) => {
-    await page.screenshot({ path: path.join(evidence, "mygo-policy-failure.png") }).catch(() => {});
-    await writeFile(
-      path.join(evidence, "mygo-policy-key-diagnostics.json"),
-      JSON.stringify({ error: String(error), snapshots: policyKeyDiagnostics }, null, 2),
-    ).catch(() => {});
+    try {
+      await page.screenshot({ path: path.join(evidence, "mygo-policy-failure.png") });
+    } catch (diagnosticError) {
+      reportPolicyDiagnosticFailure("policy journey", "", "failure screenshot", diagnosticError);
+    }
+    await persistPolicyKeyDiagnostics(error);
     throw error;
   }).finally(() => page.close());
+  await persistPolicyKeyDiagnostics();
+  if (policyDiagnosticFailures.length > 0) {
+    console.warn(
+      "MyGo policy journey passed with incomplete diagnostics:",
+      JSON.stringify(policyDiagnosticFailures),
+    );
+  }
   await stop(server.child);
   const restarted = await startServer("mygo-policy-restart", path.join(root, "mygo/build/bin/modkeeper-server"), server.home);
   const reopened = await browser.newPage();
