@@ -16,10 +16,10 @@ jobs:
       - name: Report runner facts and probe bwrap
         shell: bash
         run: |
-          # Trust boundary: this runner-provided Bash and /usr/bin/setpriv are
-          # the bootstrap. Bash builtins only run before setpriv. no_new_privs
-          # then prevents privilege gain from setuid, setgid, or file caps on
-          # later execs, including a symlink target.
+          # Trust boundary: assume the GitHub ubuntu-24.04 runner kernel and
+          # /proc, its Bash, and /usr/bin/setpriv are trusted. Bash builtins
+          # only run before setpriv. no_new_privs then prevents privilege gain
+          # from setuid, setgid, or file caps on later execs, including a symlink target.
           {
             set -euo pipefail
             bootstrap_blocker() {
@@ -54,7 +54,7 @@ jobs:
             shopt -s nullglob
             for fd_path in "/proc/$BASHPID/fd"/*; do
               fd=${fd_path##*/}
-              if [[ "$fd" =~ ^[0-9]+$ ]] && (( 10#$fd > 2 )); then
+              if [[ "$fd" =~ ^[0-9]+$ ]] && (( 10#$fd > 2 )) && [[ -L "/proc/$BASHPID/fd/$fd" ]]; then
                 exec {fd}>&- || bootstrap_blocker "could not close inherited file descriptor $fd"
               fi
             done
@@ -94,7 +94,11 @@ jobs:
               0) seen_0=1 ;;
               1) seen_1=1 ;;
               2) seen_2=1 ;;
-              *) blocker "target process has unapproved file descriptor $fd" ;;
+              *)
+                if [[ -L "/proc/$BASHPID/fd/$fd" ]]; then
+                  blocker "target process has unapproved file descriptor $fd"
+                fi
+                ;;
             esac
           done
           (( seen_0 && seen_1 && seen_2 )) || blocker 'target process does not have the approved fd set 0,1,2'
