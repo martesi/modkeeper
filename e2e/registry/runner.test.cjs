@@ -533,6 +533,7 @@ test("policy key diagnostics capture distinct targets and final prevention", asy
   const event = {
     key: "Home",
     code: "Home",
+    timeStamp: 12.5,
     isTrusted: true,
     target,
     defaultPrevented: false,
@@ -546,6 +547,8 @@ test("policy key diagnostics capture distinct targets and final prevention", asy
   assert.equal(recorded.target.id, "mygo-surface-input");
   assert.equal(recorded.active.id, "another-input");
   assert.equal(recorded.defaultPrevented, true);
+  assert.match(recorded.timestamp, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(recorded.timeStamp, 12.5);
   assert.equal(recorded.target.tag, second.target.tag);
   assert.equal(recorded.target.id, second.target.id);
   assert.notEqual(recorded.target.nodeId, second.target.nodeId);

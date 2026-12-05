@@ -680,6 +680,7 @@ async function capturePolicyPersistence(browser, server) {
   }
   const page = await browser.newPage();
   await page.setViewportSize({ width: 1200, height: 800 });
+  const policyKeyDiagnostics = [];
   const journey = async () => {
     await page.addInitScript(installPolicyKeyDiagnostics);
     await page.goto(server.url, { waitUntil: "load" });
@@ -710,7 +711,6 @@ async function capturePolicyPersistence(browser, server) {
       "copy-first",
       "policy journey must start from the seeded legacy deployment method",
     );
-    const policyKeys = [];
     const readPolicyInteraction = () => page.evaluate(() => {
       const trace = window.__modkeeperJourneyTrace ?? {};
       const active = document.activeElement;
@@ -726,16 +726,32 @@ async function capturePolicyPersistence(browser, server) {
         keyEvents: (window.__policyKeyEvents ?? []).slice(-24),
       };
     });
-    const pressPolicyKey = async (step, key) => {
-      await page.keyboard.press(key);
-      const observed = await readPolicyInteraction();
-      policyKeys.push({
+    const capturePolicyKeyState = async (step, key, stage) => {
+      const sequence = policyKeyDiagnostics.length + 1;
+      const stamp = new Date().toISOString().replaceAll(":", "-");
+      const screenshot = `mygo-policy-key-${String(sequence).padStart(2, "0")}-${stage}-${stamp}.png`;
+      const state = await readPolicyInteraction();
+      const record = {
+        sequence,
         step,
         key,
-        ...observed,
-        keyEvents: observed.keyEvents.slice(-4),
-      });
-      if (policyKeys.length > 8) policyKeys.shift();
+        stage,
+        capturedAt: new Date().toISOString(),
+        state,
+        screenshot,
+      };
+      await page.screenshot({ path: path.join(evidence, screenshot) });
+      record.screenshotCompletedAt = new Date().toISOString();
+      policyKeyDiagnostics.push(record);
+      await writeFile(
+        path.join(evidence, "mygo-policy-key-diagnostics.json"),
+        JSON.stringify(policyKeyDiagnostics, null, 2),
+      );
+    };
+    const pressPolicyKey = async (step, key) => {
+      await capturePolicyKeyState(step, key, "before");
+      await page.keyboard.press(key);
+      await capturePolicyKeyState(step, key, "after");
     };
     const waitForPolicyDraft = async (field, value, label) => {
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -747,7 +763,7 @@ async function capturePolicyPersistence(browser, server) {
       const diagnostic = JSON.stringify({
         expected: { [field]: value },
         current,
-        recentSteps: policyKeys,
+        keySnapshots: policyKeyDiagnostics,
       });
       throw new Error(
         `Timed out waiting for ${label}; policy keyboard diagnostics=${diagnostic}`,
@@ -798,6 +814,10 @@ async function capturePolicyPersistence(browser, server) {
   };
   await journey().catch(async (error) => {
     await page.screenshot({ path: path.join(evidence, "mygo-policy-failure.png") }).catch(() => {});
+    await writeFile(
+      path.join(evidence, "mygo-policy-key-diagnostics.json"),
+      JSON.stringify({ error: String(error), snapshots: policyKeyDiagnostics }, null, 2),
+    ).catch(() => {});
     throw error;
   }).finally(() => page.close());
   await stop(server.child);
@@ -860,6 +880,8 @@ function installPolicyKeyDiagnostics(targetWindow = window, documentRef = docume
     const entry = {
       key: event.key,
       code: event.code,
+      timestamp: new Date().toISOString(),
+      timeStamp: event.timeStamp,
       trusted: event.isTrusted,
       target: descriptor(event.target),
       active: descriptor(documentRef.activeElement),
