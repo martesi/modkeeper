@@ -339,9 +339,9 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 		t.Fatalf("Manage activation wrapper failed: %v", err)
 	}
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", beta.ID, 2)
-	if !tester.HasText("Activated") {
-		t.Fatalf("Manage did not show the activated library: %q", tester.Texts())
-	}
+	// The completion observer runs after Invalidate, but the tester still needs
+	// to render the new session snapshot before the active-state label changes.
+	waitForRootText(t, tester, "Activated")
 
 	if err := tester.Click("Alpha"); err != nil {
 		t.Fatal(err)
