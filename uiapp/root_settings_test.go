@@ -129,6 +129,18 @@ func rootSettingsSaveChangesRegistryWarningBehaviorChild(t *testing.T, root stri
 	if err := tester.Click("Registry"); err != nil {
 		t.Fatal(err)
 	}
+	installReadyBy := time.Now().Add(2 * time.Second)
+	for {
+		tester.Frame()
+		button, found := tester.AccessByRole(ui.RoleButton, "Install 9.0.0")
+		if found && !button.Disabled {
+			break
+		}
+		if time.Now().After(installReadyBy) {
+			t.Fatalf("Registry install button did not become enabled: found=%t disabled=%t texts=%q", found, button.Disabled, tester.Texts())
+		}
+		runtime.Gosched()
+	}
 	if err := tester.Click("Install 9.0.0"); err != nil {
 		t.Fatal(err)
 	}
