@@ -16,6 +16,7 @@ const {
   pickerTarget,
   observeSearch,
   waitForInitialSearchError,
+  activeLibrarySummary,
   installPolicyKeyDiagnostics,
   validateSandbox,
   waitFor,
@@ -413,6 +414,45 @@ test("trace-driven MyGo input targets the center of actual canvas bounds", async
     x: 31, y: 67, width: 92, height: 28,
   });
   assert.deepEqual(point, [77, 81]);
+});
+
+test("policy workspace lookup selects one flat summary for the active library", () => {
+  const active = {
+    id: "active",
+    targetRuntime: "linux",
+    deploymentMethod: "copy",
+  };
+  const workspace = {
+    activeLibraryId: "active",
+    libraries: [
+      { path: "/unreadable" },
+      { id: "other", targetRuntime: "windows", deploymentMethod: "link" },
+      active,
+    ],
+  };
+  assert.equal(activeLibrarySummary(workspace, "unit test"), active);
+  assert.throws(
+    () =>
+      activeLibrarySummary(
+        {
+          activeLibraryId: "active",
+          libraries: [{ summary: { id: "active" } }],
+        },
+        "nested-only response",
+      ),
+    /expected exactly one flat summary/,
+  );
+  assert.throws(
+    () =>
+      activeLibrarySummary(
+        {
+          activeLibraryId: "active",
+          libraries: [active, { ...active }],
+        },
+        "duplicate response",
+      ),
+    /expected exactly one flat summary/,
+  );
 });
 
 test("policy key diagnostics capture distinct targets and final prevention", async () => {

@@ -196,6 +196,20 @@ async function command(base, name, input) {
   return reply.result;
 }
 
+function activeLibrarySummary(workspace, phase) {
+  const activeId = workspace?.activeLibraryId;
+  assert.equal(typeof activeId, "string", `${phase}: workspace has no active library ID`);
+  assert.ok(activeId, `${phase}: active library ID is empty`);
+  assert.ok(Array.isArray(workspace?.libraries), `${phase}: workspace has no library list`);
+  const matches = workspace.libraries.filter((entry) => entry?.id === activeId);
+  assert.equal(
+    matches.length,
+    1,
+    `${phase}: expected exactly one flat summary for active library ${activeId}`,
+  );
+  return matches[0];
+}
+
 async function seed(base, fixtureURL) {
   const game = path.join(root, "game");
   await mkdir(path.join(game, "SPT/user/sptRegistry"), { recursive: true });
@@ -624,14 +638,34 @@ async function captureManagePicker(browser, server) {
     await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-created.png") });
     console.log("MyGo Manage: pointer/keyboard picker used HomeDirectory/ListDirectory and created a disposable library");
   } catch (error) {
-    console.error("MyGo Manage picker diagnostics:", {
-      commands: commands.filter((entry) => entry.name === "CreateLibrary"),
+    const diagnostics = await page.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      const rect = canvas?.getBoundingClientRect();
+      const trace = window.__modkeeperJourneyTrace ?? null;
+      return {
+        trace,
+        focusedTraceEntries: Object.entries(trace ?? {}).filter(([, value]) => value?.focused === true),
+        canvas: rect ? {
+          x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+          backingWidth: canvas.width, backingHeight: canvas.height,
+        } : null,
+        activeElement: document.activeElement?.tagName ?? null,
+      };
+    }).catch((cause) => ({ error: String(cause) }));
+    const details = {
+      expectedHome: server.home,
+      expectedGamePath: server.pickerGame,
+      directoryCommands: commands.filter((entry) => entry.name === "HomeDirectory" || entry.name === "ListDirectory"),
+      createCommands: commands.filter((entry) => entry.name === "CreateLibrary"),
       createResponses: await Promise.all(createResponses),
       state: await traceValue(page, "manage.state").catch((cause) => ({ error: String(cause) })),
       selectTarget: await traceValue(page, "manage.select-directory").catch((cause) => ({ error: String(cause) })),
       gameTarget: await traceValue(page, "manage.directory.picker-game").catch((cause) => ({ error: String(cause) })),
+      ui: diagnostics,
       workspace: await command(server.url, "GetLibraryWorkspace", null).catch((cause) => ({ error: String(cause) })),
-    });
+    };
+    await writeFile(path.join(evidence, "mygo-manage-picker-diagnostics.json"), JSON.stringify(details, null, 2)).catch(() => {});
+    console.error("MyGo Manage picker diagnostics:", details);
     await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-failure.png") }).catch(() => {});
     throw error;
   } finally {
@@ -757,9 +791,9 @@ async function capturePolicyPersistence(browser, server) {
       return current?.targetRuntime === "linux" && current?.deploymentMethod === "copy";
     }, "eligible Linux deployment policy save");
     const workspace = await command(server.url, "GetLibraryWorkspace", null);
-    const saved = activeLibrary(workspace);
-    assert.equal(saved?.targetRuntime, "linux");
-    assert.equal(saved?.deploymentMethod, "copy");
+    const saved = activeLibrarySummary(workspace, "after policy save");
+    assert.equal(saved.targetRuntime, "linux");
+    assert.equal(saved.deploymentMethod, "copy");
     await page.screenshot({ path: path.join(evidence, "mygo-policy-saved.png") });
   };
   await journey().catch(async (error) => {
@@ -779,9 +813,9 @@ async function capturePolicyPersistence(browser, server) {
       return policy?.targetRuntime === "linux" && policy?.deploymentMethod === "copy";
     }, "deployment policy UI after server restart");
     const workspace = await command(restarted.url, "GetLibraryWorkspace", null);
-    const saved = activeLibrary(workspace);
-    assert.equal(saved?.targetRuntime, "linux");
-    assert.equal(saved?.deploymentMethod, "copy");
+    const saved = activeLibrarySummary(workspace, "after server restart");
+    assert.equal(saved.targetRuntime, "linux");
+    assert.equal(saved.deploymentMethod, "copy");
     await reopened.screenshot({ path: path.join(evidence, "mygo-policy-reopened.png") });
   };
   await verify().catch(async (error) => {
@@ -1105,6 +1139,7 @@ module.exports = {
   observeSearch,
   installSearchObserver,
   waitForInitialSearchError,
+  activeLibrarySummary,
   installPolicyKeyDiagnostics,
   validateSandbox,
   waitFor,

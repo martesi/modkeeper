@@ -1,10 +1,12 @@
 # Library parity comparison
 
 Run from the issue worktree after committing the revision under test. The
-runner checks that `HEAD`, navigation checkpoint `de0bef4`, and Wails reference
-`afe5897` exist as commit objects, then builds archived source in a disposable
-scratch tree. It does not build in the caller checkout or install browser
-packages there. Worktree edits and untracked files are not included. It creates
+runner compares the current revision with the published issue #40 migration
+snapshot `e58ae641d0fdf1417c87747313f1e8f27a97b407` and the Wails reference
+`afe5897`. It verifies that these commit objects exist, then builds archived
+source in a disposable scratch tree. It does not build in the caller checkout
+or install browser packages there. Worktree edits and untracked files are not
+included. It creates
 75 distinct archives, including one with a
 long name, installs them through the real MyGo server, and checks that all
 three servers read the same library. It also creates a separate active empty
