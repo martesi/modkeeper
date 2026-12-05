@@ -41,8 +41,8 @@ if [ "$before_root_blob" != 95622026cba1b4b2477c5a064155a18e61d8c4ee ]; then
 fi
 {
   printf 'current '; git -C "$repo" rev-parse HEAD
-  printf 'pre-fix Palette source de0bef4:uiapp/palette.go blob %s\n' "$before_palette_blob"
-  printf 'pre-fix root source de0bef4:uiapp/root.go blob %s\n' "$before_root_blob"
+  printf 'pre-fix Palette source blob %s\n' "$before_palette_blob"
+  printf 'pre-fix root source blob %s\n' "$before_root_blob"
   printf 'baseline app and dependency tree '; git -C "$repo" rev-parse HEAD
   printf 'wails '; git -C "$repo" rev-parse afe5897
 } > "$output/revisions.txt"

@@ -342,6 +342,9 @@ func TestForgeDownloadRunsRealHooksAndCompletesTask(t *testing.T) {
 	if !accepted.Accepted {
 		t.Fatalf("accepted: %+v", accepted)
 	}
+	if accepted.Cancellable == nil || *accepted.Cancellable {
+		t.Fatal("Forge download receipt advertised cancellation")
+	}
 	app.Library.Wait()
 
 	if len(sink.workspaces) != 1 {
@@ -379,6 +382,9 @@ func TestForgeDownloadRunsRealHooksAndCompletesTask(t *testing.T) {
 
 	sawForgeStage := false
 	for _, progress := range sink.progress {
+		if progress.Cancellable == nil || *progress.Cancellable {
+			t.Fatalf("Forge progress capability = %v, want explicit false", progress.Cancellable)
+		}
 		if progress.Stage == models.TaskStageInstallArchiveStage {
 			t.Fatal("Forge install emitted a generic archive stage")
 		}

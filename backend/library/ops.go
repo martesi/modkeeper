@@ -81,14 +81,15 @@ func (s *Service) admitOnce(taskID, libraryID string, op models.TaskOperation, r
 		return nil, nil, models.Fail(models.LibraryBusy)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	cursor, err := s.Registry.AdmitTask(taskID, libraryID, cancel, op != models.TaskOperationCacheRebuild)
+	cancellable := op != models.TaskOperationCacheRebuild
+	cursor, err := s.Registry.AdmitTask(taskID, libraryID, cancel, cancellable)
 	if err != nil {
 		s.modWrites.Unlock()
 		s.libraryMu.RUnlock()
 		cancel()
 		return nil, nil, err
 	}
-	receipt := models.OperationAccepted{Accepted: true, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: clientAttemptID}
+	receipt := models.OperationAccepted{Accepted: true, Cancellable: &cancellable, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: clientAttemptID}
 	e := task_progress.NewWithReceipt(taskID, libraryID, op, s.sendProgress, receipt)
 	if err := e.StartAfterAdmission(nil); err != nil {
 		s.Registry.FinishTaskID(taskID)

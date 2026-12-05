@@ -1,0 +1,46 @@
+package screens
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp"
+)
+
+type archiveInstaller interface {
+	InstallModArchives(models.InstallModArchivesInput) (*models.OperationAccepted, error)
+}
+
+// InstallArchivesWithAdmission registers an archive task before dispatch and
+// adopts the server receipt so progress belongs to this UI session.
+func InstallArchivesWithAdmission(state *uiapp.SessionState, backend archiveInstaller, input models.InstallModArchivesInput) error {
+	attempt, err := state.BeginTask(input.TaskID, input.LibraryID, models.TaskOperationInstall)
+	if err != nil {
+		return err
+	}
+	input.ClientAttemptID = attempt.ClientAttemptID
+	receipt, err := backend.InstallModArchives(input)
+	if err != nil {
+		var coded *models.Error
+		if errors.As(err, &coded) {
+			if coded.Code == models.ClientAttemptConflict {
+				state.MarkTaskAttemptUnknown(attempt.ClientAttemptID)
+			} else {
+				state.ForgetTaskAttempt(attempt.ClientAttemptID)
+			}
+		} else {
+			state.MarkTaskAttemptUnknown(attempt.ClientAttemptID)
+		}
+		return err
+	}
+	if receipt == nil || !receipt.Accepted {
+		state.ForgetTaskAttempt(attempt.ClientAttemptID)
+		return fmt.Errorf("backend did not accept archive install")
+	}
+	if !state.AdoptReceipt(attempt.ClientAttemptID, *receipt) {
+		state.MarkTaskAttemptUnknown(attempt.ClientAttemptID)
+		return fmt.Errorf("backend returned an invalid archive install receipt")
+	}
+	return nil
+}

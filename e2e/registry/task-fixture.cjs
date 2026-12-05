@@ -48,6 +48,7 @@ class TaskEventFixture {
     this.publish("progress", TaskStage.Progress, 42, null);
     return {
       accepted: true,
+      cancellable: true,
       executionId: this.task.executionId,
       admissionCursor,
       serverEpoch: this.epoch,
@@ -95,6 +96,7 @@ class TaskEventFixture {
         libraryId: this.task.libraryId,
         clientAttemptId: this.task.clientAttemptId,
         executionId: this.task.executionId,
+        cancellable: true,
         admissionCursor: this.admissionCursor,
         serverEpoch: this.epoch,
         operation: "sync",

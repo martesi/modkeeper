@@ -18,6 +18,7 @@ type LibraryWorkspace struct {
 }
 type OperationAccepted struct {
 	Accepted        bool   `json:"accepted"`
+	Cancellable     *bool  `json:"cancellable,omitempty"` // nil means the server did not report this capability.
 	ExecutionID     string `json:"executionId"`
 	AdmissionCursor uint64 `json:"admissionCursor"`
 	ServerEpoch     string `json:"serverEpoch"`

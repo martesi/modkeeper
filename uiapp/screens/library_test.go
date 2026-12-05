@@ -638,7 +638,7 @@ func TestLibraryMutationDoesNotHoldFrameStateLockDuringBackendCall(t *testing.T)
 	state := NewLibraryState()
 	entered, release := make(chan struct{}), make(chan struct{})
 	go func() {
-		asyncLibraryMutation(nil, state, func() error {
+		asyncLibraryMutation(nil, state, "test", func() error {
 			close(entered)
 			<-release
 			return errors.New("expected backend failure")

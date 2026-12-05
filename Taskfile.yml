@@ -43,9 +43,36 @@ tasks:
       - mkdir -p build/bin
       - CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/bin/modkeeper-server-e2e .
 
+  build:native-e2e:
+    desc: Builds the desktop app and matching MyGo native automation CLI for E2E
+    cmds:
+      - mkdir -p build/bin
+      - go build -trimpath -tags e2e -o build/bin/modkeeper-native-e2e .
+      - go build -trimpath -o build/bin/mygo-automation github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
+
+  test:native-e2e:
+    desc: Runs the built desktop shell journey on a private Xvfb display
+    deps:
+      - build:native-e2e
+    env:
+      MODKEEPER_NATIVE_E2E_BINARY: '{{.ROOT_DIR}}/build/bin/modkeeper-native-e2e'
+      MYGO_AUTOMATION_BINARY: '{{.ROOT_DIR}}/build/bin/mygo-automation'
+    cmds:
+      - |
+        set -eu
+        short_tmp="$(mktemp -d /tmp/mkn.XXXXXX)"
+        trap 'rm -rf -- "$short_tmp"' EXIT
+        export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
+        xvfb-run -a env -u WAYLAND_DISPLAY GDK_BACKEND=x11 MODKEEPER_NATIVE_E2E_ISOLATED_XVFB=1 go test -count=1 -v ./e2e/native
+
   test:
     cmds:
       - go test ./...
+
+  test:headless-sync-e2e:
+    desc: Runs headless real-service Sync, archive-drop, Forge, and Registry journeys
+    cmds:
+      - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopRootRegistryInstallsForgeVersion|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestProductionRootSync(PathWithin|JournalFixtures)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle)$'
 
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium

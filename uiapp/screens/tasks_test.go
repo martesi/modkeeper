@@ -136,20 +136,136 @@ func TestTaskCenterRendersAndPersistsAllowlistedSyncCause(t *testing.T) {
 	}
 }
 
-func TestCancellableTaskReflectsBackendTaskCapability(t *testing.T) {
+func TestTaskCenterUsesAcceptedTaskCancellationCapability(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		operation         models.TaskOperation
+		progressOperation models.TaskOperation
+		stage             models.TaskProgressStage
+		label             string
+		cancellable       bool
+		wantCancel        bool
+	}{
+		{name: "forge install", operation: models.TaskOperationInstall, progressOperation: models.TaskOperationForgeInstall, stage: models.TaskStageForgeDownload, label: "install · forge_download"},
+		{name: "sync", operation: models.TaskOperationSync, progressOperation: models.TaskOperationSync, stage: models.TaskStageSyncDeploy, label: "sync · sync_deploy", cancellable: true, wantCancel: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cancellable := tc.cancellable
+			bus := uiapp.NewEventBus()
+			state := bus.SessionState()
+			attempt, err := state.BeginTask("task-1", "library-1", tc.operation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !state.AdoptReceipt(attempt.ClientAttemptID, models.OperationAccepted{
+				Accepted: true, ExecutionID: "execution-1", Cancellable: &cancellable,
+			}) {
+				t.Fatal("accepted task receipt was not adopted")
+			}
+			if err := bus.PublishProgress(models.TaskProgressEvent{
+				TaskID: "task-1", LibraryID: "library-1", Operation: tc.progressOperation,
+				ClientAttemptID: attempt.ClientAttemptID, Sequence: 1, Kind: models.TaskProgressStarted,
+				Stage: tc.stage,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			center, err := NewTaskCenter(bus, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tester := ui.NewTester(center.View, 700, 600)
+			if !tester.HasText(tc.label) {
+				t.Fatalf("operation label was not preserved: %q", tester.Texts())
+			}
+			if got := tester.HasText("Cancel task-1"); got != tc.wantCancel {
+				t.Fatalf("Cancel visible = %v, want %v; texts=%q", got, tc.wantCancel, tester.Texts())
+			}
+		})
+	}
+}
+
+func TestCancellableTaskRequiresKnownBackendCapability(t *testing.T) {
 	tests := []struct {
 		name string
 		task uiapp.TaskAttempt
 		want bool
 	}{
-		{name: "sync", task: uiapp.TaskAttempt{Operation: models.TaskOperationSync, Stage: models.TaskStageSyncDeploy}, want: true},
-		{name: "cache rebuild", task: uiapp.TaskAttempt{Operation: models.TaskOperationCacheRebuild, Stage: models.TaskStageCacheScan}},
-		{name: "forge download", task: uiapp.TaskAttempt{Operation: models.TaskOperationForgeInstall, Stage: models.TaskStageForgeDownload}},
+		{name: "cancellable", task: uiapp.TaskAttempt{CancellationKnown: true, Cancellable: true, Stage: models.TaskStageSyncDeploy}, want: true},
+		{name: "non-cancellable", task: uiapp.TaskAttempt{CancellationKnown: true, Cancellable: false, Stage: models.TaskStageForgeDownload}},
+		{name: "unknown is not cancellable", task: uiapp.TaskAttempt{Stage: models.TaskStageSyncDeploy}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := cancellableTask(tc.task); got != tc.want {
 				t.Fatalf("cancellableTask(%+v) = %v, want %v", tc.task, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTaskCenterProgressBeforeReceiptUsesAuthoritativeCapability(t *testing.T) {
+	bus := uiapp.NewEventBus()
+	attempt, err := bus.SessionState().BeginTask("early-progress", "library-1", models.TaskOperationSync)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancellable := true
+	if err := bus.PublishProgress(models.TaskProgressEvent{
+		TaskID: attempt.TaskID, LibraryID: attempt.LibraryID, Operation: models.TaskOperationSync,
+		ClientAttemptID: attempt.ClientAttemptID, ExecutionID: "early-execution",
+		Cancellable: &cancellable,
+		Sequence:    1, Kind: models.TaskProgressStarted, Stage: models.TaskStageSyncDeploy,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	center, err := NewTaskCenter(bus, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tester := ui.NewTester(center.View, 700, 600)
+	if !tester.HasText("Cancel early-progress") {
+		t.Fatal("authoritative progress capability was not available before its accepted receipt")
+	}
+	if !bus.SessionState().AdoptReceipt(attempt.ClientAttemptID, models.OperationAccepted{
+		Accepted: true, ExecutionID: "early-execution",
+	}) {
+		t.Fatal("legacy accepted receipt was not adopted")
+	}
+	tester.Frame()
+	if !tester.HasText("Cancel early-progress") {
+		t.Fatalf("receipt without capability erased known progress capability: %q", tester.Texts())
+	}
+}
+
+func TestTaskCenterUsesKnownProgressCapabilityAcrossClients(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		capability *bool
+		operation  models.TaskOperation
+		stage      models.TaskProgressStage
+		wantCancel bool
+	}{
+		{name: "new backend capability", capability: ptr(true), operation: models.TaskOperationSync, stage: models.TaskStageSyncDeploy, wantCancel: true},
+		{name: "legacy progress capability unknown", operation: models.TaskOperationSync, stage: models.TaskStageSyncDeploy},
+		{name: "forge capability explicitly false", capability: ptr(false), operation: models.TaskOperationForgeInstall, stage: models.TaskStageForgeDownload},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := uiapp.NewEventBus()
+			if err := bus.PublishProgress(models.TaskProgressEvent{
+				TaskID: "remote-task", LibraryID: "library-1", ClientAttemptID: "other-client-attempt",
+				ExecutionID: "remote-execution", Operation: tc.operation,
+				Cancellable: tc.capability, Sequence: 1, Kind: models.TaskProgressStarted,
+				Stage: tc.stage,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			center, err := NewTaskCenter(bus, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tester := ui.NewTester(center.View, 700, 600)
+			if got := tester.HasText("Cancel remote-task"); got != tc.wantCancel {
+				t.Fatalf("cross-client Cancel visible = %v, want %v; texts=%q", got, tc.wantCancel, tester.Texts())
 			}
 		})
 	}

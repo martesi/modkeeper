@@ -169,6 +169,9 @@ jobs:
         # Other CI journeys keep the e2e shell's normal runtime library path.
         run: nix develop .#e2e -c bash -c 'LD_LIBRARY_PATH="$MYGO_HEADLESS_TEST_LD_LIBRARY_PATH" go test ./...'
 
+      - name: Headless real-service Sync, archive-drop, and Forge journeys (Linux)
+        run: nix develop .#e2e -c task test:headless-sync-e2e
+
       - name: Registry journey trace WASM test
         run: |
           nix develop .#default -c bash -c '
@@ -200,6 +203,9 @@ jobs:
             CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/ci/modkeeper-server-e2e .
             GOOS=js GOARCH=wasm go build -trimpath -o build/ci/modkeeper.wasm ./cmd/modkeeper-web
           '
+
+      - name: Native-window shell journey (Linux/Xvfb)
+        run: nix develop .#e2e -c task test:native-e2e
 
       - name: Sandboxed Chromium browser shell journey (Linux)
         run: |

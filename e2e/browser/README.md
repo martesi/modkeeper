@@ -65,10 +65,12 @@ narrow views in light and dark themes. It checks the Wails result through the
 DOM and exercises the canvas with pointer and keyboard input. Canvas text and
 layout cannot be asserted from its DOM: **inspect the matching screenshot
 triplets** and check the reported failures before concluding parity. The MyGo
-baseline is intentionally pre-fix, so a failure there is baseline evidence, not
-a reason to claim the current build passed. The test does not establish native
-window or screen-reader behavior. Screenshots remain in the selected output
-directory; the runner deletes its disposable builds, browser profile and data.
+baseline is the published issue #40 migration snapshot; it is compared with the
+current issue #41 tree and the Wails reference. A baseline failure is reported
+separately and is not evidence that the current build passed. The test does not
+establish native window or screen-reader behavior. Screenshots remain in the
+selected output directory; the runner deletes its disposable builds, browser
+profile and data.
 
 The current MyGo build enables a browser-runner-only trace. For the pointer
 result check, it waits for search focus and one matching mod, refreshes the

@@ -22,7 +22,7 @@ git -C "$repo" archive HEAD | tar -x -C "$root/mygo"
 git -C "$repo" archive afe5897 | tar -x -C "$root/wails"
 printf 'MyGo revision: %s\nWails revision: %s\nEvidence: %s\n' \
   "$(git -C "$repo" rev-parse HEAD)" "$(git -C "$repo" rev-parse afe5897)" "$results"
-node --test "$root/mygo/e2e/registry/runner.test.cjs" "$root/mygo/e2e/registry/task-fixture.test.cjs" "$root/mygo/e2e/registry/task-proxy.test.cjs"
+node --test "$root/mygo/e2e/registry/runner.test.cjs" "$root/mygo/e2e/registry/fetch-observer.test.cjs" "$root/mygo/e2e/registry/task-fixture.test.cjs" "$root/mygo/e2e/registry/task-proxy.test.cjs"
 
 (
   cd "$root/mygo"
