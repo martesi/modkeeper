@@ -84,6 +84,16 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	if libraryRoot == "" {
 		t.Fatalf("active library %q has no root in workspace %+v", libraryID, workspace.Libraries)
 	}
+	var sourcePath string
+	for _, mod := range workspace.ModsByLibraryID[libraryID] {
+		if mod.Name == "process-restart" && mod.InstalledPath != nil {
+			sourcePath = filepath.Join(*mod.InstalledPath, "SPT", "user", "mods", "process-restart", "content.txt")
+			break
+		}
+	}
+	if sourcePath == "" {
+		t.Fatalf("installed test mod has no source path in workspace: %+v", workspace.ModsByLibraryID[libraryID])
+	}
 	hookDir := filepath.Join(root, "sync-hook")
 	if err := os.MkdirAll(hookDir, 0700); err != nil {
 		t.Fatal(err)
@@ -132,8 +142,7 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 	if contents, err := os.ReadFile(deployed); err != nil || string(contents) != "test archive" {
 		t.Fatalf("recovered deployed bytes = %q, %v", contents, err)
 	}
-	source := filepath.Join(libraryRoot, "mods", "process-restart", "content.txt")
-	if contents, err := os.ReadFile(source); err != nil || string(contents) != "test archive" {
+	if contents, err := os.ReadFile(sourcePath); err != nil || string(contents) != "test archive" {
 		t.Fatalf("library source bytes = %q, %v", contents, err)
 	}
 	if contents, err := os.ReadFile(unrelatedSentinel); err != nil || string(contents) != "leave this deployment alone" {
