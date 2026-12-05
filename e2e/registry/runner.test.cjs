@@ -415,7 +415,7 @@ test("trace-driven MyGo input targets the center of actual canvas bounds", async
   assert.deepEqual(point, [77, 81]);
 });
 
-test("policy key diagnostics capture target identity and final prevention", async () => {
+test("policy key diagnostics capture distinct targets and final prevention", async () => {
   let onKeyDown;
   let useCapture;
   const target = {
@@ -424,6 +424,7 @@ test("policy key diagnostics capture target identity and final prevention", asyn
     className: "surface-input",
     getAttribute: (name) => ({ role: "textbox", name: "", type: "text" })[name] ?? null,
   };
+  const sameTagTarget = { ...target };
   const active = { ...target, id: "another-input" };
   const fakeWindow = {
     addEventListener: (name, listener, capture) => {
@@ -444,12 +445,16 @@ test("policy key diagnostics capture target identity and final prevention", asyn
   };
   onKeyDown(event);
   event.defaultPrevented = true;
-  await Promise.resolve();
+  onKeyDown({ ...event, target: sameTagTarget, defaultPrevented: false });
+  await new Promise((resolve) => setTimeout(resolve, 0));
 
-  const [recorded] = fakeWindow.__policyKeyEvents;
+  const [recorded, second] = fakeWindow.__policyKeyEvents;
   assert.equal(recorded.target.id, "mygo-surface-input");
   assert.equal(recorded.active.id, "another-input");
   assert.equal(recorded.defaultPrevented, true);
+  assert.equal(recorded.target.tag, second.target.tag);
+  assert.equal(recorded.target.id, second.target.id);
+  assert.notEqual(recorded.target.nodeId, second.target.nodeId);
 });
 
 test("waitFor awaits asynchronous false-then-true predicates", async () => {

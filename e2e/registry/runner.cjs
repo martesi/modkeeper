@@ -795,18 +795,34 @@ async function capturePolicyPersistence(browser, server) {
 
 function installPolicyKeyDiagnostics(targetWindow = window, documentRef = document) {
   targetWindow.__policyKeyEvents = [];
+  const nodeIds = new WeakMap();
+  let nextNodeId = 1;
+  const defer = (callback) => setTimeout(callback, 0);
   targetWindow.addEventListener("keydown", (event) => {
-    const descriptor = (element) => ({
-      tag: element?.tagName ?? null,
-      id: element?.id ?? "",
-      role: element?.getAttribute?.("role") ?? "",
-      label: element?.getAttribute?.("aria-label")?.slice(0, 120) ?? "",
-      name: element?.getAttribute?.("name")?.slice(0, 120) ?? "",
-      type: element?.getAttribute?.("type")?.slice(0, 40) ?? "",
-      className: typeof element?.className === "string"
-        ? element.className.slice(0, 120)
-        : "",
-    });
+    const descriptor = (element) => {
+      if (
+        !element ||
+        (typeof element !== "object" && typeof element !== "function")
+      )
+        return null;
+      let nodeId = nodeIds.get(element);
+      if (!nodeId) {
+        nodeId = nextNodeId++;
+        nodeIds.set(element, nodeId);
+      }
+      return {
+        nodeId,
+        tag: element.tagName ?? null,
+        id: element.id ?? "",
+        role: element.getAttribute?.("role") ?? "",
+        label: element.getAttribute?.("aria-label")?.slice(0, 120) ?? "",
+        name: element.getAttribute?.("name")?.slice(0, 120) ?? "",
+        type: element.getAttribute?.("type")?.slice(0, 40) ?? "",
+        className: typeof element.className === "string"
+          ? element.className.slice(0, 120)
+          : "",
+      };
+    };
     const events = targetWindow.__policyKeyEvents;
     const entry = {
       key: event.key,
@@ -817,7 +833,7 @@ function installPolicyKeyDiagnostics(targetWindow = window, documentRef = docume
     };
     events.push(entry);
     if (events.length > 32) events.shift();
-    queueMicrotask(() => {
+    defer(() => {
       entry.defaultPrevented = event.defaultPrevented;
     });
   }, true);
