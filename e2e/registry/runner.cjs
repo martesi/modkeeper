@@ -647,29 +647,14 @@ async function capturePolicyPersistence(browser, server) {
   const page = await browser.newPage();
   await page.setViewportSize({ width: 1200, height: 800 });
   const journey = async () => {
-    await page.addInitScript(() => {
-      window.__policyKeyEvents = [];
-      document.addEventListener("keydown", (event) => {
-        const target = event.target;
-        const active = document.activeElement;
-        const events = window.__policyKeyEvents;
-        events.push({
-          key: event.key,
-          code: event.code,
-          trusted: event.isTrusted,
-          defaultPrevented: event.defaultPrevented,
-          target: target?.tagName ?? null,
-          active: active?.tagName ?? null,
-        });
-        if (events.length > 32) events.shift();
-      });
-    });
+    await page.addInitScript(installPolicyKeyDiagnostics);
     await page.goto(server.url, { waitUntil: "load" });
     await page.locator("canvas").waitFor();
     await clickBounds(page, await waitForTrace(page, "library.manage"));
     await waitFor(
       async () => (await traceValue(page, "manage.policy-state"))?.active !== undefined,
-      "deployment policy state trace");
+      "deployment policy state trace",
+    );
     const policy = await traceValue(page, "manage.policy-state");
     assert.equal(
       policy.hostRuntime,
@@ -734,7 +719,19 @@ async function capturePolicyPersistence(browser, server) {
         `Timed out waiting for ${label}; policy keyboard diagnostics=${diagnostic}`,
       );
     };
-    await tabUntilFocused(page, "manage.policy.target-runtime");
+    const focusPolicyControl = async (name) => {
+      for (let attempt = 0; attempt < 60; attempt++) {
+        if ((await traceValue(page, name))?.focused === true) return;
+        await page.keyboard.press("Tab");
+        await page.waitForTimeout(40);
+      }
+      const current = await readPolicyInteraction();
+      const diagnostic = JSON.stringify(current);
+      throw new Error(
+        `Timed out waiting for MyGo focus on ${name}; policy keyboard diagnostics=${diagnostic}`,
+      );
+    };
+    await focusPolicyControl("manage.policy.target-runtime");
     // MyGo's custom select uses ArrowDown to open its popup. Home then moves
     // the highlight to the first available option, regardless of its current
     // value (which may be absent, such as legacy copy-first).
@@ -746,7 +743,7 @@ async function capturePolicyPersistence(browser, server) {
       "linux",
       "target runtime keyboard selection",
     );
-    await tabUntilFocused(page, "manage.policy.deployment-method");
+    await focusPolicyControl("manage.policy.deployment-method");
     await pressPolicyKey("deployment method open", "ArrowDown");
     await pressPolicyKey("deployment method first option", "Home");
     await pressPolicyKey("deployment method choose", "Enter");
@@ -794,6 +791,36 @@ async function capturePolicyPersistence(browser, server) {
   }).finally(() => reopened.close());
   console.log("MyGo Manage policy: eligible Linux UI save and new-server reopen verified without overrides");
   return restarted;
+}
+
+function installPolicyKeyDiagnostics(targetWindow = window, documentRef = document) {
+  targetWindow.__policyKeyEvents = [];
+  targetWindow.addEventListener("keydown", (event) => {
+    const descriptor = (element) => ({
+      tag: element?.tagName ?? null,
+      id: element?.id ?? "",
+      role: element?.getAttribute?.("role") ?? "",
+      label: element?.getAttribute?.("aria-label")?.slice(0, 120) ?? "",
+      name: element?.getAttribute?.("name")?.slice(0, 120) ?? "",
+      type: element?.getAttribute?.("type")?.slice(0, 40) ?? "",
+      className: typeof element?.className === "string"
+        ? element.className.slice(0, 120)
+        : "",
+    });
+    const events = targetWindow.__policyKeyEvents;
+    const entry = {
+      key: event.key,
+      code: event.code,
+      trusted: event.isTrusted,
+      target: descriptor(event.target),
+      active: descriptor(documentRef.activeElement),
+    };
+    events.push(entry);
+    if (events.length > 32) events.shift();
+    queueMicrotask(() => {
+      entry.defaultPrevented = event.defaultPrevented;
+    });
+  }, true);
 }
 
 async function captureSettingsPersistence(browser, base) {
@@ -1063,6 +1090,7 @@ module.exports = {
   observeSearch,
   installSearchObserver,
   waitForInitialSearchError,
+  installPolicyKeyDiagnostics,
   validateSandbox,
   waitFor,
 };

@@ -7,7 +7,19 @@ const { test, after } = require("node:test");
 const root = mkdtempSync(path.join(tmpdir(), "registry-driver-test-"));
 process.env.REGISTRY_ROOT = root;
 process.env.REGISTRY_EVIDENCE = root;
-const { captureMyGo, captureWails, clickBounds, validateSandbox, waitFor, libraryByGameRoot, activeLibrary, pickerTarget, observeSearch, waitForInitialSearchError } = require("./runner.cjs");
+const {
+  captureMyGo,
+  captureWails,
+  clickBounds,
+  libraryByGameRoot,
+  activeLibrary,
+  pickerTarget,
+  observeSearch,
+  waitForInitialSearchError,
+  installPolicyKeyDiagnostics,
+  validateSandbox,
+  waitFor,
+} = require("./runner.cjs");
 after(() => rmSync(root, { recursive: true, force: true }));
 
 function searchPage() {
@@ -401,6 +413,43 @@ test("trace-driven MyGo input targets the center of actual canvas bounds", async
     x: 31, y: 67, width: 92, height: 28,
   });
   assert.deepEqual(point, [77, 81]);
+});
+
+test("policy key diagnostics capture target identity and final prevention", async () => {
+  let onKeyDown;
+  let useCapture;
+  const target = {
+    tagName: "INPUT",
+    id: "mygo-surface-input",
+    className: "surface-input",
+    getAttribute: (name) => ({ role: "textbox", name: "", type: "text" })[name] ?? null,
+  };
+  const active = { ...target, id: "another-input" };
+  const fakeWindow = {
+    addEventListener: (name, listener, capture) => {
+      assert.equal(name, "keydown");
+      onKeyDown = listener;
+      useCapture = capture;
+    },
+  };
+  installPolicyKeyDiagnostics(fakeWindow, { activeElement: active });
+  assert.equal(useCapture, true, "listen in capture phase before propagation can stop");
+
+  const event = {
+    key: "Home",
+    code: "Home",
+    isTrusted: true,
+    target,
+    defaultPrevented: false,
+  };
+  onKeyDown(event);
+  event.defaultPrevented = true;
+  await Promise.resolve();
+
+  const [recorded] = fakeWindow.__policyKeyEvents;
+  assert.equal(recorded.target.id, "mygo-surface-input");
+  assert.equal(recorded.active.id, "another-input");
+  assert.equal(recorded.defaultPrevented, true);
 });
 
 test("waitFor awaits asynchronous false-then-true predicates", async () => {
