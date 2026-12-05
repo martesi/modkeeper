@@ -25,23 +25,102 @@ jobs:
 
       - name: Install root-owned Chromium sandbox helper
         run: |
-          nix develop .#e2e -c bash -c '
+          nix develop .#e2e -c bash -s <<'BASH'
             set -euo pipefail
             helper="$CHROMIUM_SUID_SANDBOX"
-            test -x "$helper"
-            test ! -L /run/wrappers
-            test ! -L /run/wrappers/bin
-            test ! -e /run/wrappers/bin/__chromium-suid-sandbox
-            touch .ci-chromium-sandbox-installed
-            sudo install -d -o root -g root -m 0755 /run/wrappers /run/wrappers/bin
-            sudo install -o root -g root -m 4755 "$helper" /run/wrappers/bin/__chromium-suid-sandbox
-            test "$(stat -c "%U:%G %a" /run/wrappers)" = "root:root 755"
-            test "$(stat -c "%U:%G %a" /run/wrappers/bin)" = "root:root 755"
-            test "$(stat -c "%U:%G %a" /run/wrappers/bin/__chromium-suid-sandbox)" = "root:root 4755"
-          '
+            target=/run/wrappers/bin/__chromium-suid-sandbox
+            state_dir="$(mktemp -d "${RUNNER_TEMP:?}/chromium-sandbox.XXXXXX")"
+            wrappers_created=0
+            bin_created=0
+            helper_identity=
 
-      - name: Verify Chromium launches with its sandbox enabled
-        run: nix develop .#e2e -c chromium --headless --disable-gpu --dump-dom about:blank
+            write_state() {
+              printf 'wrappers_created=%s\nbin_created=%s\nhelper_identity=%s\n' \
+                "$wrappers_created" "$bin_created" "$helper_identity" > "$state_dir/state"
+            }
+
+            cleanup() {
+              local cleanup_status=0
+              if [[ -n "$helper_identity" && ! -L "$target" && -e "$target" ]]; then
+                current_identity="$(sudo stat -c '%d:%i' "$target" 2>/dev/null || true)"
+                if [[ "$current_identity" == "$helper_identity" ]]; then
+                  sudo rm -- "$target" || cleanup_status=$?
+                fi
+              fi
+              if (( bin_created )); then sudo rmdir /run/wrappers/bin 2>/dev/null || true; fi
+              if (( wrappers_created )); then sudo rmdir /run/wrappers 2>/dev/null || true; fi
+              rm -rf -- "$state_dir" || cleanup_status=$?
+              return "$cleanup_status"
+            }
+
+            setup_succeeded=0
+            trap 'if (( ! setup_succeeded )); then cleanup; fi' EXIT
+            write_state
+            test -x "$helper"
+
+            ensure_root_directory() {
+              local path="$1" created_var="$2"
+              if [[ -L "$path" ]]; then
+                echo "Refusing symlink directory: $path" >&2
+                return 1
+              elif [[ -e "$path" ]]; then
+                [[ -d "$path" && "$(stat -c '%U:%G %a' "$path")" == 'root:root 755' ]] || {
+                  echo "Refusing pre-existing directory with unexpected ownership or mode: $path" >&2
+                  return 1
+                }
+              else
+                sudo mkdir -- "$path"
+                printf -v "$created_var" 1
+                write_state
+                sudo chmod 0755 "$path"
+                [[ "$(sudo stat -c '%U:%G %a' "$path")" == 'root:root 755' ]]
+              fi
+            }
+
+            ensure_root_directory /run/wrappers wrappers_created
+            ensure_root_directory /run/wrappers/bin bin_created
+            if [[ -e "$target" || -L "$target" ]]; then
+              echo "Refusing to replace pre-existing Chromium sandbox helper: $target" >&2
+              exit 1
+            fi
+
+            # Create the destination exclusively. The owned device/inode is
+            # recorded before writing the helper, so cleanup never removes a
+            # path that another process substituted later.
+            helper_identity="$(sudo bash -c '
+              set -euo pipefail
+              set -o noclobber
+              created=0
+              identity=
+              cleanup_created() {
+                if (( created )); then
+                  current="$(stat -c "%d:%i" "$1" 2>/dev/null || true)"
+                  if [[ -e "$1" && ! -L "$1" && ( -z "$identity" || "$current" == "$identity" ) ]]; then
+                    rm -- "$1"
+                  fi
+                fi
+              }
+              trap cleanup_created EXIT
+              : > "$1"
+              created=1
+              identity="$(stat -c "%d:%i" "$1")"
+              printf "%s" "$identity"
+              trap - EXIT
+            ' _ "$target")"
+            write_state
+            sudo bash -c 'set -euo pipefail; cat -- "$1" > "$2"; chown root:root "$2"; chmod 4755 "$2"' _ "$helper" "$target"
+            [[ "$(sudo stat -c '%U:%G %a' "$target")" == 'root:root 4755' ]]
+            [[ "$(sudo stat -c '%d:%i' "$target")" == "$helper_identity" ]]
+
+            printf 'CHROMIUM_SANDBOX_STATE_DIR=%s\n' "$state_dir" >> "$GITHUB_ENV"
+            setup_succeeded=1
+            trap - EXIT
+          BASH
+
+      - name: Smoke-test Chromium launch with default sandbox settings
+        # This confirms startup only. It does not prove that Chromium executed
+        # the SUID helper; the browser journeys exercise the normal wrapper too.
+        run: nix develop .#e2e -c bash -c 'test -x /run/wrappers/bin/__chromium-suid-sandbox && chromium --headless --disable-gpu --dump-dom about:blank'
 
       - name: Check Go formatting
         run: nix develop .#default -c bash -c 'test -z "$(gofmt -l $(git ls-files "*.go"))"'
@@ -51,7 +130,7 @@ jobs:
 
       - name: Go tests
         # Screen geometry tests use MyGo Tester's stable fallback metrics.
-        # Native-window and browser journeys keep the full runtime library path.
+        # Other CI journeys keep the e2e shell's normal runtime library path.
         run: nix develop .#e2e -c bash -c 'LD_LIBRARY_PATH="$MYGO_HEADLESS_TEST_LD_LIBRARY_PATH" go test ./...'
 
       - name: Headless real-service Sync, archive-drop, and Forge journeys (Linux)
@@ -116,9 +195,20 @@ jobs:
       - name: Remove Chromium sandbox helper
         if: always()
         run: |
-          if test -e .ci-chromium-sandbox-installed; then
-            sudo rm -f /run/wrappers/bin/__chromium-suid-sandbox
-            rm -f .ci-chromium-sandbox-installed
+          if [[ -n "${CHROMIUM_SANDBOX_STATE_DIR:-}" && -d "$CHROMIUM_SANDBOX_STATE_DIR" && ! -L "$CHROMIUM_SANDBOX_STATE_DIR" ]]; then
+            source "$CHROMIUM_SANDBOX_STATE_DIR/state"
+            target=/run/wrappers/bin/__chromium-suid-sandbox
+            cleanup_status=0
+            if [[ -n "$helper_identity" && ! -L "$target" && -e "$target" ]]; then
+              current_identity="$(sudo stat -c '%d:%i' "$target" 2>/dev/null || true)"
+              if [[ "$current_identity" == "$helper_identity" ]]; then
+                sudo rm -- "$target" || cleanup_status=$?
+              fi
+            fi
+            if (( bin_created )); then sudo rmdir /run/wrappers/bin 2>/dev/null || true; fi
+            if (( wrappers_created )); then sudo rmdir /run/wrappers 2>/dev/null || true; fi
+            rm -rf -- "$CHROMIUM_SANDBOX_STATE_DIR" || cleanup_status=$?
+            exit "$cleanup_status"
           fi
 
       - name: Upload browser diagnostics
