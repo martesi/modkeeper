@@ -778,7 +778,11 @@ async function capturePolicyPersistence(browser, server) {
     );
     await focusPolicyControl("manage.policy.deployment-method");
     await pressPolicyKey("deployment method open", "ArrowDown");
-    await pressPolicyKey("deployment method first option", "Home");
+    // The browser canvas reliably handles arrow navigation after opening. Home
+    // was not consumed by the focused select in CI, so step from copy-first
+    // through link to copy and assert the persisted result below.
+    await pressPolicyKey("deployment method previous option", "ArrowUp");
+    await pressPolicyKey("deployment method first option", "ArrowUp");
     await pressPolicyKey("deployment method choose", "Enter");
     await waitForPolicyDraft(
       "draftDeploymentMethod",

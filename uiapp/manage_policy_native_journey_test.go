@@ -115,14 +115,8 @@ func policySaveJourneyChild(t *testing.T, root string) {
 	if library.PolicyUncertain || library.TargetRuntime == "" || !library.DeploymentMethod.Valid() {
 		t.Fatalf("fixture policy state is invalid, so host eligibility cannot be distinguished: %+v", library)
 	}
-	baseBackend := uiapp.NewDesktopBackend(fixture.App, nil)
-	if library.TargetRuntime != models.TargetLinux || library.DeploymentMethod != models.DeploymentMethodLink {
-		if _, err := baseBackend.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
-			LibraryID: library.ID, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodLink,
-		}); err != nil {
-			t.Fatalf("prepare real eligible policy fixture for UI save: %v", err)
-		}
-		library = activeLibrary(t, fixture.Workspace())
+	if library.TargetRuntime != models.TargetWindows || library.DeploymentMethod != models.DeploymentMethodCopyFirst {
+		t.Fatalf("policy regression must start from Windows/copy-first, got %s/%s", library.TargetRuntime, library.DeploymentMethod)
 	}
 	bus := uiapp.NewEventBus()
 	recorder := &recordingPolicyBackend{Backend: uiapp.NewDesktopBackend(fixture.App, bus), results: make(chan policyBackendResult, 1)}
@@ -160,28 +154,52 @@ func policySaveJourneyChild(t *testing.T, root string) {
 func selectLinuxCopyPolicy(t *testing.T, tester *ui.Tester) {
 	t.Helper()
 	runtimeSelection, runtimeFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	if !runtimeFound {
-		t.Fatal("target runtime control not found")
+	if !runtimeFound || runtimeSelection.Value != string(models.TargetWindows) {
+		t.Fatalf("target runtime control = %+v, found=%v; want initial Windows", runtimeSelection, runtimeFound)
 	}
-	if runtimeSelection.Value != string(models.TargetLinux) {
-		focusRootControl(t, tester, "Target runtime")
-		tester.Key(0, ui.KeyDown)
-		tester.Key(0, ui.KeyEnter)
+	focusRootControl(t, tester, "Target runtime")
+	tester.Key(0, ui.KeyDown) // open on the current Windows choice
+	assertPolicySelectOption(t, tester, "Target runtime", "windows", true)
+	tester.Key(0, ui.KeyDown)
+	assertPolicySelectOption(t, tester, "Target runtime", "linux", true)
+	tester.Key(0, ui.KeyEnter)
+	runtimeSelection, runtimeFound = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
+	if !runtimeFound || runtimeSelection.Value != string(models.TargetLinux) || runtimeSelection.Expanded {
+		t.Fatalf("target runtime after keyboard selection = %+v, found=%v; want closed Linux choice", runtimeSelection, runtimeFound)
 	}
 	focusRootControl(t, tester, "Deployment method")
 	tester.Key(0, ui.KeyDown)
+	assertPolicySelectOption(t, tester, "Deployment method", "copy-first", true)
 	tester.Key(0, ui.KeyUp)
+	assertPolicySelectOption(t, tester, "Deployment method", "link", true)
+	tester.Key(0, ui.KeyUp)
+	assertPolicySelectOption(t, tester, "Deployment method", "copy", true)
 	tester.Key(0, ui.KeyEnter)
 	runtimeSelection, runtimeFound = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
 	if !runtimeFound || runtimeSelection.Value != string(models.TargetLinux) {
 		t.Fatalf("UI target runtime = %+v, found=%v; want Linux", runtimeSelection, runtimeFound)
 	}
 	selection, found := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
-	if !found || selection.Value != string(models.DeploymentMethodCopy) {
+	if !found || selection.Value != string(models.DeploymentMethodCopy) || selection.Expanded {
 		t.Fatalf("UI deployment method = %+v, found=%v; want copy", selection, found)
 	}
 	if save, found := tester.AccessByRole(ui.RoleButton, "Save deployment policy"); !found || save.Disabled {
 		t.Fatalf("changed eligible policy draft is not saveable: %+v, found=%v", save, found)
+	}
+}
+
+func assertPolicySelectOption(t *testing.T, tester *ui.Tester, control, option string, expanded bool) {
+	t.Helper()
+	trigger, found := tester.AccessByRole(ui.RolePopUpButton, control)
+	if !found || trigger.Expanded != expanded {
+		t.Fatalf("%q expanded=%t, found=%v; want %t; access=%+v", control, trigger.Expanded, found, expanded, tester.AccessAll())
+	}
+	if !expanded {
+		return
+	}
+	choice, found := tester.AccessByRole(ui.RoleOption, option)
+	if !found || !choice.Focused {
+		t.Fatalf("%q highlight=%+v, found=%v; want focused option %q; access=%+v", control, choice, found, option, tester.AccessAll())
 	}
 }
 
