@@ -99,16 +99,22 @@ func productionRootSyncJournalPaths(t *testing.T, libraryRoot string) []string {
 	return append(paths, operations...)
 }
 
+type productionSyncJournalState struct {
+	path      string
+	intents   map[string]productionSyncIntentRecord
+	completed map[string]bool
+}
+
 func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRoot string, expectedTargets []string, stagedTarget string) string {
 	t.Helper()
 	incomplete, err := readProductionRootSyncIncompleteIntents(productionRootSyncJournalPaths(t, libraryRoot))
 	if err != nil {
 		t.Fatalf("read interrupted Sync journal state: %v", err)
 	}
-	if len(incomplete) != 1 {
-		t.Fatalf("interrupted Sync journals have %d incomplete intents, want exactly one: %+v", len(incomplete), incomplete)
+	record, err := onlyProductionRootSyncInterruptedIntent(incomplete)
+	if err != nil {
+		t.Fatal(err)
 	}
-	record := incomplete[0]
 	if err := validateProductionRootSyncInterruptedIntent(record, libraryRoot, gameRoot, expectedTargets, stagedTarget); err != nil {
 		t.Fatal(err)
 	}
@@ -116,45 +122,90 @@ func assertProductionRootSyncInterruptedIntent(t *testing.T, libraryRoot, gameRo
 }
 
 func readProductionRootSyncIncompleteIntents(paths []string) ([]productionSyncIntentRecord, error) {
+	journals, err := readProductionRootSyncJournalStates(paths)
+	if err != nil {
+		return nil, err
+	}
 	var incomplete []productionSyncIntentRecord
-	for _, path := range paths {
-		var journal struct {
-			Records []productionSyncIntentRecord `toml:"records"`
-		}
-		if _, err := toml.DecodeFile(path, &journal); err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return nil, fmt.Errorf("read %q: %w", path, err)
-		}
-		if err := validateProductionRootSyncOperationJournalPath(path, journal.Records); err != nil {
-			return nil, err
-		}
-		intents := map[string]productionSyncIntentRecord{}
-		completed := map[string]bool{}
-		for _, record := range journal.Records {
-			if record.Token == "" {
-				return nil, fmt.Errorf("Sync journal %q has an empty token: %+v", path, record)
-			}
-			if record.Completed {
-				if record.Version != productionSyncIntentVersion || len(record.Targets) != 0 || record.LibraryRoot != "" || record.GameRoot != "" || intents[record.Token].Token == "" || completed[record.Token] {
-					return nil, fmt.Errorf("Sync journal %q has an unmatched or invalid completion for %q", path, record.Token)
-				}
-				completed[record.Token] = true
-				continue
-			}
-			if record.Version != productionSyncIntentVersion || record.Targets == nil || intents[record.Token].Token != "" {
-				return nil, fmt.Errorf("Sync journal %q has an invalid or duplicate intent for %q", path, record.Token)
-			}
-			intents[record.Token] = record
-		}
-		for token, record := range intents {
-			if !completed[token] {
+	for _, journal := range journals {
+		for token, record := range journal.intents {
+			if !journal.completed[token] {
 				incomplete = append(incomplete, record)
 			}
 		}
 	}
 	return incomplete, nil
+}
+
+func onlyProductionRootSyncInterruptedIntent(incomplete []productionSyncIntentRecord) (productionSyncIntentRecord, error) {
+	if len(incomplete) != 1 {
+		return productionSyncIntentRecord{}, fmt.Errorf("interrupted Sync journals have %d incomplete intents, want exactly one: %+v", len(incomplete), incomplete)
+	}
+	return incomplete[0], nil
+}
+
+func readProductionRootSyncJournalStates(paths []string) ([]productionSyncJournalState, error) {
+	var journals []productionSyncJournalState
+	for _, path := range paths {
+		var journal struct {
+			Records     []productionSyncIntentRecord `toml:"records"`
+			Version     int                          `toml:"version"`
+			Token       string                       `toml:"token"`
+			Completed   bool                         `toml:"completed"`
+			LibraryRoot string                       `toml:"library_root"`
+			GameRoot    string                       `toml:"game_root"`
+			Targets     []struct {
+				Path string `toml:"path"`
+			} `toml:"targets"`
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, fmt.Errorf("read %q: %w", path, err)
+		}
+		metadata, err := toml.Decode(string(data), &journal)
+		if err != nil {
+			return nil, fmt.Errorf("decode %q: %w", path, err)
+		}
+		records := journal.Records
+		if metadata.IsDefined("records") {
+			if len(records) == 0 {
+				return nil, fmt.Errorf("Sync journal %q has a records field with no records", path)
+			}
+		} else if journal.Version != 0 {
+			// The production reader accepts the earlier single-record format.
+			records = []productionSyncIntentRecord{{
+				Version: journal.Version, Token: journal.Token, Completed: journal.Completed,
+				LibraryRoot: journal.LibraryRoot, GameRoot: journal.GameRoot, Targets: journal.Targets,
+			}}
+		} else {
+			return nil, fmt.Errorf("Sync journal %q has no records", path)
+		}
+		if err := validateProductionRootSyncOperationJournalPath(path, records); err != nil {
+			return nil, err
+		}
+		state := productionSyncJournalState{path: path, intents: map[string]productionSyncIntentRecord{}, completed: map[string]bool{}}
+		for _, record := range records {
+			if record.Token == "" {
+				return nil, fmt.Errorf("Sync journal %q has an empty token: %+v", path, record)
+			}
+			if record.Completed {
+				if record.Version != productionSyncIntentVersion || len(record.Targets) != 0 || record.LibraryRoot != "" || record.GameRoot != "" || state.intents[record.Token].Token == "" || state.completed[record.Token] {
+					return nil, fmt.Errorf("Sync journal %q has an unmatched or invalid completion for %q", path, record.Token)
+				}
+				state.completed[record.Token] = true
+				continue
+			}
+			if record.Version != productionSyncIntentVersion || record.Targets == nil || state.intents[record.Token].Token != "" {
+				return nil, fmt.Errorf("Sync journal %q has an invalid or duplicate intent for %q", path, record.Token)
+			}
+			state.intents[record.Token] = record
+		}
+		journals = append(journals, state)
+	}
+	return journals, nil
 }
 
 func validateProductionRootSyncOperationJournalPath(path string, records []productionSyncIntentRecord) error {
@@ -184,9 +235,7 @@ func validateProductionRootSyncInterruptedIntent(record productionSyncIntentReco
 		wantTargets[target] = true
 	}
 	if stagedTarget != "" {
-		digest := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(stagedTarget)))))
-		stageName := ".modkeeper-stage-" + record.Token + "-" + hex.EncodeToString(digest[:6])
-		stagePath := filepath.ToSlash(filepath.Join(filepath.Dir(filepath.FromSlash(stagedTarget)), stageName))
+		stagePath := productionRootSyncStageTarget(record.Token, stagedTarget)
 		wantTargets[stagePath] = true
 	}
 	actualTargets := make(map[string]bool, len(record.Targets))
@@ -204,41 +253,47 @@ func validateProductionRootSyncInterruptedIntent(record productionSyncIntentReco
 	return nil
 }
 
+func productionRootSyncStageTarget(token, target string) string {
+	digest := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(target)))))
+	stageName := ".modkeeper-stage-" + token + "-" + hex.EncodeToString(digest[:6])
+	return filepath.ToSlash(filepath.Join(filepath.Dir(filepath.FromSlash(target)), stageName))
+}
+
 func assertProductionRootSyncRetryState(t *testing.T, libraryRoot, gameRoot, interruptedToken string, expectedTargets []string) {
 	t.Helper()
-	completed := map[string]bool{}
-	intents := map[string]bool{}
-	for _, path := range productionRootSyncJournalPaths(t, libraryRoot) {
-		var journal struct {
-			Records []productionSyncIntentRecord `toml:"records"`
-		}
-		if _, err := toml.DecodeFile(path, &journal); err != nil {
-			if os.IsNotExist(err) {
-				continue
+	journals, err := readProductionRootSyncJournalStates(productionRootSyncJournalPaths(t, libraryRoot))
+	if err != nil {
+		t.Fatalf("read post-retry Sync journal state: %v", err)
+	}
+	seenTokens := map[string]string{}
+	for _, journal := range journals {
+		for token, record := range journal.intents {
+			if previousPath, exists := seenTokens[token]; exists {
+				t.Fatalf("post-retry Sync token %q appears in both %q and %q", token, previousPath, journal.path)
 			}
-			t.Fatalf("read post-retry Sync journal %q: %v", path, err)
-		}
-		for _, record := range journal.Records {
-			if record.Token == "" {
-				t.Fatalf("post-retry journal has empty token: %+v", record)
+			seenTokens[token] = journal.path
+			if record.LibraryRoot != libraryRoot || record.GameRoot != gameRoot {
+				t.Fatalf("post-retry intent in %q has unexpected roots: %+v", journal.path, record)
 			}
-			if record.Completed {
-				if !intents[record.Token] || completed[record.Token] {
-					t.Fatalf("post-retry journal has unmatched or duplicate completion for %q", record.Token)
-				}
-				completed[record.Token] = true
-				continue
+			if !journal.completed[token] {
+				t.Fatalf("post-retry Sync left token %q in %q incomplete", token, journal.path)
 			}
-			if intents[record.Token] || record.LibraryRoot != libraryRoot || record.GameRoot != gameRoot {
-				t.Fatalf("post-retry intent is duplicate or has unexpected roots: %+v", record)
-			}
-			intents[record.Token] = true
 		}
 	}
-	for token := range intents {
-		if !completed[token] {
-			t.Fatalf("post-retry Sync left token %q incomplete", token)
+	requireCompletedToken := func(token string) error {
+		matches := 0
+		for _, journal := range journals {
+			if _, ok := journal.intents[token]; ok {
+				matches++
+				if !journal.completed[token] {
+					return fmt.Errorf("Sync token %q in %q is not completed", token, journal.path)
+				}
+			}
 		}
+		if matches != 1 {
+			return fmt.Errorf("Sync token %q appears in %d journals, want exactly one", token, matches)
+		}
+		return nil
 	}
 	var manifest struct {
 		IsDirty bool `toml:"isDirty"`
@@ -258,11 +313,11 @@ func assertProductionRootSyncRetryState(t *testing.T, libraryRoot, gameRoot, int
 	if state.SyncToken == "" || state.SyncToken == interruptedToken {
 		t.Fatalf("persisted Sync token %q; want retry transaction token distinct from interrupted %q", state.SyncToken, interruptedToken)
 	}
-	if !intents[interruptedToken] || !completed[interruptedToken] {
-		t.Fatalf("interrupted token %q was not completed during recovery (intents=%v completed=%v)", interruptedToken, intents, completed)
+	if err := requireCompletedToken(interruptedToken); err != nil {
+		t.Fatal(err)
 	}
-	if !intents[state.SyncToken] || !completed[state.SyncToken] {
-		t.Fatalf("persisted retry token %q has no completed journal transaction (intents=%v completed=%v)", state.SyncToken, intents, completed)
+	if err := requireCompletedToken(state.SyncToken); err != nil {
+		t.Fatal(err)
 	}
 	if len(state.Artifacts) != len(expectedTargets) {
 		t.Fatalf("persisted deployment has %d artifacts, want %d: %+v", len(state.Artifacts), len(expectedTargets), state.Artifacts)

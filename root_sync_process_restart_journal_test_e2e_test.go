@@ -87,6 +87,48 @@ func TestProductionRootSyncJournalFixtures(t *testing.T) {
 		}
 	})
 
+	t.Run("multiple unresolved intents are rejected", func(t *testing.T) {
+		root := t.TempDir()
+		first := intent("pending-one", target)
+		second := intent("pending-two", target)
+		write(t, mainJournal(root), intent("history", target), completion("history"))
+		write(t, opJournal(root, first.Token), first)
+		write(t, opJournal(root, second.Token), second)
+		paths := []string{mainJournal(root), opJournal(root, first.Token), opJournal(root, second.Token)}
+		got, err := readProductionRootSyncIncompleteIntents(paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 {
+			t.Fatalf("unresolved intents = %+v, want two", got)
+		}
+		if _, err := onlyProductionRootSyncInterruptedIntent(got); err == nil {
+			t.Fatal("accepted multiple unresolved intents where exactly one is required")
+		}
+	})
+
+	t.Run("empty or records-free main journal is invalid", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			data []byte
+		}{
+			{name: "empty file"},
+			{name: "empty records array", data: []byte("records = []\n")},
+			{name: "missing records", data: []byte("version = 3\n")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				root := t.TempDir()
+				path := mainJournal(root)
+				if err := os.WriteFile(path, tc.data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := readProductionRootSyncJournalStates([]string{path}); err == nil {
+					t.Fatal("accepted empty or records-free journal")
+				}
+			})
+		}
+	})
+
 	t.Run("duplicate tokens and completions are invalid", func(t *testing.T) {
 		for _, tc := range []struct {
 			name    string
@@ -116,19 +158,21 @@ func TestProductionRootSyncJournalFixtures(t *testing.T) {
 	t.Run("interrupted intent roots and targets are exact", func(t *testing.T) {
 		base := intent("interrupted", target)
 		for _, tc := range []struct {
-			name        string
-			record      productionSyncIntentRecord
-			libraryRoot string
-			gameRoot    string
-			wantTargets []string
+			name         string
+			record       productionSyncIntentRecord
+			libraryRoot  string
+			gameRoot     string
+			wantTargets  []string
+			stagedTarget string
 		}{
 			{name: "wrong library root", record: withSyncIntentRoots(base, "/wrong/library", gameRoot), libraryRoot: libraryRoot, gameRoot: gameRoot, wantTargets: []string{target}},
 			{name: "wrong game root", record: withSyncIntentRoots(base, libraryRoot, "/wrong/game"), libraryRoot: libraryRoot, gameRoot: gameRoot, wantTargets: []string{target}},
 			{name: "missing target", record: base, libraryRoot: libraryRoot, gameRoot: gameRoot, wantTargets: []string{"SPT/user/mods/example/other.txt"}},
 			{name: "extra target", record: withSyncIntentTargets(base, target, "SPT/user/mods/example/other.txt"), libraryRoot: libraryRoot, gameRoot: gameRoot, wantTargets: []string{target}},
+			{name: "wrong staged target", record: withSyncIntentTargets(base, "SPT/user/mods/example", target, productionRootSyncStageTarget(base.Token, target)), libraryRoot: libraryRoot, gameRoot: gameRoot, wantTargets: []string{"SPT/user/mods/example", target}, stagedTarget: "SPT/user/mods/example/other.txt"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				if err := validateProductionRootSyncInterruptedIntent(tc.record, tc.libraryRoot, tc.gameRoot, tc.wantTargets, ""); err == nil {
+				if err := validateProductionRootSyncInterruptedIntent(tc.record, tc.libraryRoot, tc.gameRoot, tc.wantTargets, tc.stagedTarget); err == nil {
 					t.Fatal("accepted interrupted intent with unexpected roots or targets")
 				}
 			})
