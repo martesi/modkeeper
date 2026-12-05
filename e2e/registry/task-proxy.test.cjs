@@ -59,6 +59,7 @@ test("task proxy isolates its journal after the initial real workspace checkpoin
   });
   assert.equal(accepted.status, 200);
   const receipt = accepted.result;
+  assert.equal(receipt.cancellable, true);
   assert.equal(receipt.serverEpoch, initial.epoch);
   assert.equal(receipt.admissionCursor, 0);
   assert.equal(receipt.clientAttemptId, "attempt-9");
@@ -69,6 +70,7 @@ test("task proxy isolates its journal after the initial real workspace checkpoin
   assert.ok(simulated.events.every((event) => event.data.serverEpoch === initial.epoch));
   assert.ok(simulated.events.every((event) => event.data.taskId === "task-9"));
   assert.ok(simulated.events.every((event) => event.data.clientAttemptId === "attempt-9"));
+  assert.ok(simulated.events.every((event) => event.data.cancellable === true));
   assert.ok(simulated.events.every((event) => event.data.executionId === receipt.executionId));
   assert.ok(simulated.events.every((event) => event.data.taskId !== "real-task"));
   assert.equal(progressClient.checkpoint.afterCursor, 0);

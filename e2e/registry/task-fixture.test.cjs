@@ -7,6 +7,7 @@ test("simulated task events honor cursors and keep terminal after cancellation",
   fixture.initialize({ epoch: "real-epoch", afterCursor: 803, versionedWorkspace: { serverEpoch: "real-epoch", workspaceRevision: 8 } });
   const receipt = fixture.start("task-7", "library-2", "attempt-7", 0);
   assert.equal(receipt.accepted, true);
+  assert.equal(receipt.cancellable, true);
   assert.match(receipt.executionId, /^fixture-execution-/);
   assert.equal(receipt.admissionCursor, 0);
   assert.equal(receipt.serverEpoch, "fixture-epoch");
@@ -17,6 +18,7 @@ test("simulated task events honor cursors and keep terminal after cancellation",
   assert.deepEqual(progress.map((event) => event.data.sequence), [1, 2]);
   assert.ok(progress.every((event) => event.data.serverEpoch === "fixture-epoch"));
   assert.ok(progress.every((event) => event.data.clientAttemptId === "attempt-7"));
+  assert.ok(progress.every((event) => event.data.cancellable === true));
   assert.ok(progress.every((event) => event.data.admissionCursor === 0));
   assert.equal(fixture.checkpoint().afterCursor, 0, "workspace checkpoint stays at replay start");
   assert.deepEqual(fixture.eventsAfter(1).events.map((event) => event.cursor), [2]);

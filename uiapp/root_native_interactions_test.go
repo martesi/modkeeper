@@ -39,7 +39,13 @@ func TestRootTaskCenterCancelsExactTaskAndClosesWithKeyboard(t *testing.T) {
 	workspace := fixture.Workspace()
 	libraryID := *workspace.ActiveLibraryID
 	taskID := "headless-cancel-exact"
-	installedTaskCenter.Register(taskID, libraryID, models.TaskOperationSync)
+	attemptID := installedTaskCenter.Register(taskID, libraryID, models.TaskOperationSync)
+	cancellable := true
+	if !bus.SessionState().AdoptReceipt(attemptID, models.OperationAccepted{
+		Accepted: true, Cancellable: &cancellable, ExecutionID: "headless-sync-execution", ClientAttemptID: attemptID,
+	}) {
+		t.Fatal("accepted cancellable Sync receipt was not adopted")
+	}
 	if err := bus.PublishProgress(models.TaskProgressEvent{
 		TaskID: taskID, LibraryID: libraryID, Operation: models.TaskOperationSync,
 		Sequence: 1, Kind: models.TaskProgressStarted, Stage: models.TaskStageSyncPlan,
