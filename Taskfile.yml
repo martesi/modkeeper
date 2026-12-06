@@ -84,6 +84,11 @@ tasks:
     cmds:
       - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryDisablesHiddenSelectedMods|TestHiddenBulkEnabledSwitchAccessAssociation)$'
 
+  test:headless-library-activation-selection-e2e:
+    desc: Runs the production-root selection reset journey across real library activations
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation$'
+
   test:headless-library-sort-route-e2e:
     desc: Runs production-root Library responsive geometry and natural-sort route journeys
     cmds:

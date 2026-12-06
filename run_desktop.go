@@ -32,20 +32,26 @@ func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uia
 }
 
 func desktopRootScreensWithRegistryHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState)) uiapp.RootScreens {
-	return desktopRootScreensWithHooks(b, bus, manage, registryHook, nil, nil)
+	return desktopRootScreensWithHooks(b, bus, manage, registryHook, nil, nil, nil)
 }
 
 func desktopRootScreensWithSettingsCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), settingsCompletionHook func(error)) uiapp.RootScreens {
 	return desktopRootScreensWithHooks(b, bus, manage, nil, func(settings *screens.Settings) {
 		settings.SetAsyncCompletionHookForTesting(settingsCompletionHook)
-	}, nil)
+	}, nil, nil)
 }
 
 func desktopRootScreensWithLibraryCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), libraryHook func(*screens.LibraryState)) uiapp.RootScreens {
-	return desktopRootScreensWithHooks(b, bus, manage, nil, nil, libraryHook)
+	return desktopRootScreensWithHooks(b, bus, manage, nil, nil, libraryHook, nil)
 }
 
-func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings), libraryHook func(*screens.LibraryState)) uiapp.RootScreens {
+func desktopRootScreensWithManageCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), manageHook func(string, error)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, nil, nil, func(state *screens.ManageLibraryState) {
+		state.SetAsyncCompletionHookForTesting(manageHook)
+	})
+}
+
+func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings), libraryHook func(*screens.LibraryState), manageHook func(*screens.ManageLibraryState)) uiapp.RootScreens {
 	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewDesktopTaskHistoryStore(desktopTaskStateDir), b)
 	registry := &screens.RegistryState{Backend: b, ShellLayout: true}
 	if registryHook != nil {
@@ -61,6 +67,9 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 	var invalidate func()
 	manageState := screens.NewManageLibraryState()
 	manageState.SupportsOpenPath = true
+	if manageHook != nil {
+		manageHook(manageState)
+	}
 	manageState.SelectDirectory = func() string {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Select directory", Directory: true})
 		if err != nil || len(paths) == 0 {
