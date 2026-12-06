@@ -424,6 +424,7 @@ func TestDesktopPaletteOffscreenGeometryRejectsInvalidEvidence(t *testing.T) {
 		{Role: ui.RoleGroup, Name: "mod." + firstID, Bounds: ui.Rect{X: 24, Y: 120, W: 1152, H: 48}},
 		{Role: ui.RoleText, Name: first, Bounds: ui.Rect{X: 60, Y: 132, W: 240, H: 24}},
 		{Role: ui.RoleGroup, Name: "mod.real-middle-id", Bounds: ui.Rect{X: 24, Y: 180, W: 1152, H: 48}},
+		{Role: ui.RoleText, Name: "zz-offscreen-shared-02", Bounds: ui.Rect{X: 60, Y: 192, W: 240, H: 24}},
 		{Role: ui.RoleGroup, Name: "mod." + targetID, Bounds: ui.Rect{X: 24, Y: 820, W: 1152, H: 48}},
 		{Role: ui.RoleText, Name: target, Bounds: ui.Rect{X: 60, Y: 832, W: 240, H: 24}},
 	}
@@ -432,22 +433,23 @@ func TestDesktopPaletteOffscreenGeometryRejectsInvalidEvidence(t *testing.T) {
 		t.Fatalf("valid exact offscreen precondition rejected: %v", err)
 	}
 	for _, tc := range []struct {
-		name   string
-		mutate func([]ui.AccessInfo) []ui.AccessInfo
+		name          string
+		wantError     string
+		mutate        func([]ui.AccessInfo) []ui.AccessInfo
 	}{
-		{name: "duplicate target row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[4]) }},
-		{name: "wrong target ID", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[4].Name = "mod.wrong-target-id"; return nodes }},
-		{name: "zero-size target bounds", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[4].Bounds.W = 0; return nodes }},
-		{name: "partially clipped target row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[4].Bounds.Y = 690
-			nodes[5].Bounds.Y = 696
+		{name: "duplicate target row", wantError: "duplicate ID-labelled Library row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[5]) }},
+		{name: "wrong target ID", wantError: "unexpected ID-labelled row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[5].Name = "mod.wrong-target-id"; return nodes }},
+		{name: "zero-size target bounds", wantError: "zero-size or invalid bounds", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[5].Bounds.W = 0; return nodes }},
+		{name: "partially clipped target row", wantError: "not fully outside both positive list", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[5].Bounds.Y = 690
+			nodes[6].Bounds.Y = 696
 			return nodes
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			nodes := tc.mutate(append([]ui.AccessInfo(nil), base...))
-			if _, err := validateDesktopPaletteOffscreenPrecondition(nodes, expected, viewport); err == nil {
-				t.Fatal("invalid target geometry or identity passed the strict offscreen precondition")
+			if _, err := validateDesktopPaletteOffscreenPrecondition(nodes, expected, viewport); err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("invalid evidence error = %v; want it to contain %q", err, tc.wantError)
 			}
 		})
 	}
