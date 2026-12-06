@@ -55,13 +55,13 @@ const (
 func TestHeadlessProductionDesktopRootRegistryBlocksAddonWithoutParent(t *testing.T) {
 	root := os.Getenv(registryMissingParentRootEnv)
 	if root == "" {
-		var err error
-		root, err = os.MkdirTemp(t.TempDir(), "registry-missing-parent-")
+		parent, err := canonicalRegistryMissingParentTempParent(t.TempDir())
+		if err != nil {
+			t.Fatalf("validate canonical Registry missing-parent temporary parent: %v", err)
+		}
+		root, err = os.MkdirTemp(parent, "registry-missing-parent-")
 		if err != nil {
 			t.Fatalf("create private Registry missing-parent root: %v", err)
-		}
-		if err := os.Chmod(root, 0700); err != nil {
-			t.Fatalf("set Registry missing-parent root permissions to 0700: %v", err)
 		}
 		if err := validateRegistryMissingParentRoot(root); err != nil {
 			t.Fatal(err)

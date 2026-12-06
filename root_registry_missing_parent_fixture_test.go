@@ -26,19 +26,58 @@ type registryMissingParentRequest struct {
 	Status int
 }
 
-func validateRegistryMissingParentRoot(path string) error {
-	info, err := os.Lstat(path)
+func canonicalRegistryMissingParentTempParent(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return fmt.Errorf("inspect Registry missing-parent root %q: %w", path, err)
+		return "", fmt.Errorf("resolve Registry missing-parent temp parent %q: %w", path, err)
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("Registry missing-parent root %q is a symlink; want a real directory with mode 0700", path)
+	resolved, err = filepath.Abs(resolved)
+	if err != nil {
+		return "", fmt.Errorf("make Registry missing-parent temp parent absolute: %w", err)
 	}
-	if !info.IsDir() {
-		return fmt.Errorf("Registry missing-parent root %q is not a directory (mode %s)", path, info.Mode())
+	if err := validateRegistryMissingParentPathAncestry(resolved, false); err != nil {
+		return "", fmt.Errorf("validate Registry missing-parent temp parent ancestry: %w", err)
 	}
-	if mode := info.Mode().Perm(); mode != 0700 {
-		return fmt.Errorf("Registry missing-parent root %q has permissions %04o; want private mode 0700", path, mode)
+	return resolved, nil
+}
+
+func validateRegistryMissingParentRoot(path string) error {
+	return validateRegistryMissingParentPathAncestry(path, true)
+}
+
+func validateRegistryMissingParentPathAncestry(path string, requirePrivateRoot bool) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("make Registry missing-parent path absolute: %w", err)
+	}
+	volume := filepath.VolumeName(abs)
+	root := volume + string(os.PathSeparator)
+	if abs == root {
+		return fmt.Errorf("Registry missing-parent path %q cannot be a filesystem root", abs)
+	}
+	relative := strings.TrimPrefix(abs, root)
+	current := root
+	components := strings.Split(relative, string(os.PathSeparator))
+	for _, component := range components {
+		if component == "" {
+			continue
+		}
+		current = filepath.Join(current, component)
+		info, err := os.Lstat(current)
+		if err != nil {
+			return fmt.Errorf("inspect Registry missing-parent path component %q: %w", current, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("Registry missing-parent path component %q is a symlink", current)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("Registry missing-parent path component %q is not a directory (mode %s)", current, info.Mode())
+		}
+		if requirePrivateRoot && current == abs {
+			if mode := info.Mode().Perm(); mode != 0700 {
+				return fmt.Errorf("Registry missing-parent root %q has permissions %04o; want private mode 0700", current, mode)
+			}
+		}
 	}
 	return nil
 }
@@ -70,6 +109,33 @@ func TestRegistryMissingParentSandboxRootValidation(t *testing.T) {
 	}
 	if err := validateRegistryMissingParentRoot(link); err == nil || !strings.Contains(err.Error(), "is a symlink") {
 		t.Fatalf("symlink root validation error = %v; want symlink rejection", err)
+	}
+
+	realParent := filepath.Join(parent, "real-parent")
+	if err := os.Mkdir(realParent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	aliasedParent := filepath.Join(parent, "aliased-parent")
+	if err := os.Symlink(realParent, aliasedParent); err != nil {
+		t.Fatal(err)
+	}
+	canonicalParent, err := canonicalRegistryMissingParentTempParent(aliasedParent)
+	if err != nil {
+		t.Fatalf("canonicalize and validate symlinked temp-parent input: %v", err)
+	}
+	if canonicalParent != realParent {
+		t.Fatalf("canonical temp parent = %q, want %q", canonicalParent, realParent)
+	}
+	child, err := os.MkdirTemp(canonicalParent, "child-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRegistryMissingParentRoot(child); err != nil {
+		t.Fatalf("accept child under canonical real parent: %v", err)
+	}
+	aliasedChild := filepath.Join(aliasedParent, filepath.Base(child))
+	if err := validateRegistryMissingParentRoot(aliasedChild); err == nil || !strings.Contains(err.Error(), "path component") || !strings.Contains(err.Error(), "is a symlink") {
+		t.Fatalf("intermediate symlink root validation error = %v; want precise component rejection", err)
 	}
 }
 
