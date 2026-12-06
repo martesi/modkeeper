@@ -316,13 +316,28 @@ func windowsAssertEmptyJunctionRejected(t *testing.T, root, nonce string, layout
 	if err := os.Rename(mods, savedMods); err != nil {
 		t.Fatalf("temporarily move owned empty mods directory for junction regression: %v", err)
 	}
-	moved, junction := true, false
+	moved := true
 	restore := func() error {
-		if junction {
-			if err := os.Remove(mods); err != nil {
-				return fmt.Errorf("remove only the owned test junction: %w", err)
+		if _, err := os.Lstat(mods); err == nil {
+			attributes, tag, attrErr := windowsAttributes(mods)
+			if attrErr != nil {
+				return fmt.Errorf("inspect mods path before restoring owned directory: %w", attrErr)
 			}
-			junction = false
+			if attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT == 0 || tag != windows.IO_REPARSE_TAG_MOUNT_POINT {
+				return fmt.Errorf("refuse to replace unexpected mods path (attributes=%#x tag=%#x)", attributes, tag)
+			}
+			targetPath, readErr := os.Readlink(mods)
+			if readErr != nil {
+				return fmt.Errorf("read junction target without traversing it: %w", readErr)
+			}
+			if !windowsSamePath(targetPath, target) {
+				return fmt.Errorf("refuse to remove junction to unexpected target %q", targetPath)
+			}
+			if err := os.Remove(mods); err != nil {
+				return fmt.Errorf("remove only the verified owned test junction: %w", err)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect mods path before restoring owned directory: %w", err)
 		}
 		if moved {
 			if err := os.Rename(savedMods, mods); err != nil {
@@ -369,7 +384,6 @@ func windowsAssertEmptyJunctionRejected(t *testing.T, root, nonce string, layout
 	if err != nil {
 		t.Fatalf("mklink /J must work for this native Windows safety proof: %v: %s", err, output)
 	}
-	junction = true
 	if err := windowsRequireRegularFile(scriptPath); err != nil {
 		t.Fatalf("junction command script changed type after execution: %v", err)
 	}
