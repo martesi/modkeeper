@@ -114,21 +114,49 @@ func runInitialRegistryFailureChild(t *testing.T, root, nonce string) {
 
 type initialRegistryFailureBackend struct {
 	uiapp.Backend
-	mu      sync.Mutex
-	queries []string
+	mu    sync.Mutex
+	calls []initialRegistrySearchCall
 }
 
 func (b *initialRegistryFailureBackend) ForgeSearch(query string, modPage, addonPage, perPage uint32) (*models.ForgeSearchResponse, error) {
+	response, err := b.Backend.ForgeSearch(query, modPage, addonPage, perPage)
+	call := initialRegistrySearchCall{Query: query, ResponseNil: response == nil}
+	if err != nil {
+		call.Error = err.Error()
+	}
+	if response != nil {
+		call.ModNames = make([]string, 0, len(response.Mods.Items))
+		for _, item := range response.Mods.Items {
+			call.ModNames = append(call.ModNames, item.Name)
+		}
+		call.AddonNames = make([]string, 0, len(response.Addons.Items))
+		for _, item := range response.Addons.Items {
+			call.AddonNames = append(call.AddonNames, item.Name)
+		}
+	}
 	b.mu.Lock()
-	b.queries = append(b.queries, query)
+	b.calls = append(b.calls, call)
 	b.mu.Unlock()
-	return b.Backend.ForgeSearch(query, modPage, addonPage, perPage)
+	return response, err
 }
 
-func (b *initialRegistryFailureBackend) querySnapshot() []string {
+func (b *initialRegistryFailureBackend) callSnapshot() []initialRegistrySearchCall {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return append([]string(nil), b.queries...)
+	calls := append([]initialRegistrySearchCall(nil), b.calls...)
+	for i := range calls {
+		calls[i].ModNames = append([]string(nil), calls[i].ModNames...)
+		calls[i].AddonNames = append([]string(nil), calls[i].AddonNames...)
+	}
+	return calls
+}
+
+type initialRegistrySearchCall struct {
+	Query       string
+	ResponseNil bool
+	ModNames    []string
+	AddonNames  []string
+	Error       string
 }
 
 type initialRegistryFailureRequest struct {
@@ -276,8 +304,9 @@ func initialRegistryFailureJourneyChild(t *testing.T, root string) {
 	if registryState == nil || registryState.Query != "" {
 		t.Fatalf("initial Registry query = state %p query %q, want empty query", registryState, initialRegistryFailureQuery(registryState))
 	}
-	if got := observedBackend.querySnapshot(); len(got) != 1 || got[0] != "" {
-		t.Fatalf("initial UI search calls = %q, want exactly one empty query", got)
+	initialCalls := observedBackend.callSnapshot()
+	if len(initialCalls) != 1 || initialCalls[0].Query != "" || !initialCalls[0].ResponseNil || initialCalls[0].Error != "IOError: Forge returned HTTP 503" || len(initialCalls[0].ModNames) != 0 || len(initialCalls[0].AddonNames) != 0 {
+		t.Fatalf("initial forwarded ForgeSearch completion = %+v, want empty query, nil response, and actual HTTP 503 error", initialCalls)
 	}
 	initialRequests := initialRegistryFailureRequests(&requestMu, &requests)
 	if err := assertInitialRegistryFailureRequests(initialRequests, false); err != nil {
@@ -300,8 +329,13 @@ func initialRegistryFailureJourneyChild(t *testing.T, root string) {
 	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
 		t.Fatalf("drain completed Registry search work: %v", err)
 	}
-	if got := observedBackend.querySnapshot(); len(got) != 2 || got[0] != "" || got[1] != "" {
-		t.Fatalf("UI search calls after Retry Search = %q, want exactly two identical empty queries", got)
+	allCalls := observedBackend.callSnapshot()
+	if len(allCalls) != 2 || allCalls[0].Query != "" || allCalls[1].Query != "" {
+		t.Fatalf("forwarded ForgeSearch calls after Retry Search = %+v, want exactly two identical empty queries", allCalls)
+	}
+	retriedCall := allCalls[1]
+	if retriedCall.ResponseNil || retriedCall.Error != "" || len(retriedCall.ModNames) != 1 || retriedCall.ModNames[0] != "Initial Failure Mod" || len(retriedCall.AddonNames) != 1 || retriedCall.AddonNames[0] != "Recovered Add-on" {
+		t.Fatalf("retried forwarded ForgeSearch completion = %+v, want both actual result sets and no error", retriedCall)
 	}
 	allRequests := initialRegistryFailureRequests(&requestMu, &requests)
 	if err := assertInitialRegistryFailureRequests(allRequests, true); err != nil {
