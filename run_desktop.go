@@ -32,6 +32,16 @@ func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uia
 }
 
 func desktopRootScreensWithRegistryHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, registryHook, nil)
+}
+
+func desktopRootScreensWithSettingsCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), settingsCompletionHook func(error)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, func(settings *screens.Settings) {
+		settings.SetAsyncCompletionHookForTesting(settingsCompletionHook)
+	})
+}
+
+func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings)) uiapp.RootScreens {
 	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewDesktopTaskHistoryStore(desktopTaskStateDir), b)
 	registry := &screens.RegistryState{Backend: b, ShellLayout: true}
 	if registryHook != nil {
@@ -56,6 +66,9 @@ func desktopRootScreensWithRegistryHook(b uiapp.Backend, bus *uiapp.EventBus, ma
 	}
 	libraryState.ManageState = manageState
 	settings, settingsErr := screens.NewSettings(b)
+	if settingsErr == nil && settingsHook != nil {
+		settingsHook(settings)
+	}
 	return uiapp.RootScreens{
 		Library: func(c *ui.Context, theme uiapp.Theme) {
 			invalidate = c.Invalidate

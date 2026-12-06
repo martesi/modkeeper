@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,8 +102,11 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 		})
 	})
 	archive := fixture.WriteArchive(settingsInstallModID, "payload.txt")
+	settingsCompleted := make(chan error, 1)
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
-		rootScreens := desktopRootScreens(b, bus, manage)
+		rootScreens := desktopRootScreensWithSettingsCompletionHook(b, bus, manage, func(err error) {
+			settingsCompleted <- err
+		})
 		setObserver := rootScreens.SetSettingsChanged
 		rootScreens.SetSettingsChanged = func(changed func(config.AppSettings)) {
 			setObserver(func(settings config.AppSettings) {
@@ -125,12 +129,20 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 		t.Fatal(err)
 	}
 	select {
+	case err := <-settingsCompleted:
+		if err != nil {
+			t.Fatalf("Settings async completion reported an error: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Settings async completion hook did not run after saveAsync returned")
+	}
+	select {
 	case saved := <-savedSettings:
 		if saved.EnableModsOnInstall {
 			t.Fatalf("production Settings save observer reported EnableModsOnInstall=true: %+v", saved)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("production Settings save observer did not report the switch save")
+	case <-time.After(5 * time.Second):
+		t.Fatal("production root Settings-changed observer did not report the switch save")
 	}
 	saved, err := fixture.App.GetSettings()
 	if err != nil || saved.EnableModsOnInstall {
@@ -175,8 +187,13 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if installed == nil || installed.Name != settingsInstallModID || installed.IsEnabled || installed.InstalledPath == nil {
 		t.Fatalf("real install result = %+v; want exact fixture mod present and disabled", mods)
 	}
-	installedRoot := filepath.Join(*installed.InstalledPath, "SPT", "user", "mods", settingsInstallModID)
-	payloadPath := filepath.Join(installedRoot, "payload.txt")
+	gameRoot, libraryRoot := settingsInstallActiveLibraryRoots(t, &completed.Workspace, fixture.Env.Root)
+	installedPath := settingsInstallContainedPath(t, fixture.Env.Root, *installed.InstalledPath, "installed path")
+	if installedPath != gameRoot {
+		t.Fatalf("installed mod game root = %q, want active fixture game root %q", installedPath, gameRoot)
+	}
+	installedRoot := settingsInstallExistingDirectory(t, gameRoot, filepath.Join(gameRoot, "SPT", "user", "mods", settingsInstallModID), "installed mod directory")
+	payloadPath := settingsInstallExistingFile(t, gameRoot, filepath.Join(installedRoot, "payload.txt"), "installed payload")
 	payloadBefore, err := os.ReadFile(payloadPath)
 	if err != nil || string(payloadBefore) != "test archive" {
 		t.Fatalf("installed real archive payload = %q, %v", payloadBefore, err)
@@ -186,7 +203,8 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if err := os.WriteFile(sentinelPath, []byte(sentinel), 0600); err != nil {
 		t.Fatalf("write installed payload sentinel: %v", err)
 	}
-	manifest := readDisabledModManifest(t, filepath.Join(fixture.Env.LibraryRoot, "mods", settingsInstallModID, "manifest.toml"))
+	manifestPath := settingsInstallExistingFile(t, libraryRoot, filepath.Join(libraryRoot, "mods", settingsInstallModID, "manifest.toml"), "active library mod manifest")
+	manifest := readDisabledModManifest(t, manifestPath)
 	if manifest.ID != settingsInstallModID || manifest.IsActive {
 		t.Fatalf("installed mod manifest = %+v; want fixture ID inactive", manifest)
 	}
@@ -232,17 +250,24 @@ func verifyDisabledInstallAfterChildExit(t *testing.T, root string) {
 	if len(mods) != 1 || mods[0].ID != settingsInstallModID || mods[0].Name != settingsInstallModID || mods[0].IsEnabled || mods[0].InstalledPath == nil {
 		t.Fatalf("fresh backend installed mods = %+v; want exactly the disabled fixture mod", mods)
 	}
-	libraryRoot := filepath.Join(root, "fixture", "game", ".mod_keeper")
-	manifest := readDisabledModManifest(t, filepath.Join(libraryRoot, "mods", settingsInstallModID, "manifest.toml"))
+	fixtureRoot := filepath.Join(root, "fixture")
+	gameRoot, libraryRoot := settingsInstallActiveLibraryRoots(t, workspace, fixtureRoot)
+	installedPath := settingsInstallContainedPath(t, fixtureRoot, *mods[0].InstalledPath, "reopened installed path")
+	if installedPath != gameRoot {
+		t.Fatalf("reopened installed mod game root = %q, want active fixture game root %q", installedPath, gameRoot)
+	}
+	manifestPath := settingsInstallExistingFile(t, libraryRoot, filepath.Join(libraryRoot, "mods", settingsInstallModID, "manifest.toml"), "reopened active library mod manifest")
+	manifest := readDisabledModManifest(t, manifestPath)
 	if manifest.ID != settingsInstallModID || manifest.IsActive {
 		t.Fatalf("fresh backend mod manifest = %+v; want fixture ID inactive", manifest)
 	}
-	installedRoot := filepath.Join(*mods[0].InstalledPath, "SPT", "user", "mods", settingsInstallModID)
+	installedRoot := settingsInstallExistingDirectory(t, gameRoot, filepath.Join(gameRoot, "SPT", "user", "mods", settingsInstallModID), "reopened installed mod directory")
 	for path, want := range map[string]string{
 		filepath.Join(installedRoot, "payload.txt"):                   "test archive",
 		filepath.Join(installedRoot, "settings-install-sentinel.txt"): "installed payload remains intact",
 	} {
-		got, err := os.ReadFile(path)
+		safePath := settingsInstallExistingFile(t, gameRoot, path, "reopened installed payload")
+		got, err := os.ReadFile(safePath)
 		if err != nil || string(got) != want {
 			t.Errorf("fresh backend payload %q = %q, %v; want %q", path, got, err, want)
 		}
@@ -256,6 +281,91 @@ func readDisabledModManifest(t *testing.T, path string) modmanager.Manifest {
 		t.Fatalf("decode installed mod manifest %q: %v", path, err)
 	}
 	return manifest
+}
+
+func settingsInstallActiveLibraryRoots(t *testing.T, workspace *models.LibraryWorkspace, fixtureRoot string) (gameRoot, libraryRoot string) {
+	t.Helper()
+	if workspace == nil || workspace.ActiveLibraryID == nil {
+		t.Fatal("workspace has no active library")
+	}
+	var active *models.LibrarySummary
+	for _, entry := range workspace.Libraries {
+		if entry.Summary == nil || entry.Stub != nil || entry.Summary.ID != *workspace.ActiveLibraryID {
+			continue
+		}
+		if active != nil {
+			t.Fatalf("workspace contains duplicate summaries for active library %q", *workspace.ActiveLibraryID)
+		}
+		active = entry.Summary
+	}
+	if active == nil {
+		t.Fatalf("workspace has no full summary for active library %q", *workspace.ActiveLibraryID)
+	}
+	gameRoot = settingsInstallContainedPath(t, fixtureRoot, active.GameRoot, "active game root")
+	libraryRoot = settingsInstallContainedPath(t, fixtureRoot, active.LibraryRoot, "active library root")
+	return gameRoot, libraryRoot
+}
+
+func settingsInstallContainedPath(t *testing.T, fixtureRoot, candidate, label string) string {
+	t.Helper()
+	if !filepath.IsAbs(fixtureRoot) || !filepath.IsAbs(candidate) {
+		t.Fatalf("%s and fixture root must be absolute: fixture=%q candidate=%q", label, fixtureRoot, candidate)
+	}
+	fixtureReal, err := filepath.EvalSymlinks(fixtureRoot)
+	if err != nil {
+		t.Fatalf("resolve parent-owned fixture root %q: %v", fixtureRoot, err)
+	}
+	candidateReal, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		t.Fatalf("resolve %s %q: %v", label, candidate, err)
+	}
+	if err := requireSettingsInstallChildPath(fixtureReal, candidateReal, label); err != nil {
+		t.Fatal(err)
+	}
+	return candidateReal
+}
+
+func settingsInstallExistingDirectory(t *testing.T, allowedRoot, candidate, label string) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		t.Fatalf("resolve %s %q: %v", label, candidate, err)
+	}
+	if err := requireSettingsInstallChildPath(allowedRoot, path, label); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		t.Fatalf("%s %q is not a directory: %v", label, path, err)
+	}
+	return path
+}
+
+func settingsInstallExistingFile(t *testing.T, allowedRoot, candidate, label string) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		t.Fatalf("resolve %s %q: %v", label, candidate, err)
+	}
+	if err := requireSettingsInstallChildPath(allowedRoot, path, label); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("%s %q is not a regular file: %v", label, path, err)
+	}
+	return path
+}
+
+func requireSettingsInstallChildPath(root, candidate, label string) error {
+	rel, err := filepath.Rel(root, candidate)
+	if err != nil {
+		return err
+	}
+	if rel == "." || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("%s resolves outside its allowed fixture root: root=%q path=%q", label, root, candidate)
+	}
+	return nil
 }
 
 func waitForDesktopRootSwitch(t *testing.T, tester *ui.Tester, label string, checked bool) bool {
