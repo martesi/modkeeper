@@ -10,6 +10,28 @@ permissions:
   contents: read
 
 jobs:
+  windows-native-links:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go from go.mod
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Verify Go formatting
+        shell: pwsh
+        run: |
+          $files = gofmt -l (git ls-files '*.go')
+          if ($files) { $files; exit 1 }
+
+      - name: Native Windows link, policy, Sync, and independent consumer proof
+        run: go test ./backend -run '^TestWindowsLinkConsumerProof$' -count=1 -timeout=5m
+
   linux:
     runs-on: ubuntu-24.04
     steps:
