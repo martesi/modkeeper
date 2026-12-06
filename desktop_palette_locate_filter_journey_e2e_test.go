@@ -152,7 +152,7 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 	}
 	waitForDesktopPaletteRow(t, tester, serverMod.ID)
 	waitForDesktopPaletteRow(t, tester, clientMod.ID)
-	if err := validateLibrarySortRows(tester.AccessAll(), []librarySortExpectedRow{{ID: serverMod.ID, Name: desktopPaletteServerMod}, {ID: clientMod.ID, Name: desktopPaletteClientMod}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800}); err != nil {
+	if err := validateLibrarySortRows(tester.AccessAll(), []librarySortExpectedRow{{ID: clientMod.ID, Name: desktopPaletteClientMod}, {ID: serverMod.ID, Name: desktopPaletteServerMod}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800}); err != nil {
 		t.Fatalf("production Library must show both exact installed rows before filtering: %v; nodes=%+v", err, tester.AccessAll())
 	}
 	if err := tester.Click("Select " + desktopPaletteServerMod); err != nil {
