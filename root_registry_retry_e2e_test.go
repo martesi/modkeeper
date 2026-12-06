@@ -179,7 +179,7 @@ func registryRetryJourneyChild(t *testing.T, root string) {
 		t.Fatalf("expected transient Forge error for query %q; UI=%q requests=%v", searchQuery, tester.Texts(), registryRetryRequests(&requestMu, &requests))
 	}
 	retryButton, hasRetryButton := tester.AccessByRole(ui.RoleButton, "Retry")
-	if !tester.HasText("Forge returned HTTP 503") || tester.HasText("Retry Search") || !hasRetryButton || retryButton.Disabled {
+	if !tester.HasText("IOError: Forge returned HTTP 503") || tester.HasText("Retry Search") || !hasRetryButton || retryButton.Disabled {
 		t.Fatalf("Registry did not show the retained-results HTTP 503 error and Retry control: UI=%q", tester.Texts())
 	}
 	if !tester.HasText("No Registry results") {
@@ -197,7 +197,7 @@ func registryRetryJourneyChild(t *testing.T, root string) {
 	if !waitForDesktopRootText(t, tester, "Retry Recovery Fixture") {
 		t.Fatalf("retry did not recover the distinctive result: UI=%q", tester.Texts())
 	}
-	if tester.HasText("Forge search failed") || tester.HasText("Forge returned HTTP 503") {
+	if tester.HasText("Forge search failed") || tester.HasText("IOError: Forge returned HTTP 503") {
 		t.Fatalf("Registry error remained after successful retry: UI=%q", tester.Texts())
 	}
 	queries := registryRetryQueries(&requestMu, &searchQueries)
