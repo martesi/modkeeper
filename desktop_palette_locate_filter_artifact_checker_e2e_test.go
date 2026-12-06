@@ -38,6 +38,7 @@ func TestDesktopPaletteFilterArtifactCheckerAcceptsArchiveInstalledServer(t *tes
 	clientModRoot := filepath.Join(libraryRoot, "mods", result.ClientModID)
 	for _, directory := range []string{
 		fixtureRoot,
+		filepath.Join(root, "cache"),
 		filepath.Join(gameRoot, ".mod_keeper", "mods"),
 		filepath.Join(gameRoot, ".mod_keeper", "staging"),
 		filepath.Join(gameRoot, ".mod_keeper", "backups"),

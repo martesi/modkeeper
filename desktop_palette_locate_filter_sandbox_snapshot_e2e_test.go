@@ -13,6 +13,119 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type desktopPaletteFixtureEntry struct {
+	Mode      os.FileMode
+	Directory bool
+	Contents  string
+}
+
+func snapshotDesktopPaletteSandbox(root string) (map[string]desktopPaletteFixtureEntry, error) {
+	return snapshotDesktopPaletteSandboxWithReadFile(root, os.ReadFile)
+}
+
+func snapshotDesktopPaletteSandboxWithReadFile(root string, readFile func(string) ([]byte, error)) (map[string]desktopPaletteFixtureEntry, error) {
+	if readFile == nil {
+		return nil, fmt.Errorf("sandbox snapshot file reader is nil")
+	}
+	rootAbs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve sandbox root %q: %w", root, err)
+	}
+	if err := requireDesktopPaletteRealDirectory("sandbox root", rootAbs); err != nil {
+		return nil, err
+	}
+	cacheDir := filepath.Join(rootAbs, "cache")
+	fontconfigDir := filepath.Join(cacheDir, "fontconfig")
+	cacheExists, err := desktopPaletteOptionalRealDirectory("private XDG cache", cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	if cacheExists {
+		if _, err := desktopPaletteOptionalRealDirectory("private fontconfig cache", fontconfigDir); err != nil {
+			return nil, err
+		}
+	}
+	// Cache directories can materialize between snapshots. Validate them when
+	// present, but omit their directory entries so those transitions compare
+	// consistently. Cache siblings remain visible; only fontconfig contents are
+	// skipped. The parent preflight and postcondition separately protect cache.
+	entries := make(map[string]desktopPaletteFixtureEntry)
+	err = filepath.WalkDir(rootAbs, func(path string, _ os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return fmt.Errorf("lstat sandbox entry %q: %w", path, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("unexpected sandbox symlink %q", path)
+		}
+		isCacheDirectory := filepath.Clean(path) == cacheDir
+		isFontconfigDirectory := filepath.Clean(path) == fontconfigDir
+		if isCacheDirectory && !info.IsDir() {
+			return fmt.Errorf("private XDG cache %q is not a directory", path)
+		}
+		if isFontconfigDirectory && !info.IsDir() {
+			return fmt.Errorf("private fontconfig cache %q is not a directory", path)
+		}
+		relative, err := filepath.Rel(rootAbs, path)
+		if err != nil {
+			return err
+		}
+		snapshot := desktopPaletteFixtureEntry{Mode: info.Mode().Perm(), Directory: info.IsDir()}
+		if !info.IsDir() {
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("sandbox entry %q is not a regular file: %s", path, info.Mode())
+			}
+			contents, err := readFile(path)
+			if err != nil {
+				return fmt.Errorf("read sandbox file %q: %w", path, err)
+			}
+			snapshot.Contents = string(contents)
+		}
+		if !isCacheDirectory && !isFontconfigDirectory {
+			entries[relative] = snapshot
+		}
+		if isFontconfigDirectory {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("snapshot disposable sandbox tree %q: %w", root, err)
+	}
+	return entries, nil
+}
+
+func requireDesktopPaletteRealDirectory(label, path string) error {
+	exists, err := desktopPaletteOptionalRealDirectory(label, path)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("%s %q does not exist", label, path)
+	}
+	return nil
+}
+
+func desktopPaletteOptionalRealDirectory(label, path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("lstat %s %q without following symlinks: %w", label, path, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return false, fmt.Errorf("%s %q is a symlink", label, path)
+	}
+	if !info.IsDir() {
+		return false, fmt.Errorf("%s %q is not a directory", label, path)
+	}
+	return true, nil
+}
+
 func TestDesktopPaletteSandboxSnapshotSkipsOnlyFontconfigContents(t *testing.T) {
 	root, fontconfig := newDesktopPaletteSandboxSnapshotFixture(t)
 	fixtureFile := filepath.Join(root, "fixture", "config.toml")
@@ -35,18 +148,7 @@ func TestDesktopPaletteSandboxSnapshotSkipsOnlyFontconfigContents(t *testing.T) 
 		t.Fatalf("create external sentinel symlink inside private fontconfig cache: %v", err)
 	}
 
-	var readPaths []string
-	fontconfigReadPrefix := filepath.Clean(fontconfig) + string(os.PathSeparator)
-	before, err := snapshotDesktopPaletteSandboxWithReadFile(root, func(path string) ([]byte, error) {
-		readPaths = append(readPaths, path)
-		if path == externalSentinel || strings.HasPrefix(filepath.Clean(path), fontconfigReadPrefix) {
-			return nil, fmt.Errorf("snapshot attempted to read skipped fontconfig path %q", path)
-		}
-		return os.ReadFile(path)
-	})
-	if err != nil {
-		t.Fatalf("snapshot private sandbox with fontconfig runtime symlink: %v", err)
-	}
+	before, readPaths := snapshotDesktopPaletteSandboxWithoutFontconfigReads(t, root, fontconfig, externalSentinel)
 	expectedReads := map[string]bool{
 		fixtureFile: true, taskStateFile: true, sentinelFile: true, cacheSiblingFile: true,
 	}
@@ -60,8 +162,6 @@ func TestDesktopPaletteSandboxSnapshotSkipsOnlyFontconfigContents(t *testing.T) 
 		t.Fatalf("snapshot did not use the injected reader for ordinary files: remaining=%v reads=%v", expectedReads, readPaths)
 	}
 	for _, path := range []string{
-		"cache",
-		filepath.Join("cache", "fontconfig"),
 		filepath.Join("fixture", "config.toml"),
 		filepath.Join("task-state", "tasks.json"),
 		"parent-sentinel.txt",
@@ -71,8 +171,10 @@ func TestDesktopPaletteSandboxSnapshotSkipsOnlyFontconfigContents(t *testing.T) 
 			t.Errorf("snapshot omitted non-fontconfig path %q", path)
 		}
 	}
-	if !before["cache"].Directory || !before[filepath.Join("cache", "fontconfig")].Directory {
-		t.Fatal("snapshot must retain the real cache and fontconfig directories")
+	for _, path := range []string{"cache", filepath.Join("cache", "fontconfig")} {
+		if _, exists := before[path]; exists {
+			t.Fatalf("snapshot recorded volatile runtime directory %q: %+v", path, before)
+		}
 	}
 	fontconfigContents := filepath.Join("cache", "fontconfig") + string(os.PathSeparator)
 	for path := range before {
@@ -108,24 +210,33 @@ func TestDesktopPaletteSandboxSnapshotSkipsOnlyFontconfigContents(t *testing.T) 
 	}
 }
 
-func TestDesktopPaletteSandboxSnapshotAllowsMissingCachePaths(t *testing.T) {
-	t.Run("cache absent", func(t *testing.T) {
+func TestDesktopPaletteSandboxSnapshotIgnoresRuntimeDirectoryPresenceTransitions(t *testing.T) {
+	t.Run("cache created with fontconfig", func(t *testing.T) {
 		root := t.TempDir()
 		fixtureFile := filepath.Join(root, "fixture", "config.toml")
 		writeDesktopPaletteSnapshotFile(t, fixtureFile, "fixture config")
-		entries, err := snapshotDesktopPaletteSandbox(root)
-		if err != nil {
-			t.Fatalf("snapshot sandbox without a cache directory: %v", err)
+		externalSentinel := filepath.Join(t.TempDir(), "external-sentinel.txt")
+		writeDesktopPaletteSnapshotFile(t, externalSentinel, "external sentinel")
+		fontconfig := filepath.Join(root, "cache", "fontconfig")
+		before, beforeReads := snapshotDesktopPaletteSandboxWithoutFontconfigReads(t, root, fontconfig, externalSentinel)
+		if len(beforeReads) != 1 || beforeReads[0] != fixtureFile {
+			t.Fatalf("ordinary-file reads before cache creation = %v; want only %q", beforeReads, fixtureFile)
 		}
-		if _, exists := entries["cache"]; exists {
-			t.Fatalf("snapshot invented an absent cache directory: %+v", entries)
+
+		writeDesktopPaletteSnapshotFile(t, filepath.Join(fontconfig, "runtime-entry"), "runtime fontconfig data")
+		if err := os.Symlink(externalSentinel, filepath.Join(fontconfig, "external-sentinel-link")); err != nil {
+			t.Fatalf("create external sentinel symlink in newly created fontconfig directory: %v", err)
 		}
-		if entries[filepath.Join("fixture", "config.toml")].Contents != "fixture config" {
-			t.Fatalf("snapshot omitted fixture data when cache was absent: %+v", entries)
+		after, afterReads := snapshotDesktopPaletteSandboxWithoutFontconfigReads(t, root, fontconfig, externalSentinel)
+		if !reflect.DeepEqual(before, after) {
+			t.Fatalf("creating cache/fontconfig runtime directories changed the snapshot: before=%v after=%v", before, after)
+		}
+		if !reflect.DeepEqual(beforeReads, afterReads) {
+			t.Fatalf("fontconfig creation changed ordinary-file reads: before=%v after=%v", beforeReads, afterReads)
 		}
 	})
 
-	t.Run("fontconfig absent", func(t *testing.T) {
+	t.Run("fontconfig created under existing cache", func(t *testing.T) {
 		root := t.TempDir()
 		cache := filepath.Join(root, "cache")
 		if err := os.Mkdir(cache, 0700); err != nil {
@@ -133,15 +244,27 @@ func TestDesktopPaletteSandboxSnapshotAllowsMissingCachePaths(t *testing.T) {
 		}
 		cacheSibling := filepath.Join(cache, "other-cache-data")
 		writeDesktopPaletteSnapshotFile(t, cacheSibling, "cache sibling")
-		entries, err := snapshotDesktopPaletteSandbox(root)
-		if err != nil {
-			t.Fatalf("snapshot sandbox without a fontconfig directory: %v", err)
+		externalSentinel := filepath.Join(t.TempDir(), "external-sentinel.txt")
+		writeDesktopPaletteSnapshotFile(t, externalSentinel, "external sentinel")
+		fontconfig := filepath.Join(cache, "fontconfig")
+		before, beforeReads := snapshotDesktopPaletteSandboxWithoutFontconfigReads(t, root, fontconfig, externalSentinel)
+		if len(beforeReads) != 1 || beforeReads[0] != cacheSibling {
+			t.Fatalf("ordinary-file reads before fontconfig creation = %v; want only %q", beforeReads, cacheSibling)
 		}
-		if !entries["cache"].Directory || entries[filepath.Join("cache", "other-cache-data")].Contents != "cache sibling" {
-			t.Fatalf("snapshot omitted real cache data when fontconfig was absent: %+v", entries)
+		if before[filepath.Join("cache", "other-cache-data")].Contents != "cache sibling" {
+			t.Fatalf("snapshot omitted cache sibling data before fontconfig creation: %+v", before)
 		}
-		if _, exists := entries[filepath.Join("cache", "fontconfig")]; exists {
-			t.Fatalf("snapshot invented an absent fontconfig directory: %+v", entries)
+
+		writeDesktopPaletteSnapshotFile(t, filepath.Join(fontconfig, "runtime-entry"), "runtime fontconfig data")
+		if err := os.Symlink(externalSentinel, filepath.Join(fontconfig, "external-sentinel-link")); err != nil {
+			t.Fatalf("create external sentinel symlink in new fontconfig directory: %v", err)
+		}
+		after, afterReads := snapshotDesktopPaletteSandboxWithoutFontconfigReads(t, root, fontconfig, externalSentinel)
+		if !reflect.DeepEqual(before, after) {
+			t.Fatalf("creating fontconfig under existing cache changed the snapshot: before=%v after=%v", before, after)
+		}
+		if !reflect.DeepEqual(beforeReads, afterReads) {
+			t.Fatalf("fontconfig creation changed ordinary-file reads: before=%v after=%v", beforeReads, afterReads)
 		}
 	})
 }
@@ -269,4 +392,21 @@ func writeDesktopPaletteSnapshotFile(t *testing.T, path, contents string) {
 	if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
 		t.Fatalf("write sandbox snapshot fixture %q: %v", path, err)
 	}
+}
+
+func snapshotDesktopPaletteSandboxWithoutFontconfigReads(t *testing.T, root, fontconfig, externalSentinel string) (map[string]desktopPaletteFixtureEntry, []string) {
+	t.Helper()
+	var readPaths []string
+	fontconfigReadPrefix := filepath.Clean(fontconfig) + string(os.PathSeparator)
+	entries, err := snapshotDesktopPaletteSandboxWithReadFile(root, func(path string) ([]byte, error) {
+		readPaths = append(readPaths, path)
+		if path == externalSentinel || strings.HasPrefix(filepath.Clean(path), fontconfigReadPrefix) {
+			return nil, fmt.Errorf("snapshot attempted to read skipped fontconfig path %q", path)
+		}
+		return os.ReadFile(path)
+	})
+	if err != nil {
+		t.Fatalf("snapshot sandbox without reading fontconfig contents: %v", err)
+	}
+	return entries, readPaths
 }

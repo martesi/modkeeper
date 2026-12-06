@@ -83,6 +83,24 @@ func preflightDesktopPaletteFilterParent(root string) error {
 	return nil
 }
 
+func validateDesktopPaletteFilterCachePostcondition(root string) error {
+	cacheDir := filepath.Join(root, "cache")
+	if err := requireHiddenSelectionPathWithin(root, cacheDir); err != nil {
+		return fmt.Errorf("cache path containment/symlink check: %w", err)
+	}
+	info, err := os.Lstat(cacheDir)
+	if err != nil {
+		return fmt.Errorf("lstat parent-created cache directory %q: %w", cacheDir, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm() != 0700 {
+		return fmt.Errorf("parent-created cache must remain a real mode-0700 directory at %q: mode=%s", cacheDir, info.Mode())
+	}
+	if _, err := desktopPaletteOptionalRealDirectory("private fontconfig cache", filepath.Join(cacheDir, "fontconfig")); err != nil {
+		return err
+	}
+	return nil
+}
+
 func preflightDesktopPaletteFilterFixture(root string) error {
 	fixtureRoot := filepath.Join(root, "fixture")
 	if err := preflightHiddenSelectionFixture(root, fixtureRoot); err != nil {

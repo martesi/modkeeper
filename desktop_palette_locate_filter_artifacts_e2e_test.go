@@ -27,107 +27,6 @@ const (
 	desktopPaletteFilterResultVersion = 1
 )
 
-type desktopPaletteFixtureEntry struct {
-	Mode      os.FileMode
-	Directory bool
-	Contents  string
-}
-
-func snapshotDesktopPaletteSandbox(root string) (map[string]desktopPaletteFixtureEntry, error) {
-	return snapshotDesktopPaletteSandboxWithReadFile(root, os.ReadFile)
-}
-
-func snapshotDesktopPaletteSandboxWithReadFile(root string, readFile func(string) ([]byte, error)) (map[string]desktopPaletteFixtureEntry, error) {
-	if readFile == nil {
-		return nil, fmt.Errorf("sandbox snapshot file reader is nil")
-	}
-	rootAbs, err := filepath.Abs(root)
-	if err != nil {
-		return nil, fmt.Errorf("resolve sandbox root %q: %w", root, err)
-	}
-	if err := requireDesktopPaletteRealDirectory("sandbox root", rootAbs); err != nil {
-		return nil, err
-	}
-	cacheDir := filepath.Join(rootAbs, "cache")
-	fontconfigDir := filepath.Join(cacheDir, "fontconfig")
-	cacheExists, err := desktopPaletteOptionalRealDirectory("private XDG cache", cacheDir)
-	if err != nil {
-		return nil, err
-	}
-	skipFontconfig := false
-	if cacheExists {
-		skipFontconfig, err = desktopPaletteOptionalRealDirectory("private fontconfig cache", fontconfigDir)
-	}
-	if err != nil {
-		return nil, err
-	}
-	entries := make(map[string]desktopPaletteFixtureEntry)
-	err = filepath.WalkDir(rootAbs, func(path string, _ os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		info, err := os.Lstat(path)
-		if err != nil {
-			return fmt.Errorf("lstat sandbox entry %q: %w", path, err)
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("unexpected sandbox symlink %q", path)
-		}
-		relative, err := filepath.Rel(rootAbs, path)
-		if err != nil {
-			return err
-		}
-		snapshot := desktopPaletteFixtureEntry{Mode: info.Mode().Perm(), Directory: info.IsDir()}
-		if !info.IsDir() {
-			if !info.Mode().IsRegular() {
-				return fmt.Errorf("sandbox entry %q is not a regular file: %s", path, info.Mode())
-			}
-			contents, err := readFile(path)
-			if err != nil {
-				return fmt.Errorf("read sandbox file %q: %w", path, err)
-			}
-			snapshot.Contents = string(contents)
-		}
-		entries[relative] = snapshot
-		if skipFontconfig && filepath.Clean(path) == fontconfigDir {
-			return filepath.SkipDir
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("snapshot disposable sandbox tree %q: %w", root, err)
-	}
-	return entries, nil
-}
-
-func requireDesktopPaletteRealDirectory(label, path string) error {
-	exists, err := desktopPaletteOptionalRealDirectory(label, path)
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return fmt.Errorf("%s %q does not exist", label, path)
-	}
-	return nil
-}
-
-func desktopPaletteOptionalRealDirectory(label, path string) (bool, error) {
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("lstat %s %q without following symlinks: %w", label, path, err)
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return false, fmt.Errorf("%s %q is a symlink", label, path)
-	}
-	if !info.IsDir() {
-		return false, fmt.Errorf("%s %q is not a directory", label, path)
-	}
-	return true, nil
-}
-
 type desktopPaletteMutationObserver struct {
 	uiapp.Backend
 	mu    sync.Mutex
@@ -341,6 +240,9 @@ func readDesktopPaletteFilterChildResult(t *testing.T, root, nonce string) deskt
 func verifyDesktopPaletteFilterArtifacts(t *testing.T, root, nonce string) {
 	t.Helper()
 	result := readDesktopPaletteFilterChildResult(t, root, nonce)
+	if err := validateDesktopPaletteFilterCachePostcondition(root); err != nil {
+		t.Fatalf("parent cache-root postcondition: %v", err)
+	}
 	fixtureRoot := filepath.Join(root, "fixture")
 	gameRoot := filepath.Join(fixtureRoot, "game")
 	deploymentRoot := filepath.Join(gameRoot, ".mod_keeper")
