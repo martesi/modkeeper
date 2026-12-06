@@ -336,28 +336,32 @@ func TestRootTaskCenterCanBeDismissed(t *testing.T) {
 
 func waitForRoot(t *testing.T, tester *ui.Tester) {
 	t.Helper()
-	if _, err := waitForRootWithBounds(tester, 10*time.Second, time.Millisecond); err != nil {
+	if _, err := waitForRootWithClock(tester, 10*time.Second, time.Now); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func waitForRootWithBounds(tester *ui.Tester, timeout, pollInterval time.Duration) (int, error) {
-	started := time.Now()
+func waitForRootWithClock(tester *ui.Tester, timeout time.Duration, now func() time.Time) (int, error) {
+	started := now()
 	deadline := started.Add(timeout)
 	frames := 0
 	for {
 		if tester.HasText("Library") {
 			return frames, nil
 		}
-		if !time.Now().Before(deadline) {
-			return frames, fmt.Errorf("root did not finish initialization before %s deadline (elapsed %s, frames %d): rendered text (including any connection error)=%q", timeout, time.Since(started), frames, tester.Texts())
+		texts := tester.Texts()
+		for _, text := range texts {
+			if strings.HasPrefix(text, "Could not connect:") {
+				return frames, fmt.Errorf("root startup failed: %s", text)
+			}
+		}
+		observedAt := now()
+		if !observedAt.Before(deadline) {
+			return frames, fmt.Errorf("root did not finish initialization before %s deadline (elapsed %s, frames %d): rendered text=%q", timeout, observedAt.Sub(started), frames, texts)
 		}
 		tester.Frame()
 		frames++
 		runtime.Gosched()
-		if pollInterval > 0 {
-			time.Sleep(pollInterval)
-		}
 	}
 }
 
@@ -369,7 +373,8 @@ func TestWaitForRootAllowsMoreThan1000Frames(t *testing.T) {
 			ui.Text(c, "Library")
 		}
 	}, 800, 600)
-	frames, err := waitForRootWithBounds(tester, time.Second, 0)
+	now := deterministicRootWaitClock()
+	frames, err := waitForRootWithClock(tester, time.Second, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,15 +384,35 @@ func TestWaitForRootAllowsMoreThan1000Frames(t *testing.T) {
 }
 
 func TestWaitForRootTimeoutReportsDiagnostics(t *testing.T) {
-	tester := ui.NewTester(func(*ui.Context) {}, 800, 600)
-	_, err := waitForRootWithBounds(tester, 2*time.Millisecond, 0)
+	tester := ui.NewTester(func(c *ui.Context) { ui.Text(c, "Connecting…") }, 800, 600)
+	_, err := waitForRootWithClock(tester, 2*time.Millisecond, deterministicRootWaitClock())
 	if err == nil {
 		t.Fatal("wait unexpectedly succeeded without Library readiness")
 	}
-	for _, diagnostic := range []string{"2ms deadline", "frames", "rendered text", "connection error"} {
+	for _, diagnostic := range []string{"2ms deadline", "frames", "rendered text", "Connecting…"} {
 		if !strings.Contains(err.Error(), diagnostic) {
 			t.Errorf("timeout error %q does not include %q", err, diagnostic)
 		}
+	}
+}
+
+func TestWaitForRootReturnsConnectionFailurePromptly(t *testing.T) {
+	const connectionError = "Could not connect: backend offline"
+	tester := ui.NewTester(func(c *ui.Context) { ui.Text(c, connectionError) }, 800, 600)
+	frames, err := waitForRootWithClock(tester, time.Second, deterministicRootWaitClock())
+	if err == nil || err.Error() != "root startup failed: "+connectionError {
+		t.Fatalf("connection failure = %v; want the rendered startup error", err)
+	}
+	if frames != 0 {
+		t.Fatalf("connection failure was not detected on the first poll: %d frames", frames)
+	}
+}
+
+func deterministicRootWaitClock() func() time.Time {
+	now := time.Time{}
+	return func() time.Time {
+		now = now.Add(time.Microsecond)
+		return now
 	}
 }
 
