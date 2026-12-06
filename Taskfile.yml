@@ -84,6 +84,11 @@ tasks:
     cmds:
       - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibrary(DisablesHiddenSelectedMods|SelectAllVisiblePreservesHiddenSelection)|TestHiddenBulk(EnvironmentSetupContract|EnabledSwitchAccessAssociation|SelectAllAccessAssociation)|TestHiddenSelectionCardAccessAssociation)$'
 
+  test:headless-library-palette-locate-e2e:
+    desc: Runs selective-filter recovery from the production desktop palette and focused Library locate regressions
+    cmds:
+      - go test -tags e2e -count=1 . ./uiapp/screens -run '^(TestHeadlessProductionDesktopRootPaletteLocatesHiddenInstalledModWithSelectiveFilters|TestLibraryLocate(ResetsOnlyFiltersThatHideTarget|IgnoresMissingModID|ClearsMissingIDWhenNoLibraryIsActive|PreservesMatchingFilters|ClearsOnlySearchThatHidesTarget))$'
+
   test:headless-library-activation-selection-e2e:
     desc: Runs activation-root safety regressions and the production-root selection reset journey
     cmds:

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/logic"
 )
 
 func libraryAvatar(c *ui.Context, name string, size float32) ui.Element {
@@ -76,6 +77,30 @@ func (s *LibraryState) prune(libraryID string, mods []models.ModSummary) {
 	}
 }
 
+func (s *LibraryState) prepareLocateMod(mods []models.ModSummary) {
+	if s.LocateModID == "" {
+		return
+	}
+	for _, mod := range mods {
+		if mod.ID != s.LocateModID {
+			continue
+		}
+		filters := logic.PrepareLocateLibraryMod(logic.LibraryMod{
+			ID: mod.ID, Name: mod.Name, Type: string(mod.Type), Enabled: mod.IsEnabled,
+		}, logic.LibraryFilters{
+			Search: s.Search, Status: s.Status, Type: s.Type,
+		})
+		s.Search = filters.Search
+		s.Status = filters.Status
+		s.Type = filters.Type
+		s.LocateModID = filters.RevealModID
+		return
+	}
+	// A stale palette result must not leave a request pending or disturb the
+	// user's filters and selection.
+	s.LocateModID = ""
+}
+
 // SetError updates the asynchronous action message without holding the state
 // mutex across an external call.
 func (s *LibraryState) SetError(err error) {
@@ -126,6 +151,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		ui.Text(c, message)
 	}
 	if w == nil || w.ActiveLibraryID == nil {
+		state.prepareLocateMod(nil)
 		empty := ui.Column(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 3)
 		empty.Children(func() {
 			fontSize, textColor := libraryEmptyTitleStyle(theme)
@@ -151,6 +177,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		"modCount": len(mods), "hostRuntime": activeHostRuntime(w, lid),
 	})
 	state.prune(lid, mods)
+	state.prepareLocateMod(mods)
 	ui.Row(c).FillWidth().Margin(0, 0, 12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, fmt.Sprintf("%d mods installed", len(mods))).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
