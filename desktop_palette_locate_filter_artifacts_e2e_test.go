@@ -130,8 +130,8 @@ type desktopPaletteFilterChildResult struct {
 	OffscreenMods []desktopPaletteOffscreenMod `json:"offscreenMods,omitempty"`
 }
 
-func writeDesktopPaletteFilterChildResult(root string, result desktopPaletteFilterChildResult) error {
-	if err := validateDesktopPaletteFilterChildResult(result, result.Nonce); err != nil {
+func writeDesktopPaletteFilterChildResult(root string, result desktopPaletteFilterChildResult, expectedOffscreenModCount int) error {
+	if err := validateDesktopPaletteFilterChildResult(result, result.Nonce, expectedOffscreenModCount); err != nil {
 		return fmt.Errorf("validate child result before write: %w", err)
 	}
 	path := filepath.Join(root, desktopPaletteFilterResultFile)
@@ -173,7 +173,7 @@ func writeDesktopPaletteFilterChildResult(root string, result desktopPaletteFilt
 	return nil
 }
 
-func validateDesktopPaletteFilterChildResult(result desktopPaletteFilterChildResult, expectedNonce string) error {
+func validateDesktopPaletteFilterChildResult(result desktopPaletteFilterChildResult, expectedNonce string, expectedOffscreenModCount int) error {
 	if result.Version != desktopPaletteFilterResultVersion {
 		return fmt.Errorf("result version %d; want %d", result.Version, desktopPaletteFilterResultVersion)
 	}
@@ -190,16 +190,20 @@ func validateDesktopPaletteFilterChildResult(result desktopPaletteFilterChildRes
 	if result.ServerModID == result.ClientModID {
 		return fmt.Errorf("server and client mod IDs are not distinct")
 	}
-	if len(result.OffscreenMods) != 0 && len(result.OffscreenMods) != len(desktopPaletteOffscreenModNames()) {
-		return fmt.Errorf("offscreen mod result count=%d; want either no offscreen records or exactly %d", len(result.OffscreenMods), len(desktopPaletteOffscreenModNames()))
+	offscreenNames := desktopPaletteOffscreenModNames()
+	if expectedOffscreenModCount != 0 && expectedOffscreenModCount != len(offscreenNames) {
+		return fmt.Errorf("unsupported expected offscreen mod count=%d; want 0 or %d", expectedOffscreenModCount, len(offscreenNames))
+	}
+	if len(result.OffscreenMods) != expectedOffscreenModCount {
+		return fmt.Errorf("offscreen mod result count=%d; want exactly %d", len(result.OffscreenMods), expectedOffscreenModCount)
 	}
 	seenIDs := map[string]bool{result.ServerModID: true, result.ClientModID: true}
 	for i, mod := range result.OffscreenMods {
 		if !desktopPaletteFilterSafeID(mod.ID) || seenIDs[mod.ID] {
 			return fmt.Errorf("offscreen mod %d has an unsafe or duplicate ID %q", i, mod.ID)
 		}
-		if mod.Name != desktopPaletteOffscreenModNames()[i] || mod.Enabled {
-			return fmt.Errorf("offscreen mod %d name/enabled=%q/%t; want exact fixture name %q and disabled", i, mod.Name, mod.Enabled, desktopPaletteOffscreenModNames()[i])
+		if mod.Name != offscreenNames[i] || mod.Enabled {
+			return fmt.Errorf("offscreen mod %d name/enabled=%q/%t; want exact fixture name %q and disabled", i, mod.Name, mod.Enabled, offscreenNames[i])
 		}
 		seenIDs[mod.ID] = true
 	}
@@ -213,7 +217,7 @@ func desktopPaletteFilterSafeID(id string) bool {
 	return id != "" && id != "." && id != ".." && filepath.Clean(id) == id && filepath.Base(id) == id && !strings.ContainsAny(id, `/\\:`)
 }
 
-func readDesktopPaletteFilterChildResult(t *testing.T, root, nonce string) desktopPaletteFilterChildResult {
+func readDesktopPaletteFilterChildResult(t *testing.T, root, nonce string, expectedOffscreenModCount int) desktopPaletteFilterChildResult {
 	t.Helper()
 	path := filepath.Join(root, desktopPaletteFilterResultFile)
 	if err := requireHiddenSelectionPathWithin(root, path); err != nil {
@@ -245,15 +249,15 @@ func readDesktopPaletteFilterChildResult(t *testing.T, root, nonce string) deskt
 	if err := decoder.Decode(&extra); err != io.EOF {
 		t.Fatalf("child result has trailing JSON or unreadable suffix: %v", err)
 	}
-	if err := validateDesktopPaletteFilterChildResult(result, nonce); err != nil {
+	if err := validateDesktopPaletteFilterChildResult(result, nonce, expectedOffscreenModCount); err != nil {
 		t.Fatalf("child result integrity: %v", err)
 	}
 	return result
 }
 
-func verifyDesktopPaletteFilterArtifacts(t *testing.T, root, nonce string) {
+func verifyDesktopPaletteFilterArtifacts(t *testing.T, root, nonce string, expectedOffscreenModCount int) {
 	t.Helper()
-	result := readDesktopPaletteFilterChildResult(t, root, nonce)
+	result := readDesktopPaletteFilterChildResult(t, root, nonce, expectedOffscreenModCount)
 	if err := validateDesktopPaletteFilterCachePostcondition(root); err != nil {
 		t.Fatalf("parent cache-root postcondition: %v", err)
 	}
@@ -305,7 +309,7 @@ func verifyDesktopPaletteFilterArtifacts(t *testing.T, root, nonce string) {
 	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
 	assertEmptyHiddenBulkDeploymentRoots(t, gameRoot)
 	verifyDesktopPaletteFilterConfig(t, filepath.Join(fixtureRoot, "config", "config.toml"), libraryRoot, result.LibraryID)
-	verifyDesktopPaletteFilterManifest(t, filepath.Join(libraryRoot, "manifest.toml"), result)
+	verifyDesktopPaletteFilterManifest(t, filepath.Join(libraryRoot, "manifest.toml"), result, expectedOffscreenModCount)
 	verifyDesktopPaletteFilterModManifest(t, filepath.Join(clientModRoot, "manifest.toml"), result.ClientModID, desktopPaletteClientMod, models.ModTypeClient, result.ClientActive)
 	verifyDesktopPaletteFilterArchive(t, paths["server archive"], "SPT/user/mods/"+desktopPaletteServerMod+"/payload.txt")
 	verifyDesktopPaletteFilterArchive(t, paths["client archive"], "BepInEx/plugins/"+desktopPaletteClientMod+"/entry.dll")
@@ -338,14 +342,14 @@ type desktopPaletteFilterLibraryManifest struct {
 	Mods map[string]models.Mod `toml:"mods"`
 }
 
-func verifyDesktopPaletteFilterManifest(t *testing.T, path string, result desktopPaletteFilterChildResult) {
+func verifyDesktopPaletteFilterManifest(t *testing.T, path string, result desktopPaletteFilterChildResult, expectedOffscreenModCount int) {
 	t.Helper()
 	var manifest desktopPaletteFilterLibraryManifest
 	metadata, err := toml.DecodeFile(path, &manifest)
 	if err != nil {
 		t.Fatalf("decode persisted palette library manifest: %v", err)
 	}
-	wantModCount := 2 + len(result.OffscreenMods)
+	wantModCount := 2 + expectedOffscreenModCount
 	if manifest.ID != result.LibraryID || len(manifest.Mods) != wantModCount {
 		t.Fatalf("persisted library ID/mod count=%q/%d; want result ID %q and %d exact mod IDs", manifest.ID, len(manifest.Mods), result.LibraryID, wantModCount)
 	}

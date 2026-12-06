@@ -15,7 +15,10 @@ import (
 	"github.com/martes/modkeeper/uiapp/screens"
 )
 
-const desktopPaletteOffscreenQuery = "zz-offscreen-shared-"
+const (
+	desktopPaletteOffscreenQuery    = "zz-offscreen-shared-"
+	desktopPaletteOffscreenModCount = 16
+)
 
 type desktopPaletteOffscreenMod struct {
 	ID      string `json:"id"`
@@ -30,8 +33,8 @@ type desktopPaletteOffscreenGeometry struct {
 }
 
 func desktopPaletteOffscreenModNames() []string {
-	names := make([]string, 0, 16)
-	for i := 1; i <= 15; i++ {
+	names := make([]string, 0, desktopPaletteOffscreenModCount)
+	for i := 1; i < desktopPaletteOffscreenModCount; i++ {
 		names = append(names, fmt.Sprintf("%s%02d", desktopPaletteOffscreenQuery, i))
 	}
 	names = append(names, desktopPaletteOffscreenQuery+"zz-target")

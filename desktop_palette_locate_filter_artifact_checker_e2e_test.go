@@ -4,9 +4,11 @@ package main
 
 import (
 	"archive/zip"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -16,18 +18,31 @@ import (
 )
 
 func TestDesktopPaletteFilterArtifactCheckerAcceptsArchiveInstalledServer(t *testing.T) {
+	root, nonce := desktopPaletteFilterArtifactCheckerFixture(t, nil, 0)
+	verifyDesktopPaletteFilterArtifacts(t, root, nonce, 0)
+}
+
+func TestDesktopPaletteFilterArtifactCheckerAcceptsOffscreenArchiveIdentities(t *testing.T) {
+	offscreenMods := desktopPaletteFilterArtifactCheckerOffscreenMods()
+	root, nonce := desktopPaletteFilterArtifactCheckerFixture(t, offscreenMods, desktopPaletteOffscreenModCount)
+	verifyDesktopPaletteFilterArtifacts(t, root, nonce, desktopPaletteOffscreenModCount)
+}
+
+func desktopPaletteFilterArtifactCheckerFixture(t *testing.T, offscreenMods []desktopPaletteOffscreenMod, expectedOffscreenModCount int) (string, string) {
+	t.Helper()
 	root := t.TempDir()
 	nonce := "artifact-checker-test-nonce"
 	result := desktopPaletteFilterChildResult{
-		Version:      desktopPaletteFilterResultVersion,
-		Nonce:        nonce,
-		LibraryID:    "artifact-checker-library",
-		ServerModID:  "archive-installed-server-id",
-		ClientModID:  "toggled-client-id",
-		ServerActive: true,
-		ClientActive: false,
+		Version:       desktopPaletteFilterResultVersion,
+		Nonce:         nonce,
+		LibraryID:     "artifact-checker-library",
+		ServerModID:   "archive-installed-server-id",
+		ClientModID:   "toggled-client-id",
+		ServerActive:  true,
+		ClientActive:  false,
+		OffscreenMods: append([]desktopPaletteOffscreenMod(nil), offscreenMods...),
 	}
-	if err := writeDesktopPaletteFilterChildResult(root, result); err != nil {
+	if err := writeDesktopPaletteFilterChildResult(root, result, expectedOffscreenModCount); err != nil {
 		t.Fatalf("write bounded fixture child result: %v", err)
 	}
 
@@ -36,7 +51,7 @@ func TestDesktopPaletteFilterArtifactCheckerAcceptsArchiveInstalledServer(t *tes
 	libraryRoot := filepath.Join(fixtureRoot, "library")
 	serverModRoot := filepath.Join(libraryRoot, "mods", result.ServerModID)
 	clientModRoot := filepath.Join(libraryRoot, "mods", result.ClientModID)
-	for _, directory := range []string{
+	directories := []string{
 		fixtureRoot,
 		filepath.Join(root, "cache"),
 		filepath.Join(gameRoot, ".mod_keeper", "mods"),
@@ -46,7 +61,27 @@ func TestDesktopPaletteFilterArtifactCheckerAcceptsArchiveInstalledServer(t *tes
 		filepath.Join(libraryRoot, "backups"),
 		filepath.Join(serverModRoot, "SPT", "user", "mods", desktopPaletteServerMod),
 		filepath.Join(clientModRoot, "BepInEx", "plugins", desktopPaletteClientMod),
-	} {
+	}
+	manifestMods := map[string]models.Mod{
+		result.ServerModID: {ID: result.ServerModID, Name: desktopPaletteServerMod, Type: models.ModTypeServer, Enabled: true},
+		result.ClientModID: {ID: result.ClientModID, Name: desktopPaletteClientMod, Type: models.ModTypeClient, Enabled: false},
+	}
+	payloads := []string{
+		filepath.Join(serverModRoot, "SPT", "user", "mods", desktopPaletteServerMod, "payload.txt"),
+		filepath.Join(clientModRoot, "BepInEx", "plugins", desktopPaletteClientMod, "entry.dll"),
+	}
+	archives := map[string]string{
+		filepath.Join(fixtureRoot, desktopPaletteServerMod+".zip"): "SPT/user/mods/" + desktopPaletteServerMod + "/payload.txt",
+		filepath.Join(fixtureRoot, desktopPaletteClientMod+".zip"): "BepInEx/plugins/" + desktopPaletteClientMod + "/entry.dll",
+	}
+	for _, mod := range offscreenMods {
+		modRoot := filepath.Join(libraryRoot, "mods", mod.ID)
+		directories = append(directories, filepath.Join(modRoot, "SPT", "user", "mods", mod.Name))
+		manifestMods[mod.ID] = models.Mod{ID: mod.ID, Name: mod.Name, Type: models.ModTypeServer, Enabled: mod.Enabled}
+		payloads = append(payloads, filepath.Join(modRoot, "SPT", "user", "mods", mod.Name, "payload.txt"))
+		archives[filepath.Join(fixtureRoot, mod.Name+".zip")] = "SPT/user/mods/" + mod.Name + "/payload.txt"
+	}
+	for _, directory := range directories {
 		if err := os.MkdirAll(directory, 0700); err != nil {
 			t.Fatalf("create disposable artifact fixture directory %q: %v", directory, err)
 		}
@@ -58,28 +93,24 @@ func TestDesktopPaletteFilterArtifactCheckerAcceptsArchiveInstalledServer(t *tes
 		AppState:       config.AppState{ActiveLibraryID: &activeLibraryID},
 	})
 	writeDesktopPaletteFilterTestTOML(t, filepath.Join(libraryRoot, "manifest.toml"), desktopPaletteFilterLibraryManifest{
-		ID: result.LibraryID,
-		Mods: map[string]models.Mod{
-			result.ServerModID: {ID: result.ServerModID, Name: desktopPaletteServerMod, Type: models.ModTypeServer, Enabled: true},
-			result.ClientModID: {ID: result.ClientModID, Name: desktopPaletteClientMod, Type: models.ModTypeClient, Enabled: false},
-		},
+		ID:   result.LibraryID,
+		Mods: manifestMods,
 	})
 	writeDesktopPaletteFilterTestTOML(t, filepath.Join(clientModRoot, "manifest.toml"), modmanager.Manifest{
 		ID: result.ClientModID, Name: desktopPaletteClientMod, Type: string(models.ModTypeClient), IsActive: false,
 	})
-
-	for _, payload := range []string{
-		filepath.Join(serverModRoot, "SPT", "user", "mods", desktopPaletteServerMod, "payload.txt"),
-		filepath.Join(clientModRoot, "BepInEx", "plugins", desktopPaletteClientMod, "entry.dll"),
-	} {
+	for _, mod := range offscreenMods {
+		modRoot := filepath.Join(libraryRoot, "mods", mod.ID)
+		writeDesktopPaletteFilterTestTOML(t, filepath.Join(modRoot, "manifest.toml"), modmanager.Manifest{
+			ID: mod.ID, Name: mod.Name, Type: string(models.ModTypeServer), IsActive: mod.Enabled,
+		})
+	}
+	for _, payload := range payloads {
 		if err := os.WriteFile(payload, []byte("test archive"), 0600); err != nil {
 			t.Fatalf("write installed archive payload %q: %v", payload, err)
 		}
 	}
-	for path, entry := range map[string]string{
-		filepath.Join(fixtureRoot, desktopPaletteServerMod+".zip"): "SPT/user/mods/" + desktopPaletteServerMod + "/payload.txt",
-		filepath.Join(fixtureRoot, desktopPaletteClientMod+".zip"): "BepInEx/plugins/" + desktopPaletteClientMod + "/entry.dll",
-	} {
+	for path, entry := range archives {
 		if err := writeDesktopPaletteFilterTestArchive(path, entry); err != nil {
 			t.Fatalf("write persisted archive %q: %v", path, err)
 		}
@@ -87,8 +118,63 @@ func TestDesktopPaletteFilterArtifactCheckerAcceptsArchiveInstalledServer(t *tes
 	if err := requireFreshHiddenSelectionRoot(filepath.Join(serverModRoot, "manifest.toml")); err != nil {
 		t.Fatalf("archive replacement should leave no per-mod server manifest: %v", err)
 	}
+	return root, nonce
+}
 
-	verifyDesktopPaletteFilterArtifacts(t, root, nonce)
+func desktopPaletteFilterArtifactCheckerOffscreenMods() []desktopPaletteOffscreenMod {
+	names := desktopPaletteOffscreenModNames()
+	mods := make([]desktopPaletteOffscreenMod, len(names))
+	for i, name := range names {
+		mods[i] = desktopPaletteOffscreenMod{ID: fmt.Sprintf("artifact-checker-offscreen-%02d-id", i+1), Name: name}
+	}
+	return mods
+}
+
+func TestDesktopPaletteFilterChildResultRequiresParentExpectedOffscreenIdentities(t *testing.T) {
+	const nonce = "expected-offscreen-result-nonce"
+	base := desktopPaletteFilterChildResult{
+		Version: desktopPaletteFilterResultVersion, Nonce: nonce,
+		LibraryID: "expected-library", ServerModID: "expected-server-id", ClientModID: "expected-client-id",
+		ServerActive: true, ClientActive: false,
+	}
+	validOffscreenMods := desktopPaletteFilterArtifactCheckerOffscreenMods()
+	extraOffscreenMods := append([]desktopPaletteOffscreenMod(nil), validOffscreenMods...)
+	extraOffscreenMods = append(extraOffscreenMods, desktopPaletteOffscreenMod{ID: "artifact-checker-extra-id", Name: "unexpected-offscreen-name"})
+	duplicateIDMods := append([]desktopPaletteOffscreenMod(nil), validOffscreenMods...)
+	duplicateIDMods[1].ID = duplicateIDMods[0].ID
+	serverCollisionMods := append([]desktopPaletteOffscreenMod(nil), validOffscreenMods...)
+	serverCollisionMods[0].ID = base.ServerModID
+	wrongNameMods := append([]desktopPaletteOffscreenMod(nil), validOffscreenMods...)
+	wrongNameMods[0].Name = "unexpected-offscreen-name"
+	for _, tc := range []struct {
+		name                      string
+		expectedOffscreenModCount int
+		offscreenMods             []desktopPaletteOffscreenMod
+		wantError                 string
+	}{
+		{name: "selective journey expects zero", expectedOffscreenModCount: 0},
+		{name: "offscreen journey rejects zero", expectedOffscreenModCount: desktopPaletteOffscreenModCount, wantError: "result count=0; want exactly 16"},
+		{name: "offscreen journey rejects too few records", expectedOffscreenModCount: desktopPaletteOffscreenModCount, offscreenMods: validOffscreenMods[:desktopPaletteOffscreenModCount-1], wantError: "result count=15; want exactly 16"},
+		{name: "offscreen journey rejects too many records", expectedOffscreenModCount: desktopPaletteOffscreenModCount, offscreenMods: extraOffscreenMods, wantError: "result count=17; want exactly 16"},
+		{name: "offscreen journey accepts exact identities", expectedOffscreenModCount: desktopPaletteOffscreenModCount, offscreenMods: validOffscreenMods},
+		{name: "offscreen journey rejects duplicate IDs", expectedOffscreenModCount: desktopPaletteOffscreenModCount, offscreenMods: duplicateIDMods, wantError: "unsafe or duplicate ID"},
+		{name: "offscreen journey rejects IDs used by base mods", expectedOffscreenModCount: desktopPaletteOffscreenModCount, offscreenMods: serverCollisionMods, wantError: "unsafe or duplicate ID"},
+		{name: "offscreen journey rejects wrong names", expectedOffscreenModCount: desktopPaletteOffscreenModCount, offscreenMods: wrongNameMods, wantError: "want exact fixture name"},
+		{name: "selective journey rejects unexpected records", expectedOffscreenModCount: 0, offscreenMods: validOffscreenMods, wantError: "result count=16; want exactly 0"},
+		{name: "rejects unsupported parent count", expectedOffscreenModCount: desktopPaletteOffscreenModCount - 1, wantError: "unsupported expected offscreen mod count=15"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := base
+			result.OffscreenMods = append([]desktopPaletteOffscreenMod(nil), tc.offscreenMods...)
+			err := validateDesktopPaletteFilterChildResult(result, nonce, tc.expectedOffscreenModCount)
+			if tc.wantError == "" && err != nil {
+				t.Fatalf("validation error = %v; want success", err)
+			}
+			if tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
+				t.Fatalf("validation error = %v; want it to contain %q", err, tc.wantError)
+			}
+		})
+	}
 }
 
 func writeDesktopPaletteFilterTestTOML(t *testing.T, path string, value any) {

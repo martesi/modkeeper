@@ -19,8 +19,13 @@ import (
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
-func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
+func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey desktopPaletteFilterJourneyKind) {
 	t.Helper()
+	expectedOffscreenModCount := journey.expectedOffscreenModCount()
+	offscreenNames := []string(nil)
+	if expectedOffscreenModCount > 0 {
+		offscreenNames = desktopPaletteOffscreenModNames()
+	}
 	// The parent-owned sandbox has no concurrent untrusted writer. Each predicted
 	// write/recovery path is checked before backend startup and archive creation.
 	desktopTaskStateDir = filepath.Join(root, "task-state")
@@ -75,7 +80,7 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 		"server archive": filepath.Join(fixtureRoot, desktopPaletteServerMod+".zip"),
 		"client archive": filepath.Join(fixtureRoot, desktopPaletteClientMod+".zip"),
 	}
-	for _, name := range desktopPaletteOffscreenModNames() {
+	for _, name := range offscreenNames {
 		archivePaths["offscreen archive "+name] = filepath.Join(fixtureRoot, name+".zip")
 	}
 	if err := validateHiddenSelectionPaths(fixtureRoot, archivePaths); err != nil {
@@ -91,8 +96,8 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 	if err != nil {
 		t.Fatalf("write real client archive: %v", err)
 	}
-	offscreenArchives := make([]string, 0, len(desktopPaletteOffscreenModNames()))
-	for _, name := range desktopPaletteOffscreenModNames() {
+	offscreenArchives := make([]string, 0, expectedOffscreenModCount)
+	for _, name := range offscreenNames {
 		offscreenArchives = append(offscreenArchives, fixture.WriteArchive(name, "payload.txt"))
 	}
 	if err := validateHiddenSelectionInstallPaths(
@@ -113,12 +118,12 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 	mods := workspace.ModsByLibraryID[libraryID]
 	serverMod, serverFound := desktopPaletteFindMod(mods, desktopPaletteServerMod)
 	clientMod, clientFound := desktopPaletteFindMod(mods, desktopPaletteClientMod)
-	if len(mods) != 2+len(desktopPaletteOffscreenModNames()) || !serverFound || !clientFound || serverMod.ID == clientMod.ID ||
+	if len(mods) != 2+expectedOffscreenModCount || !serverFound || !clientFound || serverMod.ID == clientMod.ID ||
 		serverMod.Type != models.ModTypeServer || clientMod.Type != models.ModTypeClient || !serverMod.IsEnabled || !clientMod.IsEnabled {
-		t.Fatalf("real archive installs = %+v; want enabled server A, client B, and all unique offscreen server fixtures", mods)
+		t.Fatalf("real archive installs = %+v; want enabled server A, client B, and %d offscreen fixtures", mods, expectedOffscreenModCount)
 	}
-	offscreenMods := make([]desktopPaletteOffscreenMod, 0, len(desktopPaletteOffscreenModNames()))
-	for _, name := range desktopPaletteOffscreenModNames() {
+	offscreenMods := make([]desktopPaletteOffscreenMod, 0, expectedOffscreenModCount)
+	for _, name := range offscreenNames {
 		mod, found := desktopPaletteFindMod(mods, name)
 		if !found || mod.ID == "" || mod.ID == serverMod.ID || mod.ID == clientMod.ID || mod.Type != models.ModTypeServer || !mod.IsEnabled {
 			t.Fatalf("real offscreen archive install %q = %+v found=%t; want a unique enabled server mod", name, mod, found)
@@ -143,7 +148,7 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 		disableIDs = append(disableIDs, mod.ID)
 	}
 	if _, err := fixture.App.BulkUpdateMods(models.BulkUpdateModsInput{LibraryID: libraryID, ModIDs: disableIDs, Action: models.BulkActionDisable}); err != nil {
-		t.Fatalf("disable client B and offscreen server fixtures during setup: %v", err)
+		t.Fatalf("disable client B and offscreen fixtures during setup: %v", err)
 	}
 	fixture.App.Library.Wait()
 	workspace = fixture.Workspace()
@@ -154,7 +159,7 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 		serverMod.Type != models.ModTypeServer || clientMod.Type != models.ModTypeClient || serverMod.ID == clientMod.ID {
 		t.Fatalf("fixture workspace after setup disable = %+v; want enabled server A and disabled client B", mods)
 	}
-	for i, name := range desktopPaletteOffscreenModNames() {
+	for i, name := range offscreenNames {
 		mod, found := desktopPaletteFindMod(mods, name)
 		if !found || mod.ID != offscreenMods[i].ID || mod.Type != models.ModTypeServer || mod.IsEnabled {
 			t.Fatalf("fixture workspace offscreen mod %q = %+v found=%t; want same ID as install and disabled server type", name, mod, found)
@@ -186,7 +191,11 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 	selectLibraryNaturalSort(t, tester, "Name (A–Z)")
 	waitForDesktopPaletteRow(t, tester, serverMod.ID)
 	waitForDesktopPaletteRow(t, tester, clientMod.ID)
-	if err := validateLibrarySortRows(desktopPaletteWithoutOffscreenRows(tester.AccessAll(), offscreenMods), []librarySortExpectedRow{{ID: clientMod.ID, Name: desktopPaletteClientMod}, {ID: serverMod.ID, Name: desktopPaletteServerMod}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800}); err != nil {
+	initialNodes := tester.AccessAll()
+	if expectedOffscreenModCount > 0 {
+		initialNodes = desktopPaletteWithoutOffscreenRows(initialNodes, offscreenMods)
+	}
+	if err := validateLibrarySortRows(initialNodes, []librarySortExpectedRow{{ID: clientMod.ID, Name: desktopPaletteClientMod}, {ID: serverMod.ID, Name: desktopPaletteServerMod}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800}); err != nil {
 		t.Fatalf("production Library must show both exact installed rows before filtering: %v; nodes=%+v", err, tester.AccessAll())
 	}
 	if err := tester.Click("Select " + desktopPaletteServerMod); err != nil {
@@ -210,90 +219,90 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("task attempts before locate = %+v; want none", attempts)
 	}
-	desktopPaletteOffscreenJourney(t, tester, libraryState, bus, offscreenMods, serverMod.ID)
-	if !reflect.DeepEqual(libraryState.SelectedIDs(), selectedIDsBeforeLocate) {
-		t.Fatalf("offscreen locate changed exact Library selection: before=%v after=%v", selectedIDsBeforeLocate, libraryState.SelectedIDs())
+	if expectedOffscreenModCount > 0 {
+		desktopPaletteOffscreenJourney(t, tester, libraryState, bus, offscreenMods, serverMod.ID)
+		if !reflect.DeepEqual(libraryState.SelectedIDs(), selectedIDsBeforeLocate) {
+			t.Fatalf("offscreen locate changed exact Library selection: before=%v after=%v", selectedIDsBeforeLocate, libraryState.SelectedIDs())
+		}
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after offscreen locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after offscreen locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
 	}
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after offscreen locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after offscreen locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
-	clearDesktopPaletteLibrarySearch(t, tester)
-	if libraryState.Search != "" {
-		t.Fatalf("clear Library's shared offscreen query before selective-filter checks: %q", libraryState.Search)
-	}
-	selectDesktopPaletteLibraryFilter(t, tester, "Filter", "Enabled only")
-	selectDesktopPaletteLibraryFilter(t, tester, "Mod type", "Server mods")
-	if libraryState.Status != "enabled" || libraryState.Type != "server" {
-		t.Fatalf("initial status/type filters = %q/%q; want enabled/server", libraryState.Status, libraryState.Type)
-	}
-	if err := validateLibrarySortRows(tester.AccessAll(), []librarySortExpectedRow{{ID: serverMod.ID, Name: desktopPaletteServerMod}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800}); err != nil {
-		t.Fatalf("enabled/server filters must hide disabled client B and retain server A: %v; nodes=%+v", err, tester.AccessAll())
-	}
-	tester.Key(ui.Cmd, ui.KeyK)
-	tester.Type(desktopPaletteClientMod)
-	if !tester.HasText("Locate") || !tester.HasText(desktopPaletteClientMod) {
-		t.Fatalf("palette did not expose exact hidden client B: %q", tester.Texts())
-	}
-	tester.Key(0, ui.KeyEnter)
-	waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, desktopPaletteClientMod, "all", "all")
-	if libraryState.Selection[serverMod.ID] != true {
-		t.Fatal("first locate changed the existing server A selection")
-	}
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after first locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after first locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
+	if journey == desktopPaletteFilterJourneySelective {
+		selectDesktopPaletteLibraryFilter(t, tester, "Filter", "Enabled only")
+		selectDesktopPaletteLibraryFilter(t, tester, "Mod type", "Server mods")
+		if libraryState.Status != "enabled" || libraryState.Type != "server" {
+			t.Fatalf("initial status/type filters = %q/%q; want enabled/server", libraryState.Status, libraryState.Type)
+		}
+		if err := validateLibrarySortRows(tester.AccessAll(), []librarySortExpectedRow{{ID: serverMod.ID, Name: desktopPaletteServerMod}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800}); err != nil {
+			t.Fatalf("enabled/server filters must hide disabled client B and retain server A: %v; nodes=%+v", err, tester.AccessAll())
+		}
+		tester.Key(ui.Cmd, ui.KeyK)
+		tester.Type(desktopPaletteClientMod)
+		if !tester.HasText("Locate") || !tester.HasText(desktopPaletteClientMod) {
+			t.Fatalf("palette did not expose exact hidden client B: %q", tester.Texts())
+		}
+		tester.Key(0, ui.KeyEnter)
+		waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, desktopPaletteClientMod, "all", "all")
+		if libraryState.Selection[serverMod.ID] != true {
+			t.Fatal("first locate changed the existing server A selection")
+		}
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after first locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after first locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
 
-	selectDesktopPaletteLibraryFilter(t, tester, "Filter", "Enabled only")
-	selectDesktopPaletteLibraryFilter(t, tester, "Mod type", "Client mods")
-	if libraryState.Status != "enabled" || libraryState.Type != "client" {
-		t.Fatalf("second starting status/type filters = %q/%q; want enabled/client", libraryState.Status, libraryState.Type)
-	}
-	tester.Key(ui.Cmd, ui.KeyK)
-	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Type("palette-")
-	if !tester.HasText(desktopPaletteServerMod) || !tester.HasText(desktopPaletteClientMod) {
-		t.Fatalf("shared palette prefix should match both real mod names before selecting B: %q", tester.Texts())
-	}
-	desktopPaletteKeyboardSelectModFromWorkspace(t, tester, bus, clientMod.ID, "palette-")
-	waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, "palette-", "all", "client")
-	if libraryState.Selection[serverMod.ID] != true {
-		t.Fatal("second locate changed the existing server A selection")
-	}
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after second locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after second locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
+		selectDesktopPaletteLibraryFilter(t, tester, "Filter", "Enabled only")
+		selectDesktopPaletteLibraryFilter(t, tester, "Mod type", "Client mods")
+		if libraryState.Status != "enabled" || libraryState.Type != "client" {
+			t.Fatalf("second starting status/type filters = %q/%q; want enabled/client", libraryState.Status, libraryState.Type)
+		}
+		tester.Key(ui.Cmd, ui.KeyK)
+		tester.Key(ui.Cmd, ui.KeyA)
+		tester.Type("palette-")
+		if !tester.HasText(desktopPaletteServerMod) || !tester.HasText(desktopPaletteClientMod) {
+			t.Fatalf("shared palette prefix should match both real mod names before selecting B: %q", tester.Texts())
+		}
+		desktopPaletteKeyboardSelectModFromWorkspace(t, tester, bus, clientMod.ID, "palette-")
+		waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, "palette-", "all", "client")
+		if libraryState.Selection[serverMod.ID] != true {
+			t.Fatal("second locate changed the existing server A selection")
+		}
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after second locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after second locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
 
-	// The shared Hint value matches every Locate row, but it matches no mod name.
-	// Selecting B must clear that Library filter, and reopening must use the
-	// reconciled root query rather than the stale palette query.
-	tester.Key(ui.Cmd, ui.KeyK)
-	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Type("Locate")
-	if !tester.HasText("Locate") {
-		t.Fatalf("hint-only palette query did not expose Locate results: %q", tester.Texts())
-	}
-	desktopPaletteKeyboardSelectModFromWorkspace(t, tester, bus, clientMod.ID, "Locate")
-	waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, "", "all", "client")
-	if libraryState.Selection[serverMod.ID] != true {
-		t.Fatal("hint-only locate changed the existing server A selection")
-	}
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after hint-only locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after hint-only locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
+		// The shared Hint value matches every Locate row, but it matches no mod name.
+		// Selecting B must clear that Library filter, and reopening must use the
+		// reconciled root query rather than the stale palette query.
+		tester.Key(ui.Cmd, ui.KeyK)
+		tester.Key(ui.Cmd, ui.KeyA)
+		tester.Type("Locate")
+		if !tester.HasText("Locate") {
+			t.Fatalf("hint-only palette query did not expose Locate results: %q", tester.Texts())
+		}
+		desktopPaletteKeyboardSelectModFromWorkspace(t, tester, bus, clientMod.ID, "Locate")
+		waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, "", "all", "client")
+		if libraryState.Selection[serverMod.ID] != true {
+			t.Fatal("hint-only locate changed the existing server A selection")
+		}
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after hint-only locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after hint-only locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
 
-	tester.Key(ui.Cmd, ui.KeyK)
-	tester.Type(desktopPaletteClientMod)
-	reopenedResult, reopenedVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
-	if !reopenedVisible || reopenedResult.Bounds.W <= 0 || reopenedResult.Bounds.H <= 0 {
-		t.Fatalf("palette reopen retained stale hint-only query instead of starting from cleared Library search: %q; result=%+v visible=%t", tester.Texts(), reopenedResult, reopenedVisible)
+		tester.Key(ui.Cmd, ui.KeyK)
+		tester.Type(desktopPaletteClientMod)
+		reopenedResult, reopenedVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
+		if !reopenedVisible || reopenedResult.Bounds.W <= 0 || reopenedResult.Bounds.H <= 0 {
+			t.Fatalf("palette reopen retained stale hint-only query instead of starting from cleared Library search: %q; result=%+v visible=%t", tester.Texts(), reopenedResult, reopenedVisible)
+		}
+		tester.Key(0, ui.KeyEscape)
 	}
-	tester.Key(0, ui.KeyEscape)
 
 	fixture.App.Library.Wait()
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
-		t.Fatalf("palette/filter-only journey admitted task attempts: %+v", attempts)
+		t.Fatalf("palette locate journey admitted task attempts: %+v", attempts)
 	}
 	if calls := observedBackend.mutationSnapshot(); len(calls) != 0 {
-		t.Fatalf("palette/filter-only journey called mutation endpoints: %v", calls)
+		t.Fatalf("palette locate journey called mutation endpoints: %v", calls)
 	}
 	if !reflect.DeepEqual(libraryState.SelectedIDs(), selectedIDsBeforeLocate) {
-		t.Fatalf("palette/filter-only journey changed exact Library selection: before=%v after=%v", selectedIDsBeforeLocate, libraryState.SelectedIDs())
+		t.Fatalf("palette locate journey changed exact Library selection: before=%v after=%v", selectedIDsBeforeLocate, libraryState.SelectedIDs())
 	}
 	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after all locates", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
 	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after all locates", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
@@ -309,7 +318,7 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 		ServerModID: serverMod.ID, ClientModID: clientMod.ID,
 		ServerActive: serverMod.IsEnabled, ClientActive: clientMod.IsEnabled,
 		OffscreenMods: offscreenMods,
-	}); err != nil {
+	}, expectedOffscreenModCount); err != nil {
 		t.Fatalf("write nonce-bound palette-filter child result: %v", err)
 	}
 }

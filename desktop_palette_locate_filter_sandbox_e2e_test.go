@@ -23,7 +23,45 @@ const (
 	desktopPaletteClientMod      = "palette-client-beta"
 )
 
+type desktopPaletteFilterJourneyKind uint8
+
+const (
+	desktopPaletteFilterJourneySelective desktopPaletteFilterJourneyKind = iota
+	desktopPaletteFilterJourneyOffscreen
+)
+
+func (journey desktopPaletteFilterJourneyKind) testName() string {
+	switch journey {
+	case desktopPaletteFilterJourneySelective:
+		return "TestHeadlessProductionDesktopRootPaletteLocatesHiddenInstalledModWithSelectiveFilters"
+	case desktopPaletteFilterJourneyOffscreen:
+		return "TestHeadlessProductionDesktopRootPaletteLocatesOffscreenInstalledMods"
+	default:
+		panic("unknown desktop palette filter journey")
+	}
+}
+
+func (journey desktopPaletteFilterJourneyKind) expectedOffscreenModCount() int {
+	switch journey {
+	case desktopPaletteFilterJourneySelective:
+		return 0
+	case desktopPaletteFilterJourneyOffscreen:
+		return desktopPaletteOffscreenModCount
+	default:
+		panic("unknown desktop palette filter journey")
+	}
+}
+
 func TestHeadlessProductionDesktopRootPaletteLocatesHiddenInstalledModWithSelectiveFilters(t *testing.T) {
+	runDesktopPaletteFilterJourney(t, desktopPaletteFilterJourneySelective)
+}
+
+func TestHeadlessProductionDesktopRootPaletteLocatesOffscreenInstalledMods(t *testing.T) {
+	runDesktopPaletteFilterJourney(t, desktopPaletteFilterJourneyOffscreen)
+}
+
+func runDesktopPaletteFilterJourney(t *testing.T, journey desktopPaletteFilterJourneyKind) {
+	t.Helper()
 	root := os.Getenv(desktopPaletteFilterRootEnv)
 	if root == "" {
 		root = newPrivateE2ERoot(t, "desktop-palette-filter-")
@@ -47,13 +85,13 @@ func TestHeadlessProductionDesktopRootPaletteLocatesHiddenInstalledModWithSelect
 			t.Fatalf("create private child environment: %v", err)
 		}
 		defer assertDesktopPaletteFilterSentinel(t, sentinelPath, sentinel)
-		runDesktopPaletteFilterChild(t, root, nonce)
-		verifyDesktopPaletteFilterArtifacts(t, root, nonce)
+		runDesktopPaletteFilterChild(t, root, nonce, journey.testName())
+		verifyDesktopPaletteFilterArtifacts(t, root, nonce, journey.expectedOffscreenModCount())
 		return
 	}
 	nonce := os.Getenv(desktopPaletteFilterNonceEnv)
 	validateDesktopPaletteFilterChild(t, root, nonce)
-	desktopPaletteFilterJourneyChild(t, root, nonce)
+	desktopPaletteFilterJourneyChild(t, root, nonce, journey)
 }
 
 func preflightDesktopPaletteFilterParent(root string) error {
@@ -130,7 +168,7 @@ func preflightDesktopPaletteFilterFixture(root string) error {
 	return requireFreshHiddenSelectionRoot(filepath.Join(root, "task-state"))
 }
 
-func runDesktopPaletteFilterChild(t *testing.T, root, nonce string) {
+func runDesktopPaletteFilterChild(t *testing.T, root, nonce, testName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -138,7 +176,7 @@ func runDesktopPaletteFilterChild(t *testing.T, root, nonce string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopRootPaletteLocatesHiddenInstalledModWithSelectiveFilters$", "-test.count=1")
+	cmd := exec.CommandContext(ctx, binary, "-test.run=^"+testName+"$", "-test.count=1")
 	cmd.Dir = root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
