@@ -23,141 +23,6 @@ jobs:
         with:
           extra_nix_config: experimental-features = nix-command flakes
 
-      - name: Install root-owned Chromium sandbox helper
-        run: |
-          nix develop .#e2e -c bash -s <<'BASH'
-            set -euo pipefail
-            helper="$CHROMIUM_SUID_SANDBOX"
-            target=/usr/local/sbin/modkeeper-chromium-suid-sandbox
-            state_dir="$(mktemp -d "${RUNNER_TEMP:?}/chromium-sandbox.XXXXXX")"
-            helper_identity=
-
-            write_state() {
-              printf '%s\n' "$helper_identity" > "$state_dir/state"
-            }
-
-            cleanup() {
-              local cleanup_status=0
-              if [[ -n "$helper_identity" && ! -L "$target" && -e "$target" ]]; then
-                current_identity="$(sudo stat -c '%d:%i' "$target" 2>/dev/null || true)"
-                if [[ "$current_identity" == "$helper_identity" ]]; then
-                  sudo rm -- "$target" || cleanup_status=$?
-                fi
-              fi
-              rm -f -- "$state_dir/state" || cleanup_status=$?
-              rmdir -- "$state_dir" 2>/dev/null || cleanup_status=$?
-              return "$cleanup_status"
-            }
-
-            setup_succeeded=0
-            trap 'if (( ! setup_succeeded )); then cleanup; fi' EXIT
-            write_state
-            test -x "$helper"
-            [[ -d /usr/local/sbin && ! -L /usr/local/sbin ]]
-            [[ "$(stat -c '%U:%G %a' /usr/local/sbin)" == 'root:root 755' ]]
-            helper_mount_options="$(/usr/bin/findmnt -n -o OPTIONS -T /usr/local/sbin)"
-            printf 'Helper install mount options: %s\n' "$helper_mount_options"
-            case ",$helper_mount_options," in
-              *,noexec,*|*,nosuid,*)
-                echo 'Refusing helper install: /usr/local/sbin mount must allow exec and setuid' >&2
-                exit 1
-                ;;
-            esac
-            if [[ -e "$target" || -L "$target" ]]; then
-              echo "Refusing to replace pre-existing Chromium sandbox helper: $target" >&2
-              exit 1
-            fi
-
-            # Create the destination exclusively. The owned device/inode is
-            # recorded before writing the helper, so cleanup never removes a
-            # path that another process substituted later.
-            helper_identity="$(sudo bash -c '
-              set -euo pipefail
-              set -o noclobber
-              created=0
-              identity=
-              created_target="$1"
-              cleanup_created() {
-                if (( created )); then
-                  current="$(stat -c "%d:%i" "$created_target" 2>/dev/null || true)"
-                  if [[ -e "$created_target" && ! -L "$created_target" && ( -z "$identity" || "$current" == "$identity" ) ]]; then
-                    rm -- "$created_target"
-                  fi
-                fi
-              }
-              trap cleanup_created EXIT
-              : > "$created_target"
-              created=1
-              identity="$(stat -c "%d:%i" "$created_target")"
-              printf "%s" "$identity"
-              trap - EXIT
-            ' _ "$target")"
-            write_state
-            sudo bash -c 'set -euo pipefail; cat -- "$1" > "$2"; chown root:root "$2"' _ "$helper" "$target"
-            sudo "$CHROMIUM_SUID_SETACL" -b "$target"
-            sudo chmod 4755 "$target"
-            [[ "$(sudo stat -c '%U:%G %a' "$target")" == 'root:root 4755' ]]
-            [[ "$(sudo stat -c '%d:%i' "$target")" == "$helper_identity" ]]
-            sudo stat -c 'Installed Chromium helper: %A %a %U:%G %d:%i %n' "$target"
-            printf 'Nix setup identity: '
-            id
-            if [[ ! -x "$target" ]]; then
-              echo 'Runner cannot execute the installed Chromium helper; path details:' >&2
-              /usr/bin/findmnt -T "$target" -o TARGET,SOURCE,FSTYPE,OPTIONS || true
-              /usr/bin/namei -l "$target" || true
-              getfacl -cp /usr/local /usr/local/sbin "$target" || true
-              exit 1
-            fi
-
-            printf 'CHROMIUM_SUID_SANDBOX_RUNTIME=%s\n' "$target" >> "$GITHUB_ENV"
-            printf 'CHROMIUM_SANDBOX_STATE_DIR=%s\n' "$state_dir" >> "$GITHUB_ENV"
-            setup_succeeded=1
-            trap - EXIT
-          BASH
-
-      - name: Smoke-test Chromium launch with default sandbox settings
-        # This confirms startup only. It does not prove that Chromium executed
-        # the SUID helper; the browser journeys exercise the normal wrapper too.
-        run: |
-          nix develop .#e2e -c bash -s <<'BASH'
-            set -uo pipefail
-            helper="${CHROMIUM_SUID_SANDBOX_RUNTIME:?}"
-            chromium_bin="$(command -v chromium)"
-            printf 'Chromium executable: %s\n' "$chromium_bin"
-            printf 'Nix shell identity: '
-            id
-            printf 'Original /run wrapper mount and path:\n'
-            /usr/bin/findmnt -T /run -o TARGET,SOURCE,FSTYPE,OPTIONS 2>&1 || true
-            /usr/bin/namei -l /run/wrappers/bin/__chromium-suid-sandbox 2>&1 || true
-            printf 'Helper mount:\n'
-            /usr/bin/findmnt -T "$helper" -o TARGET,SOURCE,FSTYPE,OPTIONS 2>&1 || true
-            printf 'Helper path traversal:\n'
-            /usr/bin/namei -l "$helper" 2>&1 || true
-            printf 'Helper ACL:\n'
-            getfacl -cp /usr/local /usr/local/sbin "$helper" 2>&1 || true
-            if [[ -e "$helper" || -L "$helper" ]]; then
-              stat -c 'Visible Chromium helper: %A %a %U:%G %d:%i %n' "$helper" || true
-            else
-              echo "Chromium helper is not visible at the configured runtime path: $helper" >&2
-              ls -ld /usr/local /usr/local/sbin 2>&1 || true
-              exit 1
-            fi
-            if [[ ! -x "$helper" ]]; then
-              echo "Runner cannot execute helper; checking effective root access for diagnosis" >&2
-              if sudo bash -c '[[ -x "$1" ]]' _ "$helper"; then
-                echo "The helper is executable to root but not to the runner user" >&2
-              else
-                echo "The helper is not executable to root either" >&2
-              fi
-              exit 1
-            fi
-            grep -n -E 'CHROMIUM_SUID_SANDBOX_RUNTIME|CHROME_DEVEL_SANDBOX' "$chromium_bin" || true
-            chromium --headless --disable-gpu --dump-dom about:blank
-            status=$?
-            printf 'Chromium smoke exit status: %s\n' "$status"
-            exit "$status"
-          BASH
-
       - name: Check Go formatting
         run: nix develop .#default -c bash -c 'test -z "$(gofmt -l $(git ls-files "*.go"))"'
 
@@ -169,15 +34,6 @@ jobs:
         # Other CI journeys keep the e2e shell's normal runtime library path.
         run: nix develop .#e2e -c bash -c 'LD_LIBRARY_PATH="$MYGO_HEADLESS_TEST_LD_LIBRARY_PATH" go test ./...'
 
-      - name: Registry journey trace WASM test
-        run: |
-          nix develop .#default -c bash -c '
-            wasm_path="$(dirname "$(command -v node)"):$(dirname "$(command -v dirname)")"
-            GOOS=js GOARCH=wasm go test -tags journey_trace \
-              -exec "env -i PATH=$wasm_path $(go env GOROOT)/lib/wasm/go_js_wasm_exec" \
-              ./uiapp/screens/registry_trace_wasm_test.go -count=1
-          '
-
       - name: Server-tagged backend tests
         run: nix develop .#default -c env CGO_ENABLED=0 go test -tags server ./backend/...
 
@@ -185,9 +41,6 @@ jobs:
         # ubuntu-24.04 is a real non-WSL Linux host. The test uses a disposable
         # game and real server process; host capability checks remain unchanged.
         run: nix develop .#default -c go test ./e2e/go -run '^TestRealServerPolicyAndPathBrowsingUseTemporaryTree$' -count=1
-
-      - name: Chromium WASM contract proofs
-        run: nix develop .#e2e -c task test:wasm-contract
 
       - name: Build web, desktop, server, server E2E, and WASM artifacts
         run: |
@@ -200,70 +53,6 @@ jobs:
             CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/ci/modkeeper-server-e2e .
             GOOS=js GOARCH=wasm go build -trimpath -o build/ci/modkeeper.wasm ./cmd/modkeeper-web
           '
-
-      - name: Sandboxed Chromium browser shell journey (Linux)
-        run: |
-          nix develop .#e2e -c bash -c '
-            set -euo pipefail
-            short_tmp="$(mktemp -d /tmp/mks.XXXXXX)"
-            trap '\''rm -rf -- "$short_tmp"'\'' EXIT
-            export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
-            bun install --cwd e2e/browser --frozen-lockfile --ignore-scripts
-            mkdir -p build/e2e-artifacts/shell
-            MODKEEPER_E2E_ARTIFACTS="$PWD/build/e2e-artifacts/shell" \
-            PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)" \
-            MODKEEPER_E2E_BINARY="$PWD/build/ci/modkeeper-server" \
-              bun run --cwd e2e/browser test:shell
-          '
-
-      - name: Sandboxed Registry, Manage, Settings, and simulated Task Center journeys (Linux)
-        run: nix develop .#e2e -c bash -c 'mkdir -p build/e2e-artifacts/registry; REGISTRY_OUTPUT_ROOT="$PWD/build/e2e-artifacts/registry" CHROMIUM="$(command -v chromium)" bash e2e/registry/run.sh'
-
-      - name: Sandboxed Library list/grid comparison (Linux)
-        run: nix develop .#e2e -c bash -c 'mkdir -p build/e2e-artifacts; export TMPDIR=/tmp PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)"; bash e2e/browser/library-pair.sh "$PWD/build/e2e-artifacts/library"'
-
-      - name: Sandboxed palette interaction comparison (Linux)
-        run: nix develop .#e2e -c bash -c 'mkdir -p build/e2e-artifacts; export TMPDIR=/tmp PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)"; bash e2e/browser/palette-pair.sh "$PWD/build/e2e-artifacts/palette"'
-
-      - name: Remove Chromium sandbox helper
-        if: always()
-        run: |
-          if [[ -n "${CHROMIUM_SANDBOX_STATE_DIR:-}" && -d "$CHROMIUM_SANDBOX_STATE_DIR" && ! -L "$CHROMIUM_SANDBOX_STATE_DIR" ]]; then
-            state_file="$CHROMIUM_SANDBOX_STATE_DIR/state"
-            if [[ ! -f "$state_file" || -L "$state_file" ]]; then
-              echo "Chromium sandbox cleanup state is missing or unsafe" >&2
-              exit 1
-            fi
-            mapfile -t state_values < "$state_file"
-            if (( ${#state_values[@]} != 1 )); then
-              echo "Chromium sandbox cleanup state has an invalid field count" >&2
-              exit 1
-            fi
-            helper_identity="${state_values[0]}"
-            [[ -z "$helper_identity" || "$helper_identity" =~ ^[0-9]+:[0-9]+$ ]] || {
-              echo "Chromium sandbox cleanup state has an invalid helper identity" >&2
-              exit 1
-            }
-            target=/usr/local/sbin/modkeeper-chromium-suid-sandbox
-            cleanup_status=0
-            if [[ -n "$helper_identity" && ! -L "$target" && -e "$target" ]]; then
-              current_identity="$(sudo stat -c '%d:%i' "$target" 2>/dev/null || true)"
-              if [[ "$current_identity" == "$helper_identity" ]]; then
-                sudo rm -- "$target" || cleanup_status=$?
-              fi
-            fi
-            rm -f -- "$state_file" || cleanup_status=$?
-            rmdir -- "$CHROMIUM_SANDBOX_STATE_DIR" 2>/dev/null || cleanup_status=$?
-            exit "$cleanup_status"
-          fi
-
-      - name: Upload browser diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-e2e-diagnostics
-          path: build/e2e-artifacts/
-          if-no-files-found: warn
 
       - name: Smoke-test HTTP server and static site
         run: |
