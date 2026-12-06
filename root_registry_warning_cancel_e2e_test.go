@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +30,8 @@ const (
 	registryWarningCancelRootEnv  = "MODKEEPER_E2E_REGISTRY_WARNING_CANCEL_ROOT"
 	registryWarningCancelNonceEnv = "MODKEEPER_E2E_REGISTRY_WARNING_CANCEL_NONCE"
 	registryWarningCancelQuery    = "modkeeper incompatible warning cancel 941"
+	registryWarningCancelSPT      = "4.0.11"
+	registryWarningCancelSentinel = "parent-owned Registry warning-cancel sentinel"
 )
 
 func TestHeadlessProductionDesktopRootRegistryCancelsIncompatibleVersionWarning(t *testing.T) {
@@ -42,6 +46,17 @@ func TestHeadlessProductionDesktopRootRegistryCancelsIncompatibleVersionWarning(
 		if err := os.WriteFile(filepath.Join(root, ".registry-warning-cancel-sandbox"), []byte(nonce), 0600); err != nil {
 			t.Fatal(err)
 		}
+		sentinelPath := filepath.Join(root, "parent-sentinel.txt")
+		if err := os.WriteFile(sentinelPath, []byte(registryWarningCancelSentinel), 0600); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			info, statErr := os.Lstat(sentinelPath)
+			contents, err := os.ReadFile(sentinelPath)
+			if statErr != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || err != nil || string(contents) != registryWarningCancelSentinel {
+				t.Errorf("parent sentinel after bounded child exit = mode %v, bytes %q, stat %v, read %v; want unchanged regular-file bytes", info, contents, statErr, err)
+			}
+		}()
 		runRegistryWarningCancelChild(t, root, nonce)
 		return
 	}
@@ -125,6 +140,12 @@ func (b *registryInstallSubmissionCounter) counts() (forgeDownloads, archiveInst
 	return b.forgeDownloads, b.archiveInstalls
 }
 
+type registryWarningCancelRequest struct {
+	Method string
+	Path   string
+	Query  url.Values
+}
+
 func registryWarningCancelJourneyChild(t *testing.T, root string) {
 	t.Helper()
 	fixtureRoot := filepath.Join(root, "fixture")
@@ -185,11 +206,12 @@ func registryWarningCancelJourneyChild(t *testing.T, root string) {
 	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
 
 	var requestMu sync.Mutex
-	var requests []string
+	var requests []registryWarningCancelRequest
 	archiveRequests := 0
 	forgeServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestMu.Lock()
-		requests = append(requests, r.Method+" "+r.URL.Path)
+		query := r.URL.Query()
+		requests = append(requests, registryWarningCancelRequest{Method: r.Method, Path: r.URL.Path, Query: query})
 		if r.URL.Path == "/archive.zip" {
 			archiveRequests++
 		}
@@ -197,7 +219,11 @@ func registryWarningCancelJourneyChild(t *testing.T, root string) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/mods":
-			if r.URL.Query().Get("query") == registryWarningCancelQuery {
+			if query.Get("filter[spt_version]") != registryWarningCancelSPT {
+				http.Error(w, "fixture requires production SPT filter", http.StatusBadRequest)
+				return
+			}
+			if query.Get("query") == registryWarningCancelQuery {
 				_, _ = fmt.Fprint(w, `{"data":[{"id":941,"guid":"warning-cancel-guid","name":"Warning Cancel Fixture","slug":"warning-cancel-fixture"}],"meta":{"current_page":1,"last_page":1}}`)
 				return
 			}
@@ -207,6 +233,13 @@ func registryWarningCancelJourneyChild(t *testing.T, root string) {
 		case "/mod/941":
 			_, _ = fmt.Fprint(w, `{"data":{"id":941,"guid":"warning-cancel-guid","name":"Warning Cancel Fixture","slug":"warning-cancel-fixture","description":"Local incompatible-version cancel journey"}}`)
 		case "/mod/941/versions":
+			if query.Get("filter[spt_version]") != registryWarningCancelSPT {
+				http.Error(w, "fixture requires production SPT version filter", http.StatusBadRequest)
+				return
+			}
+			// Deliberately return an upstream version constraint that conflicts
+			// with the requested SPT filter. This is adversarial fault injection
+			// for the UI warning/cancel path, not a claim about normal Forge data.
 			_, _ = fmt.Fprintf(w, `{"data":[{"id":94101,"version":"4.2.0","link":%q,"content_length":1,"spt_version_constraint":"^4.0.0"},{"id":94102,"version":"9.1.0","link":%q,"content_length":1,"spt_version_constraint":">=9.0.0"}],"meta":{"current_page":1,"last_page":1}}`, forgeServerURLArchive(r), forgeServerURLArchive(r))
 		case "/archive.zip":
 			http.Error(w, "archive download must not occur in warning-cancel journey", http.StatusForbidden)
@@ -267,6 +300,16 @@ func registryWarningCancelJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Compatible versions only"); err != nil {
 		t.Fatalf("disable compatible-only version filter: %v; UI=%q", err, tester.Texts())
 	}
+	if registryState == nil {
+		t.Fatal("production Registry state was not observed")
+	}
+	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
+		t.Fatalf("drain Registry work before warning interaction: %v", err)
+	}
+	workspaceBeforeWarning := fixture.Workspace()
+	if workspaceBeforeWarning.ActiveLibraryID == nil || len(workspaceBeforeWarning.ModsByLibraryID[*workspaceBeforeWarning.ActiveLibraryID]) != 0 {
+		t.Fatalf("workspace immediately before warning is not the expected empty active library: %+v", workspaceBeforeWarning)
+	}
 	if err := tester.Click("Install 9.1.0"); err != nil {
 		t.Fatalf("select incompatible version: %v; UI=%q", err, tester.Texts())
 	}
@@ -279,16 +322,13 @@ func registryWarningCancelJourneyChild(t *testing.T, root string) {
 	if tester.HasText("This version may not support your SPT version. Install anyway?") || tester.HasText("Install anyway") {
 		t.Fatalf("Cancel left the incompatible-version warning active: UI=%q", tester.Texts())
 	}
-	if registryState == nil {
-		t.Fatal("production Registry state was not observed")
-	}
 	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
 		t.Fatalf("drain Registry async work: %v", err)
 	}
 	forgeDownloads, archiveInstalls := countedBackend.counts()
 	requestMu.Lock()
 	archiveCount := archiveRequests
-	requestSnapshot := append([]string(nil), requests...)
+	requestSnapshot := append([]registryWarningCancelRequest(nil), requests...)
 	requestMu.Unlock()
 	if forgeDownloads != 0 || archiveInstalls != 0 {
 		t.Fatalf("Cancel submitted install commands: ForgeDownloadVersion=%d InstallModArchives=%d", forgeDownloads, archiveInstalls)
@@ -296,14 +336,22 @@ func registryWarningCancelJourneyChild(t *testing.T, root string) {
 	if archiveCount != 0 {
 		t.Fatalf("Cancel triggered %d Forge archive requests: %v", archiveCount, requestSnapshot)
 	}
-	for _, want := range []string{"GET /mods", "GET /addons", "GET /mod/941", "GET /mod/941/versions"} {
-		if !containsString(requestSnapshot, want) {
-			t.Errorf("local Forge fixture did not observe expected real Registry request %q: %v", want, requestSnapshot)
+	for _, want := range []struct {
+		path   string
+		params map[string]string
+	}{
+		{path: "/mods", params: map[string]string{"query": registryWarningCancelQuery, "filter[spt_version]": registryWarningCancelSPT}},
+		{path: "/addons", params: map[string]string{"query": registryWarningCancelQuery}},
+		{path: "/mod/941"},
+		{path: "/mod/941/versions", params: map[string]string{"filter[spt_version]": registryWarningCancelSPT}},
+	} {
+		if !registryWarningCancelHasRequest(requestSnapshot, http.MethodGet, want.path, want.params) {
+			t.Errorf("local Forge fixture did not observe expected real Registry request GET %s params=%v: %+v", want.path, want.params, requestSnapshot)
 		}
 	}
 	finalWorkspace := fixture.Workspace()
-	if finalWorkspace.ActiveLibraryID == nil || len(finalWorkspace.ModsByLibraryID[*finalWorkspace.ActiveLibraryID]) != 0 {
-		t.Fatalf("Cancel changed the empty fixture workspace: %+v", finalWorkspace)
+	if !reflect.DeepEqual(registryWarningCancelComparableWorkspace(workspaceBeforeWarning), registryWarningCancelComparableWorkspace(finalWorkspace)) {
+		t.Fatalf("Cancel changed the backend workspace (excluding only read-generated WorkspaceRevision): before=%+v after=%+v", workspaceBeforeWarning, finalWorkspace)
 	}
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("Cancel unexpectedly admitted backend task attempts: %+v", attempts)
@@ -314,8 +362,38 @@ func forgeServerURLArchive(r *http.Request) string {
 	return "http://" + r.Host + "/archive.zip"
 }
 
-func registryWarningCancelRequests(mu *sync.Mutex, requests *[]string) []string {
+func registryWarningCancelRequests(mu *sync.Mutex, requests *[]registryWarningCancelRequest) []registryWarningCancelRequest {
 	mu.Lock()
 	defer mu.Unlock()
 	return append([]string(nil), (*requests)...)
+}
+
+func registryWarningCancelHasRequest(requests []registryWarningCancelRequest, method, path string, params map[string]string) bool {
+	for _, request := range requests {
+		if request.Method != method || request.Path != path {
+			continue
+		}
+		matches := true
+		for key, want := range params {
+			if request.Query.Get(key) != want {
+				matches = false
+				break
+			}
+		}
+		if matches {
+			return true
+		}
+	}
+	return false
+}
+
+func registryWarningCancelComparableWorkspace(workspace *models.LibraryWorkspace) *models.LibraryWorkspace {
+	if workspace == nil {
+		return nil
+	}
+	copy := *workspace
+	// Workspace() increments this read-generated counter on every capture; all
+	// durable and user-visible workspace fields remain in the exact comparison.
+	copy.WorkspaceRevision = 0
+	return &copy
 }
