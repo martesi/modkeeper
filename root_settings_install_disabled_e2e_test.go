@@ -186,9 +186,8 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if completed.Type != models.WorkspaceEventModInstallCompleted || completed.TaskID != taskID || completed.LibraryID != libraryID {
 		t.Fatalf("install completion correlation = type=%q task=%q library=%q; want task=%q library=%q", completed.Type, completed.TaskID, completed.LibraryID, taskID, libraryID)
 	}
-	failures, ok := completed.Failures.([]models.ArchiveFailure)
-	if !ok || len(failures) != 0 {
-		t.Fatalf("real archive install reported failures: %#v", completed.Failures)
+	if err := requireEmptySettingsInstallFailures(completed.Failures); err != nil {
+		t.Fatalf("real archive install reported invalid failures: %v", err)
 	}
 	mods := completed.Workspace.ModsByLibraryID[libraryID]
 	if len(mods) != 1 {
@@ -294,6 +293,44 @@ func readDisabledModManifest(t *testing.T, path string) modmanager.Manifest {
 		t.Fatalf("decode installed mod manifest %q: %v", path, err)
 	}
 	return manifest
+}
+
+func requireEmptySettingsInstallFailures(value any) error {
+	failures, ok := value.([]any)
+	if !ok {
+		return fmt.Errorf("failure list has type %T, want nonnil []any", value)
+	}
+	if failures == nil {
+		return fmt.Errorf("failure list is typed nil []any")
+	}
+	if len(failures) != 0 {
+		return fmt.Errorf("failure list is nonempty: %#v", failures)
+	}
+	return nil
+}
+
+func TestSettingsInstallCompletionFailureShape(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   any
+		wantErr bool
+	}{
+		{name: "empty decoded list", value: []any{}},
+		{name: "missing value", value: nil, wantErr: true},
+		{name: "typed nil decoded list", value: []any(nil), wantErr: true},
+		{name: "typed nil archive failures", value: []models.ArchiveFailure(nil), wantErr: true},
+		{name: "typed archive failure list", value: []models.ArchiveFailure{}, wantErr: true},
+		{name: "nonempty decoded list", value: []any{map[string]any{"error": "install failed"}}, wantErr: true},
+		{name: "wrong type", value: "no failures", wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := requireEmptySettingsInstallFailures(tc.value)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("failure validation error = %v; wantErr=%t", err, tc.wantErr)
+			}
+		})
+	}
 }
 
 func waitForDesktopRootSwitch(t *testing.T, tester *ui.Tester, label string, checked bool) bool {
