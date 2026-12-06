@@ -166,6 +166,20 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if taskID == "" {
 		t.Fatalf("production root did not admit archive-drop install: %+v", bus.SessionState().TaskAttempts())
 	}
+	var installAttempt *uiapp.TaskAttempt
+	for _, attempt := range bus.SessionState().TaskAttempts() {
+		if attempt.TaskID != taskID || attempt.LibraryID != libraryID || attempt.Operation != models.TaskOperationInstall {
+			continue
+		}
+		if installAttempt != nil {
+			t.Fatalf("production root retained duplicate matching install attempts: %+v", bus.SessionState().TaskAttempts())
+		}
+		attemptCopy := attempt
+		installAttempt = &attemptCopy
+	}
+	if installAttempt == nil || !installAttempt.ReceiptAdopted || installAttempt.ExecutionID == "" {
+		t.Fatalf("genuine install attempt did not adopt a nonempty accepted execution receipt: %+v", bus.SessionState().TaskAttempts())
+	}
 	completed := fixture.WaitForWorkspaceEventAfter(eventCursor, models.WorkspaceEventModInstallCompleted, taskID, libraryID)
 	fixture.App.Library.Wait()
 	if completed.Type != models.WorkspaceEventModInstallCompleted || completed.TaskID != taskID || completed.LibraryID != libraryID {
@@ -186,6 +200,14 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	modID := installed.ID
 	if err := validateSettingsInstallModID(modID); err != nil {
 		t.Fatalf("real install produced unsafe mod ID %q: %v", modID, err)
+	}
+	uiWorkspace := bus.SessionState().Workspace()
+	if uiWorkspace == nil {
+		t.Fatal("production UI session has no reconciled workspace after install completion")
+	}
+	uiMods := uiWorkspace.ModsByLibraryID[libraryID]
+	if len(uiMods) != 1 || uiMods[0].ID != modID || uiMods[0].Name != settingsInstallModName || uiMods[0].IsEnabled {
+		t.Fatalf("reconciled production UI library mods = %+v; want exactly allocated ID %q, name %q, disabled", uiMods, modID, settingsInstallModName)
 	}
 	fixtureRoot := fixture.Env.Root
 	_, libraryRoot := settingsInstallActiveLibraryRoots(t, &completed.Workspace, fixtureRoot)
@@ -220,13 +242,16 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if manifest.ID != modID || manifest.Name != settingsInstallModName || manifest.IsActive {
 		t.Fatalf("installed mod manifest = %+v; want ID %q, name %q, inactive", manifest, modID, settingsInstallModName)
 	}
-	if !waitForDesktopRootSwitch(t, tester, "Enabled: "+settingsInstallModName, false) || !waitForDesktopRootText(t, tester, settingsInstallModName) {
-		t.Fatalf("Library did not show the installed mod disabled: %q", tester.Texts())
+	if !waitForDesktopRootLibraryMod(t, tester, modID, settingsInstallModName) {
+		t.Fatalf("Library did not render the exact installed mod card and disabled switch: %q", tester.Texts())
 	}
 	var sawStarted, sawCompleted bool
 	for _, event := range fixture.Events.Events()[eventCursor:] {
 		if event.Kind != "progress" || event.Progress.TaskID != taskID || event.Progress.LibraryID != libraryID || event.Progress.Operation != models.TaskOperationInstall {
 			continue
+		}
+		if event.Progress.ExecutionID != installAttempt.ExecutionID || event.Progress.ClientAttemptID != installAttempt.ClientAttemptID {
+			t.Fatalf("real install progress correlation = execution=%q attempt=%q; want adopted receipt execution=%q attempt=%q", event.Progress.ExecutionID, event.Progress.ClientAttemptID, installAttempt.ExecutionID, installAttempt.ClientAttemptID)
 		}
 		sawStarted = sawStarted || event.Progress.Kind == models.TaskProgressStarted
 		sawCompleted = sawCompleted || event.Progress.Stage == models.TaskStageTaskCompleted
@@ -277,6 +302,21 @@ func waitForDesktopRootSwitch(t *testing.T, tester *ui.Tester, label string, che
 		tester.Frame()
 		control, found := tester.AccessByRole(ui.RoleSwitch, label)
 		if found && control.Checked == checked {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
+}
+
+func waitForDesktopRootLibraryMod(t *testing.T, tester *ui.Tester, modID, modName string) bool {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		tester.Frame()
+		card, cardFound := tester.Access("library.card." + modID)
+		control, switchFound := tester.AccessByRole(ui.RoleSwitch, "Enabled: "+modName)
+		if cardFound && card.Name == "library.card."+modID && switchFound && !control.Checked && tester.HasText(modName) {
 			return true
 		}
 		time.Sleep(10 * time.Millisecond)
