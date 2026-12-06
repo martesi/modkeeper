@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -23,6 +24,53 @@ type registryMissingParentRequest struct {
 	Path   string
 	Query  url.Values
 	Status int
+}
+
+func validateRegistryMissingParentRoot(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("inspect Registry missing-parent root %q: %w", path, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("Registry missing-parent root %q is a symlink; want a real directory with mode 0700", path)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("Registry missing-parent root %q is not a directory (mode %s)", path, info.Mode())
+	}
+	if mode := info.Mode().Perm(); mode != 0700 {
+		return fmt.Errorf("Registry missing-parent root %q has permissions %04o; want private mode 0700", path, mode)
+	}
+	return nil
+}
+
+func TestRegistryMissingParentSandboxRootValidation(t *testing.T) {
+	parent := t.TempDir()
+	private, err := os.MkdirTemp(parent, "private-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRegistryMissingParentRoot(private); err != nil {
+		t.Fatalf("accept MkdirTemp private root: %v", err)
+	}
+
+	unprivate := filepath.Join(parent, "unprivate")
+	if err := os.Mkdir(unprivate, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unprivate, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRegistryMissingParentRoot(unprivate); err == nil || !strings.Contains(err.Error(), "permissions 0755") {
+		t.Fatalf("unprivate root validation error = %v; want a diagnostic with mode 0755", err)
+	}
+
+	link := filepath.Join(parent, "symlink")
+	if err := os.Symlink(private, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRegistryMissingParentRoot(link); err == nil || !strings.Contains(err.Error(), "is a symlink") {
+		t.Fatalf("symlink root validation error = %v; want symlink rejection", err)
+	}
 }
 
 func registryMissingParentRequests(mu *sync.Mutex, requests *[]registryMissingParentRequest) []registryMissingParentRequest {

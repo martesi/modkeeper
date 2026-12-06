@@ -55,10 +55,16 @@ const (
 func TestHeadlessProductionDesktopRootRegistryBlocksAddonWithoutParent(t *testing.T) {
 	root := os.Getenv(registryMissingParentRootEnv)
 	if root == "" {
-		root = t.TempDir()
-		rootInfo, err := os.Lstat(root)
-		if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 || rootInfo.Mode().Perm()&0077 != 0 {
-			t.Fatalf("Registry missing-parent root must be a private real directory at %q: %v", root, err)
+		var err error
+		root, err = os.MkdirTemp(t.TempDir(), "registry-missing-parent-")
+		if err != nil {
+			t.Fatalf("create private Registry missing-parent root: %v", err)
+		}
+		if err := os.Chmod(root, 0700); err != nil {
+			t.Fatalf("set Registry missing-parent root permissions to 0700: %v", err)
+		}
+		if err := validateRegistryMissingParentRoot(root); err != nil {
+			t.Fatal(err)
 		}
 		fixtureRoot := filepath.Join(root, "fixture")
 		if err := preflightHiddenSelectionFixture(root, fixtureRoot); err != nil {
@@ -96,9 +102,8 @@ func TestHeadlessProductionDesktopRootRegistryBlocksAddonWithoutParent(t *testin
 	if !filepath.IsAbs(root) {
 		t.Fatalf("Registry missing-parent child root must be absolute, got %q", root)
 	}
-	rootInfo, err := os.Lstat(root)
-	if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 || rootInfo.Mode().Perm()&0077 != 0 {
-		t.Fatalf("Registry missing-parent root must be a private real directory at %q: %v", root, err)
+	if err := validateRegistryMissingParentRoot(root); err != nil {
+		t.Fatal(err)
 	}
 	markerPath := filepath.Join(root, ".registry-missing-parent-sandbox")
 	markerInfo, err := os.Lstat(markerPath)
