@@ -80,9 +80,9 @@ tasks:
       - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
 
   test:headless-library-hidden-bulk-disable-e2e:
-    desc: Runs the production-root Library hidden-selection bulk-disable journey
+    desc: Runs hidden-selection predicate checks and the production-root bulk-disable journey
     cmds:
-      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopLibraryDisablesHiddenSelectedMods$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryDisablesHiddenSelectedMods|TestHiddenBulkEnabledSwitchAccessAssociation)$'
 
   test:headless-library-sort-route-e2e:
     desc: Runs the production-root Library natural-sort, palette-filter, and route-retention journey

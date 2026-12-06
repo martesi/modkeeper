@@ -297,14 +297,16 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
 	if call.LibraryID != libraryID || call.Action != models.BulkActionDisable || !slices.Equal(gotIDs, wantIDs) {
 		t.Fatalf("actual forwarded bulk-disable call = %+v, want active library %q, disable, unordered IDs %v", call, libraryID, wantIDs)
 	}
-	if err := waitForHiddenBulkRootReconciliation(t, tester, bus, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma]); err != nil {
-		t.Fatal(err)
-	}
+	assertHiddenBulkRootReconciliation(t, bus, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma])
 	clearDesktopPaletteLibrarySearch(t, tester)
 	waitForHiddenSelectionFilterCleared(t, tester, ids[hiddenBulkAlpha], hiddenBulkAlpha, ids[hiddenBulkBeta], hiddenBulkBeta)
 	assertHiddenSelectionWarning(t, tester, false)
 	assertHiddenBulkSelectionCheckboxes(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], true, true, false)
-	assertHiddenBulkEnabledSwitches(t, tester, hiddenBulkAlpha, hiddenBulkBeta, hiddenBulkGamma, false, false, true)
+	assertHiddenBulkEnabledSwitches(t, tester,
+		ids[hiddenBulkAlpha], hiddenBulkAlpha, false,
+		ids[hiddenBulkBeta], hiddenBulkBeta, false,
+		ids[hiddenBulkGamma], hiddenBulkGamma, true,
+	)
 	if got := tester.Texts(); !slices.Contains(got, hiddenBulkGamma) {
 		t.Fatalf("unselected control mod %q is absent after clearing filter: %q", hiddenBulkGamma, got)
 	}
@@ -322,7 +324,7 @@ func assertHiddenBulkSelectionCheckboxes(t *testing.T, tester *ui.Tester, idA, i
 		checked bool
 	}{{idA, hiddenBulkAlpha, checkedA}, {idB, hiddenBulkBeta, checkedB}, {idC, hiddenBulkGamma, checkedC}} {
 		nodes := tester.AccessAll()
-		associationErr := validateHiddenSelectionCardAccess(nodes, want.id, want.name, viewport)
+		associationErr := validateHiddenSelectionCardAccess(nodes, want.id, want.name, want.checked, viewport)
 		checkbox, found := tester.AccessByRole(ui.RoleCheckBox, "Select "+want.name)
 		if associationErr != nil || !found || checkbox.Checked != want.checked || checkbox.Mixed {
 			t.Fatalf("selection state for %q (ID %s): association=%v checkbox found=%t access=%+v want checked=%t; UI=%q", want.name, want.id, associationErr, found, checkbox, want.checked, tester.Texts())
@@ -330,37 +332,109 @@ func assertHiddenBulkSelectionCheckboxes(t *testing.T, tester *ui.Tester, idA, i
 	}
 }
 
-func assertHiddenBulkEnabledSwitches(t *testing.T, tester *ui.Tester, nameA, nameB, nameC string, enabledA, enabledB, enabledC bool) {
+func assertHiddenBulkEnabledSwitches(t *testing.T, tester *ui.Tester,
+	idA, nameA string, enabledA bool,
+	idB, nameB string, enabledB bool,
+	idC, nameC string, enabledC bool,
+) {
 	t.Helper()
+	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	for _, want := range []struct {
+		id      string
 		name    string
 		enabled bool
-	}{{nameA, enabledA}, {nameB, enabledB}, {nameC, enabledC}} {
-		switchNode, found := tester.AccessByRole(ui.RoleSwitch, "Enabled: "+want.name)
-		if !found || switchNode.Checked != want.enabled || switchNode.Mixed {
-			t.Fatalf("UI enabled state for %q = found %t access %+v; want enabled=%t; UI=%q", want.name, found, switchNode, want.enabled, tester.Texts())
+	}{{idA, nameA, enabledA}, {idB, nameB, enabledB}, {idC, nameC, enabledC}} {
+		if err := validateHiddenBulkEnabledSwitchAccess(tester.AccessAll(), want.id, want.name, want.enabled, viewport); err != nil {
+			t.Fatalf("UI enabled state for exact ID %q name %q: %v; UI=%q", want.id, want.name, err, tester.Texts())
 		}
 	}
 }
 
-func waitForHiddenBulkRootReconciliation(t *testing.T, tester *ui.Tester, bus *uiapp.EventBus, idA, idB, idC string) error {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		tester.Frame()
-		workspace := bus.SessionState().Workspace()
-		if workspace != nil && workspace.ActiveLibraryID != nil {
-			states := map[string]bool{}
-			for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
-				states[mod.ID] = mod.IsEnabled
-			}
-			if len(states) == 3 && !states[idA] && !states[idB] && states[idC] {
-				return nil
-			}
-		}
-		time.Sleep(10 * time.Millisecond)
+func validateHiddenBulkEnabledSwitchAccess(nodes []ui.AccessInfo, id, name string, expectedEnabled bool, viewport ui.Rect) error {
+	list, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleScroll, "Mod list")
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("production root session did not reconcile exact bulk result: workspace=%+v", bus.SessionState().Workspace())
+	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "library.card."+id)
+	if err != nil {
+		return err
+	}
+	switchNode, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleSwitch, "Enabled: "+name)
+	if err != nil {
+		return err
+	}
+	if switchNode.Checked != expectedEnabled || switchNode.Mixed {
+		return fmt.Errorf("switch checked/mixed = %t/%t, want %t/false: %+v", switchNode.Checked, switchNode.Mixed, expectedEnabled, switchNode)
+	}
+	if !settingsInstallAccessRectInside(list, list.Bounds, viewport) {
+		return fmt.Errorf("Mod list is offscreen, clipped, or outside viewport: %+v viewport=%+v", list, viewport)
+	}
+	if !settingsInstallAccessRectInside(card, card.Bounds, viewport) || !settingsInstallAccessRectInside(card, card.Bounds, list.Bounds) {
+		return fmt.Errorf("exact ID card is offscreen, clipped, or outside Mod list/viewport: card=%+v list=%+v viewport=%+v", card, list.Bounds, viewport)
+	}
+	if !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, card.Bounds) || !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, list.Bounds) || !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, viewport) {
+		return fmt.Errorf("named switch is not positively visible inside exact ID card, Mod list, and viewport: switch=%+v card=%+v list=%+v viewport=%+v", switchNode, card.Bounds, list.Bounds, viewport)
+	}
+	return nil
+}
+
+func TestHiddenBulkEnabledSwitchAccessAssociation(t *testing.T) {
+	const (
+		id   = "bulk-disabled-alpha-id"
+		name = hiddenBulkAlpha
+	)
+	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
+	base := []ui.AccessInfo{
+		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 20, Y: 80, W: 1160, H: 680}},
+		{Role: ui.RoleGroup, Name: "library.card." + id, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
+		{Role: ui.RoleSwitch, Name: "Enabled: " + name, Bounds: ui.Rect{X: 260, Y: 140, W: 60, H: 32}, Checked: false},
+	}
+	if err := validateHiddenBulkEnabledSwitchAccess(base, id, name, false, viewport); err != nil {
+		t.Fatalf("valid disabled exact-ID switch evidence rejected: %v", err)
+	}
+	if err := validateHiddenBulkEnabledSwitchAccess(base, id, name, true, viewport); err == nil {
+		t.Fatal("disabled switch evidence passed when enabled state was required")
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func([]ui.AccessInfo) []ui.AccessInfo
+	}{
+		{name: "switch belongs to wrong card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[2].Bounds = ui.Rect{X: 445, Y: 140, W: 60, H: 32}
+			return append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card.other-id", Bounds: ui.Rect{X: 430, Y: 100, W: 300, H: 180}})
+		}},
+		{name: "switch clipped by card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[2].Bounds.X = 310
+			return nodes
+		}},
+		{name: "duplicate switch", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[2]) }},
+		{name: "duplicate exact ID card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes := append([]ui.AccessInfo(nil), base...)
+			nodes = tc.mutate(nodes)
+			if err := validateHiddenBulkEnabledSwitchAccess(nodes, id, name, false, viewport); err == nil {
+				t.Fatal("invalid switch/card association passed validation")
+			}
+		})
+	}
+}
+
+func assertHiddenBulkRootReconciliation(t *testing.T, bus *uiapp.EventBus, idA, idB, idC string) {
+	t.Helper()
+	// The Library completion hook fires only after the root adapter receives and
+	// applies the real backend snapshot.
+	workspace := bus.SessionState().Workspace()
+	if workspace == nil || workspace.ActiveLibraryID == nil {
+		t.Fatalf("production root session has no active workspace after Library completion: %+v", workspace)
+	}
+	states := map[string]bool{}
+	for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
+		states[mod.ID] = mod.IsEnabled
+	}
+	if len(states) != 3 || states[idA] || states[idB] || !states[idC] {
+		t.Fatalf("production root session did not apply exact bulk result: states=%v workspace=%+v", states, workspace)
+	}
 }
 
 func validateHiddenBulkDisableArtifacts(t *testing.T, root string) {
