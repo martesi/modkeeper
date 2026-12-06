@@ -1,0 +1,207 @@
+//go:build e2e && !server
+
+package main
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sync"
+	"testing"
+
+	"github.com/BurntSushi/toml"
+	"github.com/martes/modkeeper/backend/models"
+)
+
+type registryMissingParentRequest struct {
+	Method string
+	Path   string
+	Query  url.Values
+	Status int
+}
+
+func registryMissingParentRequests(mu *sync.Mutex, requests *[]registryMissingParentRequest) []registryMissingParentRequest {
+	mu.Lock()
+	defer mu.Unlock()
+	return append([]registryMissingParentRequest(nil), (*requests)...)
+}
+
+func assertRegistryMissingParentRequestLedger(requests []registryMissingParentRequest, expectedPaths map[string]int) error {
+	counts := make(map[string]int)
+	for _, request := range requests {
+		if request.Method != http.MethodGet {
+			return fmt.Errorf("unexpected Forge method %q for %s", request.Method, request.Path)
+		}
+		if request.Status != http.StatusOK {
+			return fmt.Errorf("Forge request %s %s returned %d", request.Method, request.Path, request.Status)
+		}
+		if _, ok := expectedPaths[request.Path]; !ok {
+			return fmt.Errorf("unexpected passive Forge request %s %s", request.Method, request.Path)
+		}
+		counts[request.Path]++
+		var want url.Values
+		switch request.Path {
+		case "/mods":
+			want = url.Values{
+				"filter[spt_version]": {registryMissingParentSPT},
+				"page":                {"1"},
+				"per_page":            {"20"},
+			}
+		case "/addons":
+			want = url.Values{"include": {"mod"}, "page": {"1"}, "per_page": {"20"}}
+		case registryMissingParentAddonPath:
+			want = url.Values{"include": {"mod"}}
+		case registryMissingParentVersionsPath:
+			want = registryMissingParentVersionsQuery()
+		case registryMissingParentDecoyPath:
+			want = url.Values{}
+		case registryMissingParentDecoyVersionsPath:
+			want = registryMissingParentVersionsQuery()
+		default:
+			return fmt.Errorf("no query contract for Forge path %s", request.Path)
+		}
+		if !reflect.DeepEqual(request.Query, want) {
+			return fmt.Errorf("Forge request %s query=%v, want exactly %v", request.Path, request.Query, want)
+		}
+	}
+	for path, want := range expectedPaths {
+		if counts[path] != want {
+			return fmt.Errorf("Forge request GET %s count=%d, want exactly %d", path, counts[path], want)
+		}
+	}
+	return nil
+}
+
+func registryMissingParentVersionsQuery() url.Values {
+	return url.Values{
+		"filter[spt_version]": {registryMissingParentSPT},
+		"include":             {"dependencies"},
+		"page":                {"1"},
+		"per_page":            {"50"},
+	}
+}
+
+func registryMissingParentComparableWorkspace(workspace *models.LibraryWorkspace) *models.LibraryWorkspace {
+	if workspace == nil {
+		return nil
+	}
+	copy := *workspace
+	// Workspace() increments this read-generated counter on every capture; all
+	// durable and user-visible fields remain in the exact comparison.
+	copy.WorkspaceRevision = 0
+	return &copy
+}
+
+func validateRegistryMissingParentDecoyWorkspace(workspace *models.LibraryWorkspace, libraryID, installedModID string) error {
+	if workspace == nil || workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != libraryID {
+		return fmt.Errorf("active workspace/library = %+v/%v, want %q", workspace, workspaceActiveLibraryID(workspace), libraryID)
+	}
+	mods := workspace.ModsByLibraryID[libraryID]
+	if len(mods) != 1 {
+		return fmt.Errorf("installed decoy count=%d, want exactly one: %+v", len(mods), mods)
+	}
+	mod := mods[0]
+	if mod.ID != installedModID || mod.Name != registryMissingParentParentName || mod.Source == nil || *mod.Source != models.ModSourceForge || mod.ForgeKind == nil || *mod.ForgeKind != models.ForgeKindMod || mod.ForgeID == nil || uint64(*mod.ForgeID) != registryMissingParentDecoyID || mod.ForgeGUID == nil || *mod.ForgeGUID != registryMissingParentDecoyGUID || mod.ForgeVersionID == nil || uint64(*mod.ForgeVersionID) != registryMissingParentDecoyVersionID || mod.Version == nil || *mod.Version != registryMissingParentDecoyVersion {
+		return fmt.Errorf("installed same-name Forge decoy=%+v; want ID/GUID/version %d/%s/%s", mod, registryMissingParentDecoyID, registryMissingParentDecoyGUID, registryMissingParentDecoyVersion)
+	}
+	if uint64(*mod.ForgeID) == registryMissingParentParentID && *mod.ForgeGUID == registryMissingParentParentGUID {
+		return fmt.Errorf("installed decoy accidentally satisfies required parent identity: %+v", mod)
+	}
+	return nil
+}
+
+func workspaceActiveLibraryID(workspace *models.LibraryWorkspace) any {
+	if workspace == nil {
+		return nil
+	}
+	return workspace.ActiveLibraryID
+}
+
+func assertRegistryMissingParentPersistedDecoy(fixtureRoot, libraryRoot, installedModID string) error {
+	path := filepath.Join(libraryRoot, "manifest.toml")
+	if err := requireHiddenSelectionPathWithin(fixtureRoot, path); err != nil {
+		return fmt.Errorf("library manifest path: %w", err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("library manifest is not a regular owned file: %q: %v", path, err)
+	}
+	var manifest struct {
+		Mods map[string]models.Mod `toml:"mods"`
+	}
+	if _, err := toml.DecodeFile(path, &manifest); err != nil {
+		return fmt.Errorf("decode persisted library manifest: %w", err)
+	}
+	if len(manifest.Mods) != 1 {
+		return fmt.Errorf("persisted library mod count=%d, want one: %+v", len(manifest.Mods), manifest.Mods)
+	}
+	mod, ok := manifest.Mods[installedModID]
+	if !ok || mod.ID != installedModID || mod.Name != registryMissingParentParentName || mod.Source != models.ModSourceForge || mod.ForgeKind == nil || *mod.ForgeKind != models.ForgeKindMod || mod.ForgeID == nil || *mod.ForgeID != registryMissingParentDecoyID || mod.ForgeGUID == nil || *mod.ForgeGUID != registryMissingParentDecoyGUID || mod.ForgeVersionID == nil || *mod.ForgeVersionID != registryMissingParentDecoyVersionID || mod.Version == nil || *mod.Version != registryMissingParentDecoyVersion {
+		return fmt.Errorf("persisted decoy manifest entry=%+v, want exact wrong Forge identity", mod)
+	}
+	return nil
+}
+
+func registryMissingParentFilesystemSnapshot(t *testing.T, roots map[string]string) map[string]string {
+	t.Helper()
+	snapshot := make(map[string]string)
+	for label, root := range roots {
+		if _, err := os.Lstat(root); os.IsNotExist(err) {
+			snapshot[label] = "absent"
+			continue
+		} else if err != nil {
+			t.Fatalf("inspect %s snapshot root %q: %v", label, root, err)
+		}
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			info, err := os.Lstat(path)
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			value := info.Mode().String()
+			switch {
+			case info.Mode()&os.ModeSymlink != 0:
+				target, err := os.Readlink(path)
+				if err != nil {
+					return err
+				}
+				value += ":" + target
+			case info.Mode().IsRegular():
+				contents, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				value += fmt.Sprintf(":%d:%x", info.Size(), sha256.Sum256(contents))
+			case !info.IsDir():
+				value += fmt.Sprintf(":%d", info.Size())
+			}
+			snapshot[label+":"+rel] = value
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s snapshot root %q: %v", label, root, err)
+		}
+	}
+	return snapshot
+}
+
+func assertRegistryMissingParentSentinel(t *testing.T, root string) {
+	t.Helper()
+	path := filepath.Join(root, "parent-sentinel.txt")
+	info, statErr := os.Lstat(path)
+	contents, readErr := os.ReadFile(path)
+	if statErr != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || readErr != nil || string(contents) != registryMissingParentSentinel {
+		t.Errorf("parent sentinel after bounded Registry child = mode %v, bytes %q, stat %v, read %v; want unchanged regular-file bytes", info, contents, statErr, readErr)
+	}
+}

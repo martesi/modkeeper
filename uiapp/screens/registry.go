@@ -201,11 +201,12 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			narrow := width <= 800 && s.Detail != nil
 			ui.Row(c).FillWidth().Grow(1).MinHeight(0).Gap(8).AlignItems(ui.Stretch).Children(func() {
 				if !narrow {
-					ui.Scroll(c).Grow(1).MinWidth(0).Children(func() { renderResults(c, s) })
+					ui.Scroll(c).Grow(1).MinWidth(0).Label("Registry results").Children(func() { renderResults(c, s) })
 				}
 				if s.Detail != nil {
 					inspectorRendered = true
-					panel := ui.Column(c).Width(width*.45).Shrink(0).MinHeight(0).Border(1, c.Theme().Border).Background(c.Theme().Surface)
+					panel := ui.Column(c).Width(width*.45).Shrink(0).MinHeight(0).Border(1, c.Theme().Border).Background(c.Theme().Surface).
+						Role(ui.RoleComplementary).Label("Registry details")
 					if narrow {
 						panel.Width(0).Grow(1).Shrink(1)
 					}
