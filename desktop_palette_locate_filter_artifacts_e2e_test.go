@@ -120,13 +120,13 @@ func desktopPaletteFixturePaths(entries map[string]desktopPaletteFixtureEntry) [
 }
 
 type desktopPaletteFilterChildResult struct {
-	Version      int    `json:"version"`
-	Nonce        string `json:"nonce"`
-	LibraryID    string `json:"libraryId"`
-	ServerModID  string `json:"serverModId"`
-	ClientModID  string `json:"clientModId"`
-	ServerActive bool   `json:"serverActive"`
-	ClientActive bool   `json:"clientActive"`
+	Version       int                          `json:"version"`
+	Nonce         string                       `json:"nonce"`
+	LibraryID     string                       `json:"libraryId"`
+	ServerModID   string                       `json:"serverModId"`
+	ClientModID   string                       `json:"clientModId"`
+	ServerActive  bool                         `json:"serverActive"`
+	ClientActive  bool                         `json:"clientActive"`
 	OffscreenMods []desktopPaletteOffscreenMod `json:"offscreenMods,omitempty"`
 }
 

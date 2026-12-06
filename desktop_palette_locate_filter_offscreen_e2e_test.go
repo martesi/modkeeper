@@ -407,8 +407,8 @@ func desktopPaletteOffscreenRectContains(parent, child ui.Rect) bool {
 
 func desktopPaletteOffscreenRectsIntersect(left, right ui.Rect) bool {
 	return desktopPaletteOffscreenValidRect(left) && desktopPaletteOffscreenValidRect(right) &&
-	left.X < right.X+right.W && right.X < left.X+left.W &&
-	left.Y < right.Y+right.H && right.Y < left.Y+left.H
+		left.X < right.X+right.W && right.X < left.X+left.W &&
+		left.Y < right.Y+right.H && right.Y < left.Y+left.H
 }
 
 func TestDesktopPaletteOffscreenGeometryRejectsInvalidEvidence(t *testing.T) {
@@ -433,9 +433,9 @@ func TestDesktopPaletteOffscreenGeometryRejectsInvalidEvidence(t *testing.T) {
 		t.Fatalf("valid exact offscreen precondition rejected: %v", err)
 	}
 	for _, tc := range []struct {
-		name          string
-		wantError     string
-		mutate        func([]ui.AccessInfo) []ui.AccessInfo
+		name      string
+		wantError string
+		mutate    func([]ui.AccessInfo) []ui.AccessInfo
 	}{
 		{name: "duplicate target row", wantError: "duplicate ID-labelled Library row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[5]) }},
 		{name: "wrong target ID", wantError: "unexpected ID-labelled row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[5].Name = "mod.wrong-target-id"; return nodes }},
