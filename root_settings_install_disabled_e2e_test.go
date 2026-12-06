@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -243,7 +244,7 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 		t.Fatalf("installed mod manifest = %+v; want ID %q, name %q, inactive", manifest, modID, settingsInstallModName)
 	}
 	if !waitForDesktopRootLibraryMod(t, tester, modID, settingsInstallModName) {
-		t.Fatalf("Library did not render the exact installed mod card and disabled switch: %q", tester.Texts())
+		t.Fatalf("Library did not render the exact installed mod card and disabled switch")
 	}
 	var sawStarted, sawCompleted bool
 	for _, event := range fixture.Events.Events()[eventCursor:] {
@@ -309,17 +310,19 @@ func waitForDesktopRootSwitch(t *testing.T, tester *ui.Tester, label string, che
 	return false
 }
 
-func waitForDesktopRootLibraryMod(t *testing.T, tester *ui.Tester, modID, modName string) bool {
+func waitForDesktopRootLibraryMod(t *testing.T, tester *ui.Tester, modID, modName string) error {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
+	var lastError error
+	var lastAccess []ui.AccessInfo
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		card, cardFound := tester.Access("library.card." + modID)
-		control, switchFound := tester.AccessByRole(ui.RoleSwitch, "Enabled: "+modName)
-		if cardFound && card.Name == "library.card."+modID && switchFound && !control.Checked && tester.HasText(modName) {
-			return true
+		lastAccess = tester.AccessAll()
+		lastError = validateSettingsInstallRenderedModAccess(lastAccess, modID, modName, ui.Rect{X: 0, Y: 0, W: 1200, H: 800})
+		if lastError == nil {
+			return nil
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	return false
+	return fmt.Errorf("last accessibility validation: %w; visible text=%q; accessibility nodes=%+v", lastError, tester.Texts(), lastAccess)
 }
