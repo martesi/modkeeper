@@ -4,6 +4,7 @@ package main
 
 import (
 	"archive/zip"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -173,7 +174,10 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 	workspaceBeforeLocate := desktopPaletteWorkspaceSnapshot(fixture.Workspace())
 	sessionWorkspaceBeforeLocate := desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace())
 	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend and root session before locate", workspaceBeforeLocate, sessionWorkspaceBeforeLocate)
-	filesBeforeLocate := snapshotDesktopPaletteSandbox(t, root)
+	filesBeforeLocate, snapshotErr := snapshotDesktopPaletteSandbox(root)
+	if snapshotErr != nil {
+		t.Fatalf("snapshot disposable sandbox before locate: %v", snapshotErr)
+	}
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("task attempts before locate = %+v; want none", attempts)
 	}
@@ -248,7 +252,10 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 	}
 	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after all locates", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
 	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after all locates", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
-	filesAfterLocate := snapshotDesktopPaletteSandbox(t, root)
+	filesAfterLocate, snapshotErr := snapshotDesktopPaletteSandbox(root)
+	if snapshotErr != nil {
+		t.Fatalf("snapshot disposable sandbox after locate: %v", snapshotErr)
+	}
 	if !reflect.DeepEqual(filesBeforeLocate, filesAfterLocate) {
 		t.Fatalf("sandbox files changed after locate: before paths=%v after paths=%v", desktopPaletteFixturePaths(filesBeforeLocate), desktopPaletteFixturePaths(filesAfterLocate))
 	}
@@ -341,12 +348,32 @@ func waitForDesktopPaletteLocatedRow(t *testing.T, tester *ui.Tester, state *scr
 	for time.Now().Before(deadline) {
 		tester.Frame()
 		if state.Search == search && state.Status == status && state.Type == modType && state.LocateModID == "" && !tester.HasText("Library mods") {
-			lastErr = validateLibrarySortRows(tester.AccessAll(), []librarySortExpectedRow{{ID: id, Name: name}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800})
-			if lastErr == nil && tester.Focused("mod."+id) {
-				return
+			nodes := tester.AccessAll()
+			lastErr = validateLibrarySortRows(nodes, []librarySortExpectedRow{{ID: id, Name: name}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800})
+			if lastErr == nil {
+				if _, dialogOpen := tester.AccessByRole(ui.RoleDialog, ""); dialogOpen {
+					lastErr = errors.New("palette dialog remains open after locate")
+				} else if !desktopPaletteExactFocus(nodes, "mod."+id) {
+					lastErr = errors.New("exact ID-labelled Library row does not own keyboard focus")
+				} else {
+					return
+				}
 			}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("palette locate did not expose/focus exact ID %q with filters %q/%q/%q: search=%q status=%q type=%q locate=%q rows=%v; last=%v; nodes=%+v", id, search, status, modType, state.Search, state.Status, state.Type, state.LocateModID, tester.Texts(), lastErr, tester.AccessAll())
+}
+
+func desktopPaletteExactFocus(nodes []ui.AccessInfo, name string) bool {
+	matches := 0
+	focused := false
+	for _, node := range nodes {
+		if node.Name != name {
+			continue
+		}
+		matches++
+		focused = node.Focused
+	}
+	return matches == 1 && focused
 }

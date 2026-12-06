@@ -729,7 +729,15 @@ func TestLibraryLocateFocusesModRow(t *testing.T) {
 		t.Fatal("locate request was not consumed")
 	}
 	tester.Frame()
-	if !tester.Focused("mod.mod") {
-		t.Fatalf("located mod row did not take focus: %q", tester.Texts())
+	rowMatches := 0
+	rowFocused := false
+	for _, node := range tester.AccessAll() {
+		if node.Name == "mod.mod" {
+			rowMatches++
+			rowFocused = node.Focused
+		}
+	}
+	if rowMatches != 1 || !rowFocused {
+		t.Fatalf("exact located mod row focus = %t for %d matching nodes; tree=%+v", rowFocused, rowMatches, tester.AccessAll())
 	}
 }
