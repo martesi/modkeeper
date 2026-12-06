@@ -79,7 +79,11 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	matchCompletions := make(chan error, 1)
 	fixture := testkit.NewFixtureAtWithAppSetup(t, filepath.Join(root, "app"), func(fixture *testkit.Fixture) func() {
 		appBackend = uiapp.NewDesktopBackend(fixture.App, bus)
-		return nil
+		return bus.Observe(func(event uiapp.Event) {
+			testkit.RecordBusEvent(fixture.Events, event.Kind, event.Sequence, event.Data, func(err error) {
+				t.Errorf("record production Registry match event: %v", err)
+			})
+		})
 	})
 	archive := fixture.WriteArchive("local-forge-match", "payload.txt")
 	archiveBytesBefore, err := os.ReadFile(archive)
