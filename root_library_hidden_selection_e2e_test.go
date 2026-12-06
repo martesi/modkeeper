@@ -166,12 +166,11 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Select all visible"); err != nil {
 		t.Fatalf("select all fixture mods: %v", err)
 	}
-	assertHiddenSelectionRows(t, tester, idA, idB)
+	assertAllHiddenSelectionCardsSelected(t, tester, idA, hiddenSelectionNameA, idB, hiddenSelectionNameB)
 	tester.Key(ui.Cmd, ui.KeyK)
 	tester.Type(hiddenSelectionNameA)
 	tester.Key(0, ui.KeyEscape)
-	waitForHiddenSelectionFilter(t, tester, idA, idB)
-	assertVisibleSelection(t, tester, idA, hiddenSelectionNameA)
+	waitForHiddenSelectionFilter(t, tester, idA, hiddenSelectionNameA, idB)
 	assertHiddenSelectionWarning(t, tester, true)
 
 	if err := tester.Click("Settings"); err != nil {
@@ -183,12 +182,10 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Library"); err != nil {
 		t.Fatalf("return to Library: %v", err)
 	}
-	waitForHiddenSelectionFilter(t, tester, idA, idB)
-	assertVisibleSelection(t, tester, idA, hiddenSelectionNameA)
+	waitForHiddenSelectionFilter(t, tester, idA, hiddenSelectionNameA, idB)
 	assertHiddenSelectionWarning(t, tester, true)
 	clearDesktopPaletteLibrarySearch(t, tester)
-	waitForHiddenSelectionFilterCleared(t, tester, idA, idB)
-	assertHiddenSelectionRows(t, tester, idA, idB)
+	waitForHiddenSelectionFilterCleared(t, tester, idA, hiddenSelectionNameA, idB, hiddenSelectionNameB)
 	assertHiddenSelectionWarning(t, tester, false)
 	session := bus.SessionState()
 	if session == nil {
@@ -324,25 +321,36 @@ func assertEmptyHiddenSelectionRecoveryRoots(t *testing.T, libraryRoot string) {
 	}
 }
 
-func assertHiddenSelectionRows(t *testing.T, tester *ui.Tester, idA, idB string) {
+func assertAllHiddenSelectionCardsSelected(t *testing.T, tester *ui.Tester, idA, nameA, idB, nameB string) {
 	t.Helper()
-	for _, want := range []struct{ id, name string }{{idA, hiddenSelectionNameA}, {idB, hiddenSelectionNameB}} {
-		control, found := tester.AccessByRole(ui.RoleCheckBox, "Select "+want.name)
-		if !found || !control.Checked {
-			t.Fatalf("selection for exact mod ID %q (%s) = %+v, found=%t; want checked; UI=%q", want.id, want.name, control, found, tester.Texts())
+	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
+	nodes := tester.AccessAll()
+	for _, want := range []struct{ id, name string }{{idA, nameA}, {idB, nameB}} {
+		if err := validateHiddenSelectionCardAccess(nodes, want.id, want.name, viewport); err != nil {
+			t.Fatalf("selected grid card for ID %q and name %q is not valid visible evidence: %v; nodes=%+v", want.id, want.name, err, nodes)
 		}
 	}
 }
 
-func assertVisibleSelection(t *testing.T, tester *ui.Tester, id, name string) {
-	t.Helper()
-	if _, visible := tester.Find("mod." + id); !visible {
-		t.Fatalf("selected mod ID %q is not visible: %q", id, tester.Texts())
+func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, viewport ui.Rect) error {
+	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "library.card."+id)
+	if err != nil {
+		return err
 	}
-	control, found := tester.AccessByRole(ui.RoleCheckBox, "Select "+name)
-	if !found || !control.Checked {
-		t.Fatalf("visible selection for exact mod ID %q (%s) = %+v, found=%t; want checked", id, name, control, found)
+	checkbox, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleCheckBox, "Select "+name)
+	if err != nil {
+		return err
 	}
+	if !checkbox.Checked || checkbox.Mixed {
+		return fmt.Errorf("mod selection checkbox is not checked exclusively: %+v", checkbox)
+	}
+	if !settingsInstallAccessRectInside(card, card.Bounds, viewport) {
+		return fmt.Errorf("exact ID card is offscreen, clipped, or outside viewport: card=%+v viewport=%+v", card, viewport)
+	}
+	if !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, card.Bounds) || !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, viewport) {
+		return fmt.Errorf("checked named selection is not visibly contained by exact ID card and viewport: checkbox=%+v card=%+v viewport=%+v", checkbox, card.Bounds, viewport)
+	}
+	return nil
 }
 
 func assertHiddenSelectionWarning(t *testing.T, tester *ui.Tester, visible bool) {
@@ -353,34 +361,47 @@ func assertHiddenSelectionWarning(t *testing.T, tester *ui.Tester, visible bool)
 	}
 }
 
-func waitForHiddenSelectionFilter(t *testing.T, tester *ui.Tester, visibleID, hiddenID string) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		tester.Frame()
-		_, visible := tester.Find("mod." + visibleID)
-		_, hidden := tester.Find("mod." + hiddenID)
-		if visible && !hidden {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+func validateHiddenSelectionFilter(nodes []ui.AccessInfo, visibleID, visibleName, hiddenID string, viewport ui.Rect) error {
+	if err := validateHiddenSelectionCardAccess(nodes, visibleID, visibleName, viewport); err != nil {
+		return fmt.Errorf("visible selected card: %w", err)
 	}
-	t.Fatalf("palette filter did not retain only exact ID %q; UI=%q", visibleID, tester.Texts())
+	for _, node := range nodes {
+		if node.Role == ui.RoleGroup && node.Name == "library.card."+hiddenID {
+			return fmt.Errorf("hidden ID card %q is still accessible: %+v", hiddenID, node)
+		}
+	}
+	return nil
 }
 
-func waitForHiddenSelectionFilterCleared(t *testing.T, tester *ui.Tester, idA, idB string) {
+func waitForHiddenSelectionFilter(t *testing.T, tester *ui.Tester, visibleID, visibleName, hiddenID string) {
 	t.Helper()
+	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		_, visibleA := tester.Find("mod." + idA)
-		_, visibleB := tester.Find("mod." + idB)
-		if visibleA && visibleB {
+		if err := validateHiddenSelectionFilter(tester.AccessAll(), visibleID, visibleName, hiddenID, viewport); err == nil {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("clearing palette filter did not show both fixture IDs: %q", tester.Texts())
+	nodes := tester.AccessAll()
+	t.Fatalf("palette filter did not retain the selected exact ID card %q and hide %q: %v; nodes=%+v", visibleID, hiddenID, validateHiddenSelectionFilter(nodes, visibleID, visibleName, hiddenID, viewport), nodes)
+}
+
+func waitForHiddenSelectionFilterCleared(t *testing.T, tester *ui.Tester, idA, nameA, idB, nameB string) {
+	t.Helper()
+	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		tester.Frame()
+		nodes := tester.AccessAll()
+		if validateHiddenSelectionCardAccess(nodes, idA, nameA, viewport) == nil && validateHiddenSelectionCardAccess(nodes, idB, nameB, viewport) == nil {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	nodes := tester.AccessAll()
+	t.Fatalf("clearing palette filter did not restore both exact selected ID cards: alpha=%v beta=%v; nodes=%+v", validateHiddenSelectionCardAccess(nodes, idA, nameA, viewport), validateHiddenSelectionCardAccess(nodes, idB, nameB, viewport), nodes)
 }
 
 func clearDesktopPaletteLibrarySearch(t *testing.T, tester *ui.Tester) {
@@ -456,5 +477,50 @@ func TestHiddenSelectionPreflightRejectsSymlinkDescendants(t *testing.T) {
 				t.Fatalf("external sentinel after read-only path preflight = %q, %v", contents, err)
 			}
 		})
+	}
+}
+
+func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
+	const (
+		alphaID   = "allocated-alpha-id"
+		alphaName = hiddenSelectionNameA
+		betaID    = "allocated-beta-id"
+	)
+	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
+	base := []ui.AccessInfo{
+		{Role: ui.RoleGroup, Name: "library.card." + alphaID, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
+		{Role: ui.RoleCheckBox, Name: "Select " + alphaName, Bounds: ui.Rect{X: 45, Y: 115, W: 24, H: 24}, Checked: true},
+	}
+	if err := validateHiddenSelectionCardAccess(base, alphaID, alphaName, viewport); err != nil {
+		t.Fatalf("valid selected grid card evidence rejected: %v", err)
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func([]ui.AccessInfo) []ui.AccessInfo
+	}{
+		{name: "checkbox mixed", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[1].Mixed = true; return nodes }},
+		{name: "checkbox offscreen", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[1].Offscreen = true; return nodes }},
+		{name: "checkbox clipped by card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[1].Bounds.X = 320; return nodes }},
+		{name: "card clipped by viewport", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[0].Bounds.X = 1000; return nodes }},
+		{name: "checkbox belongs to another card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[1].Bounds = ui.Rect{X: 445, Y: 115, W: 24, H: 24}
+			return append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card.other-id", Bounds: ui.Rect{X: 430, Y: 100, W: 300, H: 180}})
+		}},
+		{name: "duplicate exact ID card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[0]) }},
+		{name: "duplicate named checkbox", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes := append([]ui.AccessInfo(nil), base...)
+			nodes = tc.mutate(nodes)
+			if err := validateHiddenSelectionCardAccess(nodes, alphaID, alphaName, viewport); err == nil {
+				t.Fatal("invalid grid card/checkbox evidence passed association validation")
+			}
+		})
+	}
+
+	filtered := append([]ui.AccessInfo(nil), base...)
+	filtered = append(filtered, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card." + betaID, Bounds: ui.Rect{X: 350, Y: 100, W: 300, H: 180}})
+	if err := validateHiddenSelectionFilter(filtered, alphaID, alphaName, betaID, viewport); err == nil {
+		t.Fatal("filtered grid evidence passed while the hidden beta ID card remained visible")
 	}
 }

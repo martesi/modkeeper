@@ -77,7 +77,7 @@ tasks:
   test:headless-library-selection-e2e:
     desc: Runs focused fixture-safety checks and the production-root hidden-selection journey
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelectionPreflightRejectsSymlinkDescendants)$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
 
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium
