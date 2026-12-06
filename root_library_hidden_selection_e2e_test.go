@@ -326,13 +326,13 @@ func assertAllHiddenSelectionCardsSelected(t *testing.T, tester *ui.Tester, idA,
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	nodes := tester.AccessAll()
 	for _, want := range []struct{ id, name string }{{idA, nameA}, {idB, nameB}} {
-		if err := validateHiddenSelectionCardAccess(nodes, want.id, want.name, viewport); err != nil {
+		if err := validateHiddenSelectionCardAccess(nodes, want.id, want.name, true, viewport); err != nil {
 			t.Fatalf("selected grid card for ID %q and name %q is not valid visible evidence: %v; nodes=%+v", want.id, want.name, err, nodes)
 		}
 	}
 }
 
-func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, viewport ui.Rect) error {
+func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, expectedChecked bool, viewport ui.Rect) error {
 	list, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleScroll, "Mod list")
 	if err != nil {
 		return err
@@ -345,8 +345,8 @@ func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, v
 	if err != nil {
 		return err
 	}
-	if !checkbox.Checked || checkbox.Mixed {
-		return fmt.Errorf("mod selection checkbox is not checked exclusively: %+v", checkbox)
+	if checkbox.Checked != expectedChecked || checkbox.Mixed {
+		return fmt.Errorf("mod selection checkbox checked/mixed = %t/%t, want %t/false: %+v", checkbox.Checked, checkbox.Mixed, expectedChecked, checkbox)
 	}
 	if !settingsInstallAccessRectInside(card, card.Bounds, viewport) {
 		return fmt.Errorf("exact ID card is offscreen, clipped, or outside viewport: card=%+v viewport=%+v", card, viewport)
@@ -358,7 +358,7 @@ func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, v
 		return fmt.Errorf("exact ID card is clipped by or outside Mod list scroll: card=%+v list=%+v", card, list.Bounds)
 	}
 	if !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, card.Bounds) || !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, list.Bounds) || !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, viewport) {
-		return fmt.Errorf("checked named selection is not visibly contained by exact ID card, Mod list scroll, and viewport: checkbox=%+v card=%+v list=%+v viewport=%+v", checkbox, card.Bounds, list.Bounds, viewport)
+		return fmt.Errorf("named selection is not visibly contained by exact ID card, Mod list scroll, and viewport: checkbox=%+v card=%+v list=%+v viewport=%+v", checkbox, card.Bounds, list.Bounds, viewport)
 	}
 	return nil
 }
@@ -372,7 +372,7 @@ func assertHiddenSelectionWarning(t *testing.T, tester *ui.Tester, visible bool)
 }
 
 func validateHiddenSelectionFilter(nodes []ui.AccessInfo, visibleID, visibleName, hiddenID string, viewport ui.Rect) error {
-	if err := validateHiddenSelectionCardAccess(nodes, visibleID, visibleName, viewport); err != nil {
+	if err := validateHiddenSelectionCardAccess(nodes, visibleID, visibleName, true, viewport); err != nil {
 		return fmt.Errorf("visible selected card: %w", err)
 	}
 	for _, node := range nodes {
@@ -405,13 +405,13 @@ func waitForHiddenSelectionFilterCleared(t *testing.T, tester *ui.Tester, idA, n
 	for time.Now().Before(deadline) {
 		tester.Frame()
 		nodes := tester.AccessAll()
-		if validateHiddenSelectionCardAccess(nodes, idA, nameA, viewport) == nil && validateHiddenSelectionCardAccess(nodes, idB, nameB, viewport) == nil {
+		if validateHiddenSelectionCardAccess(nodes, idA, nameA, true, viewport) == nil && validateHiddenSelectionCardAccess(nodes, idB, nameB, true, viewport) == nil {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	nodes := tester.AccessAll()
-	t.Fatalf("clearing palette filter did not restore both exact selected ID cards: alpha=%v beta=%v; nodes=%+v", validateHiddenSelectionCardAccess(nodes, idA, nameA, viewport), validateHiddenSelectionCardAccess(nodes, idB, nameB, viewport), nodes)
+	t.Fatalf("clearing palette filter did not restore both exact selected ID cards: alpha=%v beta=%v; nodes=%+v", validateHiddenSelectionCardAccess(nodes, idA, nameA, true, viewport), validateHiddenSelectionCardAccess(nodes, idB, nameB, true, viewport), nodes)
 }
 
 func clearDesktopPaletteLibrarySearch(t *testing.T, tester *ui.Tester) {
@@ -502,8 +502,22 @@ func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
 		{Role: ui.RoleGroup, Name: "library.card." + alphaID, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
 		{Role: ui.RoleCheckBox, Name: "Select " + alphaName, Bounds: ui.Rect{X: 45, Y: 115, W: 24, H: 24}, Checked: true},
 	}
-	if err := validateHiddenSelectionCardAccess(base, alphaID, alphaName, viewport); err != nil {
+	if err := validateHiddenSelectionCardAccess(base, alphaID, alphaName, true, viewport); err != nil {
 		t.Fatalf("valid selected grid card evidence rejected: %v", err)
+	}
+	const (
+		gammaID   = "allocated-gamma-id"
+		gammaName = "selection-fixture-gamma"
+	)
+	unchecked := append([]ui.AccessInfo(nil), base...)
+	unchecked[1].Name = "library.card." + gammaID
+	unchecked[2].Name = "Select " + gammaName
+	unchecked[2].Checked = false
+	if err := validateHiddenSelectionCardAccess(unchecked, gammaID, gammaName, false, viewport); err != nil {
+		t.Fatalf("valid unchecked card evidence for unselected mod C rejected: %v", err)
+	}
+	if err := validateHiddenSelectionCardAccess(unchecked, gammaID, gammaName, true, viewport); err == nil {
+		t.Fatal("unchecked card evidence passed when checked state was required")
 	}
 	for _, tc := range []struct {
 		name   string
@@ -527,7 +541,7 @@ func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			nodes := append([]ui.AccessInfo(nil), base...)
 			nodes = tc.mutate(nodes)
-			if err := validateHiddenSelectionCardAccess(nodes, alphaID, alphaName, viewport); err == nil {
+			if err := validateHiddenSelectionCardAccess(nodes, alphaID, alphaName, true, viewport); err == nil {
 				t.Fatal("invalid grid card/checkbox evidence passed association validation")
 			}
 		})
