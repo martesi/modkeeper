@@ -333,6 +333,10 @@ func assertAllHiddenSelectionCardsSelected(t *testing.T, tester *ui.Tester, idA,
 }
 
 func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, viewport ui.Rect) error {
+	list, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleScroll, "Mod list")
+	if err != nil {
+		return err
+	}
 	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "library.card."+id)
 	if err != nil {
 		return err
@@ -347,8 +351,14 @@ func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, v
 	if !settingsInstallAccessRectInside(card, card.Bounds, viewport) {
 		return fmt.Errorf("exact ID card is offscreen, clipped, or outside viewport: card=%+v viewport=%+v", card, viewport)
 	}
-	if !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, card.Bounds) || !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, viewport) {
-		return fmt.Errorf("checked named selection is not visibly contained by exact ID card and viewport: checkbox=%+v card=%+v viewport=%+v", checkbox, card.Bounds, viewport)
+	if !settingsInstallAccessRectInside(list, list.Bounds, viewport) {
+		return fmt.Errorf("Mod list scroll is offscreen, clipped, or outside viewport: list=%+v viewport=%+v", list, viewport)
+	}
+	if !settingsInstallAccessRectInside(card, card.Bounds, list.Bounds) {
+		return fmt.Errorf("exact ID card is clipped by or outside Mod list scroll: card=%+v list=%+v", card, list.Bounds)
+	}
+	if !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, card.Bounds) || !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, list.Bounds) || !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, viewport) {
+		return fmt.Errorf("checked named selection is not visibly contained by exact ID card, Mod list scroll, and viewport: checkbox=%+v card=%+v list=%+v viewport=%+v", checkbox, card.Bounds, list.Bounds, viewport)
 	}
 	return nil
 }
@@ -488,6 +498,7 @@ func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
 	)
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	base := []ui.AccessInfo{
+		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 20, Y: 80, W: 1160, H: 680}},
 		{Role: ui.RoleGroup, Name: "library.card." + alphaID, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
 		{Role: ui.RoleCheckBox, Name: "Select " + alphaName, Bounds: ui.Rect{X: 45, Y: 115, W: 24, H: 24}, Checked: true},
 	}
@@ -498,16 +509,20 @@ func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
 		name   string
 		mutate func([]ui.AccessInfo) []ui.AccessInfo
 	}{
-		{name: "checkbox mixed", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[1].Mixed = true; return nodes }},
-		{name: "checkbox offscreen", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[1].Offscreen = true; return nodes }},
-		{name: "checkbox clipped by card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[1].Bounds.X = 320; return nodes }},
-		{name: "card clipped by viewport", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[0].Bounds.X = 1000; return nodes }},
+		{name: "checkbox mixed", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[2].Mixed = true; return nodes }},
+		{name: "checkbox offscreen", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[2].Offscreen = true; return nodes }},
+		{name: "checkbox clipped by card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[2].Bounds.X = 320; return nodes }},
+		{name: "card clipped by viewport", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[1].Bounds.X = 1000; return nodes }},
+		{name: "viewport-contained card clipped by list scroll", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[0].Bounds = ui.Rect{X: 350, Y: 80, W: 400, H: 300}
+			return nodes
+		}},
 		{name: "checkbox belongs to another card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[1].Bounds = ui.Rect{X: 445, Y: 115, W: 24, H: 24}
+			nodes[2].Bounds = ui.Rect{X: 445, Y: 115, W: 24, H: 24}
 			return append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card.other-id", Bounds: ui.Rect{X: 430, Y: 100, W: 300, H: 180}})
 		}},
-		{name: "duplicate exact ID card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[0]) }},
-		{name: "duplicate named checkbox", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
+		{name: "duplicate exact ID card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
+		{name: "duplicate named checkbox", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[2]) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			nodes := append([]ui.AccessInfo(nil), base...)
