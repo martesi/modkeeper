@@ -1,0 +1,232 @@
+package uiapp
+
+import (
+	"encoding/json"
+	"errors"
+	"sync"
+
+	"github.com/martes/modkeeper/backend/config"
+	"github.com/martes/modkeeper/backend/models"
+)
+
+// rootScreenBackend reads workspace state from the session owner. Commands that
+// return snapshots install them there before exposing the current workspace.
+type rootScreenBackend struct {
+	mu sync.RWMutex
+	Backend
+	settings config.AppSettings
+	state    *SessionState
+	bus      *EventBus
+}
+
+func (b *rootScreenBackend) GetSettings() (config.AppSettings, error) {
+	settings, err := b.Backend.GetSettings()
+	if err != nil {
+		return settings, err
+	}
+	b.updateSettings(settings)
+	return settings, nil
+}
+
+func (b *rootScreenBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
+	saved, err := b.Backend.SaveSettings(settings)
+	if err != nil {
+		return saved, err
+	}
+	checkpoint, err := b.Backend.GetCheckpoint()
+	if err != nil {
+		return saved, err
+	}
+	if !validSessionCheckpoint(checkpoint) {
+		return saved, errors.New("backend returned an invalid post-save workspace checkpoint")
+	}
+	generation := b.state.Generation()
+	result := b.state.ApplySettingsSnapshot(generation, checkpoint.VersionedWorkspace)
+	if result != SnapshotApplied && result != SnapshotDuplicate {
+		return saved, errors.New("post-save workspace checkpoint was not current: " + string(result))
+	}
+	workspace := b.state.Workspace()
+	saved = workspace.Settings
+	b.updateSettings(saved)
+	return saved, nil
+}
+
+func (b *rootScreenBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
+	return b.state.Workspace(), nil
+}
+
+func (b *rootScreenBackend) SessionState() *SessionState { return b.state }
+
+func (b *rootScreenBackend) SetRegistryQuery(query string) {
+	b.state.SetRegistryQuery(query)
+}
+
+func (b *rootScreenBackend) RegistryBusyLibraries() map[string]bool {
+	return b.state.BusyLibraries()
+}
+
+func (b *rootScreenBackend) applyWorkspace(generation uint64, workspace *models.LibraryWorkspace) *models.LibraryWorkspace {
+	if workspace != nil {
+		b.state.ApplyWorkspaceSnapshot(generation, *workspace)
+	}
+	return b.state.Workspace()
+}
+
+func (b *rootScreenBackend) mutateWorkspace(call func() (*models.LibraryWorkspace, error)) (*models.LibraryWorkspace, error) {
+	generation := b.state.Generation()
+	workspace, err := call()
+	if err != nil {
+		return nil, err
+	}
+	return b.applyWorkspace(generation, workspace), nil
+}
+
+func (b *rootScreenBackend) CreateLibrary(input models.CreateLibraryInput) (*models.LibraryWorkspace, error) {
+	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.CreateLibrary(input) })
+}
+func (b *rootScreenBackend) ActivateLibrary(input models.ActivateLibraryInput) (*models.LibraryWorkspace, error) {
+	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.ActivateLibrary(input) })
+}
+func (b *rootScreenBackend) RenameLibrary(input models.RenameLibraryInput) (*models.LibraryWorkspace, error) {
+	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.RenameLibrary(input) })
+}
+func (b *rootScreenBackend) DeleteLibrary(input models.DeleteLibraryInput) (*models.LibraryWorkspace, error) {
+	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.DeleteLibrary(input) })
+}
+func (b *rootScreenBackend) BulkUpdateMods(input models.BulkUpdateModsInput) (*models.LibraryWorkspace, error) {
+	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.BulkUpdateMods(input) })
+}
+func (b *rootScreenBackend) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) (*models.LibraryWorkspace, error) {
+	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.SetDeploymentPolicy(input) })
+}
+func (b *rootScreenBackend) ForgeMatchInstalledMod(input models.ForgeMatchInstalledModInput) (*models.LibraryWorkspace, error) {
+	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.ForgeMatchInstalledMod(input) })
+}
+
+func (b *rootScreenBackend) taskAttempt(taskID string) TaskAttempt {
+	var latest TaskAttempt
+	for _, attempt := range b.state.TaskAttempts() {
+		if attempt.TaskID == taskID && !attempt.Completed && attempt.CreatedSequence > latest.CreatedSequence {
+			latest = attempt
+		}
+	}
+	return latest
+}
+
+func (b *rootScreenBackend) ensureTaskAttempt(taskID, libraryID string, operation models.TaskOperation, supplied string) string {
+	if supplied != "" {
+		return supplied
+	}
+	if attempt := b.taskAttempt(taskID); attempt.ClientAttemptID != "" {
+		return attempt.ClientAttemptID
+	}
+	attempt, err := b.state.BeginTask(taskID, libraryID, operation)
+	if err != nil {
+		return ""
+	}
+	return attempt.ClientAttemptID
+}
+
+func (b *rootScreenBackend) submitTask(taskID, libraryID string, operation models.TaskOperation, attemptID string, call func(string) (*models.OperationAccepted, error)) (*models.OperationAccepted, error) {
+	attemptID = b.ensureTaskAttempt(taskID, libraryID, operation, attemptID)
+	if attemptID == "" {
+		return nil, errors.New("could not admit task")
+	}
+	for _, existing := range b.state.TaskAttempts() {
+		if existing.ClientAttemptID != attemptID && existing.LibraryID == libraryID && !existing.Completed {
+			b.state.ForgetTaskAttempt(attemptID)
+			return nil, errors.New("library has an unresolved task attempt")
+		}
+	}
+	var accepted *models.OperationAccepted
+	dispatched := false
+	err := b.state.WithTaskDispatchForAttempt(attemptID, func() error {
+		dispatched = true
+		var dispatchErr error
+		accepted, dispatchErr = call(attemptID)
+		if dispatchErr != nil {
+			var coded *models.Error
+			if errors.As(dispatchErr, &coded) {
+				if coded.Code == models.ClientAttemptConflict {
+					b.state.MarkTaskAttemptUnknown(attemptID)
+					b.notifyTaskCenter()
+				} else {
+					b.state.ForgetTaskAttempt(attemptID)
+				}
+			} else {
+				b.state.MarkTaskAttemptUnknown(attemptID)
+				b.notifyTaskCenter()
+			}
+			return dispatchErr
+		}
+		if accepted == nil || !accepted.Accepted {
+			b.state.ForgetTaskAttempt(attemptID)
+			return nil
+		}
+		if !b.state.AdoptReceipt(attemptID, *accepted) {
+			b.state.MarkTaskAttemptUnknown(attemptID)
+			b.notifyTaskCenter()
+		}
+		return nil
+	})
+	if err != nil && !dispatched {
+		b.state.ForgetTaskAttempt(attemptID)
+	}
+	return accepted, err
+}
+
+func (b *rootScreenBackend) notifyTaskCenter() {
+	if b.bus == nil {
+		return
+	}
+	data, _ := json.Marshal(map[string]string{"reason": "task_outcome_unknown"})
+	if err := b.bus.PublishRaw(EventReset, data); err != nil {
+		// Notification must not hide the original ambiguous command outcome.
+		return
+	}
+}
+
+// MarkTaskAttemptUnknown retains an ambiguous submission outcome without
+// presenting the task as active or allowing another command to overlap it.
+func (s *SessionState) MarkTaskAttemptUnknown(attemptID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	attempt, ok := s.tasks[attemptID]
+	if !ok || attempt.Completed {
+		return false
+	}
+	attempt.Unknown = true
+	s.tasks[attemptID] = attempt
+	return true
+}
+
+func (b *rootScreenBackend) SyncMods(input models.SyncModsInput) (*models.OperationAccepted, error) {
+	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationSync, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
+		input.ClientAttemptID = id
+		return b.Backend.SyncMods(input)
+	})
+}
+func (b *rootScreenBackend) RebuildLibraryCache(input models.RebuildLibraryCacheInput) (*models.OperationAccepted, error) {
+	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationCacheRebuild, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
+		input.ClientAttemptID = id
+		return b.Backend.RebuildLibraryCache(input)
+	})
+}
+func (b *rootScreenBackend) InstallModArchives(input models.InstallModArchivesInput) (*models.OperationAccepted, error) {
+	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationInstall, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
+		input.ClientAttemptID = id
+		return b.Backend.InstallModArchives(input)
+	})
+}
+func (b *rootScreenBackend) ForgeDownloadVersion(input models.ForgeDownloadVersionInput) (*models.OperationAccepted, error) {
+	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationInstall, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
+		input.ClientAttemptID = id
+		return b.Backend.ForgeDownloadVersion(input)
+	})
+}
+
+func (b *rootScreenBackend) updateSettings(settings config.AppSettings) {
+	b.mu.Lock()
+	b.settings = settings
+	b.mu.Unlock()
+}

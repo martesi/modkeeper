@@ -56,13 +56,17 @@ func (r apiRecord) convert(kind string, detail, stale bool) (object, error) {
 	if r.ID == nil {
 		return nil, fail("ParseError", "Forge record is missing required id")
 	}
-	if r.GUID == nil || *r.GUID == "" {
+	if kind != "addon" && (r.GUID == nil || *r.GUID == "") {
 		return nil, fail("ParseError", "Forge record is missing required guid")
 	}
 	if r.Name == nil || *r.Name == "" {
 		return nil, fail("ParseError", "Forge record is missing required name")
 	}
-	o := object{"kind": kind, "id": *r.ID, "guid": *r.GUID, "name": *r.Name, "slug": r.Slug, "teaser": r.Teaser, "thumbnail": r.Thumbnail, "detailUrl": r.DetailURL, "fikaCompatibility": r.Fika, "parentModId": nil, "modVersionConstraint": r.Constraint, "isDetached": r.Detached}
+	guid := ""
+	if r.GUID != nil {
+		guid = *r.GUID
+	}
+	o := object{"kind": kind, "id": *r.ID, "guid": guid, "name": *r.Name, "slug": r.Slug, "teaser": r.Teaser, "thumbnail": r.Thumbnail, "detailUrl": r.DetailURL, "fikaCompatibility": r.Fika, "parentModId": nil, "modVersionConstraint": r.Constraint, "isDetached": r.Detached}
 	p := r.parent()
 	if p != nil {
 		o["parentModId"] = p["id"]

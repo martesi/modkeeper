@@ -2,11 +2,13 @@ package registry
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/martes/modkeeper/backend/config"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/store"
 )
 
@@ -40,6 +42,58 @@ func TestConfigStoreRoundTripAndLegacyDefaults(t *testing.T) {
 	}
 	if got.Settings.Language != "en-US" || !got.Settings.EnableModsOnInstall {
 		t.Fatalf("legacy migration: %+v", got.Settings)
+	}
+}
+
+func TestAttemptAdmissionRetriesLostResponseWithoutRepeatingWork(t *testing.T) {
+	registry := NewTaskRegistry()
+	calls := 0
+	request := func() (models.OperationAccepted, error) {
+		calls++
+		return models.OperationAccepted{Accepted: true, ClientAttemptID: "attempt-1", ExecutionID: "execution-1", AdmissionCursor: 7, ServerEpoch: "epoch"}, nil
+	}
+
+	// The caller discards the first return value, simulating an accepted command
+	// whose response is lost in transit.
+	_, created, err := registry.AdmitAttempt("attempt-1", "sync:library:task", request)
+	if err != nil || !created {
+		t.Fatalf("initial admission = created %v, err %v", created, err)
+	}
+	retry, created, err := registry.AdmitAttempt("attempt-1", "sync:library:task", request)
+	if err != nil || created {
+		t.Fatalf("same-attempt retry = created %v, err %v", created, err)
+	}
+	if calls != 1 {
+		t.Fatalf("admission callback ran %d times, want once", calls)
+	}
+	if !retry.Accepted || retry.ExecutionID != "execution-1" || retry.AdmissionCursor != 7 || retry.ClientAttemptID != "attempt-1" {
+		t.Fatalf("retry did not recover original receipt: %+v", retry)
+	}
+}
+
+func TestAttemptAdmissionRejectsAttemptIDReuseAndRetainsOutcome(t *testing.T) {
+	registry := NewTaskRegistry()
+	calls := 0
+	failure := errors.New("library busy")
+	admit := func() (models.OperationAccepted, error) {
+		calls++
+		return models.OperationAccepted{}, failure
+	}
+	_, created, err := registry.AdmitAttempt("attempt-1", "sync:library-a:task", admit)
+	if !created || !errors.Is(err, failure) {
+		t.Fatalf("initial rejection = created %v, err %v", created, err)
+	}
+	_, created, err = registry.AdmitAttempt("attempt-1", "sync:library-b:task", admit)
+	var coded *models.Error
+	if created || !errors.As(err, &coded) || coded.Code != models.ClientAttemptConflict {
+		t.Fatalf("different request reuse = created %v, err %v; want duplicate rejection", created, err)
+	}
+	_, created, err = registry.AdmitAttempt("attempt-1", "sync:library-a:task", admit)
+	if created || !errors.Is(err, failure) {
+		t.Fatalf("same request did not retain rejection = created %v, err %v", created, err)
+	}
+	if calls != 1 {
+		t.Fatalf("admission callback ran %d times, want once", calls)
 	}
 }
 

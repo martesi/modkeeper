@@ -44,10 +44,11 @@ FunctionEnd
 
 Section
     !insertmacro wails.setShellContext
-    !insertmacro wails.webview2runtime
 
     SetOutPath $INSTDIR
     !insertmacro wails.files
+    File /oname=LICENSE.txt "../../../LICENSE"
+    File /oname=MyGo.txt "../../../third_party_licenses/MyGo.txt"
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"

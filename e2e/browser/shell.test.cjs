@@ -1,0 +1,141 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const { mkdtemp, rm } = require("node:fs/promises");
+const net = require("node:net");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { PNG } = require("pngjs");
+
+// The MyGo browser renderer is a canvas. Measure the selected navigation
+// indicator in its pixels, not DOM bounds from an unrelated overlay.
+test("navigation collapse changes geometry after pointer, resize and keyboard input", async () => {
+  assert.ok(
+    process.env.MODKEEPER_E2E_BINARY,
+    "Set MODKEEPER_E2E_BINARY to the built server",
+  );
+  assert.ok(
+    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+    "Set PLAYWRIGHT_CHROMIUM_EXECUTABLE",
+  );
+  const root = await mkdtemp(
+    path.join(process.env.TMPDIR || "/tmp", "modkeeper-shell-"),
+  );
+  const port = await freePort();
+  const url = `http://127.0.0.1:${port}`;
+  const server = spawn(process.env.MODKEEPER_E2E_BINARY, [], {
+    env: {
+      ...process.env,
+      HOME: root,
+      USERPROFILE: root,
+      APPDATA: path.join(root, "config"),
+      LOCALAPPDATA: path.join(root, "local"),
+      XDG_CONFIG_HOME: path.join(root, "config"),
+      XDG_DATA_HOME: path.join(root, "data"),
+      XDG_CACHE_HOME: path.join(root, "cache"),
+      XDG_RUNTIME_DIR: root,
+      TMPDIR: root,
+      TMP: root,
+      TEMP: root,
+      MODKEEPER_SERVER_HOST: "127.0.0.1",
+      MODKEEPER_SERVER_PORT: String(port),
+    },
+    stdio: "ignore",
+  });
+  const closed = new Promise((resolve) => server.once("close", resolve));
+  let browser;
+  let page;
+  await (async () => {
+    await waitFor(async () =>
+      fetch(`${url}/health`)
+        .then((r) => r.ok)
+        .catch(() => false),
+    );
+    browser = await chromium.launch({
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+      chromiumSandbox: true,
+      env: {
+        ...process.env,
+        HOME: root,
+        XDG_CONFIG_HOME: path.join(root, "browser-config"),
+        XDG_CACHE_HOME: path.join(root, "browser-cache"),
+        TMPDIR: root,
+      },
+    });
+    page = await browser.newPage({
+      viewport: { width: 1200, height: 800 },
+      deviceScaleFactor: 1,
+    });
+    await page.goto(url);
+    await waitFor(async () => (await indicatorX(page)) === 176);
+    await page.mouse.click(24, 22);
+    await waitFor(async () => (await indicatorX(page)) === 40);
+    const focusedElement = await page.evaluate(() => {
+      const active = document.activeElement;
+      return active && `${active.tagName}#${active.id}.${active.className}`;
+    });
+    assert.ok(focusedElement, "collapse click left no active element");
+    await page.setViewportSize({ width: 350, height: 800 });
+    await waitFor(async () => (await indicatorX(page)) === 40);
+    assert.ok(
+      await page.evaluate(() => {
+        const active = document.activeElement;
+        return active && `${active.tagName}#${active.id}.${active.className}`;
+      }) === focusedElement,
+      "resize moved focus away from the navigation control",
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.waitForTimeout(500);
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await indicatorX(page)) === 176);
+  })()
+    .catch(async (error) => {
+      const artifacts = process.env.MODKEEPER_E2E_ARTIFACTS;
+      if (page && artifacts) {
+        await mkdir(artifacts, { recursive: true });
+        await page
+          .screenshot({ path: path.join(artifacts, "shell-failure.png") })
+          .catch(() => {});
+      }
+      throw error;
+    })
+    .finally(async () => {
+      if (browser) await browser.close();
+      server.kill("SIGTERM");
+      await closed;
+      await rm(root, { recursive: true, force: true });
+    });
+});
+
+async function indicatorX(page) {
+  const image = PNG.sync.read(await page.screenshot());
+  for (let x = 0; x < 190; x++) {
+    const i = (66 * image.width + x) * 4;
+    if (
+      image.data[i] < 30 &&
+      image.data[i + 1] > 75 &&
+      image.data[i + 1] < 160 &&
+      image.data[i + 2] > 160
+    )
+      return x;
+  }
+  return -1;
+}
+
+async function waitFor(predicate) {
+  for (let i = 0; i < 100; i++) {
+    if (await predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.fail("Timed out waiting for expected server or navigation geometry");
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const listener = net.createServer().once("error", reject);
+    listener.listen(0, "127.0.0.1", () => {
+      const port = listener.address().port;
+      listener.close((error) => (error ? reject(error) : resolve(port)));
+    });
+  });
+}

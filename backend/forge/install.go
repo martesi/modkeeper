@@ -41,7 +41,7 @@ type Progress func(models.TaskProgressStage, *float64)
 // Complete emits mod_install_completed with the current workspace; Release
 // removes the task ID only after that event. Missing hooks fail closed.
 type InstallHooks struct {
-	Admit         func(ForgeDownloadVersionInput) (sptVersion, stageRoot string, err error)
+	Admit         func(ForgeDownloadVersionInput) (sptVersion, stageRoot string, receipt models.OperationAccepted, err error)
 	Install       func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error
 	Match         func(ForgeMatchInstalledModInput, InstallMetadata, *AddonConstraint) (*models.LibraryWorkspace, error)
 	AssertLibrary func(string) error
@@ -57,6 +57,38 @@ func validKind(kind string) error {
 	return nil
 }
 func (s *Service) DownloadVersion(input ForgeDownloadVersionInput) (json.RawMessage, error) {
+	if input.ClientAttemptID == "" {
+		return s.downloadVersionOnce(input)
+	}
+	fingerprint, err := json.Marshal(input)
+	if err != nil {
+		return nil, err
+	}
+	s.attemptMu.Lock()
+	if previous, ok := s.attempts[input.ClientAttemptID]; ok {
+		if previous.fingerprint != string(fingerprint) {
+			s.attemptMu.Unlock()
+			return nil, fail(models.ClientAttemptConflict, "clientAttemptId was already used for a different request")
+		}
+		s.attemptMu.Unlock()
+		<-previous.done
+		return append(json.RawMessage(nil), previous.result...), previous.err
+	}
+	if s.attempts == nil {
+		s.attempts = make(map[string]*downloadAttempt)
+	}
+	current := &downloadAttempt{fingerprint: string(fingerprint), done: make(chan struct{})}
+	s.attempts[input.ClientAttemptID] = current
+	s.attemptMu.Unlock()
+
+	current.result, current.err = s.downloadVersionOnce(input)
+	s.attemptMu.Lock()
+	close(current.done)
+	s.attemptMu.Unlock()
+	return append(json.RawMessage(nil), current.result...), current.err
+}
+
+func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.RawMessage, error) {
 	if err := validKind(string(input.Kind)); err != nil {
 		return nil, err
 	}
@@ -66,11 +98,11 @@ func (s *Service) DownloadVersion(input ForgeDownloadVersionInput) (json.RawMess
 	if s.Hooks.Install == nil || s.Hooks.Complete == nil || s.Hooks.Release == nil {
 		return nil, fail("Unexpected", "Forge library hooks are not initialized")
 	}
-	spt, root, err := s.Hooks.Admit(input)
+	spt, root, receipt, err := s.Hooks.Admit(input)
 	if err != nil {
 		return nil, err
 	}
-	progress := task_progress.New(input.TaskID, input.LibraryID, models.TaskOperationForgeInstall, s.Hooks.SendProgress)
+	progress := task_progress.NewWithReceipt(input.TaskID, input.LibraryID, models.TaskOperationForgeInstall, s.Hooks.SendProgress, receipt)
 	_ = progress.StartAfterAdmission(nil)
 	go func() {
 		err := s.downloadAndInstall(input, spt, root, progress.Progress)
@@ -82,7 +114,11 @@ func (s *Service) DownloadVersion(input ForgeDownloadVersionInput) (json.RawMess
 		s.Hooks.Complete(input, err)
 		s.Hooks.Release(input.TaskID)
 	}()
-	return json.RawMessage(`{"accepted":true}`), nil
+	accepted, err := json.Marshal(receipt)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(accepted), nil
 }
 func (s *Service) metadata(kind string, id, versionID uint64, spt, action string, progress Progress) (object, object, error) {
 	progress(models.TaskStageForgeMetadata, nil)
@@ -92,6 +128,9 @@ func (s *Service) metadata(kind string, id, versionID uint64, spt, action string
 	}
 	if stale {
 		return nil, nil, fail("IOError", "Forge detail is stale; reconnect before "+action+" this item")
+	}
+	if r["guid"] == "" {
+		return nil, nil, fail("ParseError", "Forge record is missing required guid for "+action)
 	}
 	progress(models.TaskStageForgeVersions, nil)
 	v, stale, err := s.findVersion(kind, id, versionID, spt)

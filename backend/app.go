@@ -67,6 +67,15 @@ func (a *App) Start() error {
 	return a.Library.Start()
 }
 
+// TaskWaiter returns a task-drain callback when the library service exists.
+// Apps that failed construction have no task registry to wait on.
+func (a *App) TaskWaiter() func() {
+	if a == nil || a.Library == nil {
+		return nil
+	}
+	return a.Library.Wait
+}
+
 // ApplyWindowEffect is a compatibility no-op. Wails applies the window backdrop
 // and appearance when it creates the window, and has no runtime setter, so
 // main.go seeds both from the saved theme at startup. Returning success keeps

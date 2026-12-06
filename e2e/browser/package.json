@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "scripts": {
+    "test:shell": "node --test shell.test.cjs",
+    "test:palette-trace": "node --test palette-trace.test.cjs",
+    "test:library-pair-diagnostics": "node --test library-pair-diagnostics.test.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2",
+    "pngjs": "7.0.0"
+  }
+}
