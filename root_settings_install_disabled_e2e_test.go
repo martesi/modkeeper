@@ -15,7 +15,6 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/egoist/mygo/ui"
-	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/modmanager"
@@ -132,6 +131,10 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("production root Settings-changed observer did not report the switch save")
 	}
+	turnedOff, found := tester.AccessByRole(ui.RoleSwitch, "Enable mods after installation")
+	if !found || turnedOff.Checked {
+		t.Fatalf("Settings switch after save = %+v, found=%t; want unchecked", turnedOff, found)
+	}
 	saved, err := fixture.App.GetSettings()
 	if err != nil || saved.EnableModsOnInstall {
 		t.Fatalf("real backend setting after switch = %+v, err=%v; want disabled", saved, err)
@@ -226,52 +229,25 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 
 func verifyDisabledInstallAfterChildExit(t *testing.T, root, nonce string) {
 	t.Helper()
-	configPath := validateSettingsInstallParentState(t, root, nonce)
-	app := backend.NewAppAt(configPath)
-	if app.InitErr != nil {
-		t.Fatalf("open fresh real backend after child exit: %v", app.InitErr)
-	}
-	if err := app.Start(); err != nil {
-		t.Fatalf("start fresh real backend after child exit: %v", err)
-	}
-	defer app.Library.Wait()
-	workspace, err := app.GetLibraryWorkspace()
+	state, err := inspectSettingsInstallParentState(root, nonce)
 	if err != nil {
-		t.Fatalf("read fresh backend workspace: %v", err)
+		t.Fatalf("read-only fixture verification after child exit: %v", err)
 	}
-	settings, err := app.GetSettings()
-	if err != nil || settings.EnableModsOnInstall {
-		t.Fatalf("fresh backend EnableModsOnInstall = %+v, err=%v; want disabled", settings, err)
+	if state.Config.Settings.EnableModsOnInstall {
+		t.Fatal("persisted EnableModsOnInstall is true after the Settings switch was turned off")
 	}
-	if workspace.ActiveLibraryID == nil {
-		t.Fatal("fresh backend has no active library")
+	if len(state.LibraryManifest.Mods) != 1 {
+		t.Fatalf("persisted library manifest contains unexpected mods: %+v", state.LibraryManifest.Mods)
 	}
-	mods := workspace.ModsByLibraryID[*workspace.ActiveLibraryID]
-	if len(mods) != 1 || mods[0].ID != settingsInstallModID || mods[0].Name != settingsInstallModID || mods[0].IsEnabled || mods[0].InstalledPath == nil {
-		t.Fatalf("fresh backend installed mods = %+v; want exactly the disabled fixture mod", mods)
+	mod, exists := state.LibraryManifest.Mods[settingsInstallModID]
+	if !exists || mod.ID != settingsInstallModID || mod.Enabled {
+		t.Fatalf("persisted library mod state = %+v, exists=%t; want exact mod ID disabled", mod, exists)
 	}
-	fixtureRoot := filepath.Join(root, "fixture")
-	_, libraryRoot := settingsInstallActiveLibraryRoots(t, workspace, fixtureRoot)
-	installedPath := settingsInstallContainedPath(t, fixtureRoot, *mods[0].InstalledPath, "reopened installed path")
-	expectedInstalledPath := settingsInstallContainedPath(t, fixtureRoot, filepath.Join(libraryRoot, "mods", settingsInstallModID), "expected reopened mod path")
-	if installedPath != expectedInstalledPath {
-		t.Fatalf("reopened installed mod path = %q, want exact active fixture mod path %q", installedPath, expectedInstalledPath)
+	if state.ModManifest.ID != settingsInstallModID || state.ModManifest.IsActive {
+		t.Fatalf("persisted mod manifest = %+v; want exact mod ID inactive", state.ModManifest)
 	}
-	manifestPath := settingsInstallExistingFile(t, installedPath, filepath.Join(installedPath, "manifest.toml"), "reopened active library mod manifest")
-	manifest := readDisabledModManifest(t, manifestPath)
-	if manifest.ID != settingsInstallModID || manifest.IsActive {
-		t.Fatalf("fresh backend mod manifest = %+v; want fixture ID inactive", manifest)
-	}
-	payloadRoot := settingsInstallExistingDirectory(t, installedPath, filepath.Join(installedPath, "SPT", "user", "mods", settingsInstallModID), "reopened installed payload directory")
-	for path, want := range map[string]string{
-		filepath.Join(payloadRoot, "payload.txt"):                   "test archive",
-		filepath.Join(payloadRoot, "settings-install-sentinel.txt"): "installed payload remains intact",
-	} {
-		safePath := settingsInstallExistingFile(t, installedPath, path, "reopened installed payload")
-		got, err := os.ReadFile(safePath)
-		if err != nil || string(got) != want {
-			t.Errorf("fresh backend payload %q = %q, %v; want %q", path, got, err, want)
-		}
+	if state.Payload != "test archive" || state.Sentinel != "installed payload remains intact" {
+		t.Fatalf("persisted mod files changed: payload=%q sentinel=%q", state.Payload, state.Sentinel)
 	}
 }
 

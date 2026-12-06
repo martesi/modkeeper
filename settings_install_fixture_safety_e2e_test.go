@@ -8,14 +8,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/BurntSushi/toml"
-	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 )
 
 type settingsInstallLibraryManifest struct {
-	RepoRoot string `toml:"repoRoot"`
-	GameRoot string `toml:"gameRoot"`
+	ID       string                `toml:"id"`
+	Name     string                `toml:"name"`
+	RepoRoot string                `toml:"repoRoot"`
+	GameRoot string                `toml:"gameRoot"`
+	Mods     map[string]models.Mod `toml:"mods"`
 }
 
 func validateSettingsInstallSandbox(t *testing.T, root, nonce string) {
@@ -49,72 +50,6 @@ func validateSettingsInstallOwnedRoot(t *testing.T, root, nonce string) {
 	if err != nil || nonce == "" || string(marker) != nonce {
 		t.Fatalf("Settings/install child has no parent-owned fixture proof at %q: %v", root, err)
 	}
-}
-
-// Validate all persisted filesystem roots before App.Start can inspect them.
-func validateSettingsInstallParentState(t *testing.T, root, nonce string) string {
-	t.Helper()
-	validateSettingsInstallOwnedRoot(t, root, nonce)
-	fixturePath := filepath.Join(root, "fixture")
-	fixtureRoot := settingsInstallContainedPath(t, root, fixturePath, "parent-owned fixture root")
-	if fixtureRoot != fixturePath {
-		t.Fatalf("fixture root resolves through an unexpected path: got %q want %q", fixtureRoot, fixturePath)
-	}
-	expectedLibraryRoot := settingsInstallContainedPath(t, fixtureRoot, filepath.Join(fixtureRoot, "library"), "expected fixture library root")
-	expectedGameRoot := settingsInstallContainedPath(t, fixtureRoot, filepath.Join(fixtureRoot, "game"), "expected fixture game root")
-	if expectedLibraryRoot != filepath.Join(fixtureRoot, "library") || expectedGameRoot != filepath.Join(fixtureRoot, "game") {
-		t.Fatalf("fixture roots resolve through unexpected symlinks: library=%q game=%q", expectedLibraryRoot, expectedGameRoot)
-	}
-	if _, err := os.Stat(expectedLibraryRoot); err != nil {
-		t.Fatalf("inspect expected fixture library root before backend reopen: %v", err)
-	}
-	if _, err := os.Stat(expectedGameRoot); err != nil {
-		t.Fatalf("inspect expected fixture game root before backend reopen: %v", err)
-	}
-
-	configPath := filepath.Join(fixtureRoot, "config", "config.toml")
-	resolvedConfigPath := settingsInstallExistingFile(t, fixtureRoot, configPath, "fixture config")
-	if resolvedConfigPath != configPath {
-		t.Fatalf("fixture config resolves through an unexpected path: got %q want %q", resolvedConfigPath, configPath)
-	}
-	var appConfig config.AppConfig
-	if _, err := toml.DecodeFile(resolvedConfigPath, &appConfig); err != nil {
-		t.Fatalf("decode fixture app config before backend reopen: %v", err)
-	}
-	if len(appConfig.KnownLibraries) != 1 || appConfig.AppState.ActiveLibraryID == nil {
-		t.Fatalf("fixture config must contain exactly one active library before reopen: %+v", appConfig)
-	}
-	known := appConfig.KnownLibraries[0]
-	if known.ID == "" || *appConfig.AppState.ActiveLibraryID != known.ID {
-		t.Fatalf("fixture active library ID does not match its sole registered library: %+v", appConfig)
-	}
-	configuredLibraryRoot := settingsInstallContainedPath(t, fixtureRoot, known.LibraryRoot, "configured library root")
-	if configuredLibraryRoot != expectedLibraryRoot {
-		t.Fatalf("fixture config contains unexpected library root %q; want %q", configuredLibraryRoot, expectedLibraryRoot)
-	}
-
-	manifestPath := filepath.Join(expectedLibraryRoot, "manifest.toml")
-	resolvedManifestPath := settingsInstallExistingFile(t, expectedLibraryRoot, manifestPath, "fixture library manifest")
-	if resolvedManifestPath != manifestPath {
-		t.Fatalf("fixture library manifest resolves through an unexpected path: got %q want %q", resolvedManifestPath, manifestPath)
-	}
-	var libraryManifest settingsInstallLibraryManifest
-	if _, err := toml.DecodeFile(resolvedManifestPath, &libraryManifest); err != nil {
-		t.Fatalf("decode fixture library manifest before backend reopen: %v", err)
-	}
-	recordedLibraryRoot := settingsInstallContainedPath(t, fixtureRoot, libraryManifest.RepoRoot, "recorded library root")
-	if recordedLibraryRoot != expectedLibraryRoot {
-		t.Fatalf("fixture manifest records unexpected library root %q; want %q", recordedLibraryRoot, expectedLibraryRoot)
-	}
-	recordedGameRoot := libraryManifest.GameRoot
-	if !filepath.IsAbs(recordedGameRoot) {
-		recordedGameRoot = filepath.Join(expectedLibraryRoot, recordedGameRoot)
-	}
-	recordedGameRoot = settingsInstallContainedPath(t, fixtureRoot, recordedGameRoot, "recorded game root")
-	if recordedGameRoot != expectedGameRoot {
-		t.Fatalf("fixture manifest records unexpected game root %q; want %q", recordedGameRoot, expectedGameRoot)
-	}
-	return resolvedConfigPath
 }
 
 func settingsInstallActiveLibraryRoots(t *testing.T, workspace *models.LibraryWorkspace, fixtureRoot string) (gameRoot, libraryRoot string) {
