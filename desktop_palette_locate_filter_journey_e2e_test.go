@@ -4,152 +4,21 @@ package main
 
 import (
 	"archive/zip"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/screens"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
-type desktopPaletteFixtureEntry struct {
-	Mode      os.FileMode
-	Directory bool
-	Contents  string
-}
-
-func snapshotDesktopPaletteSandbox(t *testing.T, root string) map[string]desktopPaletteFixtureEntry {
-	t.Helper()
-	entries := make(map[string]desktopPaletteFixtureEntry)
-	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			return fmt.Errorf("unexpected sandbox symlink %q", path)
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		relative, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		snapshot := desktopPaletteFixtureEntry{Mode: info.Mode().Perm(), Directory: entry.IsDir()}
-		if !entry.IsDir() {
-			if !info.Mode().IsRegular() {
-				return fmt.Errorf("sandbox entry %q is not a regular file: %s", path, info.Mode())
-			}
-			contents, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			snapshot.Contents = string(contents)
-		}
-		entries[relative] = snapshot
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("snapshot disposable sandbox tree %q: %v", root, err)
-	}
-	return entries
-}
-
-type desktopPaletteMutationObserver struct {
-	uiapp.Backend
-	mu    sync.Mutex
-	calls []string
-}
-
-func (b *desktopPaletteMutationObserver) recordMutation(name string) {
-	b.mu.Lock()
-	b.calls = append(b.calls, name)
-	b.mu.Unlock()
-}
-
-func (b *desktopPaletteMutationObserver) mutationSnapshot() []string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return append([]string(nil), b.calls...)
-}
-
-func (b *desktopPaletteMutationObserver) ForgeDownloadVersion(input models.ForgeDownloadVersionInput) (*models.OperationAccepted, error) {
-	b.recordMutation("ForgeDownloadVersion")
-	return b.Backend.ForgeDownloadVersion(input)
-}
-
-func (b *desktopPaletteMutationObserver) ForgeMatchInstalledMod(input models.ForgeMatchInstalledModInput) (*models.LibraryWorkspace, error) {
-	b.recordMutation("ForgeMatchInstalledMod")
-	return b.Backend.ForgeMatchInstalledMod(input)
-}
-
-func (b *desktopPaletteMutationObserver) CreateLibrary(input models.CreateLibraryInput) (*models.LibraryWorkspace, error) {
-	b.recordMutation("CreateLibrary")
-	return b.Backend.CreateLibrary(input)
-}
-
-func (b *desktopPaletteMutationObserver) ActivateLibrary(input models.ActivateLibraryInput) (*models.LibraryWorkspace, error) {
-	b.recordMutation("ActivateLibrary")
-	return b.Backend.ActivateLibrary(input)
-}
-
-func (b *desktopPaletteMutationObserver) RenameLibrary(input models.RenameLibraryInput) (*models.LibraryWorkspace, error) {
-	b.recordMutation("RenameLibrary")
-	return b.Backend.RenameLibrary(input)
-}
-
-func (b *desktopPaletteMutationObserver) DeleteLibrary(input models.DeleteLibraryInput) (*models.LibraryWorkspace, error) {
-	b.recordMutation("DeleteLibrary")
-	return b.Backend.DeleteLibrary(input)
-}
-
-func (b *desktopPaletteMutationObserver) BulkUpdateMods(input models.BulkUpdateModsInput) (*models.LibraryWorkspace, error) {
-	b.recordMutation("BulkUpdateMods")
-	return b.Backend.BulkUpdateMods(input)
-}
-
-func (b *desktopPaletteMutationObserver) SyncMods(input models.SyncModsInput) (*models.OperationAccepted, error) {
-	b.recordMutation("SyncMods")
-	return b.Backend.SyncMods(input)
-}
-
-func (b *desktopPaletteMutationObserver) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) (*models.LibraryWorkspace, error) {
-	b.recordMutation("SetDeploymentPolicy")
-	return b.Backend.SetDeploymentPolicy(input)
-}
-
-func (b *desktopPaletteMutationObserver) InstallModArchives(input models.InstallModArchivesInput) (*models.OperationAccepted, error) {
-	b.recordMutation("InstallModArchives")
-	return b.Backend.InstallModArchives(input)
-}
-
-func (b *desktopPaletteMutationObserver) CancelTask(taskID, libraryID string) error {
-	b.recordMutation("CancelTask")
-	return b.Backend.CancelTask(taskID, libraryID)
-}
-
-func (b *desktopPaletteMutationObserver) RebuildLibraryCache(input models.RebuildLibraryCacheInput) (*models.OperationAccepted, error) {
-	b.recordMutation("RebuildLibraryCache")
-	return b.Backend.RebuildLibraryCache(input)
-}
-
-func (b *desktopPaletteMutationObserver) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
-	b.recordMutation("SaveSettings")
-	return b.Backend.SaveSettings(settings)
-}
-
-func desktopPaletteFilterJourneyChild(t *testing.T, root string) {
+func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string) {
 	t.Helper()
 	// The parent-owned sandbox has no concurrent untrusted writer. Each predicted
 	// write/recovery path is checked before backend startup and archive creation.
@@ -302,6 +171,8 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root string) {
 	}
 
 	workspaceBeforeLocate := desktopPaletteWorkspaceSnapshot(fixture.Workspace())
+	sessionWorkspaceBeforeLocate := desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace())
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend and root session before locate", workspaceBeforeLocate, sessionWorkspaceBeforeLocate)
 	filesBeforeLocate := snapshotDesktopPaletteSandbox(t, root)
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("task attempts before locate = %+v; want none", attempts)
@@ -316,6 +187,8 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root string) {
 	if libraryState.Selection[serverMod.ID] != true {
 		t.Fatal("first locate changed the existing server A selection")
 	}
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after first locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after first locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
 
 	selectDesktopPaletteLibraryFilter(t, tester, "Filter", "Enabled only")
 	selectDesktopPaletteLibraryFilter(t, tester, "Mod type", "Client mods")
@@ -337,6 +210,34 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root string) {
 	if libraryState.Selection[serverMod.ID] != true {
 		t.Fatal("second locate changed the existing server A selection")
 	}
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after second locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after second locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
+
+	// The shared Hint value matches every Locate row, but it matches no mod name.
+	// Selecting B must clear that Library filter, and reopening must use the
+	// reconciled root query rather than the stale palette query.
+	tester.Key(ui.Cmd, ui.KeyK)
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("Locate")
+	locateHint, hintVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
+	if !hintVisible || locateHint.Bounds.W <= 0 || locateHint.Bounds.H <= 0 || !tester.HasText("Locate") {
+		t.Fatalf("hint-only palette query did not expose exact client B: %q; result=%+v visible=%t", tester.Texts(), locateHint, hintVisible)
+	}
+	tester.ClickAt(locateHint.Bounds.X+locateHint.Bounds.W/2, locateHint.Bounds.Y+locateHint.Bounds.H/2)
+	waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, "", "all", "client")
+	if libraryState.Selection[serverMod.ID] != true {
+		t.Fatal("hint-only locate changed the existing server A selection")
+	}
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after hint-only locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after hint-only locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
+
+	tester.Key(ui.Cmd, ui.KeyK)
+	tester.Type(desktopPaletteClientMod)
+	reopenedResult, reopenedVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
+	if !reopenedVisible || reopenedResult.Bounds.W <= 0 || reopenedResult.Bounds.H <= 0 {
+		t.Fatalf("palette reopen retained stale hint-only query instead of starting from cleared Library search: %q; result=%+v visible=%t", tester.Texts(), reopenedResult, reopenedVisible)
+	}
+	tester.Key(0, ui.KeyEscape)
 
 	fixture.App.Library.Wait()
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
@@ -345,13 +246,18 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root string) {
 	if calls := observedBackend.mutationSnapshot(); len(calls) != 0 {
 		t.Fatalf("palette/filter-only journey called mutation endpoints: %v", calls)
 	}
-	workspaceAfterLocate := desktopPaletteWorkspaceSnapshot(fixture.Workspace())
-	if !reflect.DeepEqual(workspaceBeforeLocate, workspaceAfterLocate) {
-		t.Fatalf("real backend workspace changed after locate: before=%+v after=%+v", workspaceBeforeLocate, workspaceAfterLocate)
-	}
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after all locates", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after all locates", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
 	filesAfterLocate := snapshotDesktopPaletteSandbox(t, root)
 	if !reflect.DeepEqual(filesBeforeLocate, filesAfterLocate) {
 		t.Fatalf("sandbox files changed after locate: before paths=%v after paths=%v", desktopPaletteFixturePaths(filesBeforeLocate), desktopPaletteFixturePaths(filesAfterLocate))
+	}
+	if err := writeDesktopPaletteFilterChildResult(root, desktopPaletteFilterChildResult{
+		Version: desktopPaletteFilterResultVersion, Nonce: nonce, LibraryID: libraryID,
+		ServerModID: serverMod.ID, ClientModID: clientMod.ID,
+		ServerActive: serverMod.IsEnabled, ClientActive: clientMod.IsEnabled,
+	}); err != nil {
+		t.Fatalf("write nonce-bound palette-filter child result: %v", err)
 	}
 }
 
@@ -360,7 +266,8 @@ func desktopPaletteWorkspaceSnapshot(workspace *models.LibraryWorkspace) *models
 		return nil
 	}
 	snapshot := *workspace
-	// Workspace() advances this read-observation counter on every capture.
+	// Backend workspace reads advance this observation counter. Ignore only
+	// WorkspaceRevision; all other fields remain part of the equality check.
 	snapshot.WorkspaceRevision = 0
 	return &snapshot
 }
@@ -442,13 +349,4 @@ func waitForDesktopPaletteLocatedRow(t *testing.T, tester *ui.Tester, state *scr
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("palette locate did not expose/focus exact ID %q with filters %q/%q/%q: search=%q status=%q type=%q locate=%q rows=%v; last=%v; nodes=%+v", id, search, status, modType, state.Search, state.Status, state.Type, state.LocateModID, tester.Texts(), lastErr, tester.AccessAll())
-}
-
-func desktopPaletteFixturePaths(entries map[string]desktopPaletteFixtureEntry) []string {
-	paths := make([]string, 0, len(entries))
-	for path := range entries {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	return paths
 }

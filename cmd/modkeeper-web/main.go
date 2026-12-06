@@ -73,6 +73,7 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 				invalidate()
 			}
 		},
+		LibrarySearchQuery: func() string { return libraryState.Search },
 		LocateMod: func(id string) {
 			libraryState.LocateModID = id
 		},

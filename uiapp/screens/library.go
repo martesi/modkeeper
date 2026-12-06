@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
-	"github.com/martes/modkeeper/uiapp/logic"
 )
 
 func libraryAvatar(c *ui.Context, name string, size float32) ui.Element {
@@ -75,30 +74,6 @@ func (s *LibraryState) prune(libraryID string, mods []models.ModSummary) {
 			delete(s.Selection, id)
 		}
 	}
-}
-
-func (s *LibraryState) prepareLocateMod(mods []models.ModSummary) {
-	if s.LocateModID == "" {
-		return
-	}
-	for _, mod := range mods {
-		if mod.ID != s.LocateModID {
-			continue
-		}
-		filters := logic.PrepareLocateLibraryMod(logic.LibraryMod{
-			ID: mod.ID, Name: mod.Name, Type: string(mod.Type), Enabled: mod.IsEnabled,
-		}, logic.LibraryFilters{
-			Search: s.Search, Status: s.Status, Type: s.Type,
-		})
-		s.Search = filters.Search
-		s.Status = filters.Status
-		s.Type = filters.Type
-		s.LocateModID = filters.RevealModID
-		return
-	}
-	// A stale palette result must not leave a request pending or disturb the
-	// user's filters and selection.
-	s.LocateModID = ""
 }
 
 // SetError updates the asynchronous action message without holding the state

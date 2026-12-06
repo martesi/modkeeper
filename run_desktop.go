@@ -161,6 +161,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				invalidate()
 			}
 		},
+		LibrarySearchQuery: func() string { return libraryState.Search },
 		LocateMod: func(id string) {
 			libraryState.LocateModID = id
 		},

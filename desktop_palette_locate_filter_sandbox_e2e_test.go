@@ -48,11 +48,12 @@ func TestHeadlessProductionDesktopRootPaletteLocatesHiddenInstalledModWithSelect
 		}
 		defer assertDesktopPaletteFilterSentinel(t, sentinelPath, sentinel)
 		runDesktopPaletteFilterChild(t, root, nonce)
+		verifyDesktopPaletteFilterArtifacts(t, root, nonce)
 		return
 	}
 	nonce := os.Getenv(desktopPaletteFilterNonceEnv)
 	validateDesktopPaletteFilterChild(t, root, nonce)
-	desktopPaletteFilterJourneyChild(t, root)
+	desktopPaletteFilterJourneyChild(t, root, nonce)
 }
 
 func preflightDesktopPaletteFilterParent(root string) error {
@@ -65,6 +66,7 @@ func preflightDesktopPaletteFilterParent(root string) error {
 	paths := map[string]string{
 		"nonce marker":    filepath.Join(root, ".desktop-palette-filter-sandbox"),
 		"parent sentinel": filepath.Join(root, "parent-sentinel.txt"),
+		"child result":    filepath.Join(root, desktopPaletteFilterResultFile),
 		"task state":      filepath.Join(root, "task-state"),
 	}
 	for label, path := range hiddenBulkEnvironmentPaths(root) {
@@ -183,6 +185,13 @@ func validateDesktopPaletteFilterChild(t *testing.T, root, nonce string) {
 	}
 	if err := validateHiddenBulkEnvironment(root); err != nil {
 		t.Fatalf("parent-created child environment must be contained, real, private, and empty: %v", err)
+	}
+	resultPath := filepath.Join(root, desktopPaletteFilterResultFile)
+	if err := requireHiddenSelectionPathWithin(root, resultPath); err != nil {
+		t.Fatalf("child result path containment before fixture setup: %v", err)
+	}
+	if err := requireFreshHiddenSelectionRoot(resultPath); err != nil {
+		t.Fatalf("child result path must be absent before fixture setup: %v", err)
 	}
 	if err := preflightDesktopPaletteFilterFixture(root); err != nil {
 		t.Fatalf("child fixture preflight before backend startup: %v", err)
