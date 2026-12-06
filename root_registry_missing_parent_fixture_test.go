@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -23,6 +24,166 @@ type registryMissingParentRequest struct {
 	Path   string
 	Query  url.Values
 	Status int
+}
+
+func canonicalRegistryMissingParentTempParent(path string) (string, error) {
+	// This is only used for a test-owned temporary directory, before child setup.
+	// The fixture assumes no concurrent untrusted writer during validation/use.
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return "", fmt.Errorf("Registry missing-parent temp parent %q must be absolute and clean", path)
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve Registry missing-parent temp parent %q: %w", path, err)
+	}
+	if !filepath.IsAbs(resolved) || filepath.Clean(resolved) != resolved {
+		return "", fmt.Errorf("resolved Registry missing-parent temp parent %q is not absolute and clean", resolved)
+	}
+	if err := validateRegistryMissingParentPathAncestry(resolved, false); err != nil {
+		return "", fmt.Errorf("validate Registry missing-parent temp parent ancestry: %w", err)
+	}
+	return resolved, nil
+}
+
+func validateRegistryMissingParentRoot(path string) error {
+	return validateRegistryMissingParentPathAncestry(path, true)
+}
+
+func validateRegistryMissingParentPathAncestry(path string, requirePrivateRoot bool) error {
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("Registry missing-parent path %q must be absolute", path)
+	}
+	clean := filepath.Clean(path)
+	if clean != path {
+		return fmt.Errorf("Registry missing-parent path %q is not clean; refusing to normalize dot or parent components", path)
+	}
+	volume := filepath.VolumeName(path)
+	root := volume + string(os.PathSeparator)
+	if path == root {
+		return fmt.Errorf("Registry missing-parent path %q cannot be a filesystem root", path)
+	}
+	relative := strings.TrimPrefix(path, root)
+	current := root
+	components := strings.Split(relative, string(os.PathSeparator))
+	for _, component := range components {
+		if component == "" {
+			continue
+		}
+		current = filepath.Join(current, component)
+		info, err := os.Lstat(current)
+		if err != nil {
+			return fmt.Errorf("inspect Registry missing-parent path component %q: %w", current, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("Registry missing-parent path component %q is a symlink (mode %s)", current, info.Mode())
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("Registry missing-parent path component %q is not a directory (mode %s)", current, info.Mode())
+		}
+		if requirePrivateRoot && current == path {
+			if mode := info.Mode().Perm(); mode != 0700 {
+				return fmt.Errorf("Registry missing-parent root %q has permissions %04o; want private mode 0700", current, mode)
+			}
+		}
+	}
+	return nil
+}
+
+func TestRegistryMissingParentSandboxRootValidation(t *testing.T) {
+	testParent := t.TempDir()
+	parent, err := canonicalRegistryMissingParentTempParent(testParent)
+	if err != nil {
+		t.Fatalf("canonicalize test-owned temp parent: %v", err)
+	}
+	resolvedParent, err := filepath.EvalSymlinks(testParent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parent != resolvedParent {
+		t.Fatalf("temp parent %q differs from its resolved real path %q", parent, resolvedParent)
+	}
+	private, err := os.MkdirTemp(parent, "private-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRegistryMissingParentRoot(private); err != nil {
+		t.Fatalf("accept MkdirTemp private root: %v", err)
+	}
+
+	unprivate := filepath.Join(parent, "unprivate")
+	if err := os.Mkdir(unprivate, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unprivate, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRegistryMissingParentRoot(unprivate); err == nil || !strings.Contains(err.Error(), "permissions 0755") {
+		t.Fatalf("unprivate root validation error = %v; want a diagnostic with mode 0755", err)
+	}
+
+	link := filepath.Join(parent, "symlink")
+	if err := os.Symlink(private, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRegistryMissingParentRoot(link); err == nil || !strings.Contains(err.Error(), "is a symlink") {
+		t.Fatalf("symlink root validation error = %v; want symlink rejection", err)
+	}
+
+	missing := filepath.Join(parent, "missing")
+	if err := validateRegistryMissingParentRoot(missing); err == nil || !strings.Contains(err.Error(), "inspect Registry missing-parent path component") {
+		t.Fatalf("missing root validation error = %v; want component-specific Lstat error", err)
+	}
+	nonDirectory := filepath.Join(parent, "not-a-directory")
+	if err := os.WriteFile(nonDirectory, []byte("owned test file"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRegistryMissingParentRoot(nonDirectory); err == nil || !strings.Contains(err.Error(), "is not a directory") {
+		t.Fatalf("non-directory root error = %v; want root type rejection", err)
+	}
+	if err := validateRegistryMissingParentRoot(filepath.Join(nonDirectory, "child")); err == nil || !strings.Contains(err.Error(), "is not a directory") {
+		t.Fatalf("non-directory ancestry error = %v; want component type rejection", err)
+	}
+	if err := validateRegistryMissingParentRoot(string(os.PathSeparator)); err == nil || !strings.Contains(err.Error(), "filesystem root") {
+		t.Fatalf("filesystem-root validation error = %v; want root rejection", err)
+	}
+	nonClean := parent + string(os.PathSeparator) + ".." + string(os.PathSeparator) + filepath.Base(parent)
+	if err := validateRegistryMissingParentRoot(nonClean); err == nil || !strings.Contains(err.Error(), "not clean") {
+		t.Fatalf("parent-component validation error = %v; want non-clean input rejection", err)
+	}
+
+	realParent := filepath.Join(parent, "real-parent")
+	if err := os.Mkdir(realParent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	aliasedParent := filepath.Join(parent, "aliased-parent")
+	if err := os.Symlink(realParent, aliasedParent); err != nil {
+		t.Fatal(err)
+	}
+	canonicalParent, err := canonicalRegistryMissingParentTempParent(aliasedParent)
+	if err != nil {
+		t.Fatalf("canonicalize and validate symlinked temp-parent input: %v", err)
+	}
+	resolvedAlias, err := filepath.EvalSymlinks(aliasedParent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if canonicalParent != resolvedAlias {
+		t.Fatalf("canonical temp parent = %q, want resolved alias %q", canonicalParent, resolvedAlias)
+	}
+	child, err := os.MkdirTemp(canonicalParent, "child-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(child) != canonicalParent {
+		t.Fatalf("child temp parent = %q, want canonical parent %q", filepath.Dir(child), canonicalParent)
+	}
+	if err := validateRegistryMissingParentRoot(child); err != nil {
+		t.Fatalf("accept child under canonical real parent: %v", err)
+	}
+	aliasedChild := filepath.Join(aliasedParent, filepath.Base(child))
+	if err := validateRegistryMissingParentRoot(aliasedChild); err == nil || !strings.Contains(err.Error(), "path component") || !strings.Contains(err.Error(), "is a symlink") {
+		t.Fatalf("intermediate symlink root validation error = %v; want precise component rejection", err)
+	}
 }
 
 func registryMissingParentRequests(mu *sync.Mutex, requests *[]registryMissingParentRequest) []registryMissingParentRequest {
