@@ -11,7 +11,6 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/martes/modkeeper/backend/config"
-	"github.com/martes/modkeeper/backend/modmanager"
 	"github.com/martes/modkeeper/backend/security"
 )
 
@@ -20,7 +19,6 @@ const settingsInstallResultFile = ".settings-install-result"
 type settingsInstallDiskState struct {
 	Config          config.AppConfig
 	LibraryManifest settingsInstallLibraryManifest
-	ModManifest     modmanager.Manifest
 	ModID           string
 	ModName         string
 	Payload         string
@@ -152,10 +150,6 @@ func inspectSettingsInstallParentState(root, nonce string) (settingsInstallDiskS
 	if err != nil {
 		return state, err
 	}
-	state.ModManifest, err = readSettingsInstallModManifest(statePath, modID, state.ModName)
-	if err != nil {
-		return state, err
-	}
 	payloadRoot := filepath.Join(statePath, "SPT", "user", "mods", state.ModName)
 	payloadRoot, err = resolveSettingsInstallDirectory(statePath, payloadRoot, "extracted mod payload directory")
 	if err != nil {
@@ -223,23 +217,6 @@ func resolveSettingsInstallRegularFile(root, candidate, label string) (string, e
 		return "", fmt.Errorf("%s is not a regular file: path=%q err=%v", label, resolved, err)
 	}
 	return resolved, nil
-}
-
-func readSettingsInstallModManifest(installedPath, modID, modName string) (modmanager.Manifest, error) {
-	path := filepath.Join(installedPath, "manifest.toml")
-	file, err := resolveSettingsInstallRegularFile(installedPath, path, "installed mod manifest")
-	if err != nil {
-		return modmanager.Manifest{}, err
-	}
-	var manifest modmanager.Manifest
-	metadata, err := toml.DecodeFile(file, &manifest)
-	if err != nil {
-		return manifest, fmt.Errorf("decode installed mod manifest: %w", err)
-	}
-	if manifest.ID != modID || manifest.Name != modName || !metadata.IsDefined("isActive") || manifest.IsActive {
-		return manifest, fmt.Errorf("installed mod manifest does not identify disabled mod ID %q and name %q", modID, modName)
-	}
-	return manifest, nil
 }
 
 func validateSettingsInstallModID(id string) error {

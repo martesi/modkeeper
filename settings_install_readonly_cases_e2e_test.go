@@ -13,18 +13,31 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
-	"github.com/martes/modkeeper/backend/modmanager"
 )
 
 type settingsInstallSafetyFixture struct {
-	root, nonce, configPath      string
-	libraryRoot                  string
-	modID, modName, resultPath   string
-	modManifestPath, payloadPath string
-	externalSentinel             string
+	root, nonce, configPath    string
+	libraryRoot                string
+	modID, modName, resultPath string
+	payloadPath                string
+	externalSentinel           string
 }
 
 func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
+	t.Run("manifest-free installed-tree baseline", func(t *testing.T) {
+		fixture := newSettingsInstallSafetyFixture(t)
+		state, err := inspectSettingsInstallParentState(fixture.root, fixture.nonce)
+		if err != nil {
+			t.Fatalf("manifest-free installed-tree fixture must pass validation: %v", err)
+		}
+		if state.ModID != fixture.modID || state.ModName != fixture.modName || state.Payload != "test archive" || state.Sentinel != "installed payload remains intact" {
+			t.Fatalf("manifest-free installed-tree fixture state = %+v", state)
+		}
+		perModManifest := filepath.Join(fixture.libraryRoot, "mods", fixture.modID, "manifest.toml")
+		if _, err := os.Lstat(perModManifest); !os.IsNotExist(err) {
+			t.Fatalf("fixture unexpectedly contains per-mod manifest %q: %v", perModManifest, err)
+		}
+	})
 	for _, tc := range []struct {
 		name   string
 		mutate func(*testing.T, settingsInstallSafetyFixture)
@@ -51,9 +64,6 @@ func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
 		}},
 		{name: "missing library disabled-state key", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
 			removeSettingsInstallTOMLKey(t, filepath.Join(f.libraryRoot, "manifest.toml"), "isActive")
-		}},
-		{name: "missing installed manifest disabled-state key", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			removeSettingsInstallTOMLKey(t, f.modManifestPath, "isActive")
 		}},
 		{name: "missing result ID", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
 			if err := os.Remove(f.resultPath); err != nil {
@@ -98,22 +108,6 @@ func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
 			manifest.Mods[f.modID] = mod
 			writeSettingsInstallTOML(t, path, manifest)
 		}},
-		{name: "installed manifest ID mismatch", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			var manifest modmanager.Manifest
-			if _, err := toml.DecodeFile(f.modManifestPath, &manifest); err != nil {
-				t.Fatal(err)
-			}
-			manifest.ID = "different-safe-id"
-			writeSettingsInstallTOML(t, f.modManifestPath, manifest)
-		}},
-		{name: "installed manifest name mismatch", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			var manifest modmanager.Manifest
-			if _, err := toml.DecodeFile(f.modManifestPath, &manifest); err != nil {
-				t.Fatal(err)
-			}
-			manifest.Name = "different mod name"
-			writeSettingsInstallTOML(t, f.modManifestPath, manifest)
-		}},
 		{name: "extra library mods", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
 			path := filepath.Join(f.libraryRoot, "manifest.toml")
 			var manifest settingsInstallLibraryManifest
@@ -139,12 +133,6 @@ func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
 				t.Fatal(err)
 			}
 			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, f.configPath)
-		}},
-		{name: "symlinked mod manifest", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			if err := os.Remove(f.modManifestPath); err != nil {
-				t.Fatal(err)
-			}
-			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, f.modManifestPath)
 		}},
 		{name: "symlinked library manifest", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
 			path := filepath.Join(f.libraryRoot, "manifest.toml")
@@ -268,7 +256,6 @@ func settingsInstallRequiredCopyFiles(f settingsInstallSafetyFixture, sourceKind
 		return map[string]string{"config.toml": ""}
 	case "mods":
 		return map[string]string{
-			filepath.Join(f.modID, "manifest.toml"):                                                   "",
 			filepath.Join(f.modID, "SPT", "user", "mods", f.modName, "payload.txt"):                   "test archive",
 			filepath.Join(f.modID, "SPT", "user", "mods", f.modName, "settings-install-sentinel.txt"): "installed payload remains intact",
 		}
@@ -319,7 +306,6 @@ func newSettingsInstallSafetyFixture(t *testing.T) settingsInstallSafetyFixture 
 	modID := "fixture-mod-id"
 	modName := settingsInstallModName
 	installedPath := filepath.Join(libraryRoot, "mods", modID)
-	modManifestPath := filepath.Join(installedPath, "manifest.toml")
 	payloadPath := filepath.Join(installedPath, "SPT", "user", "mods", modName, "payload.txt")
 	configPath := filepath.Join(fixtureRoot, "config", "config.toml")
 	resultPath := filepath.Join(root, settingsInstallResultFile)
@@ -341,8 +327,6 @@ func newSettingsInstallSafetyFixture(t *testing.T) settingsInstallSafetyFixture 
 		Mods: map[string]models.Mod{modID: {ID: modID, Name: modName, Enabled: false}},
 	}
 	writeSettingsInstallTOML(t, filepath.Join(libraryRoot, "manifest.toml"), libraryManifest)
-	modManifest := modmanager.Manifest{ID: modID, IsActive: false, Name: modName}
-	writeSettingsInstallTOML(t, modManifestPath, modManifest)
 	if err := os.WriteFile(payloadPath, []byte("test archive"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -357,11 +341,11 @@ func newSettingsInstallSafetyFixture(t *testing.T) settingsInstallSafetyFixture 
 	writeSettingsInstallResult(t, root, modID)
 	return settingsInstallSafetyFixture{
 		root: root, nonce: nonce, configPath: configPath,
-		libraryRoot:     libraryRoot,
-		modID:           modID,
-		modName:         modName,
-		resultPath:      resultPath,
-		modManifestPath: modManifestPath, payloadPath: payloadPath, externalSentinel: externalSentinel,
+		libraryRoot: libraryRoot,
+		modID:       modID,
+		modName:     modName,
+		resultPath:  resultPath,
+		payloadPath: payloadPath, externalSentinel: externalSentinel,
 	}
 }
 

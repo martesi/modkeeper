@@ -14,11 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
-	"github.com/martes/modkeeper/backend/modmanager"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -237,11 +235,6 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if err := sentinelFile.Close(); err != nil {
 		t.Fatalf("close installed payload sentinel: %v", err)
 	}
-	manifestPath := settingsInstallExistingFile(t, installedPath, filepath.Join(installedPath, "manifest.toml"), "active library mod manifest")
-	manifest := readDisabledModManifest(t, manifestPath)
-	if manifest.ID != modID || manifest.Name != settingsInstallModName || manifest.IsActive {
-		t.Fatalf("installed mod manifest = %+v; want ID %q, name %q, inactive", manifest, modID, settingsInstallModName)
-	}
 	if err := waitForDesktopRootLibraryMod(t, tester, modID, settingsInstallModName); err != nil {
 		t.Fatalf("Library did not render the exact installed mod card and disabled switch: %v", err)
 	}
@@ -278,21 +271,9 @@ func verifyDisabledInstallAfterChildExit(t *testing.T, root, nonce string) {
 	if !exists || mod.ID != state.ModID || mod.Name != settingsInstallModName || mod.Enabled {
 		t.Fatalf("persisted library mod state = %+v, exists=%t; want ID %q, name %q, disabled", mod, exists, state.ModID, settingsInstallModName)
 	}
-	if state.ModManifest.ID != state.ModID || state.ModManifest.Name != settingsInstallModName || state.ModManifest.IsActive {
-		t.Fatalf("persisted mod manifest = %+v; want ID %q, name %q, inactive", state.ModManifest, state.ModID, settingsInstallModName)
-	}
 	if state.Payload != "test archive" || state.Sentinel != "installed payload remains intact" {
 		t.Fatalf("persisted mod files changed: payload=%q sentinel=%q", state.Payload, state.Sentinel)
 	}
-}
-
-func readDisabledModManifest(t *testing.T, path string) modmanager.Manifest {
-	t.Helper()
-	var manifest modmanager.Manifest
-	if _, err := toml.DecodeFile(path, &manifest); err != nil {
-		t.Fatalf("decode installed mod manifest %q: %v", path, err)
-	}
-	return manifest
 }
 
 func requireEmptySettingsInstallFailures(value any) error {
