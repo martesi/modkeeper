@@ -36,6 +36,14 @@ func TestRootTaskCenterCancelsExactTaskAndClosesWithKeyboard(t *testing.T) {
 	installRootScreens(new(uiapp.Theme))
 	tester := ui.NewTester(uiapp.NewRootView(cancelBackend, bus), 1200, 800)
 	waitForRoot(t, tester)
+	focusRootControl(t, tester, "Tasks")
+	if !hasTooltip(tester, "Tasks") {
+		t.Fatal("focused Tasks launcher did not show its tooltip")
+	}
+	tester.Key(0, ui.KeyEscape)
+	if !tester.Focused("Tasks") || hasTooltip(tester, "Tasks") {
+		t.Fatalf("Escape did not dismiss only the Tasks tooltip: focused=%t tree=%+v", tester.Focused("Tasks"), tester.AccessAll())
+	}
 	workspace := fixture.Workspace()
 	libraryID := *workspace.ActiveLibraryID
 	taskID := "headless-cancel-exact"
@@ -85,6 +93,16 @@ func TestRootTaskCenterCancelsExactTaskAndClosesWithKeyboard(t *testing.T) {
 		t.Fatalf("keyboard close did not return focus to launcher: %q", tester.Texts())
 	}
 }
+
+func hasTooltip(tester *ui.Tester, name string) bool {
+	for _, element := range tester.AccessAll() {
+		if element.Role == ui.RoleTooltip && element.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 func TestRootRegistryKeyboardListGridAndNavigationPreserveDetails(t *testing.T) {
 	var pathsMu sync.Mutex
 	paths := map[string]bool{}
