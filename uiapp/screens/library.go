@@ -390,6 +390,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 			}
 			focusLocate := func(e ui.Element) {
 				if state.LocateModID == m.ID {
+					e.ScrollIntoView()
 					e.Focus()
 					state.LocateModID = ""
 				}

@@ -127,6 +127,7 @@ type desktopPaletteFilterChildResult struct {
 	ClientModID  string `json:"clientModId"`
 	ServerActive bool   `json:"serverActive"`
 	ClientActive bool   `json:"clientActive"`
+	OffscreenMods []desktopPaletteOffscreenMod `json:"offscreenMods,omitempty"`
 }
 
 func writeDesktopPaletteFilterChildResult(root string, result desktopPaletteFilterChildResult) error {
@@ -188,6 +189,19 @@ func validateDesktopPaletteFilterChildResult(result desktopPaletteFilterChildRes
 	}
 	if result.ServerModID == result.ClientModID {
 		return fmt.Errorf("server and client mod IDs are not distinct")
+	}
+	if len(result.OffscreenMods) != 0 && len(result.OffscreenMods) != len(desktopPaletteOffscreenModNames()) {
+		return fmt.Errorf("offscreen mod result count=%d; want either no offscreen records or exactly %d", len(result.OffscreenMods), len(desktopPaletteOffscreenModNames()))
+	}
+	seenIDs := map[string]bool{result.ServerModID: true, result.ClientModID: true}
+	for i, mod := range result.OffscreenMods {
+		if !desktopPaletteFilterSafeID(mod.ID) || seenIDs[mod.ID] {
+			return fmt.Errorf("offscreen mod %d has an unsafe or duplicate ID %q", i, mod.ID)
+		}
+		if mod.Name != desktopPaletteOffscreenModNames()[i] || mod.Enabled {
+			return fmt.Errorf("offscreen mod %d name/enabled=%q/%t; want exact fixture name %q and disabled", i, mod.Name, mod.Enabled, desktopPaletteOffscreenModNames()[i])
+		}
+		seenIDs[mod.ID] = true
 	}
 	if !result.ServerActive || result.ClientActive {
 		return fmt.Errorf("captured enabled states are server=%t client=%t; want true/false", result.ServerActive, result.ClientActive)
@@ -273,6 +287,12 @@ func verifyDesktopPaletteFilterArtifacts(t *testing.T, root, nonce string) {
 		"server payload":           filepath.Join(serverModRoot, "SPT", "user", "mods", desktopPaletteServerMod, "payload.txt"),
 		"client payload":           filepath.Join(clientModRoot, "BepInEx", "plugins", desktopPaletteClientMod, "entry.dll"),
 	}
+	for _, mod := range result.OffscreenMods {
+		modRoot := filepath.Join(libraryRoot, "mods", mod.ID)
+		paths["offscreen archive "+mod.Name] = filepath.Join(fixtureRoot, mod.Name+".zip")
+		paths["offscreen mod manifest "+mod.ID] = filepath.Join(modRoot, "manifest.toml")
+		paths["offscreen payload "+mod.ID] = filepath.Join(modRoot, "SPT", "user", "mods", mod.Name, "payload.txt")
+	}
 	if err := validateHiddenSelectionPaths(fixtureRoot, paths); err != nil {
 		t.Fatalf("parent read-only artifact path containment/symlink checks: %v", err)
 	}
@@ -291,6 +311,11 @@ func verifyDesktopPaletteFilterArtifacts(t *testing.T, root, nonce string) {
 	verifyDesktopPaletteFilterArchive(t, paths["client archive"], "BepInEx/plugins/"+desktopPaletteClientMod+"/entry.dll")
 	verifyDesktopPaletteFilterPayload(t, paths["server payload"])
 	verifyDesktopPaletteFilterPayload(t, paths["client payload"])
+	for _, mod := range result.OffscreenMods {
+		verifyDesktopPaletteFilterModManifest(t, paths["offscreen mod manifest "+mod.ID], mod.ID, mod.Name, models.ModTypeServer, mod.Enabled)
+		verifyDesktopPaletteFilterArchive(t, paths["offscreen archive "+mod.Name], "SPT/user/mods/"+mod.Name+"/payload.txt")
+		verifyDesktopPaletteFilterPayload(t, paths["offscreen payload "+mod.ID])
+	}
 }
 
 func verifyDesktopPaletteFilterConfig(t *testing.T, path, libraryRoot, libraryID string) {
@@ -320,15 +345,25 @@ func verifyDesktopPaletteFilterManifest(t *testing.T, path string, result deskto
 	if err != nil {
 		t.Fatalf("decode persisted palette library manifest: %v", err)
 	}
-	if manifest.ID != result.LibraryID || len(manifest.Mods) != 2 {
-		t.Fatalf("persisted library ID/mod count=%q/%d; want result ID %q and two exact mod IDs", manifest.ID, len(manifest.Mods), result.LibraryID)
+	wantModCount := 2 + len(result.OffscreenMods)
+	if manifest.ID != result.LibraryID || len(manifest.Mods) != wantModCount {
+		t.Fatalf("persisted library ID/mod count=%q/%d; want result ID %q and %d exact mod IDs", manifest.ID, len(manifest.Mods), result.LibraryID, wantModCount)
 	}
-	for _, want := range []struct {
+	wants := []struct {
 		id     string
 		name   string
 		kind   models.ModType
 		active bool
-	}{{result.ServerModID, desktopPaletteServerMod, models.ModTypeServer, result.ServerActive}, {result.ClientModID, desktopPaletteClientMod, models.ModTypeClient, result.ClientActive}} {
+	}{{result.ServerModID, desktopPaletteServerMod, models.ModTypeServer, result.ServerActive}, {result.ClientModID, desktopPaletteClientMod, models.ModTypeClient, result.ClientActive}}
+	for _, mod := range result.OffscreenMods {
+		wants = append(wants, struct {
+			id     string
+			name   string
+			kind   models.ModType
+			active bool
+		}{mod.ID, mod.Name, models.ModTypeServer, mod.Enabled})
+	}
+	for _, want := range wants {
 		if !metadata.IsDefined("mods", want.id, "isActive") {
 			t.Fatalf("persisted library manifest omits explicit mods.%s.isActive", want.id)
 		}

@@ -62,7 +62,7 @@ jobs:
         run: nix develop .#e2e -c task test:headless-library-selection-e2e
       - name: Headless production-root Library hidden-selection bulk-disable journey (Linux)
         run: nix develop .#e2e -c task test:headless-library-hidden-bulk-disable-e2e
-      - name: Headless production-root Library palette locate filter journey (Linux)
+      - name: Headless production-root Library offscreen and filtered palette locate journeys (Linux)
         run: nix develop .#e2e -c task test:headless-library-palette-locate-e2e
       - name: Headless production-root Library activation selection journey (Linux)
         run: nix develop .#e2e -c task test:headless-library-activation-selection-e2e

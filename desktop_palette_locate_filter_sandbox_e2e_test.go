@@ -121,6 +121,9 @@ func preflightDesktopPaletteFilterFixture(root string) error {
 		"server archive": filepath.Join(fixtureRoot, desktopPaletteServerMod+".zip"),
 		"client archive": filepath.Join(fixtureRoot, desktopPaletteClientMod+".zip"),
 	}
+	for _, name := range desktopPaletteOffscreenModNames() {
+		archives["offscreen archive "+name] = filepath.Join(fixtureRoot, name+".zip")
+	}
 	if err := validateHiddenSelectionPaths(fixtureRoot, archives); err != nil {
 		return fmt.Errorf("predicted archive paths: %w", err)
 	}
