@@ -291,28 +291,28 @@ func verifyDesktopPaletteFilterArtifacts(t *testing.T, root, nonce string) {
 	serverModRoot := filepath.Join(libraryRoot, "mods", result.ServerModID)
 	clientModRoot := filepath.Join(libraryRoot, "mods", result.ClientModID)
 	paths := map[string]string{
-		"game root":                   gameRoot,
-		"game deployment":             deploymentRoot,
-		"game deployment mods":        filepath.Join(deploymentRoot, "mods"),
-		"game deployment staging":     filepath.Join(deploymentRoot, "staging"),
-		"game deployment backups":     filepath.Join(deploymentRoot, "backups"),
-		"server destination":          filepath.Join(gameRoot, "SPT", "user", "mods"),
-		"client destination":          filepath.Join(gameRoot, "BepInEx", "plugins"),
-		"config":                      filepath.Join(fixtureRoot, "config", "config.toml"),
-		"server archive":              filepath.Join(fixtureRoot, desktopPaletteServerMod+".zip"),
-		"client archive":              filepath.Join(fixtureRoot, desktopPaletteClientMod+".zip"),
-		"library root":                libraryRoot,
-		"library manifest":            filepath.Join(libraryRoot, "manifest.toml"),
-		"library cache":               filepath.Join(libraryRoot, "cache.toml"),
-		"library mods":                filepath.Join(libraryRoot, "mods"),
-		"library staging":             filepath.Join(libraryRoot, "staging"),
-		"library backups":             filepath.Join(libraryRoot, "backups"),
-		"deployment state":            filepath.Join(libraryRoot, "deployment-v2.toml"),
-		"sync intent":                 filepath.Join(libraryRoot, "sync-intent.toml"),
-		"server mod manifest path":    filepath.Join(serverModRoot, "manifest.toml"),
-		"client mod manifest":         filepath.Join(clientModRoot, "manifest.toml"),
-		"server payload":              filepath.Join(serverModRoot, "SPT", "user", "mods", desktopPaletteServerMod, "payload.txt"),
-		"client payload":              filepath.Join(clientModRoot, "BepInEx", "plugins", desktopPaletteClientMod, "entry.dll"),
+		"game root":                gameRoot,
+		"game deployment":          deploymentRoot,
+		"game deployment mods":     filepath.Join(deploymentRoot, "mods"),
+		"game deployment staging":  filepath.Join(deploymentRoot, "staging"),
+		"game deployment backups":  filepath.Join(deploymentRoot, "backups"),
+		"server destination":       filepath.Join(gameRoot, "SPT", "user", "mods"),
+		"client destination":       filepath.Join(gameRoot, "BepInEx", "plugins"),
+		"config":                   filepath.Join(fixtureRoot, "config", "config.toml"),
+		"server archive":           filepath.Join(fixtureRoot, desktopPaletteServerMod+".zip"),
+		"client archive":           filepath.Join(fixtureRoot, desktopPaletteClientMod+".zip"),
+		"library root":             libraryRoot,
+		"library manifest":         filepath.Join(libraryRoot, "manifest.toml"),
+		"library cache":            filepath.Join(libraryRoot, "cache.toml"),
+		"library mods":             filepath.Join(libraryRoot, "mods"),
+		"library staging":          filepath.Join(libraryRoot, "staging"),
+		"library backups":          filepath.Join(libraryRoot, "backups"),
+		"deployment state":         filepath.Join(libraryRoot, "deployment-v2.toml"),
+		"sync intent":              filepath.Join(libraryRoot, "sync-intent.toml"),
+		"server mod manifest path": filepath.Join(serverModRoot, "manifest.toml"),
+		"client mod manifest":      filepath.Join(clientModRoot, "manifest.toml"),
+		"server payload":           filepath.Join(serverModRoot, "SPT", "user", "mods", desktopPaletteServerMod, "payload.txt"),
+		"client payload":           filepath.Join(clientModRoot, "BepInEx", "plugins", desktopPaletteClientMod, "entry.dll"),
 	}
 	if err := validateHiddenSelectionPaths(fixtureRoot, paths); err != nil {
 		t.Fatalf("parent read-only artifact path containment/symlink checks: %v", err)
@@ -365,10 +365,10 @@ func verifyDesktopPaletteFilterManifest(t *testing.T, path string, result deskto
 		t.Fatalf("persisted library ID/mod count=%q/%d; want result ID %q and two exact mod IDs", manifest.ID, len(manifest.Mods), result.LibraryID)
 	}
 	for _, want := range []struct {
-		id      string
-		name    string
-		kind    models.ModType
-		active  bool
+		id     string
+		name   string
+		kind   models.ModType
+		active bool
 	}{{result.ServerModID, desktopPaletteServerMod, models.ModTypeServer, result.ServerActive}, {result.ClientModID, desktopPaletteClientMod, models.ModTypeClient, result.ClientActive}} {
 		if !metadata.IsDefined("mods", want.id, "isActive") {
 			t.Fatalf("persisted library manifest omits explicit mods.%s.isActive", want.id)
