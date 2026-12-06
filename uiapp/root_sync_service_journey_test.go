@@ -111,16 +111,11 @@ func TestHeadlessTaskCenterCancelsRealSyncAtDeploymentBoundary(t *testing.T) {
 	assertTaskCenterCloseTooltip(t, tester, true)
 	tester.Key(0, ui.KeyEscape)
 	tester.Frame()
-	if _, ok := tester.Find("task-center.popover"); !ok {
-		t.Fatalf("first Escape closed Task Center instead of only its focused tooltip: %q", tester.Texts())
-	}
-	assertTaskCenterCloseTooltip(t, tester, false)
-	tester.Key(0, ui.KeyEscape)
 	if _, ok := tester.Find("task-center.popover"); ok {
-		t.Fatalf("second Escape did not close Task Center: %q", tester.Texts())
+		t.Fatalf("Escape did not close Task Center from its focused Close button: %q", tester.Texts())
 	}
 	if !tester.Focused("Tasks") {
-		t.Fatalf("second Escape did not return focus to Tasks launcher: %q", tester.Texts())
+		t.Fatalf("Escape did not return focus to Tasks launcher: %q", tester.Texts())
 	}
 	tester.Key(0, ui.KeyEnter)
 	if _, ok := tester.Find("task-center.popover"); !ok {

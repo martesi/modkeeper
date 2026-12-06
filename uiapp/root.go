@@ -467,7 +467,7 @@ func (m *rootModel) taskPopover(c *ui.Context, anchor ui.Element, content func(*
 				close.Background(color(theme.SurfaceHover))
 			}
 			close.Children(func() { ui.Text(c, "×").FontSize(18).TextColor(color(theme.MutedForeground)) })
-			if close.Clicked() {
+			if close.Shortcut(0, ui.KeyEscape) || close.Clicked() {
 				m.showTasks = false
 			}
 		})
