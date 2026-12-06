@@ -13,12 +13,12 @@
 ### Development Guidelines
 - **Testing**: Add tests for new features, refactor existing tests after changes
 - **Code Duplication**: Check for existing logic before adding new code, prefer extraction
-- **Gates**: `go test ./...` is the app gate. `task test:wasm-contract` runs browser WebBackend proofs. Sandboxed server/browser gates are in `.github/workflows/test.yml`; install browser dependencies with a frozen lockfile and normal network access.
+- **Gates**: `.github/workflows/test.yml` is the source of truth for automatic CI gates. Browser E2E journeys and browser-only WASM contract proofs are optional checks; their scripts and task commands remain available for manual use. Web/WASM build outputs remain part of CI. The headless real-service Sync journeys and native-window Linux/Xvfb journey are automatic Linux CI gates; native diagnostics upload even when the journey fails.
 
 ### Local gates and CI
 - Local changes run only the gates the change touches: `gofmt` for Go files plus focused tests for the packages you changed. Use the browser-test scripts defined in `e2e/browser/package.json` for browser code. Do not run the full suite locally.
 - Push the branch to run the full suite. `.github/workflows/test.yml` triggers on every branch push and on pull requests into `main`; CI is the source of truth for full tests.
-- CI runs one job, `linux`. It checks Go formatting, vet, Go tests, server-tagged backend tests, the eligible Linux policy save/reopen journey, Chromium WASM contracts, and sandboxed Chromium shell, Registry, Library and palette journeys. It builds desktop and server artifacts and smoke-tests server mode.
+- CI runs one job, `linux`. It checks Go formatting, vet, Go tests, the headless real-service Sync journeys, server-tagged backend tests, the eligible Linux policy save/reopen journey, and the native-window Xvfb journey. It builds web, desktop, server, server-E2E, and WASM artifacts, then smoke-tests server HTTP and static-site responses. Chromium/browser journeys and browser-only WASM proofs are not automatic CI gates.
 - CI builds both artifacts from one source: `modkeeper` (desktop) and `modkeeper-server` (headless, `-tags server`). Server mode is a build tag, not a runtime switch, so one binary cannot serve both roles. CI stores build outputs in `build/ci/` for the job.
 - Keep a green CI run as the merge condition. A local pass is not evidence for gates you did not run.
 

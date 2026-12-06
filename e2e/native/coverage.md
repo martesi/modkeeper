@@ -10,7 +10,13 @@ toggle is the focused accessible control at each step; it does not compare node
 identity across frames, prove browser DOM focus, or prove host/OS window
 activation. The separately listed native-window journey drives a built desktop
 window and observes its in-window control focus; it does not claim OS window
-activation. Browser/WASM contracts remain separate.
+activation. CI runs the headless real-service journeys and the native-window
+Xvfb journey. The native job uploads `build/e2e-artifacts/native/` diagnostics
+even when the journey fails. Browser E2E journeys and browser-only WASM contract
+proofs remain available for manual runs; their scripts and build outputs remain
+in the repository. CI still builds web and WASM artifacts and smoke-tests the
+server's static-site responses. See `.github/workflows/test.yml` for the exact
+automatic selection.
 
 ## Existing journey inventory
 
