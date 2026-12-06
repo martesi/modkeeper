@@ -243,8 +243,8 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if manifest.ID != modID || manifest.Name != settingsInstallModName || manifest.IsActive {
 		t.Fatalf("installed mod manifest = %+v; want ID %q, name %q, inactive", manifest, modID, settingsInstallModName)
 	}
-	if !waitForDesktopRootLibraryMod(t, tester, modID, settingsInstallModName) {
-		t.Fatalf("Library did not render the exact installed mod card and disabled switch")
+	if err := waitForDesktopRootLibraryMod(t, tester, modID, settingsInstallModName); err != nil {
+		t.Fatalf("Library did not render the exact installed mod card and disabled switch: %v", err)
 	}
 	var sawStarted, sawCompleted bool
 	for _, event := range fixture.Events.Events()[eventCursor:] {
