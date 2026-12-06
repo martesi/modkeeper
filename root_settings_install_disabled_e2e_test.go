@@ -112,8 +112,9 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if !found || !initial.Checked {
 		t.Fatalf("Enable mods after installation initial value = %+v, found=%t; want checked", initial, found)
 	}
-	if err := tester.Click("Enable mods after installation"); err != nil {
-		t.Fatal(err)
+	tester.ClickAt(initial.Bounds.X+initial.Bounds.W/2, initial.Bounds.Y+initial.Bounds.H/2)
+	if !waitForDesktopRootSwitch(t, tester, "Enable mods after installation", false) {
+		t.Fatal("Settings RoleSwitch did not become unchecked after clicking its bounds")
 	}
 	select {
 	case err := <-settingsCompleted:
@@ -121,7 +122,7 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 			t.Fatalf("Settings async completion reported an error: %v", err)
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("Settings async completion hook did not run after saveAsync returned")
+		t.Fatal("Settings async-completion hook was not observed after the RoleSwitch changed to unchecked")
 	}
 	select {
 	case saved := <-savedSettings:
