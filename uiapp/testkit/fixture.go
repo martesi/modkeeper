@@ -41,7 +41,7 @@ func NewFixture(t testing.TB) *Fixture {
 // after draining app tasks and before opening the replacement app.
 func NewFixtureWithAppSetup(t testing.TB, setup func(*Fixture) func()) *Fixture {
 	t.Helper()
-	return newFixtureAt(t, t.TempDir(), setup)
+	return newFixtureAtWithLibrary(t, t.TempDir(), setup, true)
 }
 
 // NewFixtureAtWithAppSetup creates a real backend fixture beneath a
@@ -49,14 +49,14 @@ func NewFixtureWithAppSetup(t testing.TB, setup func(*Fixture) func()) *Fixture 
 // process must retain fixture data until a child process has exited.
 func NewFixtureAtWithAppSetup(t testing.TB, root string, setup func(*Fixture) func()) *Fixture {
 	t.Helper()
-	return newFixtureAt(t, root, setup)
+	return newFixtureAtWithLibrary(t, root, setup, true)
 }
 
 // NewFixtureAt creates a real backend fixture under a caller-owned root. Use it
 // when a subprocess must leave persistent test data for a later process.
 func NewFixtureAt(t testing.TB, root string) *Fixture {
 	t.Helper()
-	return newFixtureAt(t, root, nil)
+	return newFixtureAtWithLibrary(t, root, nil, true)
 }
 
 // NewEmptyFixtureAt starts one real app from an empty config and leaves it
@@ -64,14 +64,10 @@ func NewFixtureAt(t testing.TB, root string) *Fixture {
 // creating fixture data through that app.
 func NewEmptyFixtureAt(t testing.TB, root string) *Fixture {
 	t.Helper()
-	return newFixtureAt(t, root, nil, false)
+	return newFixtureAtWithLibrary(t, root, nil, false)
 }
 
-func newFixtureAt(t testing.TB, root string, setup func(*Fixture) func()) *Fixture {
-	return newFixtureAt(t, root, setup, true)
-}
-
-func newFixtureAt(t testing.TB, root string, setup func(*Fixture) func(), createLibrary bool) *Fixture {
+func newFixtureAtWithLibrary(t testing.TB, root string, setup func(*Fixture) func(), createLibrary bool) *Fixture {
 	t.Helper()
 	env := testenv.NewAt(t, root)
 	configPath := filepath.Join(env.Root, "config", "config.toml")

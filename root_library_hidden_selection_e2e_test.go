@@ -103,8 +103,8 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	t.Helper()
 	desktopTaskStateDir = filepath.Join(root, "task-state")
 	fixtureRoot := filepath.Join(root, "fixture")
-	if err := requireHiddenSelectionPathWithin(root, fixtureRoot); err != nil {
-		t.Fatalf("fixture root is outside parent-owned sandbox before setup: %v", err)
+	if err := preflightHiddenSelectionFixture(root, fixtureRoot); err != nil {
+		t.Fatalf("fixture preflight before setup: %v", err)
 	}
 	// testenv.NewAt constructs game, library, staging, and executable paths only
 	// below its supplied root; NewEmptyFixtureAt writes an empty config before
@@ -115,15 +115,11 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	if workspace.ActiveLibraryID != nil || len(workspace.Libraries) != 0 || len(workspace.ModsByLibraryID) != 0 {
 		t.Fatalf("single child backend started with registered/active fixture state: %+v", workspace)
 	}
-	for label, path := range map[string]string{
-		"fixture root": fixture.Env.Root, "game root": fixture.Env.GameRoot,
-		"deployment root": fixture.Env.LibraryRoot, "library root": libraryRoot, "mods root": fixture.Env.ModsDir,
-		"staging root": fixture.Env.StagingDir, "server destination": fixture.Env.ServerMods,
-		"config": fixture.ConfigPath,
-	} {
-		if err := requireHiddenSelectionPathWithin(fixtureRoot, path); err != nil {
-			t.Fatalf("unsafe %s before setup: %v", label, err)
-		}
+	if err := validateHiddenSelectionInstallPaths(fixtureRoot, fixture.Env.GameRoot, fixture.Env.LibraryRoot, fixture.Env.ModsDir, fixture.Env.StagingDir, fixture.Env.ServerMods, fixture.Env.ClientPlugins, libraryRoot, fixture.ConfigPath); err != nil {
+		t.Fatalf("fixture roots after empty child start: %v", err)
+	}
+	if err := requireFreshHiddenSelectionRoot(libraryRoot); err != nil {
+		t.Fatalf("library root must be fresh before CreateLibrary: %v", err)
 	}
 	if _, err := fixture.App.CreateLibrary(models.CreateLibraryInput{GameRoot: fixture.Env.GameRoot, LibraryRoot: &libraryRoot}); err != nil {
 		t.Fatalf("create disposable child-owned library: %v", err)
@@ -132,6 +128,12 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	if workspace.ActiveLibraryID == nil || len(workspace.Libraries) != 1 {
 		t.Fatalf("created fixture workspace = %+v; want one active library", workspace)
 	}
+	if err := validateHiddenSelectionInstallPaths(fixtureRoot, fixture.Env.GameRoot, fixture.Env.LibraryRoot, fixture.Env.ModsDir, fixture.Env.StagingDir, fixture.Env.ServerMods, fixture.Env.ClientPlugins, libraryRoot, fixture.ConfigPath); err != nil {
+		t.Fatalf("fixture roots after CreateLibrary: %v", err)
+	}
+	// The parent-created t.TempDir is private to this test; no concurrent
+	// untrusted writer can replace validated components between these checks.
+	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
 	fixture.InstallArchives(
 		fixture.WriteArchive(hiddenSelectionNameA, "payload.txt"),
 		fixture.WriteArchive(hiddenSelectionNameB, "payload.txt"),
@@ -153,16 +155,8 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	if idA == "" || idB == "" || idA == idB {
 		t.Fatalf("fixture mod IDs are not distinct: %+v", ids)
 	}
-	if err := requireHiddenSelectionPathWithin(fixtureRoot, filepath.Join(libraryRoot, "manifest.toml")); err != nil {
-		t.Fatalf("library manifest is outside fixture: %v", err)
-	}
-	for label, path := range map[string]string{
-		"mods root": fixture.Env.ModsDir, "game root": fixture.Env.GameRoot,
-		"server destination": fixture.Env.ServerMods,
-	} {
-		if err := requireHiddenSelectionPathWithin(fixtureRoot, path); err != nil {
-			t.Fatalf("unsafe %s before UI journey: %v", label, err)
-		}
+	if err := validateHiddenSelectionInstallPaths(fixtureRoot, fixture.Env.GameRoot, fixture.Env.LibraryRoot, fixture.Env.ModsDir, fixture.Env.StagingDir, fixture.Env.ServerMods, fixture.Env.ClientPlugins, libraryRoot, fixture.ConfigPath); err != nil {
+		t.Fatalf("fixture roots after archive install: %v", err)
 	}
 
 	bus := uiapp.NewEventBus()
@@ -229,10 +223,110 @@ func requireHiddenSelectionPathWithin(root, path string) error {
 	return nil
 }
 
+func preflightHiddenSelectionFixture(parentRoot, fixtureRoot string) error {
+	if err := requireHiddenSelectionPathWithin(parentRoot, fixtureRoot); err != nil {
+		return err
+	}
+	if err := requireFreshHiddenSelectionRoot(fixtureRoot); err != nil {
+		return err
+	}
+	return validateHiddenSelectionPaths(parentRoot, hiddenSelectionOwnedPaths(fixtureRoot))
+}
+
+func requireFreshHiddenSelectionRoot(path string) error {
+	_, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("expected a fresh, absent fixture root at %q", path)
+}
+
+func hiddenSelectionOwnedPaths(root string) map[string]string {
+	game := filepath.Join(root, "game")
+	deploymentRoot := filepath.Join(game, ".mod_keeper")
+	library := filepath.Join(root, "library")
+	return map[string]string{
+		"fixture root":       root,
+		"game root":          game,
+		"deployment root":    deploymentRoot,
+		"deployment mods":    filepath.Join(deploymentRoot, "mods"),
+		"deployment staging": filepath.Join(deploymentRoot, "staging"),
+		"deployment backups": filepath.Join(deploymentRoot, "backups"),
+		"server destination": filepath.Join(game, "SPT", "user", "mods"),
+		"client destination": filepath.Join(game, "BepInEx", "plugins"),
+		"game config":        filepath.Join(game, "BepInEx", "config"),
+		"server executable":  filepath.Join(game, "SPT", "SPT.Server.exe"),
+		"server registry":    filepath.Join(game, "SPT", "user", "sptRegistry", "registry.json"),
+		"client executable":  filepath.Join(game, "EscapeFromTarkov.exe"),
+		"application config": filepath.Join(root, "config", "config.toml"),
+		"library root":       library,
+		"library mods":       filepath.Join(library, "mods"),
+		"library staging":    filepath.Join(library, "staging"),
+		"library backups":    filepath.Join(library, "backups"),
+		"library manifest":   filepath.Join(library, "manifest.toml"),
+		"library cache":      filepath.Join(library, "cache.toml"),
+		"deployment state":   filepath.Join(library, "deployment-v2.toml"),
+		"sync intent":        filepath.Join(library, "sync-intent.toml"),
+		"archive alpha":      filepath.Join(root, hiddenSelectionNameA+".zip"),
+		"archive beta":       filepath.Join(root, hiddenSelectionNameB+".zip"),
+	}
+}
+
+func validateHiddenSelectionInstallPaths(root string, game, deploymentRoot, deploymentMods, deploymentStaging, serverDestination, clientDestination, libraryRoot, configPath string) error {
+	paths := map[string]string{
+		"game root":          game,
+		"deployment root":    deploymentRoot,
+		"deployment mods":    deploymentMods,
+		"deployment staging": deploymentStaging,
+		"deployment backups": filepath.Join(deploymentRoot, "backups"),
+		"server destination": serverDestination,
+		"client destination": clientDestination,
+		"library root":       libraryRoot,
+		"library mods":       filepath.Join(libraryRoot, "mods"),
+		"library staging":    filepath.Join(libraryRoot, "staging"),
+		"library backups":    filepath.Join(libraryRoot, "backups"),
+		"library manifest":   filepath.Join(libraryRoot, "manifest.toml"),
+		"library cache":      filepath.Join(libraryRoot, "cache.toml"),
+		"deployment state":   filepath.Join(libraryRoot, "deployment-v2.toml"),
+		"sync intent":        filepath.Join(libraryRoot, "sync-intent.toml"),
+		"archive alpha":      filepath.Join(root, hiddenSelectionNameA+".zip"),
+		"archive beta":       filepath.Join(root, hiddenSelectionNameB+".zip"),
+		"config":             configPath,
+	}
+	return validateHiddenSelectionPaths(root, paths)
+}
+
+func validateHiddenSelectionPaths(root string, paths map[string]string) error {
+	for label, path := range paths {
+		if err := requireHiddenSelectionPathWithin(root, path); err != nil {
+			return fmt.Errorf("%s: %w", label, err)
+		}
+	}
+	return nil
+}
+
+func assertEmptyHiddenSelectionRecoveryRoots(t *testing.T, libraryRoot string) {
+	t.Helper()
+	for _, directory := range []string{"staging", "backups"} {
+		entries, err := os.ReadDir(filepath.Join(libraryRoot, directory))
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("fresh library %s recovery directory entries=%v err=%v; want empty", directory, entries, err)
+		}
+	}
+	for _, file := range []string{"deployment-v2.toml", "sync-intent.toml"} {
+		if _, err := os.Lstat(filepath.Join(libraryRoot, file)); !os.IsNotExist(err) {
+			t.Fatalf("fresh library recovery file %s exists or is unreadable: %v", file, err)
+		}
+	}
+}
+
 func assertHiddenSelectionRows(t *testing.T, tester *ui.Tester, idA, idB string) {
 	t.Helper()
 	for _, want := range []struct{ id, name string }{{idA, hiddenSelectionNameA}, {idB, hiddenSelectionNameB}} {
-		control, found := tester.AccessByRole(ui.RoleCheckbox, "Select "+want.name)
+		control, found := tester.AccessByRole(ui.RoleCheckBox, "Select "+want.name)
 		if !found || !control.Checked {
 			t.Fatalf("selection for exact mod ID %q (%s) = %+v, found=%t; want checked; UI=%q", want.id, want.name, control, found, tester.Texts())
 		}
@@ -244,7 +338,7 @@ func assertVisibleSelection(t *testing.T, tester *ui.Tester, id, name string) {
 	if _, visible := tester.Find("mod." + id); !visible {
 		t.Fatalf("selected mod ID %q is not visible: %q", id, tester.Texts())
 	}
-	control, found := tester.AccessByRole(ui.RoleCheckbox, "Select "+name)
+	control, found := tester.AccessByRole(ui.RoleCheckBox, "Select "+name)
 	if !found || !control.Checked {
 		t.Fatalf("visible selection for exact mod ID %q (%s) = %+v, found=%t; want checked", id, name, control, found)
 	}
@@ -294,4 +388,46 @@ func clearDesktopPaletteLibrarySearch(t *testing.T, tester *ui.Tester) {
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Key(0, ui.KeyBackspace)
 	tester.Key(0, ui.KeyEscape)
+}
+
+func TestHiddenSelectionPreflightRejectsSymlinkDescendants(t *testing.T) {
+	tests := []struct {
+		name       string
+		symlinkRel string
+		checkRel   string
+	}{
+		{name: "game root", symlinkRel: "game", checkRel: "game/SPT/user/mods"},
+		{name: "library mods", symlinkRel: "library/mods", checkRel: "library/mods/mod-id"},
+		{name: "library staging", symlinkRel: "library/staging", checkRel: "library/staging/archive"},
+		{name: "library backups", symlinkRel: "library/backups", checkRel: "library/backups/mod-id.snapshot"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			parentRoot := t.TempDir()
+			fixtureRoot := filepath.Join(parentRoot, "fixture")
+			if err := os.MkdirAll(fixtureRoot, 0700); err != nil {
+				t.Fatal(err)
+			}
+			external := t.TempDir()
+			const sentinelContents = "external sentinel must remain untouched"
+			sentinel := filepath.Join(external, "sentinel.txt")
+			if err := os.WriteFile(sentinel, []byte(sentinelContents), 0600); err != nil {
+				t.Fatal(err)
+			}
+			linkPath := filepath.Join(fixtureRoot, tc.symlinkRel)
+			if err := os.MkdirAll(filepath.Dir(linkPath), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(external, linkPath); err != nil {
+				t.Fatal(err)
+			}
+			candidate := filepath.Join(fixtureRoot, tc.checkRel)
+			if err := validateHiddenSelectionPaths(parentRoot, map[string]string{tc.name: candidate}); err == nil {
+				t.Fatalf("preflight accepted %s symlink path %q", tc.name, candidate)
+			}
+			if contents, err := os.ReadFile(sentinel); err != nil || string(contents) != sentinelContents {
+				t.Fatalf("external sentinel after read-only path preflight = %q, %v", contents, err)
+			}
+		})
+	}
 }
