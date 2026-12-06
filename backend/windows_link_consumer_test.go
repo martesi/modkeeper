@@ -207,7 +207,7 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 		t.Fatalf("preflight real library before reading manifest for escape regression: %v", err)
 	}
 	windowsAssertRejectsEscapingOwnedManifest(t, root, nonce, libraryRoot, gameRoot, layout, mustReadOwnedManifest(t, libraryRoot))
-	windowsAssertEmptyJunctionRejected(t, root, layout)
+	windowsAssertEmptyJunctionRejected(t, root, nonce, layout)
 	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
 		t.Fatalf("validate complete real library fixture before archive writes: %v", err)
 	}
