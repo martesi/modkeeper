@@ -294,11 +294,11 @@ func windowsAssertGuardSentinel(path string) error {
 	return nil
 }
 
-func windowsAssertEmptyJunctionRejected(t *testing.T, root string, layout deployment.Layout) {
+func windowsAssertEmptyJunctionRejected(t *testing.T, root, nonce string, layout deployment.Layout) {
 	t.Helper()
 	mods := layout.Paths().Mods
 	savedMods := filepath.Join(layout.LibraryRoot, "mods-before-junction-proof")
-	target := filepath.Join(root, "empty-junction-target")
+	target := filepath.Join(root, "empty junction target")
 	for _, path := range []string{savedMods, target} {
 		if err := windowsRequireFreshOwnedPath(root, path); err != nil {
 			t.Fatalf("junction regression fixture path %q: %v", path, err)
@@ -316,20 +316,36 @@ func windowsAssertEmptyJunctionRejected(t *testing.T, root string, layout deploy
 	if err := os.Rename(mods, savedMods); err != nil {
 		t.Fatalf("temporarily move owned empty mods directory for junction regression: %v", err)
 	}
-	moved, junction := true, false
+	moved := true
 	restore := func() error {
-		if junction {
+		if !moved {
+			return nil
+		}
+		if _, err := os.Lstat(mods); err == nil {
+			attributes, tag, attrErr := windowsAttributes(mods)
+			if attrErr != nil {
+				return fmt.Errorf("inspect mods path before restoring owned directory: %w", attrErr)
+			}
+			if attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT == 0 || tag != windows.IO_REPARSE_TAG_MOUNT_POINT {
+				return fmt.Errorf("refuse to replace unexpected mods path (attributes=%#x tag=%#x)", attributes, tag)
+			}
+			targetPath, readErr := os.Readlink(mods)
+			if readErr != nil {
+				return fmt.Errorf("read junction target without traversing it: %w", readErr)
+			}
+			if !windowsSamePath(targetPath, target) {
+				return fmt.Errorf("refuse to remove junction to unexpected target %q", targetPath)
+			}
 			if err := os.Remove(mods); err != nil {
-				return fmt.Errorf("remove only the owned test junction: %w", err)
+				return fmt.Errorf("remove only the verified owned test junction: %w", err)
 			}
-			junction = false
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect mods path before restoring owned directory: %w", err)
 		}
-		if moved {
-			if err := os.Rename(savedMods, mods); err != nil {
-				return fmt.Errorf("restore original owned mods directory: %w", err)
-			}
-			moved = false
+		if err := os.Rename(savedMods, mods); err != nil {
+			return fmt.Errorf("restore original owned mods directory: %w", err)
 		}
+		moved = false
 		return nil
 	}
 	defer func() {
@@ -337,9 +353,28 @@ func windowsAssertEmptyJunctionRejected(t *testing.T, root string, layout deploy
 			t.Errorf("restore mods path after junction regression: %v", err)
 		}
 	}()
+	if err := windowsRequireOwnedRoot(root, nonce, true); err != nil {
+		t.Fatalf("revalidate fixture root before writing junction command: %v", err)
+	}
+	const scriptName = "create-owned-junction.cmd"
+	scriptPath := filepath.Join(root, scriptName)
+	if err := windowsRequireFreshOwnedPath(root, scriptPath); err != nil {
+		t.Fatalf("junction command script path: %v", err)
+	}
+	const script = "@echo off\r\nsetlocal DisableDelayedExpansion\r\nmklink /J \"%MODKEEPER_JUNCTION_PATH%\" \"%MODKEEPER_JUNCTION_TARGET%\"\r\n"
+	if err := os.WriteFile(scriptPath, []byte(script), 0600); err != nil {
+		t.Fatalf("write owned junction command script: %v", err)
+	}
+	if err := windowsRequireRegularFile(scriptPath); err != nil {
+		t.Fatalf("validate owned junction command script: %v", err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, "cmd.exe", "/d", "/c", `mklink /J "%MODKEEPER_JUNCTION_PATH%" "%MODKEEPER_JUNCTION_TARGET%"`)
+	// Keep path quoting in a batch file. Go's Windows argument quoting is not
+	// cmd.exe's /c quoting, so embedding quoted, space-containing paths in the
+	// /c command string can make mklink receive malformed path arguments.
+	command := exec.CommandContext(ctx, "cmd.exe", "/d", "/c", scriptName)
+	command.Dir = root
 	command.Env = windowsLinkHelperEnvironment(os.Environ(), map[string]string{
 		"MODKEEPER_JUNCTION_PATH": mods, "MODKEEPER_JUNCTION_TARGET": target,
 	})
@@ -350,7 +385,12 @@ func windowsAssertEmptyJunctionRejected(t *testing.T, root string, layout deploy
 	if err != nil {
 		t.Fatalf("mklink /J must work for this native Windows safety proof: %v: %s", err, output)
 	}
-	junction = true
+	if err := windowsRequireRegularFile(scriptPath); err != nil {
+		t.Fatalf("junction command script changed type after execution: %v", err)
+	}
+	if err := os.Remove(scriptPath); err != nil {
+		t.Fatalf("remove only owned junction command script: %v", err)
+	}
 	attributes, tag, err := windowsAttributes(mods)
 	if err != nil || attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT == 0 || tag != windows.IO_REPARSE_TAG_MOUNT_POINT {
 		t.Fatalf("fixture is not an actual empty junction: attributes=%#x tag=%#x err=%v", attributes, tag, err)
