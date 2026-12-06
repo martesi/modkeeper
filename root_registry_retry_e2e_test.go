@@ -93,6 +93,7 @@ func registryRetryJourneyChild(t *testing.T, root string) {
 	var requestMu sync.Mutex
 	var requests []string
 	var searchQueries []string
+	var failedQueries []string
 	failedMatchingSearch := false
 	forgeServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query().Get("query")
@@ -102,6 +103,7 @@ func registryRetryJourneyChild(t *testing.T, root string) {
 			searchQueries = append(searchQueries, query)
 			if query == searchQuery && !failedMatchingSearch {
 				failedMatchingSearch = true
+				failedQueries = append(failedQueries, query)
 				requestMu.Unlock()
 				http.Error(w, "temporary fixture outage", http.StatusServiceUnavailable)
 				return
@@ -157,26 +159,45 @@ func registryRetryJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Registry"); err != nil {
 		t.Fatalf("open production Registry route: %v; UI=%q", err, tester.Texts())
 	}
+	if !waitForDesktopRootText(t, tester, "No Registry results") {
+		t.Fatalf("initial empty-query search did not complete successfully: UI=%q requests=%v", tester.Texts(), registryRetryRequests(&requestMu, &requests))
+	}
+	if !containsString(registryRetryQueries(&requestMu, &searchQueries), "") {
+		t.Fatalf("local Forge did not receive the initial empty query: queries=%v", registryRetryQueries(&requestMu, &searchQueries))
+	}
+	initialRequests := registryRetryRequests(&requestMu, &requests)
+	for _, want := range []string{"GET /mods", "GET /addons"} {
+		if !containsString(initialRequests, want) {
+			t.Fatalf("initial empty-query search did not complete against the local Forge service: missing %q in %v", want, initialRequests)
+		}
+	}
 	if err := tester.Click("Search Forge"); err != nil {
 		t.Fatalf("focus Registry search: %v; UI=%q", err, tester.Texts())
 	}
 	tester.Type(searchQuery)
-	if !waitForDesktopRootText(t, tester, "Retry Search") {
+	if !waitForDesktopRootText(t, tester, "Retry") {
 		t.Fatalf("expected transient Forge error for query %q; UI=%q requests=%v", searchQuery, tester.Texts(), registryRetryRequests(&requestMu, &requests))
 	}
-	if !tester.HasText("Forge returned HTTP 503.") {
-		t.Fatalf("Registry did not show actionable HTTP 503 feedback: UI=%q", tester.Texts())
+	retryButton, hasRetryButton := tester.AccessByRole(ui.RoleButton, "Retry")
+	if !tester.HasText("Forge returned HTTP 503") || tester.HasText("Retry Search") || !hasRetryButton || retryButton.Disabled {
+		t.Fatalf("Registry did not show the retained-results HTTP 503 error and Retry control: UI=%q", tester.Texts())
+	}
+	if !tester.HasText("No Registry results") {
+		t.Fatalf("Registry did not retain the successful initial results after the target-query failure: UI=%q", tester.Texts())
+	}
+	if !containsString(registryRetryQueries(&requestMu, &failedQueries), searchQuery) {
+		t.Fatalf("the target query did not receive the fixture's 503 response: failed queries=%v", registryRetryQueries(&requestMu, &failedQueries))
 	}
 	if tester.HasText("Retry Recovery Fixture") {
-		t.Fatalf("result appeared before retry: UI=%q", tester.Texts())
+		t.Fatalf("the target result appeared before clicking Retry: UI=%q", tester.Texts())
 	}
-	if err := tester.Click("Retry Search"); err != nil {
+	if err := tester.Click("Retry"); err != nil {
 		t.Fatalf("retry transient Registry search: %v; UI=%q", err, tester.Texts())
 	}
 	if !waitForDesktopRootText(t, tester, "Retry Recovery Fixture") {
 		t.Fatalf("retry did not recover the distinctive result: UI=%q", tester.Texts())
 	}
-	if tester.HasText("Forge search failed") || tester.HasText("Forge returned HTTP 503.") {
+	if tester.HasText("Forge search failed") || tester.HasText("Forge returned HTTP 503") {
 		t.Fatalf("Registry error remained after successful retry: UI=%q", tester.Texts())
 	}
 	queries := registryRetryQueries(&requestMu, &searchQueries)
