@@ -688,18 +688,7 @@ func taskProgressLogs(items []models.TaskProgressLog) []logic.TaskProgressLog {
 }
 
 func cancellableTask(task uiapp.TaskAttempt) bool {
-	if task.Completed || task.Unknown || isTerminalTaskStage(task.Stage) {
-		return false
-	}
-	// These capabilities mirror task admission in backend/library: sync and
-	// archive install tasks receive a live cancel context; cache rebuild and
-	// Forge download are explicitly admitted as non-cancellable.
-	switch task.Operation {
-	case models.TaskOperationSync, models.TaskOperationInstall:
-		return true
-	default:
-		return false
-	}
+	return task.CancellationKnown && task.Cancellable && !task.Completed && !task.Unknown && !isTerminalTaskStage(task.Stage)
 }
 
 func workspaceOutcomeDetails(outcome models.WorkspaceEvent) []string {

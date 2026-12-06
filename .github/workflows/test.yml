@@ -10,6 +10,28 @@ permissions:
   contents: read
 
 jobs:
+  windows-native-links:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go from go.mod
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Verify Go formatting
+        shell: pwsh
+        run: |
+          $files = gofmt -l (git ls-files '*.go')
+          if ($files) { $files; exit 1 }
+
+      - name: Native Windows link, policy, Sync, and independent consumer proof
+        run: go test ./backend -run '^TestWindowsLinkConsumerProof$' -count=1 -timeout=5m
+
   linux:
     runs-on: ubuntu-24.04
     steps:
@@ -34,6 +56,18 @@ jobs:
         # Other CI journeys keep the e2e shell's normal runtime library path.
         run: nix develop .#e2e -c bash -c 'LD_LIBRARY_PATH="$MYGO_HEADLESS_TEST_LD_LIBRARY_PATH" go test ./...'
 
+      - name: Headless real-service Sync, archive-drop, and Forge journeys (Linux)
+        run: nix develop .#e2e -c task test:headless-sync-e2e
+      - name: Headless production-root Library hidden-selection journey (Linux)
+        run: nix develop .#e2e -c task test:headless-library-selection-e2e
+      - name: Headless production-root Library hidden-selection bulk-disable journey (Linux)
+        run: nix develop .#e2e -c task test:headless-library-hidden-bulk-disable-e2e
+      - name: Headless production-root Library natural-sort and route-retention journey (Linux)
+        run: nix develop .#e2e -c task test:headless-library-sort-route-e2e
+      - name: Headless production-root Registry warning-cancel journey (Linux)
+        run: nix develop .#e2e -c task test:headless-registry-warning-cancel-e2e
+      - name: Headless production-root Registry initial-failure retry journey (Linux)
+        run: nix develop .#e2e -c task test:headless-registry-initial-failure-e2e
       - name: Server-tagged backend tests
         run: nix develop .#default -c env CGO_ENABLED=0 go test -tags server ./backend/...
 
@@ -54,6 +88,19 @@ jobs:
             GOOS=js GOARCH=wasm go build -trimpath -o build/ci/modkeeper.wasm ./cmd/modkeeper-web
           '
 
+      - name: Native-window shell journey (Linux/Xvfb)
+        run: |
+          mkdir -p build/e2e-artifacts/native
+          MODKEEPER_E2E_ARTIFACTS="$PWD/build/e2e-artifacts/native" \
+            nix develop .#e2e -c task test:native-e2e
+
+      - name: Upload native-window diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-e2e-diagnostics
+          path: build/e2e-artifacts/native/
+          if-no-files-found: warn
       - name: Smoke-test HTTP server and static site
         run: |
           nix develop .#default -c bash -c '

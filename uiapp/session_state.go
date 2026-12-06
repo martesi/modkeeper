@@ -52,12 +52,18 @@ type TaskAttempt struct {
 	CreatedSequence     uint64
 	WorkspaceGeneration uint64
 	ExecutionID         string
-	Unknown             bool
-	Completed           bool
-	Sequence            uint32
-	Stage               models.TaskProgressStage
-	Percent             *float64
-	Logs                []models.TaskProgressLog
+	ReceiptAdopted      bool
+	// CancellationKnown means the backend explicitly supplied this capability in
+	// a receipt or progress event. Older backends omit it, so their tasks remain
+	// non-cancellable, including when they were admitted by another client.
+	CancellationKnown bool
+	Cancellable       bool
+	Unknown           bool
+	Completed         bool
+	Sequence          uint32
+	Stage             models.TaskProgressStage
+	Percent           *float64
+	Logs              []models.TaskProgressLog
 }
 
 func NewSessionState() *SessionState {
@@ -389,6 +395,11 @@ func (s *SessionState) AdoptReceipt(attemptID string, receipt models.OperationAc
 		return false
 	}
 	attempt.ExecutionID = receipt.ExecutionID
+	attempt.ReceiptAdopted = true
+	if receipt.Cancellable != nil {
+		attempt.CancellationKnown = true
+		attempt.Cancellable = *receipt.Cancellable
+	}
 	attempt.Unknown = false
 	s.tasks[attemptID] = attempt
 	return true
@@ -556,6 +567,10 @@ func (s *SessionState) applyProgressLocked(progress models.TaskProgressEvent) {
 		matched = true
 		attempt.Sequence = progress.Sequence
 		attempt.Unknown = false
+		if progress.Cancellable != nil {
+			attempt.CancellationKnown = true
+			attempt.Cancellable = *progress.Cancellable
+		}
 		if progress.Stage != "" {
 			attempt.Stage = progress.Stage
 		}

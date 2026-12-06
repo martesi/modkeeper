@@ -13,8 +13,8 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # Keep Pango off the library path used by Go's headless Tester.
-          # MyGo then uses its built-in fallback text metrics for these tests.
+          # Keep Pango off Go's headless Tester path. These tests use MyGo's
+          # fallback metrics; this does not validate native Pango geometry.
           headlessTestLibs = with pkgs; [
             dbus
             glib
@@ -24,7 +24,9 @@
             webkitgtk_4_1
             webkitgtk_6_0
           ];
-          webviewLibs = headlessTestLibs;
+          # Native UI rendering uses Pango, alongside the headless Tester's
+          # other runtime libraries.
+          webviewLibs = headlessTestLibs ++ [ pkgs.pango ];
           # wails3 bundles its own go-task, but the Taskfile entry points are
           # also run directly from the shell, which needs the CLI.
           goPackages = [ pkgs.go pkgs.go-task pkgs.wails3 pkgs.xvfb-run ];
@@ -57,6 +59,7 @@
             imagemagick
             xdpyinfo
             xdotool
+            xprop
             xvfb
           ]) ++ [ chromiumRuntimeSandbox ];
           e2eHook = commonHook + ''

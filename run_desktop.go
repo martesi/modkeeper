@@ -28,12 +28,36 @@ var RootView = uiapp.NewRootView
 var desktopTaskStateDir string
 
 func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+	return desktopRootScreensWithRegistryHook(b, bus, manage, nil)
+}
+
+func desktopRootScreensWithRegistryHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, registryHook, nil, nil)
+}
+
+func desktopRootScreensWithSettingsCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), settingsCompletionHook func(error)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, func(settings *screens.Settings) {
+		settings.SetAsyncCompletionHookForTesting(settingsCompletionHook)
+	}, nil)
+}
+
+func desktopRootScreensWithLibraryCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), libraryHook func(*screens.LibraryState)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, nil, libraryHook)
+}
+
+func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings), libraryHook func(*screens.LibraryState)) uiapp.RootScreens {
 	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewDesktopTaskHistoryStore(desktopTaskStateDir), b)
 	registry := &screens.RegistryState{Backend: b, ShellLayout: true}
+	if registryHook != nil {
+		registryHook(registry)
+	}
 	registry.OnManageLibraries = manage
 	var registryMu sync.Mutex
 	libraryState := screens.NewLibraryState()
 	libraryState.TitlebarSearch = true
+	if libraryHook != nil {
+		libraryHook(libraryState)
+	}
 	var invalidate func()
 	manageState := screens.NewManageLibraryState()
 	manageState.SupportsOpenPath = true
@@ -49,6 +73,9 @@ func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uia
 	}
 	libraryState.ManageState = manageState
 	settings, settingsErr := screens.NewSettings(b)
+	if settingsErr == nil && settingsHook != nil {
+		settingsHook(settings)
+	}
 	return uiapp.RootScreens{
 		Library: func(c *ui.Context, theme uiapp.Theme) {
 			invalidate = c.Invalidate

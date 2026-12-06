@@ -43,9 +43,61 @@ tasks:
       - mkdir -p build/bin
       - CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/bin/modkeeper-server-e2e .
 
+  build:native-e2e:
+    desc: Builds the desktop app and matching MyGo native automation CLI for E2E
+    cmds:
+      - mkdir -p build/bin
+      - go build -trimpath -tags e2e -o build/bin/modkeeper-native-e2e .
+      - go build -trimpath -o build/bin/mygo-automation github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
+
+  test:native-e2e:
+    desc: Runs the built desktop shell journey on a private Xvfb display
+    deps:
+      - build:native-e2e
+    env:
+      MODKEEPER_NATIVE_E2E_BINARY: '{{.ROOT_DIR}}/build/bin/modkeeper-native-e2e'
+      MYGO_AUTOMATION_BINARY: '{{.ROOT_DIR}}/build/bin/mygo-automation'
+    cmds:
+      - |
+        set -eu
+        short_tmp="$(mktemp -d /tmp/mkn.XXXXXX)"
+        trap 'rm -rf -- "$short_tmp"' EXIT
+        export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
+        xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp -noreset' env -u WAYLAND_DISPLAY GDK_BACKEND=x11 MODKEEPER_NATIVE_E2E_ISOLATED_XVFB=1 go test -count=1 -v ./e2e/native
+
   test:
     cmds:
       - go test ./...
+
+  test:headless-sync-e2e:
+    desc: Runs headless real-service Settings/install, Sync, archive-drop, Forge, Registry retry, navigation, and palette journeys
+    cmds:
+       - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|RetriesTransientForgeFailure)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootPaletteLocatesInstalledMods|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestProductionRootSync(PathWithin|JournalFixtures)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
+
+  test:headless-library-selection-e2e:
+    desc: Runs focused fixture-safety checks and the production-root hidden-selection journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
+
+  test:headless-library-hidden-bulk-disable-e2e:
+    desc: Runs hidden-selection predicate checks and the production-root bulk-disable journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryDisablesHiddenSelectedMods|TestHiddenBulkEnabledSwitchAccessAssociation)$'
+
+  test:headless-library-sort-route-e2e:
+    desc: Runs production-root Library responsive geometry and natural-sort route journeys
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention|TestLibraryResponsiveGeometryPredicates|TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames)$'
+
+  test:headless-registry-warning-cancel-e2e:
+    desc: Runs the production-root Registry incompatible-version warning-cancel journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryCancelsIncompatibleVersionWarning$'
+
+  test:headless-registry-initial-failure-e2e:
+    desc: Runs the production-root Registry initial add-on failure and retry journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryRetriesInitialAddonEndpointFailure$'
 
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium

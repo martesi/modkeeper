@@ -23,6 +23,7 @@ type Settings struct {
 	endpointRevision  uint64
 	err               string
 	OnSettingsChanged func(config.AppSettings)
+	completionHook    func(error)
 }
 
 func NewSettings(backend uiapp.Backend) (*Settings, error) {
@@ -120,7 +121,7 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 						if ui.Button(c, "Save").Height(32).Disabled(!s.endpointDirty).Clicked() {
 							draft := s.endpointDraft
 							revision := s.endpointRevision
-							go s.saveEndpointAsync(draft, revision)
+							s.saveEndpoint(draft, revision)
 						}
 					})
 				})
@@ -153,9 +154,14 @@ func asColor(v uiapp.MKColor) ui.Color {
 	return ui.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}
 }
 
-func (s *Settings) save(patch func(*config.AppSettings)) { go s.saveAsync(patch) }
+func (s *Settings) save(patch func(*config.AppSettings)) {
+	go func() {
+		err := s.saveAsync(patch)
+		s.notifyAsyncCompletionForTesting(err)
+	}()
+}
 
-func (s *Settings) saveAsync(patch func(*config.AppSettings)) {
+func (s *Settings) saveAsync(patch func(*config.AppSettings)) error {
 	// Serialize read-modify-write transactions, but never hold the frame-state
 	// mutex while a backend call can block.
 	s.saveMu.Lock()
@@ -169,7 +175,7 @@ func (s *Settings) saveAsync(patch func(*config.AppSettings)) {
 		s.mu.Lock()
 		s.err = fmt.Sprintf("Could not save settings: %v", err)
 		s.mu.Unlock()
-		return
+		return err
 	}
 	s.mu.Lock()
 	s.settings = latest
@@ -199,14 +205,22 @@ func (s *Settings) saveAsync(patch func(*config.AppSettings)) {
 		if callback != nil {
 			callback(latest)
 		}
-		return
+		return err
 	}
 	if callback != nil {
 		callback(latest)
 	}
+	return nil
 }
 
-func (s *Settings) saveEndpointAsync(draft string, revision uint64) {
+func (s *Settings) saveEndpoint(draft string, revision uint64) {
+	go func() {
+		err := s.saveEndpointAsync(draft, revision)
+		s.notifyAsyncCompletionForTesting(err)
+	}()
+}
+
+func (s *Settings) saveEndpointAsync(draft string, revision uint64) error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
 	latest, err := s.backend.GetSettings()
@@ -218,7 +232,7 @@ func (s *Settings) saveEndpointAsync(draft string, revision uint64) {
 		s.mu.Lock()
 		s.err = fmt.Sprintf("Could not save settings: %v", err)
 		s.mu.Unlock()
-		return
+		return err
 	}
 	s.mu.Lock()
 	s.settings = latest
@@ -248,4 +262,5 @@ func (s *Settings) saveEndpointAsync(draft string, revision uint64) {
 	if callback != nil {
 		callback(latest)
 	}
+	return err
 }

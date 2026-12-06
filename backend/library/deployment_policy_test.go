@@ -146,6 +146,7 @@ func TestDeploymentPolicyRejectsInvalidChoicesAndAllowsCrossTargetPolicies(t *te
 	for _, input := range []models.SetDeploymentPolicyInput{
 		{LibraryID: id, TargetRuntime: "macos", DeploymentMethod: models.DeploymentMethodCopy},
 		{LibraryID: "inactive", TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy},
+		{LibraryID: id, TargetRuntime: models.TargetWindows, DeploymentMethod: "invalid"},
 	} {
 		if err := service.SetDeploymentPolicy(input); err == nil {
 			t.Fatalf("accepted invalid policy %+v", input)

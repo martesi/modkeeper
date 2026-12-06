@@ -60,12 +60,13 @@ func (s *Service) admitForgeDownload(input forge.ForgeDownloadVersionInput) (str
 	}
 	spt, root := s.active.manifest.SPTVersion, s.active.StagingDir
 	s.libraryMu.RUnlock()
-	cursor, err := s.Registry.AdmitTask(input.TaskID, input.LibraryID, func() {}, false)
+	cancellable := false
+	cursor, err := s.Registry.AdmitTask(input.TaskID, input.LibraryID, func() {}, cancellable)
 	if err != nil {
 		return "", "", models.OperationAccepted{}, err
 	}
 	s.beginTask()
-	receipt := models.OperationAccepted{Accepted: true, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: input.ClientAttemptID}
+	receipt := models.OperationAccepted{Accepted: true, Cancellable: &cancellable, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: input.ClientAttemptID}
 	return spt, root, receipt, nil
 }
 

@@ -278,6 +278,7 @@ async function captureMyGo(browser, base, width, state, pause = delay) {
       images.push([new URL(response.url()).pathname, response.status()]);
   };
   page.on("response", observeImages);
+  // The page and its listeners must be released even when an assertion fails.
   try {
   await page.goto(base, { waitUntil: "load" });
   await page.locator("canvas").waitFor();
@@ -581,13 +582,32 @@ async function captureMyGoRegistryActivation(browser, base) {
   }
 }
 
+function libraryByGameRoot(workspace, gameRoot) {
+  return workspace.libraries.find((entry) => entry.gameRoot === gameRoot);
+}
+
+function activeLibrary(workspace) {
+  return workspace.libraries.find((entry) => entry.id && entry.id === workspace.activeLibraryId);
+}
+
 async function captureManagePicker(browser, server) {
   const page = await browser.newPage();
   await page.setViewportSize({ width: 1200, height: 800 });
   const commands = [];
+  const createResponses = [];
   page.on("request", (request) => {
     if (!request.url().endsWith("/api/command")) return;
     try { commands.push(JSON.parse(request.postData() || "{}")); } catch {}
+  });
+  page.on("response", (response) => {
+    if (!response.url().endsWith("/api/command")) return;
+    const request = response.request();
+    const body = request.postDataJSON();
+    if (body?.name !== "CreateLibrary") return;
+    createResponses.push(response.json().then(
+      (reply) => ({ input: body.input, status: response.status(), reply }),
+      (error) => ({ input: body.input, status: response.status(), error: String(error) }),
+    ));
   });
   try {
     await page.goto(server.url, { waitUntil: "load" });
@@ -611,14 +631,14 @@ async function captureManagePicker(browser, server) {
     await waitFor(async () => (await traceValue(page, "manage.state"))?.adding === false,
       "manage picker library creation");
     const workspace = await command(server.url, "GetLibraryWorkspace", null);
-    assert.ok(workspace.libraries.some((entry) => entry.gameRoot === server.pickerGame),
+    assert.ok(libraryByGameRoot(workspace, server.pickerGame),
       "the real picker path was not used to create the library");
     assert.ok(commands.some((entry) => entry.name === "HomeDirectory"));
     assert.ok(commands.filter((entry) => entry.name === "ListDirectory").length >= 2);
     await page.screenshot({ path: path.join(evidence, "mygo-manage-picker-created.png") });
     console.log("MyGo Manage: pointer/keyboard picker used HomeDirectory/ListDirectory and created a disposable library");
   } catch (error) {
-    const ui = await page.evaluate(() => {
+    const diagnostics = await page.evaluate(() => {
       const canvas = document.querySelector("canvas");
       const rect = canvas?.getBoundingClientRect();
       const trace = window.__modkeeperJourneyTrace ?? null;
@@ -637,10 +657,11 @@ async function captureManagePicker(browser, server) {
       expectedGamePath: server.pickerGame,
       directoryCommands: commands.filter((entry) => entry.name === "HomeDirectory" || entry.name === "ListDirectory"),
       createCommands: commands.filter((entry) => entry.name === "CreateLibrary"),
+      createResponses: await Promise.all(createResponses),
       state: await traceValue(page, "manage.state").catch((cause) => ({ error: String(cause) })),
       selectTarget: await traceValue(page, "manage.select-directory").catch((cause) => ({ error: String(cause) })),
       gameTarget: await traceValue(page, "manage.directory.picker-game").catch((cause) => ({ error: String(cause) })),
-      ui,
+      ui: diagnostics,
       workspace: await command(server.url, "GetLibraryWorkspace", null).catch((cause) => ({ error: String(cause) })),
     };
     await writeFile(path.join(evidence, "mygo-manage-picker-diagnostics.json"), JSON.stringify(details, null, 2)).catch(() => {});
@@ -659,6 +680,33 @@ async function capturePolicyPersistence(browser, server) {
   }
   const page = await browser.newPage();
   await page.setViewportSize({ width: 1200, height: 800 });
+  const policyKeyDiagnostics = [];
+  const policyDiagnosticFailures = [];
+  const reportPolicyDiagnosticFailure = (step, key, stage, error) => {
+    const failure = {
+      step,
+      key,
+      stage,
+      timestamp: new Date().toISOString(),
+      error: String(error),
+    };
+    policyDiagnosticFailures.push(failure);
+    console.warn("MyGo policy diagnostic capture failed:", JSON.stringify(failure));
+  };
+  const persistPolicyKeyDiagnostics = async (journeyError) => {
+    try {
+      await writeFile(
+        path.join(evidence, "mygo-policy-key-diagnostics.json"),
+        JSON.stringify({
+          journeyError: journeyError ? String(journeyError) : null,
+          snapshots: policyKeyDiagnostics,
+          diagnosticFailures: policyDiagnosticFailures,
+        }, null, 2),
+      );
+    } catch (error) {
+      reportPolicyDiagnosticFailure("policy journey", "", "write diagnostics JSON", error);
+    }
+  };
   const journey = async () => {
     await page.addInitScript(installPolicyKeyDiagnostics);
     await page.goto(server.url, { waitUntil: "load" });
@@ -689,7 +737,6 @@ async function capturePolicyPersistence(browser, server) {
       "copy-first",
       "policy journey must start from the seeded legacy deployment method",
     );
-    const policyKeys = [];
     const readPolicyInteraction = () => page.evaluate(() => {
       const trace = window.__modkeeperJourneyTrace ?? {};
       const active = document.activeElement;
@@ -705,16 +752,45 @@ async function capturePolicyPersistence(browser, server) {
         keyEvents: (window.__policyKeyEvents ?? []).slice(-24),
       };
     });
-    const pressPolicyKey = async (step, key) => {
-      await page.keyboard.press(key);
-      const observed = await readPolicyInteraction();
-      policyKeys.push({
+    const readPolicyInteractionForTimeout = async () => {
+      try {
+        return { state: await readPolicyInteraction(), readError: null };
+      } catch (error) {
+        return { state: null, readError: String(error) };
+      }
+    };
+    const capturePolicyKeyState = async (step, key, stage) => {
+      const sequence = policyKeyDiagnostics.length + 1;
+      const stamp = new Date().toISOString().replaceAll(":", "-");
+      const screenshot = `mygo-policy-key-${String(sequence).padStart(2, "0")}-${stage}-${stamp}.png`;
+      const record = {
+        sequence,
         step,
         key,
-        ...observed,
-        keyEvents: observed.keyEvents.slice(-4),
-      });
-      if (policyKeys.length > 8) policyKeys.shift();
+        stage,
+        capturedAt: new Date().toISOString(),
+        screenshot,
+      };
+      try {
+        record.state = await readPolicyInteraction();
+      } catch (error) {
+        record.stateError = String(error);
+        reportPolicyDiagnosticFailure(step, key, `${stage} state read`, error);
+      }
+      try {
+        await page.screenshot({ path: path.join(evidence, screenshot) });
+        record.screenshotCompletedAt = new Date().toISOString();
+      } catch (error) {
+        record.screenshotError = String(error);
+        reportPolicyDiagnosticFailure(step, key, `${stage} screenshot`, error);
+      }
+      policyKeyDiagnostics.push(record);
+      await persistPolicyKeyDiagnostics();
+    };
+    const pressPolicyKey = async (step, key) => {
+      await capturePolicyKeyState(step, key, "before");
+      await page.keyboard.press(key);
+      await capturePolicyKeyState(step, key, "after");
     };
     const waitForPolicyDraft = async (field, value, label) => {
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -722,11 +798,12 @@ async function capturePolicyPersistence(browser, server) {
         if (current?.[field] === value) return;
         await delay(100);
       }
-      const current = await readPolicyInteraction();
+      const { state: current, readError } = await readPolicyInteractionForTimeout();
       const diagnostic = JSON.stringify({
         expected: { [field]: value },
         current,
-        recentSteps: policyKeys,
+        currentReadError: readError,
+        keySnapshots: policyKeyDiagnostics,
       });
       throw new Error(
         `Timed out waiting for ${label}; policy keyboard diagnostics=${diagnostic}`,
@@ -738,8 +815,8 @@ async function capturePolicyPersistence(browser, server) {
         await page.keyboard.press("Tab");
         await page.waitForTimeout(40);
       }
-      const current = await readPolicyInteraction();
-      const diagnostic = JSON.stringify(current);
+      const { state: current, readError } = await readPolicyInteractionForTimeout();
+      const diagnostic = JSON.stringify({ current, currentReadError: readError });
       throw new Error(
         `Timed out waiting for MyGo focus on ${name}; policy keyboard diagnostics=${diagnostic}`,
       );
@@ -776,9 +853,21 @@ async function capturePolicyPersistence(browser, server) {
     await page.screenshot({ path: path.join(evidence, "mygo-policy-saved.png") });
   };
   await journey().catch(async (error) => {
-    await page.screenshot({ path: path.join(evidence, "mygo-policy-failure.png") }).catch(() => {});
+    try {
+      await page.screenshot({ path: path.join(evidence, "mygo-policy-failure.png") });
+    } catch (diagnosticError) {
+      reportPolicyDiagnosticFailure("policy journey", "", "failure screenshot", diagnosticError);
+    }
+    await persistPolicyKeyDiagnostics(error);
     throw error;
   }).finally(() => page.close());
+  await persistPolicyKeyDiagnostics();
+  if (policyDiagnosticFailures.length > 0) {
+    console.warn(
+      "MyGo policy journey passed with incomplete diagnostics:",
+      JSON.stringify(policyDiagnosticFailures),
+    );
+  }
   await stop(server.child);
   const restarted = await startServer("mygo-policy-restart", path.join(root, "mygo/build/bin/modkeeper-server"), server.home);
   const reopened = await browser.newPage();
@@ -839,6 +928,8 @@ function installPolicyKeyDiagnostics(targetWindow = window, documentRef = docume
     const entry = {
       key: event.key,
       code: event.code,
+      timestamp: new Date().toISOString(),
+      timeStamp: event.timeStamp,
       trusted: event.isTrusted,
       target: descriptor(event.target),
       active: descriptor(documentRef.activeElement),
@@ -924,12 +1015,12 @@ async function captureTaskCenterFixture(browser, base) {
     await page.keyboard.press("Enter");
     await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === false,
       "Task Center keyboard close");
+    await page.screenshot({ path: path.join(evidence, "mygo-task-center-simulated-cancelled.png") });
     await page.keyboard.press("Enter");
     await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === true,
       "Task Center keyboard reopen");
     assert.equal((await traceValue(page, "shell.tasks"))?.focused, true,
       "Task Center launcher did not retain keyboard focus");
-    await page.screenshot({ path: path.join(evidence, "mygo-task-center-simulated-cancelled.png") });
     console.log("Task Center isolated simulated session: fixture-only journal, progress, cancel IDs, terminal state, keyboard close, and focus return; no live task events, sync, cancellation, or restart coverage");
   };
   await journey().catch(async (error) => {
@@ -1104,6 +1195,8 @@ function browserLaunchOptions(executablePath) {
 }
 
 module.exports = {
+  libraryByGameRoot,
+  activeLibrary,
   browserLaunchOptions,
   captureMyGo,
   captureMyGoRegistryActivation,
@@ -1112,12 +1205,12 @@ module.exports = {
   captureTaskCenterFixture,
   captureWails,
   clickBounds,
-  observeSearch,
   pickerTarget,
-  waitForPickerTarget,
-  activeLibrarySummary,
+  observeSearch,
   installSearchObserver,
   waitForInitialSearchError,
+  waitForPickerTarget,
+  activeLibrarySummary,
   installPolicyKeyDiagnostics,
   validateSandbox,
   waitFor,
