@@ -29,8 +29,8 @@ func settingsInstallSymlinkCasePaths(f settingsInstallSafetyFixture, fixtureRoot
 		source = filepath.Join(f.libraryRoot, "mods")
 		return source, f.libraryRoot, source, source
 	case "payload":
-		installed := filepath.Join(f.libraryRoot, "mods", settingsInstallModID)
-		source = filepath.Join(installed, "SPT", "user", "mods", settingsInstallModID)
+		installed := filepath.Join(f.libraryRoot, "mods", f.modID)
+		source = filepath.Dir(f.payloadPath)
 		return source, installed, source, source
 	default:
 		return "", "", "", ""

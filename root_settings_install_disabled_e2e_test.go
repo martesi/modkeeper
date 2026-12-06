@@ -25,7 +25,7 @@ import (
 const (
 	settingsInstallRootEnv  = "MODKEEPER_E2E_SETTINGS_INSTALL_ROOT"
 	settingsInstallNonceEnv = "MODKEEPER_E2E_SETTINGS_INSTALL_NONCE"
-	settingsInstallModID    = "settings-disabled-real"
+	settingsInstallModName  = "settings-disabled-real"
 )
 
 func TestHeadlessProductionDesktopSettingsDisableModsAfterInstall(t *testing.T) {
@@ -88,7 +88,7 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 			})
 		})
 	})
-	archive := fixture.WriteArchive(settingsInstallModID, "payload.txt")
+	archive := fixture.WriteArchive(settingsInstallModName, "payload.txt")
 	settingsCompleted := make(chan error, 1)
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		rootScreens := desktopRootScreensWithSettingsCompletionHook(b, bus, manage, func(err error) {
@@ -168,25 +168,33 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	}
 	completed := fixture.WaitForWorkspaceEventAfter(eventCursor, models.WorkspaceEventModInstallCompleted, taskID, libraryID)
 	fixture.App.Library.Wait()
-	var installed *models.ModSummary
+	if completed.Type != models.WorkspaceEventModInstallCompleted || completed.TaskID != taskID || completed.LibraryID != libraryID {
+		t.Fatalf("install completion correlation = type=%q task=%q library=%q; want task=%q library=%q", completed.Type, completed.TaskID, completed.LibraryID, taskID, libraryID)
+	}
+	failures, ok := completed.Failures.([]models.ArchiveFailure)
+	if !ok || len(failures) != 0 {
+		t.Fatalf("real archive install reported failures: %#v", completed.Failures)
+	}
 	mods := completed.Workspace.ModsByLibraryID[libraryID]
 	if len(mods) != 1 {
 		t.Fatalf("completed install has %d mods, want only fixture mod: %+v", len(mods), mods)
 	}
-	if mods[0].ID == settingsInstallModID {
-		installed = &mods[0]
+	installed := mods[0]
+	if installed.Name != settingsInstallModName || installed.IsEnabled || installed.InstalledPath == nil {
+		t.Fatalf("real install result = %+v; want fixture name %q present and disabled", installed, settingsInstallModName)
 	}
-	if installed == nil || installed.Name != settingsInstallModID || installed.IsEnabled || installed.InstalledPath == nil {
-		t.Fatalf("real install result = %+v; want exact fixture mod present and disabled", mods)
+	modID := installed.ID
+	if err := validateSettingsInstallModID(modID); err != nil {
+		t.Fatalf("real install produced unsafe mod ID %q: %v", modID, err)
 	}
 	fixtureRoot := fixture.Env.Root
 	_, libraryRoot := settingsInstallActiveLibraryRoots(t, &completed.Workspace, fixtureRoot)
 	installedPath := settingsInstallContainedPath(t, fixture.Env.Root, *installed.InstalledPath, "installed path")
-	expectedInstalledPath := settingsInstallContainedPath(t, fixtureRoot, filepath.Join(libraryRoot, "mods", settingsInstallModID), "expected installed mod path")
+	expectedInstalledPath := settingsInstallContainedPath(t, fixtureRoot, filepath.Join(libraryRoot, "mods", modID), "expected installed mod path")
 	if installedPath != expectedInstalledPath {
 		t.Fatalf("installed mod path = %q, want exact active fixture mod path %q", installedPath, expectedInstalledPath)
 	}
-	payloadRoot := settingsInstallExistingDirectory(t, installedPath, filepath.Join(installedPath, "SPT", "user", "mods", settingsInstallModID), "installed payload directory")
+	payloadRoot := settingsInstallExistingDirectory(t, installedPath, filepath.Join(installedPath, "SPT", "user", "mods", settingsInstallModName), "installed payload directory")
 	payloadPath := settingsInstallExistingFile(t, installedPath, filepath.Join(payloadRoot, "payload.txt"), "installed payload")
 	payloadBefore, err := os.ReadFile(payloadPath)
 	if err != nil || string(payloadBefore) != "test archive" {
@@ -209,10 +217,10 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	}
 	manifestPath := settingsInstallExistingFile(t, installedPath, filepath.Join(installedPath, "manifest.toml"), "active library mod manifest")
 	manifest := readDisabledModManifest(t, manifestPath)
-	if manifest.ID != settingsInstallModID || manifest.IsActive {
-		t.Fatalf("installed mod manifest = %+v; want fixture ID inactive", manifest)
+	if manifest.ID != modID || manifest.Name != settingsInstallModName || manifest.IsActive {
+		t.Fatalf("installed mod manifest = %+v; want ID %q, name %q, inactive", manifest, modID, settingsInstallModName)
 	}
-	if !waitForDesktopRootSwitch(t, tester, "Enabled: "+settingsInstallModID, false) || !waitForDesktopRootText(t, tester, settingsInstallModID) {
+	if !waitForDesktopRootSwitch(t, tester, "Enabled: "+settingsInstallModName, false) || !waitForDesktopRootText(t, tester, settingsInstallModName) {
 		t.Fatalf("Library did not show the installed mod disabled: %q", tester.Texts())
 	}
 	var sawStarted, sawCompleted bool
@@ -226,6 +234,7 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if !sawStarted || !sawCompleted {
 		t.Fatalf("real archive install progress missing start/completion: started=%t completed=%t", sawStarted, sawCompleted)
 	}
+	writeSettingsInstallResult(t, root, modID)
 }
 
 func verifyDisabledInstallAfterChildExit(t *testing.T, root, nonce string) {
@@ -240,12 +249,12 @@ func verifyDisabledInstallAfterChildExit(t *testing.T, root, nonce string) {
 	if len(state.LibraryManifest.Mods) != 1 {
 		t.Fatalf("persisted library manifest contains unexpected mods: %+v", state.LibraryManifest.Mods)
 	}
-	mod, exists := state.LibraryManifest.Mods[settingsInstallModID]
-	if !exists || mod.ID != settingsInstallModID || mod.Enabled {
-		t.Fatalf("persisted library mod state = %+v, exists=%t; want exact mod ID disabled", mod, exists)
+	mod, exists := state.LibraryManifest.Mods[state.ModID]
+	if !exists || mod.ID != state.ModID || mod.Name != settingsInstallModName || mod.Enabled {
+		t.Fatalf("persisted library mod state = %+v, exists=%t; want ID %q, name %q, disabled", mod, exists, state.ModID, settingsInstallModName)
 	}
-	if state.ModManifest.ID != settingsInstallModID || state.ModManifest.IsActive {
-		t.Fatalf("persisted mod manifest = %+v; want exact mod ID inactive", state.ModManifest)
+	if state.ModManifest.ID != state.ModID || state.ModManifest.Name != settingsInstallModName || state.ModManifest.IsActive {
+		t.Fatalf("persisted mod manifest = %+v; want ID %q, name %q, inactive", state.ModManifest, state.ModID, settingsInstallModName)
 	}
 	if state.Payload != "test archive" || state.Sentinel != "installed payload remains intact" {
 		t.Fatalf("persisted mod files changed: payload=%q sentinel=%q", state.Payload, state.Sentinel)

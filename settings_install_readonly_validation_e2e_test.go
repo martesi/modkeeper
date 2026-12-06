@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,23 +11,20 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/martes/modkeeper/backend/config"
-	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/modmanager"
+	"github.com/martes/modkeeper/backend/security"
 )
+
+const settingsInstallResultFile = ".settings-install-result"
 
 type settingsInstallDiskState struct {
 	Config          config.AppConfig
 	LibraryManifest settingsInstallLibraryManifest
 	ModManifest     modmanager.Manifest
+	ModID           string
+	ModName         string
 	Payload         string
 	Sentinel        string
-}
-
-type settingsInstallSafetyFixture struct {
-	root, nonce, configPath      string
-	libraryRoot                  string
-	modManifestPath, payloadPath string
-	externalSentinel             string
 }
 
 // inspectSettingsInstallParentState reads only fixed paths inside the private
@@ -55,6 +51,12 @@ func inspectSettingsInstallParentState(root, nonce string) (settingsInstallDiskS
 	if err != nil || nonce == "" || string(marker) != nonce {
 		return state, fmt.Errorf("parent-owned sandbox marker mismatch at %q: %v", markerPath, err)
 	}
+	modID, err := readSettingsInstallResult(root)
+	if err != nil {
+		return state, err
+	}
+	state.ModID = modID
+	state.ModName = settingsInstallModName
 
 	fixturePath := filepath.Join(root, "fixture")
 	fixtureRoot, err := resolveSettingsInstallPathWithin(root, fixturePath, "fixture root")
@@ -127,9 +129,9 @@ func inspectSettingsInstallParentState(root, nonce string) (settingsInstallDiskS
 	if len(state.LibraryManifest.Mods) != 1 {
 		return state, fmt.Errorf("library manifest contains unexpected mods: %d entries", len(state.LibraryManifest.Mods))
 	}
-	mod, ok := state.LibraryManifest.Mods[settingsInstallModID]
-	if !ok || mod.ID != settingsInstallModID || !libraryMetadata.IsDefined("mods", settingsInstallModID, "isActive") || mod.Enabled {
-		return state, fmt.Errorf("library manifest does not contain the expected disabled mod %q", settingsInstallModID)
+	mod, ok := state.LibraryManifest.Mods[modID]
+	if !ok || mod.ID != modID || mod.Name != state.ModName || !libraryMetadata.IsDefined("mods", modID, "isActive") || mod.Enabled {
+		return state, fmt.Errorf("library manifest does not contain expected disabled mod ID %q and name %q", modID, state.ModName)
 	}
 
 	modsRoot := filepath.Join(expectedLibraryRoot, "mods")
@@ -141,20 +143,20 @@ func inspectSettingsInstallParentState(root, nonce string) (settingsInstallDiskS
 	if err != nil {
 		return state, fmt.Errorf("read fixture mods directory: %w", err)
 	}
-	if len(entries) != 1 || entries[0].Name() != settingsInstallModID {
+	if len(entries) != 1 || entries[0].Name() != modID {
 		return state, fmt.Errorf("fixture mods directory contains unexpected entries")
 	}
 
-	statePath := filepath.Join(expectedLibraryRoot, "mods", settingsInstallModID)
+	statePath := filepath.Join(expectedLibraryRoot, "mods", modID)
 	statePath, err = resolveSettingsInstallDirectory(expectedLibraryRoot, statePath, "installed mod path")
 	if err != nil {
 		return state, err
 	}
-	state.ModManifest, err = readSettingsInstallModManifest(statePath)
+	state.ModManifest, err = readSettingsInstallModManifest(statePath, modID, state.ModName)
 	if err != nil {
 		return state, err
 	}
-	payloadRoot := filepath.Join(statePath, "SPT", "user", "mods", settingsInstallModID)
+	payloadRoot := filepath.Join(statePath, "SPT", "user", "mods", state.ModName)
 	payloadRoot, err = resolveSettingsInstallDirectory(statePath, payloadRoot, "extracted mod payload directory")
 	if err != nil {
 		return state, err
@@ -223,7 +225,7 @@ func resolveSettingsInstallRegularFile(root, candidate, label string) (string, e
 	return resolved, nil
 }
 
-func readSettingsInstallModManifest(installedPath string) (modmanager.Manifest, error) {
+func readSettingsInstallModManifest(installedPath, modID, modName string) (modmanager.Manifest, error) {
 	path := filepath.Join(installedPath, "manifest.toml")
 	file, err := resolveSettingsInstallRegularFile(installedPath, path, "installed mod manifest")
 	if err != nil {
@@ -234,237 +236,61 @@ func readSettingsInstallModManifest(installedPath string) (modmanager.Manifest, 
 	if err != nil {
 		return manifest, fmt.Errorf("decode installed mod manifest: %w", err)
 	}
-	if manifest.ID != settingsInstallModID || !metadata.IsDefined("isActive") || manifest.IsActive {
-		return manifest, fmt.Errorf("installed mod manifest does not identify disabled mod %q", settingsInstallModID)
+	if manifest.ID != modID || manifest.Name != modName || !metadata.IsDefined("isActive") || manifest.IsActive {
+		return manifest, fmt.Errorf("installed mod manifest does not identify disabled mod ID %q and name %q", modID, modName)
 	}
 	return manifest, nil
 }
 
-func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		mutate func(*testing.T, settingsInstallSafetyFixture)
-	}{
-		{name: "unexpected configured library root", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			var appConfig config.AppConfig
-			if _, err := toml.DecodeFile(f.configPath, &appConfig); err != nil {
-				t.Fatal(err)
-			}
-			appConfig.KnownLibraries[0].LibraryRoot = filepath.Join(f.root, "outside-library")
-			writeSettingsInstallTOML(t, f.configPath, appConfig)
-		}},
-		{name: "unexpected recorded game root", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			path := filepath.Join(f.libraryRoot, "manifest.toml")
-			var manifest settingsInstallLibraryManifest
-			if _, err := toml.DecodeFile(path, &manifest); err != nil {
-				t.Fatal(err)
-			}
-			manifest.GameRoot = filepath.Join(f.root, "outside-game")
-			writeSettingsInstallTOML(t, path, manifest)
-		}},
-		{name: "missing saved preference key", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			removeSettingsInstallTOMLKey(t, f.configPath, "enableModsOnInstall")
-		}},
-		{name: "missing library disabled-state key", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			removeSettingsInstallTOMLKey(t, filepath.Join(f.libraryRoot, "manifest.toml"), "isActive")
-		}},
-		{name: "missing installed manifest disabled-state key", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			removeSettingsInstallTOMLKey(t, f.modManifestPath, "isActive")
-		}},
-		{name: "symlinked config", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			if err := os.Remove(f.configPath); err != nil {
-				t.Fatal(err)
-			}
-			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, f.configPath)
-		}},
-		{name: "symlinked mod manifest", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			if err := os.Remove(f.modManifestPath); err != nil {
-				t.Fatal(err)
-			}
-			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, f.modManifestPath)
-		}},
-		{name: "symlinked library manifest", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			path := filepath.Join(f.libraryRoot, "manifest.toml")
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, path)
-		}},
-		{name: "symlinked archive payload", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			if err := os.Remove(f.payloadPath); err != nil {
-				t.Fatal(err)
-			}
-			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, f.payloadPath)
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fixture := newSettingsInstallSafetyFixture(t)
-			tc.mutate(t, fixture)
-			if _, err := inspectSettingsInstallParentState(fixture.root, fixture.nonce); err == nil {
-				t.Fatal("read-only validator accepted an unsafe fixture")
-			}
-			got, err := os.ReadFile(fixture.externalSentinel)
-			if err != nil || string(got) != "must remain unchanged" {
-				t.Fatalf("external sentinel changed: %q, %v", got, err)
-			}
-		})
+func validateSettingsInstallModID(id string) error {
+	if err := security.ValidateModID(id); err != nil {
+		return fmt.Errorf("invalid mod ID: %w", err)
 	}
-	runSettingsInstallCopiedSymlinkCases(t)
+	if filepath.Clean(id) != id || filepath.Base(id) != id || strings.ContainsAny(id, "\r\n") {
+		return fmt.Errorf("mod ID is not one clean path component")
+	}
+	return nil
 }
 
-func runSettingsInstallCopiedSymlinkCases(t *testing.T) {
-	t.Helper()
-	for _, tc := range []struct {
-		name, source, label, copyName string
-		requiredFiles                 map[string]string
-	}{
-		{
-			name:   "config parent resolves outside fixture",
-			source: "config", label: "fixture config", copyName: "outside-config-copy",
-			requiredFiles: map[string]string{"config.toml": ""},
-		},
-		{
-			name:   "mods parent resolves outside fixture",
-			source: "mods", label: "mods directory", copyName: "outside-mods-copy",
-			requiredFiles: map[string]string{
-				settingsInstallModID + "/manifest.toml":                                                            "",
-				settingsInstallModID + "/SPT/user/mods/" + settingsInstallModID + "/payload.txt":                   "test archive",
-				settingsInstallModID + "/SPT/user/mods/" + settingsInstallModID + "/settings-install-sentinel.txt": "installed payload remains intact",
-			},
-		},
-		{
-			name:   "payload parent resolves outside fixture",
-			source: "payload", label: "extracted mod payload directory", copyName: "outside-payload-copy",
-			requiredFiles: map[string]string{
-				"payload.txt":                   "test archive",
-				"settings-install-sentinel.txt": "installed payload remains intact",
-			},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fixture := newSettingsInstallSafetyFixture(t)
-			baseline, err := inspectSettingsInstallParentState(fixture.root, fixture.nonce)
-			if err != nil {
-				t.Fatalf("fresh private fixture must pass validation before symlink mutation: %v", err)
-			}
-			if baseline.Payload != "test archive" || baseline.Sentinel != "installed payload remains intact" {
-				t.Fatalf("fresh private fixture has unexpected payload state: %+v", baseline)
-			}
-
-			fixtureRoot := filepath.Join(fixture.root, "fixture")
-			source, root, linkPath, rejectionPath := settingsInstallSymlinkCasePaths(fixture, fixtureRoot, tc.source)
-			copyPath := filepath.Join(fixture.root, tc.copyName)
-			copied := copySettingsInstallTree(t, source, copyPath)
-			for rel, want := range tc.requiredFiles {
-				got, ok := copied.files[filepath.FromSlash(rel)]
-				if !ok {
-					t.Fatalf("outside copy is missing required file %q", rel)
-				}
-				if want != "" && string(got) != want {
-					t.Fatalf("outside copy %q = %q, want %q", rel, got, want)
-				}
-			}
-
-			ownedBackup := source + ".owned"
-			if err := os.Rename(source, ownedBackup); err != nil {
-				t.Fatalf("move owned %s directory aside: %v", tc.source, err)
-			}
-			createSettingsInstallSymlinkOrSkip(t, copyPath, linkPath)
-
-			_, err = inspectSettingsInstallParentState(fixture.root, fixture.nonce)
-			wantErr := fmt.Sprintf("%s is missing, resolves outside its fixture, or names its root: root=%q path=%q", tc.label, root, rejectionPath)
-			if err == nil || err.Error() != wantErr {
-				t.Fatalf("read-only validation error = %v; want exact containment rejection %q", err, wantErr)
-			}
-			assertSettingsInstallTreeUnchanged(t, copyPath, copied)
-			assertSettingsInstallExternalSentinelUnchanged(t, fixture.externalSentinel)
-		})
-	}
-}
-
-func removeSettingsInstallTOMLKey(t *testing.T, path, key string) {
-	t.Helper()
-	contents, err := os.ReadFile(path)
+func readSettingsInstallResult(root string) (string, error) {
+	path := filepath.Join(root, settingsInstallResultFile)
+	file, err := resolveSettingsInstallRegularFile(root, path, "parent-owned install result")
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
-	lines := strings.Split(string(contents), "\n")
-	filtered := lines[:0]
-	removed := false
-	for _, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), key+" =") {
-			removed = true
-			continue
-		}
-		filtered = append(filtered, line)
+	info, err := os.Stat(file)
+	if err != nil {
+		return "", fmt.Errorf("stat parent-owned install result %q: %w", file, err)
 	}
-	if !removed {
-		t.Fatalf("TOML key %q not found in %q", key, path)
+	if info.Size() <= 0 || info.Size() > 255 {
+		return "", fmt.Errorf("parent-owned install result has invalid size: path=%q size=%d", file, info.Size())
 	}
-	if err := os.WriteFile(path, []byte(strings.Join(filtered, "\n")), 0600); err != nil {
-		t.Fatal(err)
+	idBytes, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("read parent-owned install result: %w", err)
 	}
+	id := string(idBytes)
+	if err := validateSettingsInstallModID(id); err != nil {
+		return "", fmt.Errorf("parent-owned install result contains unsafe mod ID %q: %w", id, err)
+	}
+	return id, nil
 }
 
-func newSettingsInstallSafetyFixture(t *testing.T) settingsInstallSafetyFixture {
+func writeSettingsInstallResult(t *testing.T, root, modID string) {
 	t.Helper()
-	root := t.TempDir()
-	nonce := "read-only-fixture-proof"
-	if err := os.WriteFile(filepath.Join(root, ".settings-install-sandbox"), []byte(nonce), 0600); err != nil {
-		t.Fatal(err)
+	if err := validateSettingsInstallModID(modID); err != nil {
+		t.Fatalf("refuse unsafe installed mod ID %q in parent result: %v", modID, err)
 	}
-	fixtureRoot := filepath.Join(root, "fixture")
-	libraryRoot := filepath.Join(fixtureRoot, "library")
-	gameRoot := filepath.Join(fixtureRoot, "game")
-	installedPath := filepath.Join(libraryRoot, "mods", settingsInstallModID)
-	modManifestPath := filepath.Join(installedPath, "manifest.toml")
-	payloadPath := filepath.Join(installedPath, "SPT", "user", "mods", settingsInstallModID, "payload.txt")
-	configPath := filepath.Join(fixtureRoot, "config", "config.toml")
-	for _, dir := range []string{filepath.Dir(configPath), gameRoot, filepath.Join(libraryRoot, "mods"), filepath.Dir(payloadPath)} {
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
+	path := filepath.Join(root, settingsInstallResultFile)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatalf("create parent-owned install result: %v", err)
 	}
-	libraryID := "settings-fixture-library"
-	appConfig := config.AppConfig{
-		KnownLibraries: []config.KnownLibrary{{ID: libraryID, LibraryRoot: libraryRoot}},
-		AppState:       config.AppState{ActiveLibraryID: &libraryID},
-		Settings:       config.DefaultSettings(),
+	if _, err := file.WriteString(modID); err != nil {
+		_ = file.Close()
+		t.Fatalf("write parent-owned install result: %v", err)
 	}
-	appConfig.Settings.EnableModsOnInstall = false
-	writeSettingsInstallTOML(t, configPath, appConfig)
-	libraryManifest := settingsInstallLibraryManifest{
-		ID: libraryID, Name: "Settings fixture", RepoRoot: libraryRoot, GameRoot: gameRoot,
-		Mods: map[string]models.Mod{settingsInstallModID: {ID: settingsInstallModID, Name: settingsInstallModID, Enabled: false}},
-	}
-	writeSettingsInstallTOML(t, filepath.Join(libraryRoot, "manifest.toml"), libraryManifest)
-	modManifest := modmanager.Manifest{ID: settingsInstallModID, IsActive: false, Name: settingsInstallModID}
-	writeSettingsInstallTOML(t, modManifestPath, modManifest)
-	if err := os.WriteFile(payloadPath, []byte("test archive"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	sentinelPath := filepath.Join(filepath.Dir(payloadPath), "settings-install-sentinel.txt")
-	if err := os.WriteFile(sentinelPath, []byte("installed payload remains intact"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	externalSentinel := filepath.Join(root, "external-sentinel.txt")
-	if err := os.WriteFile(externalSentinel, []byte("must remain unchanged"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	return settingsInstallSafetyFixture{
-		root: root, nonce: nonce, configPath: configPath,
-		libraryRoot:     libraryRoot,
-		modManifestPath: modManifestPath, payloadPath: payloadPath, externalSentinel: externalSentinel,
-	}
-}
-
-func writeSettingsInstallTOML(t *testing.T, path string, value any) {
-	t.Helper()
-	var encoded bytes.Buffer
-	if err := toml.NewEncoder(&encoded).Encode(value); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, encoded.Bytes(), 0600); err != nil {
-		t.Fatal(err)
+	if err := file.Close(); err != nil {
+		t.Fatalf("close parent-owned install result: %v", err)
 	}
 }
