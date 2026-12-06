@@ -72,7 +72,12 @@ tasks:
   test:headless-sync-e2e:
     desc: Runs headless real-service Settings/install, Sync, archive-drop, Forge, Registry retry, navigation, and palette journeys
     cmds:
-      - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|RetriesTransientForgeFailure)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootPaletteLocatesInstalledMods|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestProductionRootSync(PathWithin|JournalFixtures)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
+       - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|RetriesTransientForgeFailure)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootPaletteLocatesInstalledMods|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestProductionRootSync(PathWithin|JournalFixtures)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
+
+  test:headless-library-selection-e2e:
+    desc: Runs the production-root hidden Library selection journey with a real backend
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation$'
 
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium

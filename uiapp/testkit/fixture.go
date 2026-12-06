@@ -59,7 +59,19 @@ func NewFixtureAt(t testing.TB, root string) *Fixture {
 	return newFixtureAt(t, root, nil)
 }
 
+// NewEmptyFixtureAt starts one real app from an empty config and leaves it
+// without a registered library. Callers can prove the initial workspace before
+// creating fixture data through that app.
+func NewEmptyFixtureAt(t testing.TB, root string) *Fixture {
+	t.Helper()
+	return newFixtureAt(t, root, nil, false)
+}
+
 func newFixtureAt(t testing.TB, root string, setup func(*Fixture) func()) *Fixture {
+	return newFixtureAt(t, root, setup, true)
+}
+
+func newFixtureAt(t testing.TB, root string, setup func(*Fixture) func(), createLibrary bool) *Fixture {
 	t.Helper()
 	env := testenv.NewAt(t, root)
 	configPath := filepath.Join(env.Root, "config", "config.toml")
@@ -69,6 +81,12 @@ func newFixtureAt(t testing.TB, root string, setup func(*Fixture) func()) *Fixtu
 	if err := os.WriteFile(configPath, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	if !createLibrary {
+		contents, err := os.ReadFile(configPath)
+		if err != nil || len(contents) != 0 {
+			t.Fatalf("empty fixture config before backend start = %q, %v", contents, err)
+		}
+	}
 	f := &Fixture{Env: env, ConfigPath: configPath, Events: NewRecorder(), t: t, setup: setup}
 	// Register before Start so even a startup or fixture-initialization failure
 	// drains any goroutine the app has already started.
@@ -76,6 +94,9 @@ func newFixtureAt(t testing.TB, root string, setup func(*Fixture) func()) *Fixtu
 	f.open(t)
 	if err := f.App.Start(); err != nil {
 		t.Fatal(err)
+	}
+	if !createLibrary {
+		return f
 	}
 	libraryRoot := filepath.Join(env.Root, "library")
 	if _, err := f.App.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &libraryRoot}); err != nil {
