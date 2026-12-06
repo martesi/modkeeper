@@ -1,8 +1,10 @@
 package uiapp_test
 
 import (
+	"fmt"
 	"math"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -334,14 +336,59 @@ func TestRootTaskCenterCanBeDismissed(t *testing.T) {
 
 func waitForRoot(t *testing.T, tester *ui.Tester) {
 	t.Helper()
-	for range 1000 {
+	if _, err := waitForRootWithBounds(tester, 10*time.Second, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitForRootWithBounds(tester *ui.Tester, timeout, pollInterval time.Duration) (int, error) {
+	started := time.Now()
+	deadline := started.Add(timeout)
+	frames := 0
+	for {
 		if tester.HasText("Library") {
-			return
+			return frames, nil
+		}
+		if !time.Now().Before(deadline) {
+			return frames, fmt.Errorf("root did not finish initialization before %s deadline (elapsed %s, frames %d): rendered text (including any connection error)=%q", timeout, time.Since(started), frames, tester.Texts())
 		}
 		tester.Frame()
+		frames++
 		runtime.Gosched()
+		if pollInterval > 0 {
+			time.Sleep(pollInterval)
+		}
 	}
-	t.Fatalf("root did not finish initialization: %q", tester.Texts())
+}
+
+func TestWaitForRootAllowsMoreThan1000Frames(t *testing.T) {
+	framesRendered := 0
+	tester := ui.NewTester(func(c *ui.Context) {
+		framesRendered++
+		if framesRendered > 2000 {
+			ui.Text(c, "Library")
+		}
+	}, 800, 600)
+	frames, err := waitForRootWithBounds(tester, time.Second, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if frames <= 1000 {
+		t.Fatalf("readiness completed after %d frames; want more than 1,000", frames)
+	}
+}
+
+func TestWaitForRootTimeoutReportsDiagnostics(t *testing.T) {
+	tester := ui.NewTester(func(*ui.Context) {}, 800, 600)
+	_, err := waitForRootWithBounds(tester, 2*time.Millisecond, 0)
+	if err == nil {
+		t.Fatal("wait unexpectedly succeeded without Library readiness")
+	}
+	for _, diagnostic := range []string{"2ms deadline", "frames", "rendered text", "connection error"} {
+		if !strings.Contains(err.Error(), diagnostic) {
+			t.Errorf("timeout error %q does not include %q", err, diagnostic)
+		}
+	}
 }
 
 func contrast(foreground, background uiapp.Color) float64 {
