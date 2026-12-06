@@ -275,79 +275,26 @@ func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
 			if err := os.Remove(f.configPath); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(f.externalSentinel, f.configPath); err != nil {
-				t.Skipf("cannot create symlink: %v", err)
-			}
+			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, f.configPath)
 		}},
 		{name: "symlinked mod manifest", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
 			if err := os.Remove(f.modManifestPath); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(f.externalSentinel, f.modManifestPath); err != nil {
-				t.Skipf("cannot create symlink: %v", err)
-			}
+			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, f.modManifestPath)
 		}},
 		{name: "symlinked library manifest", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
 			path := filepath.Join(f.libraryRoot, "manifest.toml")
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(f.externalSentinel, path); err != nil {
-				t.Skipf("cannot create symlink: %v", err)
-			}
+			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, path)
 		}},
 		{name: "symlinked archive payload", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
 			if err := os.Remove(f.payloadPath); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(f.externalSentinel, f.payloadPath); err != nil {
-				t.Skipf("cannot create symlink: %v", err)
-			}
-		}},
-		{name: "symlinked config parent directory", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			configDir := filepath.Dir(f.configPath)
-			if err := os.Remove(f.configPath); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Remove(configDir); err != nil {
-				t.Fatal(err)
-			}
-			outsideDir := filepath.Join(f.root, "outside-config")
-			if err := os.Mkdir(outsideDir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(outsideDir, "config.toml"), []byte("external config"), 0600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(outsideDir, configDir); err != nil {
-				t.Skipf("cannot create symlink: %v", err)
-			}
-		}},
-		{name: "symlinked mods parent directory", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			modsDir := filepath.Join(f.libraryRoot, "mods")
-			if err := os.Rename(modsDir, modsDir+".owned"); err != nil {
-				t.Fatal(err)
-			}
-			outsideDir := filepath.Join(f.root, "outside-mods")
-			if err := os.Mkdir(outsideDir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(outsideDir, modsDir); err != nil {
-				t.Skipf("cannot create symlink: %v", err)
-			}
-		}},
-		{name: "symlinked payload parent directory", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
-			payloadDir := filepath.Dir(f.payloadPath)
-			if err := os.Rename(payloadDir, payloadDir+".owned"); err != nil {
-				t.Fatal(err)
-			}
-			outsideDir := filepath.Join(f.root, "outside-payload")
-			if err := os.Mkdir(outsideDir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(outsideDir, payloadDir); err != nil {
-				t.Skipf("cannot create symlink: %v", err)
-			}
+			createSettingsInstallSymlinkOrSkip(t, f.externalSentinel, f.payloadPath)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -360,6 +307,77 @@ func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
 			if err != nil || string(got) != "must remain unchanged" {
 				t.Fatalf("external sentinel changed: %q, %v", got, err)
 			}
+		})
+	}
+	runSettingsInstallCopiedSymlinkCases(t)
+}
+
+func runSettingsInstallCopiedSymlinkCases(t *testing.T) {
+	t.Helper()
+	for _, tc := range []struct {
+		name, source, label, copyName string
+		requiredFiles                 map[string]string
+	}{
+		{
+			name:   "config parent resolves outside fixture",
+			source: "config", label: "fixture config", copyName: "outside-config-copy",
+			requiredFiles: map[string]string{"config.toml": ""},
+		},
+		{
+			name:   "mods parent resolves outside fixture",
+			source: "mods", label: "mods directory", copyName: "outside-mods-copy",
+			requiredFiles: map[string]string{
+				settingsInstallModID + "/manifest.toml":                                                            "",
+				settingsInstallModID + "/SPT/user/mods/" + settingsInstallModID + "/payload.txt":                   "test archive",
+				settingsInstallModID + "/SPT/user/mods/" + settingsInstallModID + "/settings-install-sentinel.txt": "installed payload remains intact",
+			},
+		},
+		{
+			name:   "payload parent resolves outside fixture",
+			source: "payload", label: "extracted mod payload directory", copyName: "outside-payload-copy",
+			requiredFiles: map[string]string{
+				"payload.txt":                   "test archive",
+				"settings-install-sentinel.txt": "installed payload remains intact",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newSettingsInstallSafetyFixture(t)
+			baseline, err := inspectSettingsInstallParentState(fixture.root, fixture.nonce)
+			if err != nil {
+				t.Fatalf("fresh private fixture must pass validation before symlink mutation: %v", err)
+			}
+			if baseline.Payload != "test archive" || baseline.Sentinel != "installed payload remains intact" {
+				t.Fatalf("fresh private fixture has unexpected payload state: %+v", baseline)
+			}
+
+			fixtureRoot := filepath.Join(fixture.root, "fixture")
+			source, root, linkPath, rejectionPath := settingsInstallSymlinkCasePaths(fixture, fixtureRoot, tc.source)
+			copyPath := filepath.Join(fixture.root, tc.copyName)
+			copied := copySettingsInstallTree(t, source, copyPath)
+			for rel, want := range tc.requiredFiles {
+				got, ok := copied.files[filepath.FromSlash(rel)]
+				if !ok {
+					t.Fatalf("outside copy is missing required file %q", rel)
+				}
+				if want != "" && string(got) != want {
+					t.Fatalf("outside copy %q = %q, want %q", rel, got, want)
+				}
+			}
+
+			ownedBackup := source + ".owned"
+			if err := os.Rename(source, ownedBackup); err != nil {
+				t.Fatalf("move owned %s directory aside: %v", tc.source, err)
+			}
+			createSettingsInstallSymlinkOrSkip(t, copyPath, linkPath)
+
+			_, err = inspectSettingsInstallParentState(fixture.root, fixture.nonce)
+			wantErr := fmt.Sprintf("%s is missing, resolves outside its fixture, or names its root: root=%q path=%q", tc.label, root, rejectionPath)
+			if err == nil || err.Error() != wantErr {
+				t.Fatalf("read-only validation error = %v; want exact containment rejection %q", err, wantErr)
+			}
+			assertSettingsInstallTreeUnchanged(t, copyPath, copied)
+			assertSettingsInstallExternalSentinelUnchanged(t, fixture.externalSentinel)
 		})
 	}
 }

@@ -149,9 +149,7 @@ func TestSettingsInstallPathSafety(t *testing.T) {
 		}
 	}
 	link := filepath.Join(fixtureRoot, "outside-library")
-	if err := os.Symlink(outsideRoot, link); err != nil {
-		t.Skipf("cannot create symlink for containment test: %v", err)
-	}
+	createSettingsInstallSymlinkOrSkip(t, outsideRoot, link)
 	for _, tc := range []struct {
 		name      string
 		path      string
