@@ -79,6 +79,11 @@ tasks:
     cmds:
       - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
 
+  test:headless-library-sort-route-e2e:
+    desc: Runs the production-root Library natural-sort, palette-filter, and route-retention journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention$'
+
   test:headless-registry-warning-cancel-e2e:
     desc: Runs the production-root Registry incompatible-version warning-cancel journey
     cmds:
