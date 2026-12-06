@@ -224,13 +224,10 @@ func requireHiddenSelectionPathWithin(root, path string) error {
 }
 
 func preflightHiddenSelectionFixture(parentRoot, fixtureRoot string) error {
-	if err := requireHiddenSelectionPathWithin(parentRoot, fixtureRoot); err != nil {
+	if err := validateHiddenSelectionPaths(parentRoot, hiddenSelectionOwnedPaths(fixtureRoot)); err != nil {
 		return err
 	}
-	if err := requireFreshHiddenSelectionRoot(fixtureRoot); err != nil {
-		return err
-	}
-	return validateHiddenSelectionPaths(parentRoot, hiddenSelectionOwnedPaths(fixtureRoot))
+	return requireFreshHiddenSelectionRoot(fixtureRoot)
 }
 
 func requireFreshHiddenSelectionRoot(path string) error {
@@ -393,25 +390,51 @@ func clearDesktopPaletteLibrarySearch(t *testing.T, tester *ui.Tester) {
 func TestHiddenSelectionPreflightRejectsSymlinkDescendants(t *testing.T) {
 	tests := []struct {
 		name       string
+		phase      string
 		symlinkRel string
-		checkRel   string
 	}{
-		{name: "game root", symlinkRel: "game", checkRel: "game/SPT/user/mods"},
-		{name: "library mods", symlinkRel: "library/mods", checkRel: "library/mods/mod-id"},
-		{name: "library staging", symlinkRel: "library/staging", checkRel: "library/staging/archive"},
-		{name: "library backups", symlinkRel: "library/backups", checkRel: "library/backups/mod-id.snapshot"},
+		{name: "testenv game root", phase: "setup", symlinkRel: "game"},
+		{name: "testenv deployment staging", phase: "setup", symlinkRel: "game/.mod_keeper/staging"},
+		{name: "fixture application config", phase: "setup", symlinkRel: "config"},
+		{name: "actual library root", phase: "install", symlinkRel: "library"},
+		{name: "actual library mods", phase: "install", symlinkRel: "library/mods"},
+		{name: "actual library staging", phase: "install", symlinkRel: "library/staging"},
+		{name: "actual library backups", phase: "install", symlinkRel: "library/backups"},
+		{name: "actual library sync-intent destination", phase: "install", symlinkRel: "library/sync-intent.toml"},
+		{name: "post-create app config", phase: "install", symlinkRel: "config"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			parentRoot := t.TempDir()
 			fixtureRoot := filepath.Join(parentRoot, "fixture")
-			if err := os.MkdirAll(fixtureRoot, 0700); err != nil {
-				t.Fatal(err)
-			}
 			external := t.TempDir()
 			const sentinelContents = "external sentinel must remain untouched"
 			sentinel := filepath.Join(external, "sentinel.txt")
 			if err := os.WriteFile(sentinel, []byte(sentinelContents), 0600); err != nil {
+				t.Fatal(err)
+			}
+			validate := func() error {
+				switch tc.phase {
+				case "setup":
+					return preflightHiddenSelectionFixture(parentRoot, fixtureRoot)
+				case "install":
+					game := filepath.Join(fixtureRoot, "game")
+					deploymentRoot := filepath.Join(game, ".mod_keeper")
+					libraryRoot := filepath.Join(fixtureRoot, "library")
+					return validateHiddenSelectionInstallPaths(
+						fixtureRoot, game, deploymentRoot,
+						filepath.Join(deploymentRoot, "mods"), filepath.Join(deploymentRoot, "staging"),
+						filepath.Join(game, "SPT", "user", "mods"), filepath.Join(game, "BepInEx", "plugins"),
+						libraryRoot, filepath.Join(fixtureRoot, "config", "config.toml"),
+					)
+				default:
+					return fmt.Errorf("unknown preflight phase %q", tc.phase)
+				}
+			}
+			if err := validate(); err != nil {
+				t.Fatalf("valid baseline %s preflight rejected fresh fixture: %v", tc.phase, err)
+			}
+			if err := os.MkdirAll(fixtureRoot, 0700); err != nil {
 				t.Fatal(err)
 			}
 			linkPath := filepath.Join(fixtureRoot, tc.symlinkRel)
@@ -421,9 +444,9 @@ func TestHiddenSelectionPreflightRejectsSymlinkDescendants(t *testing.T) {
 			if err := os.Symlink(external, linkPath); err != nil {
 				t.Fatal(err)
 			}
-			candidate := filepath.Join(fixtureRoot, tc.checkRel)
-			if err := validateHiddenSelectionPaths(parentRoot, map[string]string{tc.name: candidate}); err == nil {
-				t.Fatalf("preflight accepted %s symlink path %q", tc.name, candidate)
+			err := validate()
+			if err == nil || !strings.Contains(err.Error(), linkPath) {
+				t.Fatalf("%s preflight error = %v; want rejection naming symlink component %q", tc.name, err, linkPath)
 			}
 			if contents, err := os.ReadFile(sentinel); err != nil || string(contents) != sentinelContents {
 				t.Fatalf("external sentinel after read-only path preflight = %q, %v", contents, err)
