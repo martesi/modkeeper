@@ -347,7 +347,7 @@ func renderRegistryInspector(c *ui.Context, s *RegistryState, workspace *models.
 		if width, _ := c.Size(); width >= 640 {
 			pad = theme.Space(4)
 		}
-		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Padding(pad).Children(func() {
+		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Padding(pad).Label("Registry detail content").Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space(5)).Children(func() { renderDetail(c, s, workspace) })
 		})
 	}

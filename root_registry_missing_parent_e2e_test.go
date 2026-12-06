@@ -5,13 +5,10 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,19 +26,30 @@ import (
 )
 
 const (
-	registryMissingParentRootEnv      = "MODKEEPER_E2E_REGISTRY_MISSING_PARENT_ROOT"
-	registryMissingParentNonceEnv     = "MODKEEPER_E2E_REGISTRY_MISSING_PARENT_NONCE"
-	registryMissingParentSPT          = "4.0.11"
-	registryMissingParentAddonID      = 941
-	registryMissingParentVersionID    = 94101
-	registryMissingParentParentID     = 401
-	registryMissingParentAddonPath    = "/addon/941"
-	registryMissingParentVersionsPath = "/addon/941/versions"
-	registryMissingParentArchivePath  = "/archive.zip"
-	registryMissingParentSentinel     = "parent-owned Registry missing-parent sentinel"
-	registryMissingParentAddonName    = "Missing Parent Add-on"
-	registryMissingParentParentName   = "Required Parent Mod"
-	registryMissingParentConstraint   = "^1.0.0"
+	registryMissingParentRootEnv                   = "MODKEEPER_E2E_REGISTRY_MISSING_PARENT_ROOT"
+	registryMissingParentNonceEnv                  = "MODKEEPER_E2E_REGISTRY_MISSING_PARENT_NONCE"
+	registryMissingParentSPT                       = "4.0.11"
+	registryMissingParentAddonID                   = 941
+	registryMissingParentVersionID                 = 94101
+	registryMissingParentParentID                  = 401
+	registryMissingParentAddonPath                 = "/addon/941"
+	registryMissingParentVersionsPath              = "/addon/941/versions"
+	registryMissingParentArchivePath               = "/archive.zip"
+	registryMissingParentDecoyPath                 = "/mod/402"
+	registryMissingParentDecoyVersionsPath         = "/mod/402/versions"
+	registryMissingParentSentinel                  = "parent-owned Registry missing-parent sentinel"
+	registryMissingParentAddonName                 = "Missing Parent Add-on"
+	registryMissingParentAddonGUID                 = "missing-parent-addon.guid"
+	registryMissingParentParentName                = "Required Parent Mod"
+	registryMissingParentParentGUID                = "parent.guid"
+	registryMissingParentConstraint                = "^1.0.0"
+	registryMissingParentVersionSPTConstraint      = "^4.0.0"
+	registryMissingParentDecoyID                   = 402
+	registryMissingParentDecoyVersionID            = 40201
+	registryMissingParentDecoyGUID                 = "decoy.parent.guid"
+	registryMissingParentDecoyVersion              = "9.9.9"
+	registryMissingParentDecoyVersionSPTConstraint = "^4.0.0"
+	registryMissingParentDecoyArchiveName          = "Required Parent Mod"
 )
 
 func TestHeadlessProductionDesktopRootRegistryBlocksAddonWithoutParent(t *testing.T) {
@@ -177,13 +185,6 @@ func runRegistryMissingParentChild(t *testing.T, root, nonce string) {
 	}
 }
 
-type registryMissingParentRequest struct {
-	Method string
-	Path   string
-	Query  url.Values
-	Status int
-}
-
 func registryMissingParentJourneyChild(t *testing.T, root string) {
 	t.Helper()
 	fixtureRoot := filepath.Join(root, "fixture")
@@ -275,11 +276,15 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 				respond(http.StatusBadRequest, `{"error":"fixture requires production parent include"}`)
 				return
 			}
-			respond(http.StatusOK, fmt.Sprintf(`{"data":[{"id":%d,"name":%q,"slug":"missing-parent-addon","mod_id":%d,"mod":{"id":%d,"guid":"parent.guid","name":%q,"detail_url":%q},"mod_version_constraint":%q,"is_detached":false}],"meta":{"current_page":1,"last_page":1}}`, registryMissingParentAddonID, registryMissingParentAddonName, registryMissingParentParentID, registryMissingParentParentID, registryMissingParentParentName, forgeServer.URL+"/mod/"+fmt.Sprint(registryMissingParentParentID), registryMissingParentConstraint))
+			respond(http.StatusOK, fmt.Sprintf(`{"data":[{"id":%d,"guid":%q,"name":%q,"slug":"missing-parent-addon","mod_id":%d,"mod":{"id":%d,"guid":%q,"name":%q,"detail_url":%q},"mod_version_constraint":%q,"is_detached":false}],"meta":{"current_page":1,"last_page":1}}`, registryMissingParentAddonID, registryMissingParentAddonGUID, registryMissingParentAddonName, registryMissingParentParentID, registryMissingParentParentID, registryMissingParentParentGUID, registryMissingParentParentName, forgeServer.URL+"/mod/"+fmt.Sprint(registryMissingParentParentID), registryMissingParentConstraint))
 		case registryMissingParentAddonPath:
-			respond(http.StatusOK, fmt.Sprintf(`{"data":{"id":%d,"name":%q,"slug":"missing-parent-addon","description":"Production Registry missing-parent journey","mod_id":%d,"mod":{"id":%d,"guid":"parent.guid","name":%q,"detail_url":%q},"mod_version_constraint":%q,"is_detached":false}}`, registryMissingParentAddonID, registryMissingParentAddonName, registryMissingParentParentID, registryMissingParentParentID, registryMissingParentParentName, forgeServer.URL+"/mod/"+fmt.Sprint(registryMissingParentParentID), registryMissingParentConstraint))
+			respond(http.StatusOK, fmt.Sprintf(`{"data":{"id":%d,"guid":%q,"name":%q,"slug":"missing-parent-addon","description":"Production Registry missing-parent journey","mod_id":%d,"mod":{"id":%d,"guid":%q,"name":%q,"detail_url":%q},"mod_version_constraint":%q,"is_detached":false}}`, registryMissingParentAddonID, registryMissingParentAddonGUID, registryMissingParentAddonName, registryMissingParentParentID, registryMissingParentParentID, registryMissingParentParentGUID, registryMissingParentParentName, forgeServer.URL+"/mod/"+fmt.Sprint(registryMissingParentParentID), registryMissingParentConstraint))
 		case registryMissingParentVersionsPath:
-			respond(http.StatusOK, fmt.Sprintf(`{"data":[{"id":%d,"version":"1.0.0","link":%q,"content_length":1,"spt_version_constraint":"%s"}],"meta":{"current_page":1,"last_page":1}}`, registryMissingParentVersionID, forgeServer.URL+registryMissingParentArchivePath, registryMissingParentSPT))
+			respond(http.StatusOK, fmt.Sprintf(`{"data":[{"id":%d,"version":"1.0.0","link":%q,"content_length":1,"spt_version_constraint":"%s"}],"meta":{"current_page":1,"last_page":1}}`, registryMissingParentVersionID, forgeServer.URL+registryMissingParentArchivePath, registryMissingParentVersionSPTConstraint))
+		case registryMissingParentDecoyPath:
+			respond(http.StatusOK, fmt.Sprintf(`{"data":{"id":%d,"guid":%q,"name":%q,"slug":"wrong-parent-identity","description":"Installed decoy with same name and wrong Forge identity"}}`, registryMissingParentDecoyID, registryMissingParentDecoyGUID, registryMissingParentParentName))
+		case registryMissingParentDecoyVersionsPath:
+			respond(http.StatusOK, fmt.Sprintf(`{"data":[{"id":%d,"version":%q,"link":%q,"content_length":1,"spt_version_constraint":%q}],"meta":{"current_page":1,"last_page":1}}`, registryMissingParentDecoyVersionID, registryMissingParentDecoyVersion, forgeServer.URL+registryMissingParentArchivePath, registryMissingParentDecoyVersionSPTConstraint))
 		case registryMissingParentArchivePath:
 			respond(http.StatusForbidden, `{"error":"archive download is not part of this read-only journey"}`)
 		default:
@@ -299,6 +304,76 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 	if err := fixture.App.Library.WaitForInitialLoad(); err != nil {
 		t.Fatalf("wait for real backend startup: %v", err)
 	}
+
+	archivePath := filepath.Join(fixtureRoot, registryMissingParentDecoyArchiveName+".zip")
+	if err := requireHiddenSelectionPathWithin(fixtureRoot, archivePath); err != nil {
+		t.Fatalf("decoy archive path escapes the private fixture: %v", err)
+	}
+	if err := requireFreshHiddenSelectionRoot(archivePath); err != nil {
+		t.Fatalf("decoy archive must not replace an existing fixture file: %v", err)
+	}
+	workspace = fixture.Workspace()
+	if workspace.ActiveLibraryID == nil {
+		t.Fatal("active library disappeared before the bounded fixture archive install")
+	}
+	libraryID := *workspace.ActiveLibraryID
+	if !registryFixtureHasSPTVersion(workspace, libraryID, registryMissingParentSPT) {
+		t.Fatalf("active SPT changed before installing the decoy archive")
+	}
+	archivePath = fixture.WriteArchive(registryMissingParentDecoyArchiveName, "payload.txt")
+	if err := requireHiddenSelectionPathWithin(fixtureRoot, archivePath); err != nil {
+		t.Fatalf("written decoy archive escaped the private fixture: %v", err)
+	}
+	fixture.InstallArchives(archivePath)
+	workspace = fixture.Workspace()
+	if workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != libraryID {
+		t.Fatalf("active library after bounded fixture archive install = %v, want %q", workspace.ActiveLibraryID, libraryID)
+	}
+	decoyMods := workspace.ModsByLibraryID[*workspace.ActiveLibraryID]
+	if len(decoyMods) != 1 {
+		t.Fatalf("installed decoy count = %d; want one real archive-installed mod: %+v", len(decoyMods), decoyMods)
+	}
+	decoy := decoyMods[0]
+	if decoy.Name != registryMissingParentParentName || decoy.Source == nil || *decoy.Source != models.ModSourceLocal || decoy.ForgeID != nil || decoy.ForgeGUID != nil || decoy.ForgeKind != nil || decoy.ForgeVersionID != nil || decoy.Version != nil {
+		t.Fatalf("archive-installed decoy before metadata match = %+v; want same-name local mod without Forge identity", decoy)
+	}
+	if decoy.InstalledPath == nil {
+		t.Fatalf("archive-installed decoy has no real installed path: %+v", decoy)
+	}
+	decoyPayload := filepath.Join(*decoy.InstalledPath, "SPT", "user", "mods", registryMissingParentDecoyArchiveName, "payload.txt")
+	if err := requireHiddenSelectionPathWithin(fixtureRoot, decoyPayload); err != nil {
+		t.Fatalf("decoy payload escaped the private fixture: %v", err)
+	}
+	if payload, err := os.ReadFile(decoyPayload); err != nil || string(payload) != "test archive" {
+		t.Fatalf("real archive-installed decoy payload = %q, %v", payload, err)
+	}
+	if _, err := fixture.App.ForgeMatchInstalledMod(models.ForgeMatchInstalledModInput{
+		LibraryID: libraryID, InstalledModID: decoy.ID,
+		Kind: models.ForgeKindMod, ItemID: registryMissingParentDecoyID, VersionID: registryMissingParentDecoyVersionID,
+	}); err != nil {
+		t.Fatalf("assign the decoy's wrong local Forge identity through the real backend: %v", err)
+	}
+	workspace = fixture.Workspace()
+	if workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != libraryID {
+		t.Fatalf("active library after decoy metadata match = %v, want %q", workspace.ActiveLibraryID, libraryID)
+	}
+	if err := validateRegistryMissingParentDecoyWorkspace(workspace, libraryID, decoy.ID); err != nil {
+		t.Fatalf("read-only live workspace check for installed wrong-identity parent decoy: %v", err)
+	}
+	if err := assertRegistryMissingParentPersistedDecoy(fixtureRoot, libraryRoot, decoy.ID); err != nil {
+		t.Fatalf("read-only persisted identity check before journey snapshot: %v", err)
+	}
+	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
+	seedRequests := registryMissingParentRequests(&requestMu, &requests)
+	if err := assertRegistryMissingParentRequestLedger(seedRequests, map[string]int{
+		registryMissingParentDecoyPath: 1, registryMissingParentDecoyVersionsPath: 1,
+	}); err != nil {
+		t.Fatalf("local Forge metadata ledger for fixture decoy: %v; requests=%+v", err, seedRequests)
+	}
+	requestMu.Lock()
+	requests = nil
+	archiveRequests = 0
+	requestMu.Unlock()
 
 	bus := uiapp.NewEventBus()
 	countedBackend := &registryInstallSubmissionCounter{Backend: uiapp.NewDesktopBackend(fixture.App, bus)}
@@ -321,8 +396,9 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 	}
 	workspaceBefore := registryMissingParentComparableWorkspace(fixture.Workspace())
 	filesBefore := registryMissingParentFilesystemSnapshot(t, map[string]string{
-		"game": fixture.Env.GameRoot, "library": libraryRoot,
-		"config": fixture.ConfigPath, "task state": desktopTaskStateDir,
+		"fixture": fixtureRoot, "game": fixture.Env.GameRoot, "library": libraryRoot,
+		"seed archive": archivePath,
+		"config":       fixture.ConfigPath, "task state": desktopTaskStateDir,
 	})
 
 	if err := tester.Click("Registry"); err != nil {
@@ -334,6 +410,13 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
 		t.Fatalf("drain real Registry search before opening add-on: %v", err)
 	}
+	if err := validateRegistryMissingParentSearchState(registryState); err != nil {
+		t.Fatalf("local Forge response does not identify exactly the expected add-on: %v", err)
+	}
+	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
+	if err := validateRegistryMissingParentResultAccess(tester.AccessAll(), viewport); err != nil {
+		t.Fatalf("exact add-on result is not uniquely visible in Registry results: %v; nodes=%+v", err, tester.AccessAll())
+	}
 	if err := tester.Click(registryMissingParentAddonName); err != nil {
 		t.Fatalf("open missing-parent add-on details: %v; UI=%q", err, tester.Texts())
 	}
@@ -343,21 +426,13 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
 		t.Fatalf("drain Registry detail and version requests: %v", err)
 	}
-	for _, want := range []string{
-		"Parent Mod Requirement",
-		"Required parent is not installed",
-		"Requires: " + registryMissingParentParentName + " (" + registryMissingParentConstraint + ")",
-		"Extends " + registryMissingParentParentName,
-	} {
-		if !tester.HasText(want) {
-			t.Errorf("production Registry detail is missing %q: UI=%q", want, tester.Texts())
-		}
+	if err := validateRegistryMissingParentBackendState(registryState, decoy.ID); err != nil {
+		t.Fatalf("production Registry state does not bind the selected add-on and version IDs to the local Forge response: %v", err)
 	}
-	// The MyGo detail exposes a disabled Install control, not the legacy Wails
-	// parent-resolution dialog. Verify only the current production controls.
-	install, found := tester.AccessByRole(ui.RoleButton, "Install 1.0.0")
-	if !found || !install.Disabled {
-		t.Fatalf("missing-parent add-on Install control = %+v (found=%t); want a visible disabled button", install, found)
+	// MyGo exposes the parent status and disabled install control; this UI does
+	// not expose the legacy Wails parent-resolution dialog.
+	if err := validateRegistryMissingParentDetailAccess(tester.AccessAll(), viewport); err != nil {
+		t.Fatalf("exact missing-parent status and disabled install button are not associated with the selected inspector/version row: %v; nodes=%+v", err, tester.AccessAll())
 	}
 	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
 		t.Fatalf("drain Registry work before checking read-only effects: %v", err)
@@ -377,7 +452,10 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 	if archiveRequestCount != 0 {
 		t.Fatalf("passive missing-parent detail requested %d Forge archives", archiveRequestCount)
 	}
-	if err := assertRegistryMissingParentRequestLedger(requestSnapshot); err != nil {
+	if err := assertRegistryMissingParentRequestLedger(requestSnapshot, map[string]int{
+		"/mods": 1, "/addons": 1,
+		registryMissingParentAddonPath: 1, registryMissingParentVersionsPath: 1,
+	}); err != nil {
 		t.Fatalf("local Forge read-only request ledger: %v; requests=%+v", err, requestSnapshot)
 	}
 	workspaceAfter := registryMissingParentComparableWorkspace(fixture.Workspace())
@@ -385,126 +463,12 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 		t.Fatalf("missing-parent Registry journey changed the backend workspace: before=%+v after=%+v", workspaceBefore, workspaceAfter)
 	}
 	filesAfter := registryMissingParentFilesystemSnapshot(t, map[string]string{
-		"game": fixture.Env.GameRoot, "library": libraryRoot,
-		"config": fixture.ConfigPath, "task state": desktopTaskStateDir,
+		"fixture": fixtureRoot, "game": fixture.Env.GameRoot, "library": libraryRoot,
+		"seed archive": archivePath,
+		"config":       fixture.ConfigPath, "task state": desktopTaskStateDir,
 	})
 	if !reflect.DeepEqual(filesBefore, filesAfter) {
 		t.Fatalf("missing-parent Registry journey changed library, install, deployment, config, or task-state files: before=%v after=%v", filesBefore, filesAfter)
 	}
 	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
-}
-
-func registryMissingParentRequests(mu *sync.Mutex, requests *[]registryMissingParentRequest) []registryMissingParentRequest {
-	mu.Lock()
-	defer mu.Unlock()
-	return append([]registryMissingParentRequest(nil), (*requests)...)
-}
-
-func assertRegistryMissingParentRequestLedger(requests []registryMissingParentRequest) error {
-	seen := make(map[string]bool)
-	for _, request := range requests {
-		if request.Method != http.MethodGet {
-			return fmt.Errorf("unexpected Forge method %q for %s", request.Method, request.Path)
-		}
-		if request.Status != http.StatusOK {
-			return fmt.Errorf("Forge request %s %s returned %d", request.Method, request.Path, request.Status)
-		}
-		seen[request.Path] = true
-		switch request.Path {
-		case "/mods":
-			if request.Query.Get("filter[spt_version]") != registryMissingParentSPT || request.Query.Has("query") {
-				return fmt.Errorf("mods request query=%v, want empty-query browse for SPT %s", request.Query, registryMissingParentSPT)
-			}
-		case "/addons":
-			if request.Query.Get("include") != "mod" || request.Query.Has("query") {
-				return fmt.Errorf("addons request query=%v, want parent include and empty-query browse", request.Query)
-			}
-		case registryMissingParentAddonPath:
-			if request.Query.Get("include") != "mod" {
-				return fmt.Errorf("add-on detail query=%v, want parent include", request.Query)
-			}
-		case registryMissingParentVersionsPath:
-			if request.Query.Get("filter[spt_version]") != registryMissingParentSPT || request.Query.Get("include") != "dependencies" {
-				return fmt.Errorf("add-on versions query=%v, want SPT filter and dependency include", request.Query)
-			}
-		default:
-			return fmt.Errorf("unexpected passive Forge request %s %s", request.Method, request.Path)
-		}
-	}
-	for _, path := range []string{"/mods", "/addons", registryMissingParentAddonPath, registryMissingParentVersionsPath} {
-		if !seen[path] {
-			return fmt.Errorf("missing real Forge request GET %s", path)
-		}
-	}
-	return nil
-}
-
-func registryMissingParentComparableWorkspace(workspace *models.LibraryWorkspace) *models.LibraryWorkspace {
-	if workspace == nil {
-		return nil
-	}
-	copy := *workspace
-	// Workspace() increments this read-generated counter on every capture; all
-	// durable and user-visible fields remain in the exact comparison.
-	copy.WorkspaceRevision = 0
-	return &copy
-}
-
-func registryMissingParentFilesystemSnapshot(t *testing.T, roots map[string]string) map[string]string {
-	t.Helper()
-	snapshot := make(map[string]string)
-	for label, root := range roots {
-		if _, err := os.Lstat(root); os.IsNotExist(err) {
-			snapshot[label] = "absent"
-			continue
-		} else if err != nil {
-			t.Fatalf("inspect %s snapshot root %q: %v", label, root, err)
-		}
-		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return walkErr
-			}
-			info, err := os.Lstat(path)
-			if err != nil {
-				return err
-			}
-			rel, err := filepath.Rel(root, path)
-			if err != nil {
-				return err
-			}
-			value := info.Mode().String()
-			switch {
-			case info.Mode()&os.ModeSymlink != 0:
-				target, err := os.Readlink(path)
-				if err != nil {
-					return err
-				}
-				value += ":" + target
-			case info.Mode().IsRegular():
-				contents, err := os.ReadFile(path)
-				if err != nil {
-					return err
-				}
-				value += fmt.Sprintf(":%d:%x", info.Size(), sha256.Sum256(contents))
-			case !info.IsDir():
-				value += fmt.Sprintf(":%d", info.Size())
-			}
-			snapshot[label+":"+rel] = value
-			return nil
-		})
-		if err != nil {
-			t.Fatalf("walk %s snapshot root %q: %v", label, root, err)
-		}
-	}
-	return snapshot
-}
-
-func assertRegistryMissingParentSentinel(t *testing.T, root string) {
-	t.Helper()
-	path := filepath.Join(root, "parent-sentinel.txt")
-	info, statErr := os.Lstat(path)
-	contents, readErr := os.ReadFile(path)
-	if statErr != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || readErr != nil || string(contents) != registryMissingParentSentinel {
-		t.Errorf("parent sentinel after bounded Registry child = mode %v, bytes %q, stat %v, read %v; want unchanged regular-file bytes", info, contents, statErr, readErr)
-	}
 }
