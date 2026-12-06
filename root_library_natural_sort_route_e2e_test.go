@@ -208,12 +208,18 @@ func librarySortRouteJourneyChild(t *testing.T, root string) {
 	}
 	for _, size := range []struct{ width, height int }{{350, 800}, {1664, 1105}} {
 		tester.SetSize(size.width, size.height)
-		assertLibraryResponsiveToolbarSettled(t, tester, size.width, size.height, size.width != 350)
+		selectedBeforeClick := "List view"
+		if size.width == 350 {
+			selectedBeforeClick = "Grid view"
+		}
+		assertLibraryResponsiveToolbarSettled(t, tester, size.width, size.height, selectedBeforeClick)
 		if err := tester.Click("List view"); err != nil {
 			t.Fatalf("select production Library List view at %dx%d: %v; UI=%q", size.width, size.height, err, tester.Texts())
 		}
 		assertLibraryResponsiveListSettled(t, tester, size.width, size.height, responsiveMods)
 	}
+	tester.SetSize(1200, 800)
+	assertLibraryResponsiveListSettled(t, tester, 1200, 800, responsiveMods)
 	selectLibraryNaturalSort(t, tester, "Name (A–Z)")
 	assertLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortTwo], modSortTwo}, {ids[modSortTen], modSortTen}, {ids[modSortOther], modSortOther}})
 

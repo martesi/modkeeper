@@ -87,7 +87,7 @@ tasks:
   test:headless-library-sort-route-e2e:
     desc: Runs production-root Library responsive geometry and natural-sort route journeys
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention|TestLibraryResponsiveGeometryPredicates)$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention|TestLibraryResponsiveGeometryPredicates|TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames)$'
 
   test:headless-registry-warning-cancel-e2e:
     desc: Runs the production-root Registry incompatible-version warning-cancel journey

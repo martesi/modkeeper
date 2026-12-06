@@ -5,6 +5,8 @@ package main
 import (
 	"fmt"
 	"math"
+	"reflect"
+	"sort"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -18,19 +20,22 @@ type libraryResponsiveMod struct {
 	ID, Name, Type string
 }
 
-func assertLibraryResponsiveToolbarSettled(t *testing.T, tester *ui.Tester, width, height int, wantListChecked bool) {
+func assertLibraryResponsiveToolbarSettled(t *testing.T, tester *ui.Tester, width, height int, wantSelectedView string) {
 	t.Helper()
 	viewport := ui.Rect{W: float32(width), H: float32(height)}
+	stability := responsiveGeometryStability{}
 	var lastErr error
 	for frame := 0; frame < 10; frame++ {
 		tester.Frame()
 		toolbar, found := tester.Find("library.toolbar.panel")
 		if !found {
 			lastErr = fmt.Errorf("actual Library toolbar panel geometry is not available")
+			stability.Observe(false, responsiveGeometrySnapshot{})
 			continue
 		}
-		lastErr = validateLibraryResponsiveToolbar(tester.AccessAll(), toolbar, viewport, wantListChecked)
-		if lastErr == nil {
+		nodes := tester.AccessAll()
+		lastErr = validateLibraryResponsiveToolbar(nodes, toolbar, viewport, wantSelectedView)
+		if stability.Observe(lastErr == nil, makeResponsiveGeometrySnapshot(nodes, toolbar, viewport)) {
 			return
 		}
 	}
@@ -40,33 +45,39 @@ func assertLibraryResponsiveToolbarSettled(t *testing.T, tester *ui.Tester, widt
 func assertLibraryResponsiveListSettled(t *testing.T, tester *ui.Tester, width, height int, mods []libraryResponsiveMod) {
 	t.Helper()
 	viewport := ui.Rect{W: float32(width), H: float32(height)}
+	stability := responsiveGeometryStability{}
 	var lastErr error
 	for frame := 0; frame < 10; frame++ {
 		tester.Frame()
 		toolbar, found := tester.Find("library.toolbar.panel")
 		if !found {
 			lastErr = fmt.Errorf("actual Library toolbar panel geometry is not available")
+			stability.Observe(false, responsiveGeometrySnapshot{})
 			continue
 		}
 		nodes := tester.AccessAll()
-		lastErr = validateLibraryResponsiveToolbar(nodes, toolbar, viewport, true)
+		lastErr = validateLibraryResponsiveToolbar(nodes, toolbar, viewport, "List view")
 		if lastErr == nil {
 			lastErr = validateLibraryResponsiveList(nodes, mods, viewport)
 		}
-		if lastErr == nil {
+		if stability.Observe(lastErr == nil, makeResponsiveGeometrySnapshot(nodes, toolbar, viewport)) {
 			return
 		}
 	}
 	t.Fatalf("%dx%d production-root List geometry did not settle: %v; UI=%q nodes=%+v", width, height, lastErr, tester.Texts(), tester.AccessAll())
 }
 
-func validateLibraryResponsiveToolbar(nodes []ui.AccessInfo, toolbar, viewport ui.Rect, wantListChecked bool) error {
+func validateLibraryResponsiveToolbar(nodes []ui.AccessInfo, toolbar, viewport ui.Rect, wantSelectedView string) error {
+	if wantSelectedView != "List view" && wantSelectedView != "Grid view" && wantSelectedView != "Icons view" {
+		return fmt.Errorf("unknown expected selected Library view %q", wantSelectedView)
+	}
 	if !settingsInstallValidAccessRect(toolbar) || !settingsInstallValidAccessRect(viewport) {
 		return fmt.Errorf("toolbar or viewport has invalid positive DIP bounds: toolbar=%+v viewport=%+v", toolbar, viewport)
 	}
 	if !rectInsideTolerance(toolbar, viewport, 1) {
 		return fmt.Errorf("actual Library toolbar is outside viewport: toolbar=%+v viewport=%+v", toolbar, viewport)
 	}
+	selectedCount := 0
 	for _, label := range []string{"List view", "Grid view", "Icons view"} {
 		button, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleButton, label)
 		if err != nil {
@@ -78,12 +89,100 @@ func validateLibraryResponsiveToolbar(nodes []ui.AccessInfo, toolbar, viewport u
 		if !rectInsideTolerance(button.Bounds, toolbar, 1) || !rectInsideTolerance(button.Bounds, viewport, 1) {
 			return fmt.Errorf("view button %q is not inside actual toolbar and viewport within 1 DIP: button=%+v toolbar=%+v viewport=%+v", label, button.Bounds, toolbar, viewport)
 		}
-		wantChecked := label == "List view" && wantListChecked
+		if button.Checked {
+			selectedCount++
+		}
+		wantChecked := label == wantSelectedView
 		if button.Checked != wantChecked || button.Mixed {
 			return fmt.Errorf("view button %q checked/mixed=%t/%t, want %t/false: %+v", label, button.Checked, button.Mixed, wantChecked, button)
 		}
 	}
+	if selectedCount != 1 {
+		return fmt.Errorf("selected Library view count=%d, want exactly one (%q)", selectedCount, wantSelectedView)
+	}
 	return nil
+}
+
+type responsiveGeometryObservation struct {
+	Role                ui.Role
+	Name                string
+	Bounds              ui.Rect
+	Checked, Mixed      bool
+	Disabled, Offscreen bool
+}
+
+type responsiveGeometrySnapshot struct {
+	Viewport ui.Rect
+	Toolbar  ui.Rect
+	Nodes    []responsiveGeometryObservation
+}
+
+type responsiveGeometryStability struct {
+	previous    *responsiveGeometrySnapshot
+	consecutive int
+}
+
+func (s *responsiveGeometryStability) Observe(valid bool, snapshot responsiveGeometrySnapshot) bool {
+	if !valid {
+		s.previous = nil
+		s.consecutive = 0
+		return false
+	}
+	if s.previous != nil && reflect.DeepEqual(*s.previous, snapshot) {
+		s.consecutive++
+	} else {
+		copy := snapshot
+		copy.Nodes = append([]responsiveGeometryObservation(nil), snapshot.Nodes...)
+		s.previous = &copy
+		s.consecutive = 1
+	}
+	return s.consecutive >= 2
+}
+
+func makeResponsiveGeometrySnapshot(nodes []ui.AccessInfo, toolbar, viewport ui.Rect) responsiveGeometrySnapshot {
+	snapshot := responsiveGeometrySnapshot{
+		Viewport: viewport,
+		Toolbar:  toolbar,
+		Nodes:    make([]responsiveGeometryObservation, 0, len(nodes)),
+	}
+	for _, node := range nodes {
+		snapshot.Nodes = append(snapshot.Nodes, responsiveGeometryObservation{
+			Role: node.Role, Name: node.Name, Bounds: node.Bounds,
+			Checked: node.Checked, Mixed: node.Mixed, Disabled: node.Disabled, Offscreen: node.Offscreen,
+		})
+	}
+	sort.Slice(snapshot.Nodes, func(i, j int) bool {
+		a, b := snapshot.Nodes[i], snapshot.Nodes[j]
+		if fmt.Sprint(a.Role) != fmt.Sprint(b.Role) {
+			return fmt.Sprint(a.Role) < fmt.Sprint(b.Role)
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		if a.Bounds.X != b.Bounds.X {
+			return a.Bounds.X < b.Bounds.X
+		}
+		if a.Bounds.Y != b.Bounds.Y {
+			return a.Bounds.Y < b.Bounds.Y
+		}
+		if a.Bounds.W != b.Bounds.W {
+			return a.Bounds.W < b.Bounds.W
+		}
+		if a.Bounds.H != b.Bounds.H {
+			return a.Bounds.H < b.Bounds.H
+		}
+		if a.Checked != b.Checked {
+			return !a.Checked
+		}
+		if a.Mixed != b.Mixed {
+			return !a.Mixed
+		}
+		if a.Disabled != b.Disabled {
+			return !a.Disabled
+		}
+		return !a.Offscreen && b.Offscreen
+	})
+	return snapshot
 }
 
 func validateLibraryResponsiveList(nodes []ui.AccessInfo, mods []libraryResponsiveMod, viewport ui.Rect) error {
@@ -209,16 +308,38 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 	toolbar := ui.Rect{X: 64, Y: 60, W: 270, H: 56}
 	viewButtons := []ui.AccessInfo{
 		{Role: ui.RoleButton, Name: "List view", Bounds: ui.Rect{X: 230, Y: 72, W: 30, H: 32}},
-		{Role: ui.RoleButton, Name: "Grid view", Bounds: ui.Rect{X: 264, Y: 72, W: 30, H: 32}},
+		{Role: ui.RoleButton, Name: "Grid view", Bounds: ui.Rect{X: 264, Y: 72, W: 30, H: 32}, Checked: true},
 		{Role: ui.RoleButton, Name: "Icons view", Bounds: ui.Rect{X: 298, Y: 72, W: 30, H: 32}},
 	}
-	if err := validateLibraryResponsiveToolbar(viewButtons, toolbar, viewport, false); err != nil {
-		t.Fatalf("valid unchecked List toolbar predicate rejected: %v", err)
+	if err := validateLibraryResponsiveToolbar(viewButtons, toolbar, viewport, "Grid view"); err != nil {
+		t.Fatalf("valid initial Grid selection rejected: %v", err)
 	}
-	checkedButtons := append([]ui.AccessInfo(nil), viewButtons...)
-	checkedButtons[0].Checked = true
-	if err := validateLibraryResponsiveToolbar(checkedButtons, toolbar, viewport, true); err != nil {
-		t.Fatalf("valid checked List toolbar predicate rejected: %v", err)
+	listSelectedButtons := append([]ui.AccessInfo(nil), viewButtons...)
+	listSelectedButtons[0].Checked = true
+	listSelectedButtons[1].Checked = false
+	if err := validateLibraryResponsiveToolbar(listSelectedButtons, toolbar, viewport, "List view"); err != nil {
+		t.Fatalf("valid List selection after click rejected: %v", err)
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func([]ui.AccessInfo) []ui.AccessInfo
+	}{
+		{name: "no view selected", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[1].Checked = false
+			return nodes
+		}},
+		{name: "multiple views selected", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[0].Checked = true
+			return nodes
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes := append([]ui.AccessInfo(nil), viewButtons...)
+			nodes = tc.mutate(nodes)
+			if err := validateLibraryResponsiveToolbar(nodes, toolbar, viewport, "Grid view"); err == nil {
+				t.Fatal("invalid selected-view evidence passed validation")
+			}
+		})
 	}
 
 	mods := []libraryResponsiveMod{{ID: "geometry-id", Name: "geometry-name", Type: "server"}}
@@ -251,7 +372,7 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			nodes := append([]ui.AccessInfo(nil), viewButtons...)
 			nodes = tc.mutate(nodes)
-			if err := validateLibraryResponsiveToolbar(nodes, toolbar, viewport, false); err == nil {
+			if err := validateLibraryResponsiveToolbar(nodes, toolbar, viewport, "Grid view"); err == nil {
 				t.Fatal("invalid responsive toolbar evidence passed validation")
 			}
 		})
@@ -293,5 +414,41 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 				t.Fatal("invalid responsive row/header/cell evidence passed validation")
 			}
 		})
+	}
+}
+
+func TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames(t *testing.T) {
+	snapshot := responsiveGeometrySnapshot{
+		Viewport: ui.Rect{W: 350, H: 800},
+		Toolbar:  ui.Rect{X: 64, Y: 60, W: 270, H: 56},
+		Nodes: []responsiveGeometryObservation{
+			{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 500}},
+			{Role: ui.RoleGroup, Name: "mod.fixture-id", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 48}},
+			{Role: ui.RoleButton, Name: "List view", Bounds: ui.Rect{X: 230, Y: 72, W: 30, H: 32}, Checked: true},
+		},
+	}
+	var stability responsiveGeometryStability
+	if stability.Observe(true, snapshot) {
+		t.Fatal("one valid frame passed the consecutive-frame requirement")
+	}
+	if !stability.Observe(true, snapshot) {
+		t.Fatal("two consecutive matching valid frames did not settle")
+	}
+
+	changed := snapshot
+	changed.Nodes = append([]responsiveGeometryObservation(nil), snapshot.Nodes...)
+	changed.Nodes[1].Bounds.Y++
+	if stability.Observe(true, changed) {
+		t.Fatal("changed row geometry did not reset stable-frame count")
+	}
+	if !stability.Observe(true, changed) {
+		t.Fatal("matching frames after row geometry change did not settle")
+	}
+
+	if stability.Observe(false, changed) {
+		t.Fatal("invalid geometry passed the stable-frame requirement")
+	}
+	if stability.Observe(true, changed) {
+		t.Fatal("valid frame immediately after invalid evidence did not restart stability")
 	}
 }
