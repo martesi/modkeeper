@@ -4,18 +4,141 @@ package main
 
 import (
 	"archive/zip"
+	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
 	"github.com/martes/modkeeper/backend/models"
 )
 
-func verifyActivationSelectionArtifacts(t *testing.T, root string) {
+const activationSelectionResultVersion = 1
+
+type activationSelectionChildResult struct {
+	Version         int    `json:"version"`
+	Nonce           string `json:"nonce"`
+	AlphaLibraryID  string `json:"alphaLibraryId"`
+	BetaLibraryID   string `json:"betaLibraryId"`
+	AlphaModID      string `json:"alphaModId"`
+	BetaModID       string `json:"betaModId"`
+	AlphaModEnabled bool   `json:"alphaModEnabled"`
+	BetaModEnabled  bool   `json:"betaModEnabled"`
+}
+
+func writeActivationSelectionChildResult(root string, result activationSelectionChildResult) error {
+	if err := validateActivationSelectionChildResult(result, result.Nonce); err != nil {
+		return fmt.Errorf("validate child result before write: %w", err)
+	}
+	path := filepath.Join(root, activationSelectionResultFile)
+	if err := requireHiddenSelectionPathWithin(root, path); err != nil {
+		return fmt.Errorf("child result path containment: %w", err)
+	}
+	if err := requireFreshHiddenSelectionRoot(path); err != nil {
+		return fmt.Errorf("child result path must be fresh: %w", err)
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		return fmt.Errorf("encode child result: %w", err)
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return fmt.Errorf("create child result: %w", err)
+	}
+	if err := file.Chmod(0600); err != nil {
+		closeErr := file.Close()
+		if closeErr != nil {
+			return fmt.Errorf("set child result permissions: %v; close: %w", err, closeErr)
+		}
+		return fmt.Errorf("set child result permissions: %w", err)
+	}
+	_, writeErr := file.Write(append(data, '\n'))
+	if writeErr == nil {
+		writeErr = file.Sync()
+	}
+	closeErr := file.Close()
+	if writeErr != nil {
+		return fmt.Errorf("write child result: %w", writeErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close child result: %w", closeErr)
+	}
+	return nil
+}
+
+func validateActivationSelectionChildResult(result activationSelectionChildResult, expectedNonce string) error {
+	if result.Version != activationSelectionResultVersion {
+		return fmt.Errorf("result version %d; want %d", result.Version, activationSelectionResultVersion)
+	}
+	if expectedNonce == "" || result.Nonce != expectedNonce {
+		return fmt.Errorf("result nonce does not match parent nonce")
+	}
+	for label, id := range map[string]string{
+		"Alpha library": result.AlphaLibraryID, "Beta library": result.BetaLibraryID,
+		"Alpha mod": result.AlphaModID, "Beta mod": result.BetaModID,
+	} {
+		if !activationSelectionSafeID(id) {
+			return fmt.Errorf("%s ID %q is not a safe path component", label, id)
+		}
+	}
+	if result.AlphaLibraryID == result.BetaLibraryID || result.AlphaModID == result.BetaModID {
+		return fmt.Errorf("Alpha and Beta library or mod IDs are not distinct")
+	}
+	if !result.AlphaModEnabled || !result.BetaModEnabled {
+		return fmt.Errorf("captured archive-installed mod states are not both enabled")
+	}
+	return nil
+}
+
+func activationSelectionSafeID(id string) bool {
+	return id != "" && id != "." && id != ".." && filepath.Clean(id) == id && filepath.Base(id) == id && !strings.ContainsAny(id, `/\\:`)
+}
+
+func readActivationSelectionChildResult(t *testing.T, root, nonce string) activationSelectionChildResult {
+	t.Helper()
+	path := filepath.Join(root, activationSelectionResultFile)
+	if err := requireHiddenSelectionPathWithin(root, path); err != nil {
+		t.Fatalf("parent result path containment: %v", err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm() != 0600 {
+		t.Fatalf("child result must be a regular mode-0600 file: mode=%v err=%v", info, err)
+	}
+	if info.Size() <= 0 || info.Size() > 4096 {
+		t.Fatalf("child result size=%d; want 1..4096 bytes", info.Size())
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("open child result: %v", err)
+	}
+	contents, readErr := io.ReadAll(io.LimitReader(file, 4097))
+	closeErr := file.Close()
+	if readErr != nil || closeErr != nil || len(contents) == 0 || len(contents) > 4096 {
+		t.Fatalf("read bounded child result (%d bytes): read=%v close=%v", len(contents), readErr, closeErr)
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(contents)))
+	decoder.DisallowUnknownFields()
+	var result activationSelectionChildResult
+	if err := decoder.Decode(&result); err != nil {
+		t.Fatalf("decode child result: %v", err)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		t.Fatalf("child result has trailing JSON or unreadable suffix: %v", err)
+	}
+	if err := validateActivationSelectionChildResult(result, nonce); err != nil {
+		t.Fatalf("child result integrity: %v", err)
+	}
+	return result
+}
+
+func verifyActivationSelectionArtifacts(t *testing.T, root, nonce string) {
 	t.Helper()
 	fixtureRoot := filepath.Join(root, "fixture")
+	result := readActivationSelectionChildResult(t, root, nonce)
 	paths := activationSelectionFixturePaths(fixtureRoot)
 	if err := validateHiddenSelectionPaths(fixtureRoot, paths); err != nil {
 		t.Fatalf("parent read-only artifact path safety: %v", err)
@@ -32,8 +155,8 @@ func verifyActivationSelectionArtifacts(t *testing.T, root string) {
 			t.Fatalf("parent read-only %s recovery roots: %v", label, err)
 		}
 	}
-	alpha := readActivationSelectionManifest(t, fixtureRoot, alphaRoot, "Alpha", activationSelectionAlphaName)
-	beta := readActivationSelectionManifest(t, fixtureRoot, betaRoot, "Beta", activationSelectionBetaName)
+	alpha := readActivationSelectionManifest(t, fixtureRoot, alphaRoot, "Alpha", activationSelectionAlphaName, result.AlphaLibraryID, result.AlphaModID, result.AlphaModEnabled)
+	beta := readActivationSelectionManifest(t, fixtureRoot, betaRoot, "Beta", activationSelectionBetaName, result.BetaLibraryID, result.BetaModID, result.BetaModEnabled)
 	if alpha.ID == beta.ID || alpha.ModID == beta.ModID {
 		t.Fatalf("persisted libraries/mods are not disjoint: Alpha=%+v Beta=%+v", alpha, beta)
 	}
@@ -49,7 +172,7 @@ type activationSelectionManifest struct {
 	ModID string                `toml:"-"`
 }
 
-func readActivationSelectionManifest(t *testing.T, fixtureRoot, root, wantName, wantModName string) activationSelectionManifest {
+func readActivationSelectionManifest(t *testing.T, fixtureRoot, root, wantName, wantModName, wantLibraryID, wantModID string, wantEnabled bool) activationSelectionManifest {
 	t.Helper()
 	path := filepath.Join(root, "manifest.toml")
 	info, err := os.Lstat(path)
@@ -60,12 +183,12 @@ func readActivationSelectionManifest(t *testing.T, fixtureRoot, root, wantName, 
 	if _, err := toml.DecodeFile(path, &manifest); err != nil {
 		t.Fatalf("decode persisted %s manifest: %v", wantName, err)
 	}
-	if manifest.ID == "" || manifest.Name != wantName || len(manifest.Mods) != 1 {
-		t.Fatalf("persisted %s manifest identity/name/mod count=%q/%q/%d; want exact library and one mod", wantName, manifest.ID, manifest.Name, len(manifest.Mods))
+	if manifest.ID != wantLibraryID || manifest.Name != wantName || len(manifest.Mods) != 1 {
+		t.Fatalf("persisted %s manifest identity/name/mod count=%q/%q/%d; want child ID %q, exact name, and one mod", wantName, manifest.ID, manifest.Name, len(manifest.Mods), wantLibraryID)
 	}
 	for id, mod := range manifest.Mods {
-		if id == "" || mod.ID != id || mod.Name != wantModName || !mod.Enabled {
-			t.Fatalf("persisted %s mod key/entry=%q/%+v; want exact enabled %s", wantName, id, mod, wantModName)
+		if id != wantModID || mod.ID != id || mod.Name != wantModName || mod.Enabled != wantEnabled {
+			t.Fatalf("persisted %s mod key/entry=%q/%+v; want child mod ID %q, name %q, enabled=%t", wantName, id, mod, wantModID, wantModName, wantEnabled)
 		}
 		manifest.ModID = id
 		payload := filepath.Join(root, "mods", id, "SPT", "user", "mods", wantModName, "payload.txt")

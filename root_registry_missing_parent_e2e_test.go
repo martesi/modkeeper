@@ -55,17 +55,7 @@ const (
 func TestHeadlessProductionDesktopRootRegistryBlocksAddonWithoutParent(t *testing.T) {
 	root := os.Getenv(registryMissingParentRootEnv)
 	if root == "" {
-		parent, err := canonicalRegistryMissingParentTempParent(t.TempDir())
-		if err != nil {
-			t.Fatalf("validate canonical Registry missing-parent temporary parent: %v", err)
-		}
-		root, err = os.MkdirTemp(parent, "registry-missing-parent-")
-		if err != nil {
-			t.Fatalf("create private Registry missing-parent root: %v", err)
-		}
-		if err := validateRegistryMissingParentRoot(root); err != nil {
-			t.Fatal(err)
-		}
+		root = newPrivateE2ERoot(t, "registry-missing-parent-")
 		fixtureRoot := filepath.Join(root, "fixture")
 		if err := preflightHiddenSelectionFixture(root, fixtureRoot); err != nil {
 			t.Fatalf("fresh Registry fixture path/symlink preflight before setup: %v", err)

@@ -26,6 +26,22 @@ type registryMissingParentRequest struct {
 	Status int
 }
 
+func newPrivateE2ERoot(t testing.TB, prefix string) string {
+	t.Helper()
+	parent, err := canonicalRegistryMissingParentTempParent(t.TempDir())
+	if err != nil {
+		t.Fatalf("validate canonical temporary parent for %q: %v", prefix, err)
+	}
+	root, err := os.MkdirTemp(parent, prefix)
+	if err != nil {
+		t.Fatalf("create private test root for %q: %v", prefix, err)
+	}
+	if err := validateRegistryMissingParentRoot(root); err != nil {
+		t.Fatalf("validate private test root for %q: %v", prefix, err)
+	}
+	return root
+}
+
 func canonicalRegistryMissingParentTempParent(path string) (string, error) {
 	// This is only used for a test-owned temporary directory, before child setup.
 	// The fixture assumes no concurrent untrusted writer during validation/use.

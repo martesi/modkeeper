@@ -23,6 +23,7 @@ import (
 const (
 	activationSelectionRootEnv     = "MODKEEPER_E2E_LIBRARY_ACTIVATION_SELECTION_ROOT"
 	activationSelectionNonceEnv    = "MODKEEPER_E2E_LIBRARY_ACTIVATION_SELECTION_NONCE"
+	activationSelectionResultFile  = "library-activation-selection-result.json"
 	activationSelectionSentinel    = "parent-owned library activation selection sentinel"
 	activationSelectionAlphaName   = "activation-selection-alpha-mod"
 	activationSelectionBetaName    = "activation-selection-beta-mod"
@@ -34,7 +35,7 @@ const (
 func TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation(t *testing.T) {
 	root := os.Getenv(activationSelectionRootEnv)
 	if root == "" {
-		root = t.TempDir()
+		root = newPrivateE2ERoot(t, "library-activation-selection-")
 		if err := preflightActivationSelectionParent(root); err != nil {
 			t.Fatalf("fresh private activation fixture preflight: %v", err)
 		}
@@ -54,13 +55,13 @@ func TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation(t *testing.
 			t.Fatalf("create isolated child environment: %v", err)
 		}
 		runActivationSelectionChild(t, root, nonce)
-		verifyActivationSelectionArtifacts(t, root)
+		verifyActivationSelectionArtifacts(t, root, nonce)
 		return
 	}
 	if err := validateActivationSelectionSandbox(root, os.Getenv(activationSelectionNonceEnv)); err != nil {
 		t.Fatal(err)
 	}
-	activationSelectionJourneyChild(t, root)
+	activationSelectionJourneyChild(t, root, os.Getenv(activationSelectionNonceEnv))
 }
 
 func runActivationSelectionChild(t *testing.T, root, nonce string) {
@@ -110,7 +111,7 @@ func activationSelectionEnvironment(root string) []string {
 	}
 }
 
-func activationSelectionJourneyChild(t *testing.T, root string) {
+func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	t.Helper()
 	fixtureRoot := filepath.Join(root, "fixture")
 	betaGameRoot := filepath.Join(fixtureRoot, "game-beta")
@@ -234,6 +235,15 @@ func activationSelectionJourneyChild(t *testing.T, root string) {
 	}
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("read-only activation journey admitted backend tasks: %+v", attempts)
+	}
+	result := activationSelectionChildResult{
+		Version: activationSelectionResultVersion, Nonce: nonce,
+		AlphaLibraryID: alphaID, BetaLibraryID: betaID,
+		AlphaModID: alphaModID, BetaModID: betaModID,
+		AlphaModEnabled: baseline[alphaModID].IsEnabled, BetaModEnabled: baseline[betaModID].IsEnabled,
+	}
+	if err := writeActivationSelectionChildResult(root, result); err != nil {
+		t.Fatalf("write fixed child result after activation assertions: %v", err)
 	}
 }
 

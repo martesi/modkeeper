@@ -66,9 +66,8 @@ func (b *activationSelectionBackend) bulkCallCount() int {
 }
 
 func preflightActivationSelectionParent(root string) error {
-	info, err := os.Lstat(root)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 != 0 {
-		return fmt.Errorf("sandbox root must be a private real directory at %q: %v", root, err)
+	if err := validateRegistryMissingParentRoot(root); err != nil {
+		return fmt.Errorf("activation sandbox root validation: %w", err)
 	}
 	paths := make(map[string]string, len(activationSelectionFixturePaths(filepath.Join(root, "fixture")))+12)
 	for label, path := range activationSelectionFixturePaths(filepath.Join(root, "fixture")) {
@@ -77,6 +76,7 @@ func preflightActivationSelectionParent(root string) error {
 	paths["task state"] = filepath.Join(root, "task-state")
 	paths["nonce marker"] = filepath.Join(root, ".library-activation-selection-sandbox")
 	paths["parent sentinel"] = filepath.Join(root, "parent-sentinel.txt")
+	paths["child result"] = filepath.Join(root, activationSelectionResultFile)
 	for label, path := range activationSelectionEnvironmentPaths(root) {
 		paths[label] = path
 	}
@@ -110,12 +110,8 @@ func createActivationSelectionEnvironment(root string) error {
 }
 
 func validateActivationSelectionSandbox(root, nonce string) error {
-	if !filepath.IsAbs(root) {
-		return fmt.Errorf("sandbox root must be absolute, got %q", root)
-	}
-	info, err := os.Lstat(root)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 != 0 {
-		return fmt.Errorf("sandbox root must be a private real directory at %q: %v", root, err)
+	if err := validateRegistryMissingParentRoot(root); err != nil {
+		return fmt.Errorf("activation child sandbox root validation: %w", err)
 	}
 	workingDirectory, err := os.Getwd()
 	if err != nil || workingDirectory != root {
@@ -146,6 +142,20 @@ func validateActivationSelectionSandbox(root, nonce string) error {
 		if statErr != nil || !pathInfo.IsDir() || pathInfo.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("%s must be an isolated real directory at %q: %v", label, path, statErr)
 		}
+	}
+	taskStatePath := filepath.Join(root, "task-state")
+	if err := requireHiddenSelectionPathWithin(root, taskStatePath); err != nil {
+		return fmt.Errorf("task state path containment: %w", err)
+	}
+	if err := requireFreshHiddenSelectionRoot(taskStatePath); err != nil {
+		return fmt.Errorf("task state path must be fresh before the journey: %w", err)
+	}
+	resultPath := filepath.Join(root, activationSelectionResultFile)
+	if err := requireHiddenSelectionPathWithin(root, resultPath); err != nil {
+		return fmt.Errorf("child result path containment: %w", err)
+	}
+	if err := requireFreshHiddenSelectionRoot(resultPath); err != nil {
+		return fmt.Errorf("child result path must remain fresh before the journey: %w", err)
 	}
 	if err := preflightActivationSelectionFixture(root, filepath.Join(root, "fixture")); err != nil {
 		return fmt.Errorf("fresh fixture preflight: %w", err)
