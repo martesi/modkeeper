@@ -3,12 +3,10 @@
 package main
 
 import (
-	"archive/zip"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -30,15 +27,19 @@ const (
 	hiddenBulkRootEnv  = "MODKEEPER_E2E_LIBRARY_HIDDEN_BULK_ROOT"
 	hiddenBulkNonceEnv = "MODKEEPER_E2E_LIBRARY_HIDDEN_BULK_NONCE"
 	hiddenBulkSentinel = "parent-owned hidden bulk-disable sentinel"
-	hiddenBulkAlpha    = "hidden-bulk-alpha"
-	hiddenBulkBeta     = "hidden-bulk-beta"
-	hiddenBulkGamma    = "hidden-bulk-gamma"
+	hiddenBulkAlpha    = "select-visible-alpha"
+	hiddenBulkBeta     = "hidden-only-beta"
+	hiddenBulkGamma    = "select-visible-gamma"
+	hiddenBulkQuery    = "select-visible"
 )
 
 func TestHeadlessProductionDesktopLibraryDisablesHiddenSelectedMods(t *testing.T) {
 	root := os.Getenv(hiddenBulkRootEnv)
 	if root == "" {
-		root = t.TempDir()
+		root = newPrivateE2ERoot(t, "library-hidden-bulk-")
+		if err := preflightHiddenBulkParent(root); err != nil {
+			t.Fatalf("parent-owned private fixture preflight before writes: %v", err)
+		}
 		proof := make([]byte, 16)
 		if _, err := rand.Read(proof); err != nil {
 			t.Fatal(err)
@@ -51,6 +52,9 @@ func TestHeadlessProductionDesktopLibraryDisablesHiddenSelectedMods(t *testing.T
 		if err := os.WriteFile(sentinelPath, []byte(hiddenBulkSentinel), 0600); err != nil {
 			t.Fatal(err)
 		}
+		if err := createHiddenBulkEnvironment(root); err != nil {
+			t.Fatalf("create isolated child environment: %v", err)
+		}
 		defer func() {
 			info, statErr := os.Lstat(sentinelPath)
 			contents, readErr := os.ReadFile(sentinelPath)
@@ -59,11 +63,12 @@ func TestHeadlessProductionDesktopLibraryDisablesHiddenSelectedMods(t *testing.T
 			}
 		}()
 		runHiddenBulkDisableChild(t, root, nonce)
-		validateHiddenBulkDisableArtifacts(t, root)
+		validateHiddenBulkDisableArtifacts(t, root, nonce)
 		return
 	}
-	validateHiddenBulkDisableChild(t, root, os.Getenv(hiddenBulkNonceEnv))
-	hiddenBulkDisableJourneyChild(t, root)
+	nonce := os.Getenv(hiddenBulkNonceEnv)
+	validateHiddenBulkDisableChild(t, root, nonce)
+	hiddenBulkDisableJourneyChild(t, root, nonce)
 }
 
 func runHiddenBulkDisableChild(t *testing.T, root, nonce string) {
@@ -79,7 +84,7 @@ func runHiddenBulkDisableChild(t *testing.T, root, nonce string) {
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
 		switch key {
-		case hiddenBulkRootEnv, hiddenBulkNonceEnv, "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "TMPDIR", "TMP", "TEMP":
+		case hiddenBulkRootEnv, hiddenBulkNonceEnv, "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP":
 			continue
 		}
 		cmd.Env = append(cmd.Env, entry)
@@ -87,7 +92,8 @@ func runHiddenBulkDisableChild(t *testing.T, root, nonce string) {
 	cmd.Env = append(cmd.Env,
 		"HOME="+filepath.Join(root, "home"), "USERPROFILE="+filepath.Join(root, "home"),
 		"XDG_CONFIG_HOME="+filepath.Join(root, "config"), "XDG_DATA_HOME="+filepath.Join(root, "data"),
-		"XDG_CACHE_HOME="+filepath.Join(root, "cache"), "TMPDIR="+filepath.Join(root, "tmp"),
+		"XDG_CACHE_HOME="+filepath.Join(root, "cache"), "XDG_STATE_HOME="+filepath.Join(root, "state"),
+		"XDG_RUNTIME_DIR="+filepath.Join(root, "runtime"), "TMPDIR="+filepath.Join(root, "tmp"),
 		"TMP="+filepath.Join(root, "tmp"), "TEMP="+filepath.Join(root, "tmp"),
 		hiddenBulkRootEnv+"="+root, hiddenBulkNonceEnv+"="+nonce,
 	)
@@ -102,21 +108,60 @@ func runHiddenBulkDisableChild(t *testing.T, root, nonce string) {
 
 func validateHiddenBulkDisableChild(t *testing.T, root, nonce string) {
 	t.Helper()
-	if !filepath.IsAbs(root) {
-		t.Fatalf("hidden bulk child root must be absolute, got %q", root)
+	if err := validateRegistryMissingParentRoot(root); err != nil {
+		t.Fatalf("hidden bulk child root must be a canonical private directory: %v", err)
 	}
-	rootInfo, err := os.Lstat(root)
-	if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
-		t.Fatalf("hidden bulk child root must be a real directory at %q: %v", root, err)
+	workingDirectory, err := os.Getwd()
+	if err != nil || workingDirectory != root {
+		t.Fatalf("hidden bulk child working directory=%q, want %q: %v", workingDirectory, root, err)
 	}
 	markerPath := filepath.Join(root, ".library-hidden-bulk-sandbox")
 	markerInfo, err := os.Lstat(markerPath)
-	if err != nil || !markerInfo.Mode().IsRegular() || markerInfo.Mode()&os.ModeSymlink != 0 {
+	if err != nil || !markerInfo.Mode().IsRegular() || markerInfo.Mode()&os.ModeSymlink != 0 || markerInfo.Mode().Perm() != 0600 {
 		t.Fatalf("hidden bulk nonce marker must be a regular file at %q: %v", markerPath, err)
 	}
 	marker, err := os.ReadFile(markerPath)
 	if err != nil || nonce == "" || string(marker) != nonce {
 		t.Fatalf("hidden bulk child has no matching parent-owned nonce at %q: %v", root, err)
+	}
+	for label, path := range map[string]string{
+		"parent sentinel": filepath.Join(root, "parent-sentinel.txt"),
+		"child result":    filepath.Join(root, hiddenBulkResultFile),
+	} {
+		if err := requireHiddenSelectionPathWithin(root, path); err != nil {
+			t.Fatalf("hidden bulk child %s path containment: %v", label, err)
+		}
+		if label == "child result" {
+			if err := requireFreshHiddenSelectionRoot(path); err != nil {
+				t.Fatalf("hidden bulk child result must be fresh before the journey: %v", err)
+			}
+		}
+	}
+	sentinelPath := filepath.Join(root, "parent-sentinel.txt")
+	sentinelInfo, err := os.Lstat(sentinelPath)
+	if err != nil || !sentinelInfo.Mode().IsRegular() || sentinelInfo.Mode()&os.ModeSymlink != 0 || sentinelInfo.Mode().Perm() != 0600 {
+		t.Fatalf("hidden bulk parent sentinel must remain a regular mode-0600 file: info=%v err=%v", sentinelInfo, err)
+	}
+	sentinel, err := os.ReadFile(sentinelPath)
+	if err != nil || string(sentinel) != hiddenBulkSentinel {
+		t.Fatalf("hidden bulk parent sentinel bytes=%q err=%v; want unchanged", sentinel, err)
+	}
+	for key, want := range map[string]string{
+		"HOME": filepath.Join(root, "home"), "USERPROFILE": filepath.Join(root, "home"),
+		"XDG_CONFIG_HOME": filepath.Join(root, "config"), "XDG_DATA_HOME": filepath.Join(root, "data"),
+		"XDG_CACHE_HOME": filepath.Join(root, "cache"), "XDG_STATE_HOME": filepath.Join(root, "state"),
+		"XDG_RUNTIME_DIR": filepath.Join(root, "runtime"), "TMPDIR": filepath.Join(root, "tmp"),
+		"TMP": filepath.Join(root, "tmp"), "TEMP": filepath.Join(root, "tmp"),
+	} {
+		if got := os.Getenv(key); got != want {
+			t.Fatalf("hidden bulk child %s=%q; want isolated path %q", key, got, want)
+		}
+	}
+	for label, path := range hiddenBulkEnvironmentPaths(root) {
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm() != 0700 {
+			t.Fatalf("hidden bulk child %s must be a private real directory at %q: info=%v err=%v", label, path, info, err)
+		}
 	}
 }
 
@@ -145,7 +190,7 @@ func (b *hiddenBulkBackend) callSnapshot() []models.BulkUpdateModsInput {
 	return calls
 }
 
-func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
+func hiddenBulkDisableJourneyChild(t *testing.T, root, nonce string) {
 	t.Helper()
 	// This private, parent-created tree has no concurrent untrusted writer.
 	// Check every predicted write/recovery path before backend startup or archive creation.
@@ -154,21 +199,28 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
 	if err := preflightHiddenSelectionFixture(root, fixtureRoot); err != nil {
 		t.Fatalf("fresh fixture path/symlink preflight before setup: %v", err)
 	}
+	if err := requireHiddenSelectionPathWithin(root, desktopTaskStateDir); err != nil {
+		t.Fatalf("task state path containment before setup: %v", err)
+	}
+	if err := requireFreshHiddenSelectionRoot(desktopTaskStateDir); err != nil {
+		t.Fatalf("task state path must be fresh before setup: %v", err)
+	}
 	gameRoot := filepath.Join(fixtureRoot, "game")
 	deploymentRoot := filepath.Join(gameRoot, ".mod_keeper")
 	libraryRoot := filepath.Join(fixtureRoot, "library")
 	if err := validateHiddenSelectionInstallPaths(fixtureRoot, gameRoot, deploymentRoot, filepath.Join(deploymentRoot, "mods"), filepath.Join(deploymentRoot, "staging"), filepath.Join(gameRoot, "SPT", "user", "mods"), filepath.Join(gameRoot, "BepInEx", "plugins"), libraryRoot, filepath.Join(fixtureRoot, "config", "config.toml")); err != nil {
 		t.Fatalf("predicted backend/install/recovery paths before writes: %v", err)
 	}
-	for label, path := range map[string]string{
-		"task state": desktopTaskStateDir, "home": filepath.Join(root, "home"), "config home": filepath.Join(root, "config"),
-		"data home": filepath.Join(root, "data"), "cache home": filepath.Join(root, "cache"), "temporary directory": filepath.Join(root, "tmp"),
-	} {
+	archivePaths := hiddenBulkArchivePaths(fixtureRoot)
+	if err := validateHiddenSelectionPaths(fixtureRoot, archivePaths); err != nil {
+		t.Fatalf("predicted archive paths before writes: %v", err)
+	}
+	for label, path := range hiddenBulkEnvironmentPaths(root) {
 		if err := requireHiddenSelectionPathWithin(root, path); err != nil {
-			t.Fatalf("%s isolation path preflight: %v", label, err)
+			t.Fatalf("%s environment path preflight: %v", label, err)
 		}
 		if err := requireFreshHiddenSelectionRoot(path); err != nil {
-			t.Fatalf("%s isolation path must be fresh: %v", label, err)
+			t.Fatalf("%s environment path must be fresh: %v", label, err)
 		}
 	}
 
@@ -195,16 +247,10 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
 		t.Fatalf("actual paths after library creation: %v", err)
 	}
 	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
+	assertEmptyHiddenBulkDeploymentRoots(t, fixture.Env.GameRoot)
 
 	archiveNames := []string{hiddenBulkAlpha, hiddenBulkBeta, hiddenBulkGamma}
 	archives := make([]string, 0, len(archiveNames))
-	archivePaths := make(map[string]string, len(archiveNames))
-	for _, name := range archiveNames {
-		archivePaths["archive "+name] = filepath.Join(fixtureRoot, name+".zip")
-	}
-	if err := validateHiddenSelectionPaths(fixtureRoot, archivePaths); err != nil {
-		t.Fatalf("archive paths must remain below the owned fixture root and contain no symlink before writes: %v", err)
-	}
 	for label, path := range archivePaths {
 		if err := requireFreshHiddenSelectionRoot(path); err != nil {
 			t.Fatalf("%s must be absent before archive creation: %v", label, err)
@@ -213,6 +259,14 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
 	for _, name := range archiveNames {
 		archives = append(archives, fixture.WriteArchive(name, "payload.txt"))
 	}
+	if err := validateHiddenSelectionInstallPaths(fixtureRoot, fixture.Env.GameRoot, fixture.Env.LibraryRoot, fixture.Env.ModsDir, fixture.Env.StagingDir, fixture.Env.ServerMods, fixture.Env.ClientPlugins, libraryRoot, fixture.ConfigPath); err != nil {
+		t.Fatalf("actual install and recovery paths immediately before archive installation: %v", err)
+	}
+	if err := validateHiddenSelectionPaths(fixtureRoot, archivePaths); err != nil {
+		t.Fatalf("archive paths immediately before installation: %v", err)
+	}
+	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
+	assertEmptyHiddenBulkDeploymentRoots(t, fixture.Env.GameRoot)
 	fixture.InstallArchives(archives...)
 	workspace = fixture.Workspace()
 	mods := workspace.ModsByLibraryID[libraryID]
@@ -234,9 +288,18 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
 	if ids[hiddenBulkAlpha] == ids[hiddenBulkBeta] || ids[hiddenBulkAlpha] == ids[hiddenBulkGamma] || ids[hiddenBulkBeta] == ids[hiddenBulkGamma] {
 		t.Fatalf("fixture mod IDs are not unique: %+v", ids)
 	}
+	initialEnabled := make(map[string]bool, len(mods))
+	for _, mod := range mods {
+		initialEnabled[mod.ID] = mod.IsEnabled
+		if !mod.IsEnabled {
+			t.Fatalf("archive-installed mod %q (ID %s) starts disabled; want all three enabled: %+v", mod.Name, mod.ID, mod)
+		}
+	}
 	if err := validateHiddenSelectionInstallPaths(fixtureRoot, fixture.Env.GameRoot, fixture.Env.LibraryRoot, fixture.Env.ModsDir, fixture.Env.StagingDir, fixture.Env.ServerMods, fixture.Env.ClientPlugins, libraryRoot, fixture.ConfigPath); err != nil {
 		t.Fatalf("actual paths after archive installation: %v", err)
 	}
+	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
+	assertEmptyHiddenBulkDeploymentRoots(t, fixture.Env.GameRoot)
 
 	bus := uiapp.NewEventBus()
 	backend := &hiddenBulkBackend{Backend: uiapp.NewDesktopBackend(fixture.App, bus)}
@@ -254,6 +317,7 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
 	})
 	tester := ui.NewTester(RootView(backend, bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, bus)
+	assertHiddenBulkSelectionCheckboxes(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], false, false, false)
 	if err := tester.Click("Select " + hiddenBulkAlpha); err != nil {
 		t.Fatalf("select alpha: %v; UI=%q", err, tester.Texts())
 	}
@@ -261,20 +325,39 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
 		t.Fatalf("select beta: %v; UI=%q", err, tester.Texts())
 	}
 	assertHiddenBulkSelectionCheckboxes(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], true, true, false)
+	assertHiddenBulkSelectAllState(t, tester, false, true)
+	assertHiddenBulkActionsEnabled(t, tester, true)
+	assertHiddenSelectionWarning(t, tester, false)
 	tester.Key(ui.Cmd, ui.KeyK)
-	tester.Type(hiddenBulkAlpha)
+	tester.Type(hiddenBulkQuery)
 	tester.Key(0, ui.KeyEscape)
-	waitForHiddenSelectionFilter(t, tester, ids[hiddenBulkAlpha], hiddenBulkAlpha, ids[hiddenBulkBeta])
+	waitForHiddenBulkFilteredSelection(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], true, false)
 	assertHiddenSelectionWarning(t, tester, true)
-	alphaCheckbox, alphaFound := tester.AccessByRole(ui.RoleCheckBox, "Select "+hiddenBulkAlpha)
-	if !alphaFound || !alphaCheckbox.Checked || tester.HasText(hiddenBulkBeta) || tester.HasText(hiddenBulkGamma) {
-		t.Fatalf("filtered selection evidence does not show selected A alone: alpha=%+v found=%t UI=%q", alphaCheckbox, alphaFound, tester.Texts())
+	assertHiddenBulkSelectAllState(t, tester, false, true)
+	assertHiddenBulkActionsEnabled(t, tester, true)
+	if !tester.HasText(hiddenBulkAlpha) || !tester.HasText(hiddenBulkGamma) || tester.HasText(hiddenBulkBeta) {
+		t.Fatalf("palette filter should show visible A/C and hide B: %q", tester.Texts())
 	}
+	if err := tester.Click("Select all visible"); err != nil {
+		t.Fatalf("select all filtered A/C: %v; UI=%q", err, tester.Texts())
+	}
+	waitForHiddenBulkFilteredSelection(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], true, true)
+	assertHiddenBulkSelectAllState(t, tester, true, false)
+	assertHiddenSelectionWarning(t, tester, true)
+	assertHiddenBulkActionsEnabled(t, tester, true)
+	if err := tester.Click("Select all visible"); err != nil {
+		t.Fatalf("clear all filtered A/C selections: %v; UI=%q", err, tester.Texts())
+	}
+	waitForHiddenBulkFilteredSelection(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], false, false)
+	assertHiddenBulkSelectAllState(t, tester, false, false)
+	assertHiddenSelectionWarning(t, tester, true)
+	assertHiddenBulkActionsEnabled(t, tester, true)
 	if err := tester.Click("Bulk actions"); err != nil {
-		t.Fatalf("open production Library bulk actions: %v; UI=%q", err, tester.Texts())
+		t.Fatalf("open production Library bulk actions with only hidden B selected: %v; UI=%q", err, tester.Texts())
 	}
+	assertHiddenBulkDisableActionVisible(t, tester)
 	if err := tester.Click("Disable selected"); err != nil {
-		t.Fatalf("invoke production Disable selected action with B filtered out: %v; UI=%q", err, tester.Texts())
+		t.Fatalf("invoke production Disable selected with only hidden B selected: %v; UI=%q", err, tester.Texts())
 	}
 
 	select {
@@ -290,234 +373,48 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root string) {
 		t.Fatalf("real DesktopBackend BulkUpdateMods calls = %+v, want exactly one", calls)
 	}
 	call := calls[0]
-	wantIDs := []string{ids[hiddenBulkAlpha], ids[hiddenBulkBeta]}
+	wantIDs := []string{ids[hiddenBulkBeta]}
 	slices.Sort(wantIDs)
 	gotIDs := append([]string(nil), call.ModIDs...)
 	slices.Sort(gotIDs)
 	if call.LibraryID != libraryID || call.Action != models.BulkActionDisable || !slices.Equal(gotIDs, wantIDs) {
-		t.Fatalf("actual forwarded bulk-disable call = %+v, want active library %q, disable, unordered IDs %v", call, libraryID, wantIDs)
+		t.Fatalf("actual forwarded bulk-disable call = %+v, want active library %q, disable, only hidden B ID %v", call, libraryID, wantIDs)
 	}
-	assertHiddenBulkRootReconciliation(t, bus, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma])
+	finalStates := assertHiddenBulkRootReconciliation(t, bus, libraryID, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma])
+	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
+	assertEmptyHiddenBulkDeploymentRoots(t, fixture.Env.GameRoot)
 	clearDesktopPaletteLibrarySearch(t, tester)
-	waitForHiddenSelectionFilterCleared(t, tester, ids[hiddenBulkAlpha], hiddenBulkAlpha, ids[hiddenBulkBeta], hiddenBulkBeta)
+	waitForHiddenBulkAllVisibleSelection(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], false, true, false)
 	assertHiddenSelectionWarning(t, tester, false)
-	assertHiddenBulkSelectionCheckboxes(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], true, true, false)
+	assertHiddenBulkSelectionCheckboxes(t, tester, ids[hiddenBulkAlpha], ids[hiddenBulkBeta], ids[hiddenBulkGamma], false, true, false)
+	assertHiddenBulkActionsEnabled(t, tester, true)
 	assertHiddenBulkEnabledSwitches(t, tester,
-		ids[hiddenBulkAlpha], hiddenBulkAlpha, false,
+		ids[hiddenBulkAlpha], hiddenBulkAlpha, true,
 		ids[hiddenBulkBeta], hiddenBulkBeta, false,
 		ids[hiddenBulkGamma], hiddenBulkGamma, true,
 	)
-	if got := tester.Texts(); !slices.Contains(got, hiddenBulkGamma) {
-		t.Fatalf("unselected control mod %q is absent after clearing filter: %q", hiddenBulkGamma, got)
+	if got := tester.Texts(); !slices.Contains(got, hiddenBulkAlpha) || !slices.Contains(got, hiddenBulkBeta) || !slices.Contains(got, hiddenBulkGamma) {
+		t.Fatalf("cleared palette does not show all exact archive-installed names: %q", got)
 	}
-	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
+	attempts := bus.SessionState().TaskAttempts()
+	if len(attempts) != 0 {
 		t.Fatalf("read-only bulk Library journey unexpectedly admitted operation tasks: %+v", attempts)
 	}
-}
-
-func assertHiddenBulkSelectionCheckboxes(t *testing.T, tester *ui.Tester, idA, idB, idC string, checkedA, checkedB, checkedC bool) {
-	t.Helper()
-	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
-	for _, want := range []struct {
-		id      string
-		name    string
-		checked bool
-	}{{idA, hiddenBulkAlpha, checkedA}, {idB, hiddenBulkBeta, checkedB}, {idC, hiddenBulkGamma, checkedC}} {
-		nodes := tester.AccessAll()
-		associationErr := validateHiddenSelectionCardAccess(nodes, want.id, want.name, want.checked, viewport)
-		checkbox, found := tester.AccessByRole(ui.RoleCheckBox, "Select "+want.name)
-		if associationErr != nil || !found || checkbox.Checked != want.checked || checkbox.Mixed {
-			t.Fatalf("selection state for %q (ID %s): association=%v checkbox found=%t access=%+v want checked=%t; UI=%q", want.name, want.id, associationErr, found, checkbox, want.checked, tester.Texts())
-		}
+	result := hiddenBulkDisableResult{
+		Version: hiddenBulkResultVersion, Nonce: nonce, LibraryID: libraryID,
+		AlphaModID: ids[hiddenBulkAlpha], BetaModID: ids[hiddenBulkBeta], GammaModID: ids[hiddenBulkGamma],
+		AlphaInitiallyEnabled:   initialEnabled[ids[hiddenBulkAlpha]],
+		BetaInitiallyEnabled:    initialEnabled[ids[hiddenBulkBeta]],
+		GammaInitiallyEnabled:   initialEnabled[ids[hiddenBulkGamma]],
+		AlphaEnabledAfterAction: finalStates[ids[hiddenBulkAlpha]],
+		BetaEnabledAfterAction:  finalStates[ids[hiddenBulkBeta]],
+		GammaEnabledAfterAction: finalStates[ids[hiddenBulkGamma]],
+		BulkCallLibraryID:       call.LibraryID,
+		BulkCallAction:          string(call.Action),
+		BulkCallModIDs:          append([]string(nil), call.ModIDs...),
+		BulkCallCount:           len(calls), TaskAttemptCount: len(attempts),
 	}
-}
-
-func assertHiddenBulkEnabledSwitches(t *testing.T, tester *ui.Tester,
-	idA, nameA string, enabledA bool,
-	idB, nameB string, enabledB bool,
-	idC, nameC string, enabledC bool,
-) {
-	t.Helper()
-	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
-	for _, want := range []struct {
-		id      string
-		name    string
-		enabled bool
-	}{{idA, nameA, enabledA}, {idB, nameB, enabledB}, {idC, nameC, enabledC}} {
-		if err := validateHiddenBulkEnabledSwitchAccess(tester.AccessAll(), want.id, want.name, want.enabled, viewport); err != nil {
-			t.Fatalf("UI enabled state for exact ID %q name %q: %v; UI=%q", want.id, want.name, err, tester.Texts())
-		}
-	}
-}
-
-func validateHiddenBulkEnabledSwitchAccess(nodes []ui.AccessInfo, id, name string, expectedEnabled bool, viewport ui.Rect) error {
-	list, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleScroll, "Mod list")
-	if err != nil {
-		return err
-	}
-	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "library.card."+id)
-	if err != nil {
-		return err
-	}
-	switchNode, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleSwitch, "Enabled: "+name)
-	if err != nil {
-		return err
-	}
-	if switchNode.Checked != expectedEnabled || switchNode.Mixed {
-		return fmt.Errorf("switch checked/mixed = %t/%t, want %t/false: %+v", switchNode.Checked, switchNode.Mixed, expectedEnabled, switchNode)
-	}
-	if !settingsInstallAccessRectInside(list, list.Bounds, viewport) {
-		return fmt.Errorf("Mod list is offscreen, clipped, or outside viewport: %+v viewport=%+v", list, viewport)
-	}
-	if !settingsInstallAccessRectInside(card, card.Bounds, viewport) || !settingsInstallAccessRectInside(card, card.Bounds, list.Bounds) {
-		return fmt.Errorf("exact ID card is offscreen, clipped, or outside Mod list/viewport: card=%+v list=%+v viewport=%+v", card, list.Bounds, viewport)
-	}
-	if !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, card.Bounds) || !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, list.Bounds) || !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, viewport) {
-		return fmt.Errorf("named switch is not positively visible inside exact ID card, Mod list, and viewport: switch=%+v card=%+v list=%+v viewport=%+v", switchNode, card.Bounds, list.Bounds, viewport)
-	}
-	return nil
-}
-
-func TestHiddenBulkEnabledSwitchAccessAssociation(t *testing.T) {
-	const (
-		id   = "bulk-disabled-alpha-id"
-		name = hiddenBulkAlpha
-	)
-	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
-	base := []ui.AccessInfo{
-		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 20, Y: 80, W: 1160, H: 680}},
-		{Role: ui.RoleGroup, Name: "library.card." + id, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
-		{Role: ui.RoleSwitch, Name: "Enabled: " + name, Bounds: ui.Rect{X: 260, Y: 140, W: 60, H: 32}, Checked: false},
-	}
-	if err := validateHiddenBulkEnabledSwitchAccess(base, id, name, false, viewport); err != nil {
-		t.Fatalf("valid disabled exact-ID switch evidence rejected: %v", err)
-	}
-	if err := validateHiddenBulkEnabledSwitchAccess(base, id, name, true, viewport); err == nil {
-		t.Fatal("disabled switch evidence passed when enabled state was required")
-	}
-	for _, tc := range []struct {
-		name   string
-		mutate func([]ui.AccessInfo) []ui.AccessInfo
-	}{
-		{name: "switch belongs to wrong card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[2].Bounds = ui.Rect{X: 445, Y: 140, W: 60, H: 32}
-			return append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card.other-id", Bounds: ui.Rect{X: 430, Y: 100, W: 300, H: 180}})
-		}},
-		{name: "switch clipped by card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[2].Bounds.X = 310
-			return nodes
-		}},
-		{name: "duplicate switch", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[2]) }},
-		{name: "duplicate exact ID card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			nodes := append([]ui.AccessInfo(nil), base...)
-			nodes = tc.mutate(nodes)
-			if err := validateHiddenBulkEnabledSwitchAccess(nodes, id, name, false, viewport); err == nil {
-				t.Fatal("invalid switch/card association passed validation")
-			}
-		})
-	}
-}
-
-func assertHiddenBulkRootReconciliation(t *testing.T, bus *uiapp.EventBus, idA, idB, idC string) {
-	t.Helper()
-	// The Library completion hook fires only after the root adapter receives and
-	// applies the real backend snapshot.
-	workspace := bus.SessionState().Workspace()
-	if workspace == nil || workspace.ActiveLibraryID == nil {
-		t.Fatalf("production root session has no active workspace after Library completion: %+v", workspace)
-	}
-	states := map[string]bool{}
-	for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
-		states[mod.ID] = mod.IsEnabled
-	}
-	if len(states) != 3 || states[idA] || states[idB] || !states[idC] {
-		t.Fatalf("production root session did not apply exact bulk result: states=%v workspace=%+v", states, workspace)
-	}
-}
-
-func validateHiddenBulkDisableArtifacts(t *testing.T, root string) {
-	t.Helper()
-	fixtureRoot := filepath.Join(root, "fixture")
-	libraryRoot := filepath.Join(fixtureRoot, "library")
-	if err := validateHiddenSelectionPaths(fixtureRoot, map[string]string{
-		"library manifest": filepath.Join(libraryRoot, "manifest.toml"),
-		"alpha archive":    filepath.Join(fixtureRoot, hiddenBulkAlpha+".zip"),
-		"beta archive":     filepath.Join(fixtureRoot, hiddenBulkBeta+".zip"),
-		"gamma archive":    filepath.Join(fixtureRoot, hiddenBulkGamma+".zip"),
-	}); err != nil {
-		t.Fatalf("parent read-only artifact paths: %v", err)
-	}
-	var manifest struct {
-		ID      string                `toml:"id"`
-		IsDirty bool                  `toml:"isDirty"`
-		Mods    map[string]models.Mod `toml:"mods"`
-	}
-	manifestMetadata, err := toml.DecodeFile(filepath.Join(libraryRoot, "manifest.toml"), &manifest)
-	if err != nil {
-		t.Fatalf("parent read-only library manifest decode: %v", err)
-	}
-	if manifest.ID == "" || !manifest.IsDirty || len(manifest.Mods) != 3 {
-		t.Fatalf("parent read-only manifest identity/dirty/mod count = %q/%t/%d; want nonempty ID, dirty true, exactly three", manifest.ID, manifest.IsDirty, len(manifest.Mods))
-	}
-	wantNames := map[string]bool{hiddenBulkAlpha: true, hiddenBulkBeta: true, hiddenBulkGamma: true}
-	idByName := make(map[string]string, 3)
-	for id, mod := range manifest.Mods {
-		if id == "" || mod.ID != id || !wantNames[mod.Name] || idByName[mod.Name] != "" {
-			t.Fatalf("parent manifest contains unexpected/duplicate mod identity at key %q: %+v", id, mod)
-		}
-		idByName[mod.Name] = id
-		wantEnabled := mod.Name == hiddenBulkGamma
-		if mod.Enabled != wantEnabled {
-			t.Fatalf("manifest enabled state for %s (ID %s) = %t, want %t", mod.Name, id, mod.Enabled, wantEnabled)
-		}
-		if !manifestMetadata.IsDefined("mods", id, "isActive") {
-			t.Fatalf("parent library manifest omits explicit mods.%s.isActive for %s", id, mod.Name)
-		}
-		payloadPath := filepath.Join(libraryRoot, "mods", id, "SPT", "user", "mods", mod.Name, "payload.txt")
-		if err := requireHiddenSelectionPathWithin(fixtureRoot, payloadPath); err != nil {
-			t.Fatalf("parent payload path for %s: %v", id, err)
-		}
-		payload, err := os.ReadFile(payloadPath)
-		if err != nil || string(payload) != "test archive" {
-			t.Fatalf("parent installed payload bytes for %s = %q err=%v; want exact fixture payload", id, payload, err)
-		}
-	}
-	for name := range wantNames {
-		if idByName[name] == "" {
-			t.Fatalf("parent manifest is missing expected mod %q", name)
-		}
-	}
-	for _, name := range []string{hiddenBulkAlpha, hiddenBulkBeta, hiddenBulkGamma} {
-		archive, err := zip.OpenReader(filepath.Join(fixtureRoot, name+".zip"))
-		if err != nil {
-			t.Fatalf("parent read-only fixture payload archive %s: %v", name, err)
-		}
-		if len(archive.File) != 1 || archive.File[0].Name != "SPT/user/mods/"+name+"/payload.txt" {
-			_ = archive.Close()
-			t.Fatalf("fixture archive %s entries = %+v", name, archive.File)
-		}
-		payload, readErr := archive.File[0].Open()
-		if readErr != nil {
-			_ = archive.Close()
-			t.Fatalf("open fixture archive payload %s: %v", name, readErr)
-		}
-		data, readErr := io.ReadAll(payload)
-		closePayloadErr := payload.Close()
-		archiveCloseErr := archive.Close()
-		if readErr != nil || closePayloadErr != nil || archiveCloseErr != nil || string(data) != "test archive" {
-			t.Fatalf("fixture archive payload %s = %q, errors read=%v payload-close=%v archive-close=%v; want exact bytes", name, data, readErr, closePayloadErr, archiveCloseErr)
-		}
-	}
-	const sentinel = hiddenBulkSentinel
-	sentinelPath := filepath.Join(root, "parent-sentinel.txt")
-	info, err := os.Lstat(sentinelPath)
-	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-		t.Fatalf("parent sentinel is not a regular file: info=%v err=%v", info, err)
-	}
-	contents, err := os.ReadFile(sentinelPath)
-	if err != nil || string(contents) != sentinel {
-		t.Fatalf("parent sentinel bytes = %q err=%v; want unchanged %q", contents, err, sentinel)
+	if err := writeHiddenBulkDisableResult(root, result); err != nil {
+		t.Fatalf("write fixed child result after journey assertions: %v", err)
 	}
 }
