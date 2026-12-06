@@ -99,6 +99,11 @@ tasks:
     cmds:
       - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryRetriesInitialAddonEndpointFailure$'
 
+  test:headless-registry-missing-parent-e2e:
+    desc: Runs the production-root Registry missing-parent install-gate journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryBlocksAddonWithoutParent$'
+
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium
     cmds:
