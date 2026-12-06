@@ -79,6 +79,11 @@ tasks:
     cmds:
       - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
 
+  test:headless-registry-warning-cancel-e2e:
+    desc: Runs the production-root Registry incompatible-version warning-cancel journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryCancelsIncompatibleVersionWarning$'
+
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium
     cmds:
