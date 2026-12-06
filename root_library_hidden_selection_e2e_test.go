@@ -190,8 +190,12 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	waitForHiddenSelectionFilterCleared(t, tester, idA, idB)
 	assertHiddenSelectionRows(t, tester, idA, idB)
 	assertHiddenSelectionWarning(t, tester, false)
-	if installedTaskCenter.ActiveCount() != 0 {
-		t.Fatalf("read-only selection journey unexpectedly admitted tasks: %d", installedTaskCenter.ActiveCount())
+	session := bus.SessionState()
+	if session == nil {
+		t.Fatal("production root did not retain its session state")
+	}
+	if attempts := session.TaskAttempts(); len(attempts) != 0 {
+		t.Fatalf("read-only selection journey unexpectedly admitted backend tasks: %+v", attempts)
 	}
 }
 
