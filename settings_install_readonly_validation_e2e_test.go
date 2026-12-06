@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -74,8 +75,15 @@ func inspectSettingsInstallParentState(root, nonce string) (settingsInstallDiskS
 	if err != nil {
 		return state, err
 	}
-	if _, err := toml.DecodeFile(configFile, &state.Config); err != nil {
+	configMetadata, err := toml.DecodeFile(configFile, &state.Config)
+	if err != nil {
 		return state, fmt.Errorf("decode fixture config: %w", err)
+	}
+	if !configMetadata.IsDefined("settings", "enableModsOnInstall") {
+		return state, fmt.Errorf("fixture config omits settings.enableModsOnInstall")
+	}
+	if state.Config.Settings.EnableModsOnInstall {
+		return state, fmt.Errorf("persisted settings.enableModsOnInstall is true")
 	}
 	if len(state.Config.KnownLibraries) != 1 || state.Config.AppState.ActiveLibraryID == nil {
 		return state, fmt.Errorf("fixture config must contain exactly one active library")
@@ -96,7 +104,8 @@ func inspectSettingsInstallParentState(root, nonce string) (settingsInstallDiskS
 	if err != nil {
 		return state, err
 	}
-	if _, err := toml.DecodeFile(libraryManifestFile, &state.LibraryManifest); err != nil {
+	libraryMetadata, err := toml.DecodeFile(libraryManifestFile, &state.LibraryManifest)
+	if err != nil {
 		return state, fmt.Errorf("decode fixture library manifest: %w", err)
 	}
 	if state.LibraryManifest.ID != known.ID {
@@ -119,7 +128,7 @@ func inspectSettingsInstallParentState(root, nonce string) (settingsInstallDiskS
 		return state, fmt.Errorf("library manifest contains unexpected mods: %d entries", len(state.LibraryManifest.Mods))
 	}
 	mod, ok := state.LibraryManifest.Mods[settingsInstallModID]
-	if !ok || mod.ID != settingsInstallModID || mod.Enabled {
+	if !ok || mod.ID != settingsInstallModID || !libraryMetadata.IsDefined("mods", settingsInstallModID, "isActive") || mod.Enabled {
 		return state, fmt.Errorf("library manifest does not contain the expected disabled mod %q", settingsInstallModID)
 	}
 
@@ -221,10 +230,11 @@ func readSettingsInstallModManifest(installedPath string) (modmanager.Manifest, 
 		return modmanager.Manifest{}, err
 	}
 	var manifest modmanager.Manifest
-	if _, err := toml.DecodeFile(file, &manifest); err != nil {
+	metadata, err := toml.DecodeFile(file, &manifest)
+	if err != nil {
 		return manifest, fmt.Errorf("decode installed mod manifest: %w", err)
 	}
-	if manifest.ID != settingsInstallModID || manifest.IsActive {
+	if manifest.ID != settingsInstallModID || !metadata.IsDefined("isActive") || manifest.IsActive {
 		return manifest, fmt.Errorf("installed mod manifest does not identify disabled mod %q", settingsInstallModID)
 	}
 	return manifest, nil
@@ -251,6 +261,15 @@ func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
 			}
 			manifest.GameRoot = filepath.Join(f.root, "outside-game")
 			writeSettingsInstallTOML(t, path, manifest)
+		}},
+		{name: "missing saved preference key", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
+			removeSettingsInstallTOMLKey(t, f.configPath, "enableModsOnInstall")
+		}},
+		{name: "missing library disabled-state key", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
+			removeSettingsInstallTOMLKey(t, filepath.Join(f.libraryRoot, "manifest.toml"), "isActive")
+		}},
+		{name: "missing installed manifest disabled-state key", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
+			removeSettingsInstallTOMLKey(t, f.modManifestPath, "isActive")
 		}},
 		{name: "symlinked config", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
 			if err := os.Remove(f.configPath); err != nil {
@@ -285,6 +304,51 @@ func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
 				t.Skipf("cannot create symlink: %v", err)
 			}
 		}},
+		{name: "symlinked config parent directory", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
+			configDir := filepath.Dir(f.configPath)
+			if err := os.Remove(f.configPath); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(configDir); err != nil {
+				t.Fatal(err)
+			}
+			outsideDir := filepath.Join(f.root, "outside-config")
+			if err := os.Mkdir(outsideDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(outsideDir, "config.toml"), []byte("external config"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outsideDir, configDir); err != nil {
+				t.Skipf("cannot create symlink: %v", err)
+			}
+		}},
+		{name: "symlinked mods parent directory", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
+			modsDir := filepath.Join(f.libraryRoot, "mods")
+			if err := os.Rename(modsDir, modsDir+".owned"); err != nil {
+				t.Fatal(err)
+			}
+			outsideDir := filepath.Join(f.root, "outside-mods")
+			if err := os.Mkdir(outsideDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outsideDir, modsDir); err != nil {
+				t.Skipf("cannot create symlink: %v", err)
+			}
+		}},
+		{name: "symlinked payload parent directory", mutate: func(t *testing.T, f settingsInstallSafetyFixture) {
+			payloadDir := filepath.Dir(f.payloadPath)
+			if err := os.Rename(payloadDir, payloadDir+".owned"); err != nil {
+				t.Fatal(err)
+			}
+			outsideDir := filepath.Join(f.root, "outside-payload")
+			if err := os.Mkdir(outsideDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outsideDir, payloadDir); err != nil {
+				t.Skipf("cannot create symlink: %v", err)
+			}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newSettingsInstallSafetyFixture(t)
@@ -297,6 +361,30 @@ func TestSettingsInstallReadOnlyParentValidation(t *testing.T) {
 				t.Fatalf("external sentinel changed: %q, %v", got, err)
 			}
 		})
+	}
+}
+
+func removeSettingsInstallTOMLKey(t *testing.T, path, key string) {
+	t.Helper()
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(contents), "\n")
+	filtered := lines[:0]
+	removed := false
+	for _, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), key+" =") {
+			removed = true
+			continue
+		}
+		filtered = append(filtered, line)
+	}
+	if !removed {
+		t.Fatalf("TOML key %q not found in %q", key, path)
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(filtered, "\n")), 0600); err != nil {
+		t.Fatal(err)
 	}
 }
 
