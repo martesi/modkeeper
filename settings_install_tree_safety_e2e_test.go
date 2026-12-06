@@ -71,12 +71,14 @@ func readSettingsInstallTree(t *testing.T, root string) settingsInstallTreeSnaps
 	if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
 		t.Fatalf("tree root is not a real directory: %q: %v", root, err)
 	}
-	const maxEntries, maxBytes = 128, 1 << 20
+	const maxEntries = 128
+	const maxBytes int64 = 1 << 20
 	snapshot := settingsInstallTreeSnapshot{
 		directories: make(map[string]struct{}),
 		files:       make(map[string][]byte),
 	}
-	entries, totalBytes := 0, 0
+	entries := 0
+	var totalBytes int64
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -121,10 +123,10 @@ func readSettingsInstallTree(t *testing.T, root string) settingsInstallTreeSnaps
 		if closeErr != nil {
 			return closeErr
 		}
-		if len(contents) > maxBytes-totalBytes {
+		if int64(len(contents)) > maxBytes-totalBytes {
 			return fmt.Errorf("tree exceeds %d regular-file bytes", maxBytes)
 		}
-		totalBytes += len(contents)
+		totalBytes += int64(len(contents))
 		snapshot.files[rel] = contents
 		return nil
 	})
