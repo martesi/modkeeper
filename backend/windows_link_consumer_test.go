@@ -3,28 +3,19 @@
 package backend
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sort"
-	"strings"
 	"testing"
 	"time"
-	"unsafe"
 
-	"github.com/BurntSushi/toml"
 	"github.com/martes/modkeeper/backend/deployment"
-	"github.com/martes/modkeeper/backend/linker"
 	"github.com/martes/modkeeper/backend/models"
-	"golang.org/x/sys/windows"
 )
 
 const (
@@ -74,6 +65,7 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	layout := deployment.Layout{LibraryRoot: libraryRoot, GameRoot: gameRoot}
 	fixtureReady := false
 	proofCompleted := false
+	syncCompleted := false
 	markerReady := false
 	sentinelReady := false
 	t.Cleanup(func() {
@@ -97,12 +89,20 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 			return
 		}
 		if fixtureReady {
-			if err := windowsAssertEmptyRecoveryInputs(layout); err != nil {
+			checkRecovery := windowsAssertEmptyRecoveryInputs
+			if syncCompleted {
+				checkRecovery = windowsAssertCompletedSyncRecoveryState
+			}
+			if err := checkRecovery(layout); err != nil {
 				t.Errorf("preserve private fixture because recovery inputs remain: %v", err)
 				return
 			}
 			if err := deployment.ReleaseLibraryPins(layout); err != nil {
 				t.Errorf("preserve private fixture because deployment pins could not be released: %v", err)
+				return
+			}
+			if err := checkRecovery(layout); err != nil {
+				t.Errorf("preserve private fixture because recovery state changed while releasing pins: %v", err)
 				return
 			}
 		}
@@ -152,6 +152,9 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if err := windowsRequireOwnedRoot(root, nonce, true); err != nil {
 		t.Fatalf("revalidate fixture before real backend construction: %v", err)
 	}
+	if err := windowsRequireNoReparseTree(root); err != nil {
+		t.Fatalf("reject reparse points anywhere in private fixture before backend construction: %v", err)
+	}
 	if err := windowsRequireFreshOwnedPath(root, configPath); err != nil {
 		t.Fatalf("config path preflight before real backend construction: %v", err)
 	}
@@ -166,6 +169,9 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if app.Library.Store.Config.AppState.ActiveLibraryID != nil || len(app.Library.Store.Config.KnownLibraries) != 0 {
 		t.Fatalf("fresh real backend config unexpectedly contains a library: %+v", app.Library.Store.Config)
 	}
+	if err := windowsRequireNoReparseTree(root); err != nil {
+		t.Fatalf("validate fixture paths immediately before initial Start: %v", err)
+	}
 	if err := app.Start(); err != nil {
 		t.Fatalf("start real backend with no active library or recovery path: %v", err)
 	}
@@ -175,6 +181,9 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	}
 	if err := windowsRequireFreshOwnedPath(root, libraryRoot); err != nil {
 		t.Fatalf("library path preflight before real CreateLibrary API: %v", err)
+	}
+	if err := windowsRequireNoReparseTree(root); err != nil {
+		t.Fatalf("validate exact empty-backend fixture before initial Start: %v", err)
 	}
 	fixtureReady = true
 	created, err := app.CreateLibrary(models.CreateLibraryInput{GameRoot: gameRoot, LibraryRoot: &libraryRoot})
@@ -194,6 +203,14 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if err := windowsAssertEmptyRecoveryInputs(layout); err != nil {
 		t.Fatalf("new library recovery inputs are not empty: %v", err)
 	}
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("preflight real library before reading manifest for escape regression: %v", err)
+	}
+	windowsAssertRejectsEscapingOwnedManifest(t, root, nonce, libraryRoot, gameRoot, layout, mustReadOwnedManifest(t, libraryRoot))
+	windowsAssertEmptyJunctionRejected(t, root, layout)
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("validate complete real library fixture before archive writes: %v", err)
+	}
 
 	archives := []string{
 		filepath.Join(archiveRoot, "shared-alpha.zip"),
@@ -205,6 +222,9 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 		{"BepInEx/plugins/Shared/beta.dll": "second shared file-link claimant"},
 		{"BepInEx/plugins/Unique/Nested/gamma.dll": windowsLinkDirBytes},
 	}
+	if err := windowsRequireOrdinaryDirectory(archiveRoot); err != nil {
+		t.Fatalf("archive root must be an owned ordinary directory before writes: %v", err)
+	}
 	for i, archivePath := range archives {
 		if err := windowsRequireFreshOwnedPath(root, archivePath); err != nil {
 			t.Fatalf("archive path preflight for %q: %v", archivePath, err)
@@ -213,11 +233,16 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 			t.Fatalf("write owned test archive %q: %v", archivePath, err)
 		}
 	}
-	if err := windowsAssertOwnedLibraryRoots(root, nonce, configPath, gameRoot, libraryRoot); err != nil {
-		t.Fatalf("revalidate roots before real archive-install API: %v", err)
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("refuse archive install because owned roots or recovery inputs are unsafe: %v", err)
 	}
-	if err := windowsAssertEmptyRecoveryInputs(layout); err != nil {
-		t.Fatalf("refuse archive install because recovery inputs are not empty: %v", err)
+	if err := windowsRequireOrdinaryDirectory(archiveRoot); err != nil {
+		t.Fatalf("archive root is not an owned ordinary directory: %v", err)
+	}
+	for _, archivePath := range archives {
+		if err := windowsRequireRegularFile(archivePath); err != nil {
+			t.Fatalf("archive is not an owned regular file %q: %v", archivePath, err)
+		}
 	}
 	accepted, err := app.InstallModArchives(models.InstallModArchivesInput{
 		TaskID: "windows-link-fixture-install", LibraryID: libraryID, ArchivePaths: archives,
@@ -236,6 +261,9 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	}
 	for _, mod := range installed {
 		if !mod.IsEnabled {
+			if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+				t.Fatalf("refuse mod-enable operation with unsafe library paths: %v", err)
+			}
 			if _, err := app.BulkUpdateMods(models.BulkUpdateModsInput{
 				LibraryID: libraryID, ModIDs: []string{mod.ID}, Action: models.BulkActionEnable,
 			}); err != nil {
@@ -259,6 +287,9 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if err := windowsAssertEmptyRecoveryInputs(layout); err != nil {
 		t.Fatalf("install left recovery inputs before policy change: %v", err)
 	}
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("revalidate all owned paths before policy save: %v", err)
+	}
 
 	policyInput := models.SetDeploymentPolicyInput{
 		LibraryID: libraryID, TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodLink,
@@ -268,7 +299,11 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 		t.Fatalf("real Windows/link deployment-policy API on native Windows host: %v", err)
 	}
 	windowsAssertWorkspacePolicy(t, updated, libraryID, libraryRoot, gameRoot)
-	policyBytes, err := os.ReadFile(filepath.Join(libraryRoot, "manifest.toml"))
+	manifestPath := filepath.Join(libraryRoot, "manifest.toml")
+	if err := windowsRequireRegularFile(manifestPath); err != nil {
+		t.Fatalf("policy manifest must be an owned regular file before reading: %v", err)
+	}
+	policyBytes, err := os.ReadFile(manifestPath)
 	if err != nil {
 		t.Fatalf("read saved policy manifest: %v", err)
 	}
@@ -279,12 +314,21 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if err := windowsAssertNoDeploymentState(layout); err != nil {
 		t.Fatalf("unexpected deployment state before real service reopen: %v", err)
 	}
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("policy save left unsafe paths before service reopen: %v", err)
+	}
+	if err := windowsRequireRegularFile(configPath); err != nil {
+		t.Fatalf("persisted config must be an owned regular file before reading: %v", err)
+	}
 	configBytes, err := os.ReadFile(configPath)
 	if err != nil {
 		t.Fatalf("read exact private app config before service reopen: %v", err)
 	}
 	if err := windowsAssertOwnedLibraryRoots(root, nonce, configPath, gameRoot, libraryRoot); err != nil {
 		t.Fatalf("revalidate all exact roots before real service reopen: %v", err)
+	}
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("refuse real service reopen because exact roots or recovery inputs are unsafe: %v", err)
 	}
 
 	reopened := NewAppAt(configPath)
@@ -304,6 +348,9 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if err := windowsAssertEmptyRecoveryInputs(layout); err != nil {
 		t.Fatalf("refuse real service reopen because recovery inputs are not empty: %v", err)
 	}
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("revalidate exact preflight immediately before Start: %v", err)
+	}
 	sink := &windowsLinkProofSink{syncCompleted: make(chan models.WorkspaceEvent, 1)}
 	reopened.Sink = sink
 	if err := reopened.Start(); err != nil {
@@ -312,12 +359,18 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if err := reopened.Library.WaitForInitialLoad(); err != nil {
 		t.Fatalf("wait for real service startup recovery: %v", err)
 	}
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("reopened backend changed paths or recovery state before reads: %v", err)
+	}
 	reopenedWorkspace, err := reopened.GetLibraryWorkspace()
 	if err != nil {
 		t.Fatalf("read reopened real workspace: %v", err)
 	}
 	windowsAssertWorkspacePolicy(t, reopenedWorkspace, libraryID, libraryRoot, gameRoot)
-	manifestAfterStart, err := os.ReadFile(filepath.Join(libraryRoot, "manifest.toml"))
+	if err := windowsRequireRegularFile(manifestPath); err != nil {
+		t.Fatalf("manifest after Start must remain an owned regular file: %v", err)
+	}
+	manifestAfterStart, err := os.ReadFile(manifestPath)
 	if err != nil || !bytes.Equal(manifestAfterStart, policyBytes) {
 		t.Fatalf("startup changed saved policy manifest: readErr=%v before=%q after=%q", err, policyBytes, manifestAfterStart)
 	}
@@ -327,6 +380,9 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	}
 	if err := windowsAssertEmptyRecoveryInputs(layout); err != nil {
 		t.Fatalf("safe empty-input startup unexpectedly changed recovery inputs: %v", err)
+	}
+	if err := windowsPreflightOwnedLibrary(root, nonce, configPath, gameRoot, libraryRoot, layout, false); err != nil {
+		t.Fatalf("revalidate real paths and empty recovery state before Sync: %v", err)
 	}
 
 	accepted, err = reopened.SyncMods(models.SyncModsInput{TaskID: "windows-native-link-sync", LibraryID: libraryID})
@@ -341,11 +397,15 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if failures, ok := syncResult.Failures.([]models.ModFailure); !ok || len(failures) != 0 {
 		t.Fatalf("real Sync failures = %#v, want none", syncResult.Failures)
 	}
-	if err := windowsAssertEmptyRecoveryInputs(layout); err != nil {
-		t.Fatalf("successful Sync left recovery inputs before consumer proof: %v", err)
+	syncCompleted = true
+	if err := windowsAssertCompletedSyncRecoveryState(layout); err != nil {
+		t.Fatalf("real Sync completion journal or remaining recovery state is invalid: %v", err)
 	}
 	if err := windowsAssertOwnedLibraryRoots(root, nonce, configPath, gameRoot, libraryRoot); err != nil {
 		t.Fatalf("revalidate all exact roots before link inspection: %v", err)
+	}
+	if err := windowsRequireNoReparseTree(filepath.Join(libraryRoot, "mods")); err != nil {
+		t.Fatalf("installed source mods contain an unexpected reparse point: %v", err)
 	}
 
 	sharedModID := windowsFindSourceMod(t, libraryRoot, "BepInEx/plugins/Shared/alpha.dll", windowsLinkFileBytes)
@@ -387,7 +447,23 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if err := deployment.ReleaseLibraryPins(layout); err != nil {
 		t.Fatalf("release only this private library's process-live deployment pins: %v", err)
 	}
+	if err := windowsAssertCompletedSyncRecoveryState(layout); err != nil {
+		t.Fatalf("completed authenticated Sync journal did not remain valid after pin release: %v", err)
+	}
 	proofCompleted = true
+}
+
+func mustReadOwnedManifest(t *testing.T, libraryRoot string) []byte {
+	t.Helper()
+	path := filepath.Join(libraryRoot, "manifest.toml")
+	if err := windowsRequireRegularFile(path); err != nil {
+		t.Fatalf("manifest before adversarial path regression: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read owned manifest before adversarial path regression: %v", err)
+	}
+	return data
 }
 
 func TestWindowsLinkConsumerReadHelper(t *testing.T) {

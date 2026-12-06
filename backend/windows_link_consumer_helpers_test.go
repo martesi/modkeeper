@@ -102,59 +102,12 @@ func windowsAssertOwnedLibraryRoots(root, nonce, configPath, gameRoot, libraryRo
 	return nil
 }
 
-func windowsAssertEmptyRecoveryInputs(layout deployment.Layout) error {
-	paths := layout.Paths()
-	for _, dir := range []string{paths.Staging, paths.Backups} {
-		if err := windowsRequireNoReparseThrough(dir); err != nil {
-			return fmt.Errorf("recovery directory %q: %w", dir, err)
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return fmt.Errorf("read recovery directory %q: %w", dir, err)
-		}
-		if len(entries) != 0 {
-			return fmt.Errorf("recovery directory %q contains %d entries: %v", dir, len(entries), entries)
-		}
-	}
-	for _, path := range []string{
-		paths.SyncIntent,
-		filepath.Join(layout.LibraryRoot, ".deployment-policy.pending"),
-		filepath.Join(layout.LibraryRoot, ".modkeeper-purge-recovery.toml"),
-	} {
-		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("recovery input %q is not absent: %v", path, err)
-		}
-	}
-	entries, err := os.ReadDir(layout.LibraryRoot)
-	if err != nil {
-		return fmt.Errorf("read library root for per-operation Sync journals: %w", err)
-	}
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".sync-intent-op-") || strings.HasPrefix(entry.Name(), ".sync-intent-retired-") || strings.HasPrefix(entry.Name(), ".mkp-") {
-			return fmt.Errorf("orphaned Sync or purge recovery input remains: %q", filepath.Join(layout.LibraryRoot, entry.Name()))
-		}
-	}
-	mods, err := os.ReadDir(paths.Mods)
-	if err != nil {
-		return fmt.Errorf("read mod root: %w", err)
-	}
-	for _, mod := range mods {
-		if strings.HasPrefix(mod.Name(), ".modkeeper-tmp-") {
-			return fmt.Errorf("mod recovery temporary remains: %q", filepath.Join(paths.Mods, mod.Name()))
-		}
-		if mod.Type()&os.ModeSymlink != 0 || !mod.IsDir() {
-			return fmt.Errorf("unexpected non-directory mod root entry %q (%v)", mod.Name(), mod.Type())
-		}
-		if err := windowsRequireNoReparseThrough(filepath.Join(paths.Mods, mod.Name())); err != nil {
-			return fmt.Errorf("mod source root %q: %w", mod.Name(), err)
-		}
-	}
-	return nil
-}
-
 func windowsFindSourceMod(t *testing.T, libraryRoot, relative, expected string) string {
 	t.Helper()
 	modsRoot := filepath.Join(libraryRoot, "mods")
+	if err := windowsRequireNoReparseTree(modsRoot); err != nil {
+		t.Fatalf("refuse source read from reparse-containing mods tree: %v", err)
+	}
 	entries, err := os.ReadDir(modsRoot)
 	if err != nil {
 		t.Fatal(err)
@@ -165,6 +118,9 @@ func windowsFindSourceMod(t *testing.T, libraryRoot, relative, expected string) 
 			continue
 		}
 		path := filepath.Join(modsRoot, entry.Name(), filepath.FromSlash(relative))
+		if err := windowsRequireRegularFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("candidate installed source is not a regular owned file %q: %v", path, err)
+		}
 		data, readErr := os.ReadFile(path)
 		if readErr == nil && string(data) == expected {
 			matches = append(matches, entry.Name())
@@ -218,6 +174,9 @@ func windowsAssertLink(t *testing.T, linkPath, sourcePath string, directory bool
 
 func windowsAssertDeploymentArtifacts(t *testing.T, layout deployment.Layout, fileLink, fileSource, directoryLink, directorySource string) {
 	t.Helper()
+	if err := windowsAssertDeploymentStateOwned(layout); err != nil {
+		t.Fatalf("deployment state preflight: %v", err)
+	}
 	state, err := deployment.LoadState(layout)
 	if err != nil {
 		t.Fatalf("load actual persisted deployment state: %v", err)
@@ -262,6 +221,9 @@ func windowsAssertWorkspacePolicy(t *testing.T, workspace *models.LibraryWorkspa
 
 func windowsAssertNoDeploymentState(layout deployment.Layout) error {
 	path := layout.Paths().Deployment
+	if err := windowsRequireNoReparseThrough(path); err != nil {
+		return err
+	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("deployment state %q must be absent before the first real Sync: %v", path, err)
 	}
@@ -378,12 +340,12 @@ func windowsRequireNoReparseThrough(path string) error {
 		} else if err != nil {
 			return fmt.Errorf("inspect path component %q: %w", current, err)
 		}
-		attrs, err := windowsAttributes(current)
+		attrs, tag, err := windowsAttributes(current)
 		if err != nil {
 			return fmt.Errorf("inspect native attributes for %q: %w", current, err)
 		}
 		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-			return fmt.Errorf("reparse-point ancestor is not allowed: %q", current)
+			return fmt.Errorf("reparse-point ancestor is not allowed: %q (tag %#x)", current, tag)
 		}
 		if index < len(parts)-1 && attrs&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
 			return fmt.Errorf("non-directory path component %q", current)
