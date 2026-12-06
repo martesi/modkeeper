@@ -318,6 +318,9 @@ func windowsAssertEmptyJunctionRejected(t *testing.T, root, nonce string, layout
 	}
 	moved := true
 	restore := func() error {
+		if !moved {
+			return nil
+		}
 		if _, err := os.Lstat(mods); err == nil {
 			attributes, tag, attrErr := windowsAttributes(mods)
 			if attrErr != nil {
@@ -339,12 +342,10 @@ func windowsAssertEmptyJunctionRejected(t *testing.T, root, nonce string, layout
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("inspect mods path before restoring owned directory: %w", err)
 		}
-		if moved {
-			if err := os.Rename(savedMods, mods); err != nil {
-				return fmt.Errorf("restore original owned mods directory: %w", err)
-			}
-			moved = false
+		if err := os.Rename(savedMods, mods); err != nil {
+			return fmt.Errorf("restore original owned mods directory: %w", err)
 		}
+		moved = false
 		return nil
 	}
 	defer func() {
