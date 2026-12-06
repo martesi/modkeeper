@@ -365,7 +365,7 @@ func forgeServerURLArchive(r *http.Request) string {
 func registryWarningCancelRequests(mu *sync.Mutex, requests *[]registryWarningCancelRequest) []registryWarningCancelRequest {
 	mu.Lock()
 	defer mu.Unlock()
-	return append([]string(nil), (*requests)...)
+	return append([]registryWarningCancelRequest(nil), (*requests)...)
 }
 
 func registryWarningCancelHasRequest(requests []registryWarningCancelRequest, method, path string, params map[string]string) bool {
