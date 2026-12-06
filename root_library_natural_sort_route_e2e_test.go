@@ -202,13 +202,24 @@ func librarySortRouteJourneyChild(t *testing.T, root string) {
 	uiapp.RegisterRootScreens(desktopRootScreens)
 	tester := ui.NewTester(RootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, bus)
-	if err := tester.Click("List view"); err != nil {
-		t.Fatalf("select production Library List view: %v; UI=%q", err, tester.Texts())
+	responsiveMods := make([]libraryResponsiveMod, 0, len(mods))
+	for _, mod := range mods {
+		responsiveMods = append(responsiveMods, libraryResponsiveMod{ID: mod.ID, Name: mod.Name, Type: string(mod.Type)})
 	}
-	listControl, listControlFound := tester.AccessByRole(ui.RoleButton, "List view")
-	if !listControlFound || !listControl.Checked {
-		t.Fatalf("List view control did not expose its selected state: found=%t control=%+v", listControlFound, listControl)
+	for _, size := range []struct{ width, height int }{{350, 800}, {1664, 1105}} {
+		tester.SetSize(size.width, size.height)
+		selectedBeforeClick := "List view"
+		if size.width == 350 {
+			selectedBeforeClick = "Grid view"
+		}
+		assertLibraryResponsiveToolbarSettled(t, tester, size.width, size.height, selectedBeforeClick)
+		if err := tester.Click("List view"); err != nil {
+			t.Fatalf("select production Library List view at %dx%d: %v; UI=%q", size.width, size.height, err, tester.Texts())
+		}
+		assertLibraryResponsiveListSettled(t, tester, size.width, size.height, responsiveMods)
 	}
+	tester.SetSize(1200, 800)
+	assertLibraryResponsiveListSettled(t, tester, 1200, 800, responsiveMods)
 	selectLibraryNaturalSort(t, tester, "Name (A–Z)")
 	assertLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortTwo], modSortTwo}, {ids[modSortTen], modSortTen}, {ids[modSortOther], modSortOther}})
 
