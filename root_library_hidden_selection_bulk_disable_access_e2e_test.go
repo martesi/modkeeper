@@ -11,14 +11,14 @@ import (
 	"github.com/martes/modkeeper/uiapp"
 )
 
-func assertHiddenBulkSelectionCheckboxes(t *testing.T, tester *ui.Tester, idA, idB, idC string, checkedA, checkedB, checkedC bool) {
+func assertHiddenBulkSelectionCheckboxes(t *testing.T, tester *ui.Tester, scenario hiddenBulkDisableScenario, ids map[string]string, expected [3]bool) {
 	t.Helper()
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	for _, want := range []struct {
 		id      string
 		name    string
 		checked bool
-	}{{idA, hiddenBulkAlpha, checkedA}, {idB, hiddenBulkBeta, checkedB}, {idC, hiddenBulkGamma, checkedC}} {
+	}{{ids[scenario.alphaName], scenario.alphaName, expected[0]}, {ids[scenario.betaName], scenario.betaName, expected[1]}, {ids[scenario.gammaName], scenario.gammaName, expected[2]}} {
 		nodes := tester.AccessAll()
 		associationErr := validateHiddenSelectionCardAccess(nodes, want.id, want.name, want.checked, viewport)
 		checkbox, found := tester.AccessByRole(ui.RoleCheckBox, "Select "+want.name)
@@ -52,23 +52,25 @@ func validateHiddenBulkSelectAllAccess(nodes []ui.AccessInfo, expectedChecked, e
 	return nil
 }
 
-func validateHiddenBulkFilteredSelection(nodes []ui.AccessInfo, idA, idB, idC string, checkedA, checkedC bool, viewport ui.Rect) error {
-	if err := validateHiddenSelectionCardAccess(nodes, idA, hiddenBulkAlpha, checkedA, viewport); err != nil {
+func validateHiddenBulkFilteredSelection(nodes []ui.AccessInfo, scenario hiddenBulkDisableScenario, ids map[string]string, checkedA, checkedC bool, viewport ui.Rect) error {
+	if err := validateHiddenSelectionCardAccess(nodes, ids[scenario.alphaName], scenario.alphaName, checkedA, viewport); err != nil {
 		return fmt.Errorf("visible Alpha selection: %w", err)
 	}
-	if err := validateHiddenSelectionCardAccess(nodes, idC, hiddenBulkGamma, checkedC, viewport); err != nil {
-		return fmt.Errorf("visible Gamma selection: %w", err)
+	if checkedC || scenario.selectAllVisible {
+		if err := validateHiddenSelectionCardAccess(nodes, ids[scenario.gammaName], scenario.gammaName, checkedC, viewport); err != nil {
+			return fmt.Errorf("visible Gamma selection: %w", err)
+		}
 	}
 	for _, node := range nodes {
-		if (node.Role == ui.RoleGroup && node.Name == "library.card."+idB) ||
-			(node.Role == ui.RoleCheckBox && node.Name == "Select "+hiddenBulkBeta) {
-			return fmt.Errorf("hidden Beta control remains accessible: %+v", node)
+		if (node.Role == ui.RoleGroup && (node.Name == "library.card."+ids[scenario.betaName] || (!scenario.selectAllVisible && node.Name == "library.card."+ids[scenario.gammaName]))) ||
+			(node.Role == ui.RoleCheckBox && (node.Name == "Select "+scenario.betaName || (!scenario.selectAllVisible && node.Name == "Select "+scenario.gammaName))) {
+			return fmt.Errorf("filtered hidden mod control remains accessible: %+v", node)
 		}
 	}
 	return nil
 }
 
-func waitForHiddenBulkFilteredSelection(t *testing.T, tester *ui.Tester, idA, idB, idC string, checkedA, checkedC bool) {
+func waitForHiddenBulkFilteredSelection(t *testing.T, tester *ui.Tester, scenario hiddenBulkDisableScenario, ids map[string]string, checkedA, checkedC bool) {
 	t.Helper()
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	deadline := time.Now().Add(5 * time.Second)
@@ -76,16 +78,16 @@ func waitForHiddenBulkFilteredSelection(t *testing.T, tester *ui.Tester, idA, id
 	for time.Now().Before(deadline) {
 		tester.Frame()
 		nodes := tester.AccessAll()
-		lastErr = validateHiddenBulkFilteredSelection(nodes, idA, idB, idC, checkedA, checkedC, viewport)
+		lastErr = validateHiddenBulkFilteredSelection(nodes, scenario, ids, checkedA, checkedC, viewport)
 		if lastErr == nil {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("filtered visible selection did not settle to A=%t/C=%t with hidden B absent: %v; nodes=%+v", checkedA, checkedC, lastErr, tester.AccessAll())
+	t.Fatalf("filtered selection did not settle to A=%t/C=%t with hidden mods absent: %v; nodes=%+v", checkedA, checkedC, lastErr, tester.AccessAll())
 }
 
-func waitForHiddenBulkAllVisibleSelection(t *testing.T, tester *ui.Tester, idA, idB, idC string, checkedA, checkedB, checkedC bool) {
+func waitForHiddenBulkAllVisibleSelection(t *testing.T, tester *ui.Tester, scenario hiddenBulkDisableScenario, ids map[string]string, expected [3]bool) {
 	t.Helper()
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	deadline := time.Now().Add(5 * time.Second)
@@ -97,7 +99,7 @@ func waitForHiddenBulkAllVisibleSelection(t *testing.T, tester *ui.Tester, idA, 
 			id      string
 			name    string
 			checked bool
-		}{{idA, hiddenBulkAlpha, checkedA}, {idB, hiddenBulkBeta, checkedB}, {idC, hiddenBulkGamma, checkedC}} {
+		}{{ids[scenario.alphaName], scenario.alphaName, expected[0]}, {ids[scenario.betaName], scenario.betaName, expected[1]}, {ids[scenario.gammaName], scenario.gammaName, expected[2]}} {
 			lastErr = validateHiddenSelectionCardAccess(tester.AccessAll(), want.id, want.name, want.checked, viewport)
 			if lastErr != nil {
 				break
@@ -108,7 +110,7 @@ func waitForHiddenBulkAllVisibleSelection(t *testing.T, tester *ui.Tester, idA, 
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("all-visible selection did not settle to A/B/C=%t/%t/%t: %v; nodes=%+v", checkedA, checkedB, checkedC, lastErr, tester.AccessAll())
+	t.Fatalf("selection did not settle to A/B/C=%t/%t/%t: %v; nodes=%+v", expected[0], expected[1], expected[2], lastErr, tester.AccessAll())
 }
 
 func assertHiddenBulkActionsEnabled(t *testing.T, tester *ui.Tester, enabled bool) {
@@ -179,7 +181,7 @@ func validateHiddenBulkEnabledSwitchAccess(nodes []ui.AccessInfo, id, name strin
 	return nil
 }
 
-func assertHiddenBulkRootReconciliation(t *testing.T, bus *uiapp.EventBus, libraryID, idA, idB, idC string) map[string]bool {
+func assertHiddenBulkRootReconciliation(t *testing.T, bus *uiapp.EventBus, libraryID, idA, idB, idC string, expected [3]bool) map[string]bool {
 	t.Helper()
 	// The Library completion hook fires only after the root adapter receives and
 	// applies the real backend snapshot.
@@ -194,8 +196,8 @@ func assertHiddenBulkRootReconciliation(t *testing.T, bus *uiapp.EventBus, libra
 	_, hasA := states[idA]
 	_, hasB := states[idB]
 	_, hasC := states[idC]
-	if len(states) != 3 || !hasA || !hasB || !hasC || !states[idA] || states[idB] || !states[idC] {
-		t.Fatalf("production root session state=%v; want exactly A enabled, B disabled, C enabled", states)
+	if len(states) != 3 || !hasA || !hasB || !hasC || states[idA] != expected[0] || states[idB] != expected[1] || states[idC] != expected[2] {
+		t.Fatalf("production root session state=%v; want A/B/C=%t/%t/%t", states, expected[0], expected[1], expected[2])
 	}
 	return states
 }

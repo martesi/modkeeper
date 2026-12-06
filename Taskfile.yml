@@ -80,9 +80,9 @@ tasks:
       - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
 
   test:headless-library-hidden-bulk-disable-e2e:
-    desc: Runs select-all-visible and ID-associated access regressions with the production-root hidden bulk-disable journey
+    desc: Runs both production-root hidden bulk-disable journeys, environment setup contract checks, and ID-associated access regressions
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryDisablesHiddenSelectedMods|TestHiddenBulk(EnabledSwitchAccessAssociation|SelectAllAccessAssociation)|TestHiddenSelectionCardAccessAssociation)$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibrary(DisablesHiddenSelectedMods|SelectAllVisiblePreservesHiddenSelection)|TestHiddenBulk(EnvironmentSetupContract|EnabledSwitchAccessAssociation|SelectAllAccessAssociation)|TestHiddenSelectionCardAccessAssociation)$'
 
   test:headless-library-activation-selection-e2e:
     desc: Runs activation-root safety regressions and the production-root selection reset journey

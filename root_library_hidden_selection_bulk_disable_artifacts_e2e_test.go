@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,14 +18,64 @@ import (
 )
 
 const (
-	hiddenBulkResultFile    = "library-hidden-bulk-result.json"
-	hiddenBulkResultVersion = 1
+	hiddenBulkResultFile          = "library-hidden-bulk-result.json"
+	hiddenBulkResultVersion       = 1
+	hiddenBulkLegacyAlpha         = "hidden-bulk-alpha"
+	hiddenBulkLegacyBeta          = "hidden-bulk-beta"
+	hiddenBulkLegacyGamma         = "hidden-bulk-gamma"
+	hiddenBulkScenarioLegacyID    = "hidden-selection"
+	hiddenBulkScenarioSelectAllID = "select-all-visible"
 )
+
+type hiddenBulkDisableScenario struct {
+	id                  string
+	alphaName           string
+	betaName            string
+	gammaName           string
+	filter              string
+	selectAllVisible    bool
+	selectedAfterAction [3]bool
+	enabledAfterAction  [3]bool
+	disabledNames       []string
+}
+
+func hiddenBulkScenarioForID(id string) (hiddenBulkDisableScenario, bool) {
+	switch id {
+	case hiddenBulkScenarioLegacyID:
+		return hiddenBulkDisableScenario{
+			id: hiddenBulkScenarioLegacyID, alphaName: hiddenBulkLegacyAlpha,
+			betaName: hiddenBulkLegacyBeta, gammaName: hiddenBulkLegacyGamma,
+			filter: hiddenBulkLegacyAlpha, selectedAfterAction: [3]bool{true, true, false},
+			enabledAfterAction: [3]bool{false, false, true}, disabledNames: []string{hiddenBulkLegacyAlpha, hiddenBulkLegacyBeta},
+		}, true
+	case hiddenBulkScenarioSelectAllID:
+		return hiddenBulkDisableScenario{
+			id: hiddenBulkScenarioSelectAllID, alphaName: hiddenBulkAlpha,
+			betaName: hiddenBulkBeta, gammaName: hiddenBulkGamma, filter: hiddenBulkQuery,
+			selectAllVisible: true, selectedAfterAction: [3]bool{false, true, false},
+			enabledAfterAction: [3]bool{true, false, true}, disabledNames: []string{hiddenBulkBeta},
+		}, true
+	default:
+		return hiddenBulkDisableScenario{}, false
+	}
+}
+
+func (scenario hiddenBulkDisableScenario) modNames() []string {
+	return []string{scenario.alphaName, scenario.betaName, scenario.gammaName}
+}
+
+func hiddenBulkSentinelForNonce(nonce string) string {
+	return hiddenBulkSentinel + ":" + nonce
+}
 
 type hiddenBulkDisableResult struct {
 	Version                 int      `json:"version"`
 	Nonce                   string   `json:"nonce"`
+	Scenario                string   `json:"scenario"`
 	LibraryID               string   `json:"libraryId"`
+	AlphaName               string   `json:"alphaName"`
+	BetaName                string   `json:"betaName"`
+	GammaName               string   `json:"gammaName"`
 	AlphaModID              string   `json:"alphaModId"`
 	BetaModID               string   `json:"betaModId"`
 	GammaModID              string   `json:"gammaModId"`
@@ -41,11 +92,11 @@ type hiddenBulkDisableResult struct {
 	TaskAttemptCount        int      `json:"taskAttemptCount"`
 }
 
-func hiddenBulkArchivePaths(fixtureRoot string) map[string]string {
+func hiddenBulkArchivePaths(fixtureRoot string, scenario hiddenBulkDisableScenario) map[string]string {
 	return map[string]string{
-		"Alpha archive": filepath.Join(fixtureRoot, hiddenBulkAlpha+".zip"),
-		"Beta archive":  filepath.Join(fixtureRoot, hiddenBulkBeta+".zip"),
-		"Gamma archive": filepath.Join(fixtureRoot, hiddenBulkGamma+".zip"),
+		"Alpha archive": filepath.Join(fixtureRoot, scenario.alphaName+".zip"),
+		"Beta archive":  filepath.Join(fixtureRoot, scenario.betaName+".zip"),
+		"Gamma archive": filepath.Join(fixtureRoot, scenario.gammaName+".zip"),
 	}
 }
 
@@ -60,7 +111,7 @@ func hiddenBulkEnvironmentPaths(root string) map[string]string {
 	}
 }
 
-func preflightHiddenBulkParent(root string) error {
+func preflightHiddenBulkParent(root string, scenario hiddenBulkDisableScenario) error {
 	if err := validateRegistryMissingParentRoot(root); err != nil {
 		return fmt.Errorf("validate canonical private parent root: %w", err)
 	}
@@ -79,7 +130,7 @@ func preflightHiddenBulkParent(root string) error {
 	); err != nil {
 		return fmt.Errorf("predicted game, library, install, recovery, and config paths: %w", err)
 	}
-	if err := validateHiddenSelectionPaths(fixtureRoot, hiddenBulkArchivePaths(fixtureRoot)); err != nil {
+	if err := validateHiddenSelectionPaths(fixtureRoot, hiddenBulkArchivePaths(fixtureRoot, scenario)); err != nil {
 		return fmt.Errorf("predicted archive paths: %w", err)
 	}
 	paths := map[string]string{
@@ -108,11 +159,38 @@ func createHiddenBulkEnvironment(root string) error {
 			return fmt.Errorf("create isolated directory %q: %w", path, err)
 		}
 	}
+	return validateHiddenBulkEnvironment(root)
+}
+
+func validateHiddenBulkEnvironment(root string) error {
+	if err := validateRegistryMissingParentRoot(root); err != nil {
+		return fmt.Errorf("validate private parent-owned sandbox root: %w", err)
+	}
+	for label, path := range hiddenBulkEnvironmentPaths(root) {
+		if err := requireHiddenSelectionPathWithin(root, path); err != nil {
+			return fmt.Errorf("%s path containment and symlink preflight: %w", label, err)
+		}
+		if err := validateRegistryMissingParentPathAncestry(path, false); err != nil {
+			return fmt.Errorf("%s complete directory ancestry: %w", label, err)
+		}
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm() != 0700 {
+			return fmt.Errorf("parent-created %s must be a real mode-0700 directory at %q: info=%v err=%v", label, path, info, err)
+		}
+		entries, err := os.ReadDir(path)
+		if err != nil || len(entries) != 0 {
+			return fmt.Errorf("parent-created %s must be empty at %q: entries=%v err=%v", label, path, entries, err)
+		}
+	}
 	return nil
 }
 
 func writeHiddenBulkDisableResult(root string, result hiddenBulkDisableResult) error {
-	if err := validateHiddenBulkDisableResult(result, result.Nonce); err != nil {
+	scenario, ok := hiddenBulkScenarioForID(result.Scenario)
+	if !ok {
+		return fmt.Errorf("unknown child result scenario %q", result.Scenario)
+	}
+	if err := validateHiddenBulkDisableResult(result, result.Nonce, scenario); err != nil {
 		return fmt.Errorf("validate child result before write: %w", err)
 	}
 	path := filepath.Join(root, hiddenBulkResultFile)
@@ -154,7 +232,7 @@ func writeHiddenBulkDisableResult(root string, result hiddenBulkDisableResult) e
 	return nil
 }
 
-func readHiddenBulkDisableResult(t *testing.T, root, nonce string) hiddenBulkDisableResult {
+func readHiddenBulkDisableResult(t *testing.T, root, nonce string, scenario hiddenBulkDisableScenario) hiddenBulkDisableResult {
 	t.Helper()
 	path := filepath.Join(root, hiddenBulkResultFile)
 	if err := requireHiddenSelectionPathWithin(root, path); err != nil {
@@ -186,18 +264,21 @@ func readHiddenBulkDisableResult(t *testing.T, root, nonce string) hiddenBulkDis
 	if err := decoder.Decode(&extra); err != io.EOF {
 		t.Fatalf("child result has trailing JSON or unreadable suffix: %v", err)
 	}
-	if err := validateHiddenBulkDisableResult(result, nonce); err != nil {
+	if err := validateHiddenBulkDisableResult(result, nonce, scenario); err != nil {
 		t.Fatalf("child result integrity: %v", err)
 	}
 	return result
 }
 
-func validateHiddenBulkDisableResult(result hiddenBulkDisableResult, expectedNonce string) error {
+func validateHiddenBulkDisableResult(result hiddenBulkDisableResult, expectedNonce string, expectedScenario hiddenBulkDisableScenario) error {
 	if result.Version != hiddenBulkResultVersion {
 		return fmt.Errorf("result version=%d; want %d", result.Version, hiddenBulkResultVersion)
 	}
 	if expectedNonce == "" || result.Nonce != expectedNonce {
 		return fmt.Errorf("result nonce does not match parent nonce")
+	}
+	if result.Scenario != expectedScenario.id || result.AlphaName != expectedScenario.alphaName || result.BetaName != expectedScenario.betaName || result.GammaName != expectedScenario.gammaName {
+		return fmt.Errorf("result scenario/names=%q/%q/%q/%q; want %q/%q/%q/%q", result.Scenario, result.AlphaName, result.BetaName, result.GammaName, expectedScenario.id, expectedScenario.alphaName, expectedScenario.betaName, expectedScenario.gammaName)
 	}
 	ids := []struct {
 		name string
@@ -219,14 +300,27 @@ func validateHiddenBulkDisableResult(result hiddenBulkDisableResult, expectedNon
 	if !result.AlphaInitiallyEnabled || !result.BetaInitiallyEnabled || !result.GammaInitiallyEnabled {
 		return fmt.Errorf("initial enabled states=%t/%t/%t; want all enabled", result.AlphaInitiallyEnabled, result.BetaInitiallyEnabled, result.GammaInitiallyEnabled)
 	}
-	if !result.AlphaEnabledAfterAction || result.BetaEnabledAfterAction || !result.GammaEnabledAfterAction {
-		return fmt.Errorf("final enabled states=%t/%t/%t; want Alpha/Gamma enabled and Beta disabled", result.AlphaEnabledAfterAction, result.BetaEnabledAfterAction, result.GammaEnabledAfterAction)
+	gotEnabled := [3]bool{result.AlphaEnabledAfterAction, result.BetaEnabledAfterAction, result.GammaEnabledAfterAction}
+	if gotEnabled != expectedScenario.enabledAfterAction {
+		return fmt.Errorf("final enabled states=%t/%t/%t; want %t/%t/%t", gotEnabled[0], gotEnabled[1], gotEnabled[2], expectedScenario.enabledAfterAction[0], expectedScenario.enabledAfterAction[1], expectedScenario.enabledAfterAction[2])
 	}
 	if result.BulkCallCount != 1 || result.TaskAttemptCount != 0 {
 		return fmt.Errorf("child observed bulk calls=%d and task attempts=%d; want exactly one call and no task attempts", result.BulkCallCount, result.TaskAttemptCount)
 	}
-	if result.BulkCallLibraryID != result.LibraryID || result.BulkCallAction != string(models.BulkActionDisable) || len(result.BulkCallModIDs) != 1 || result.BulkCallModIDs[0] != result.BetaModID {
-		return fmt.Errorf("child bulk call library/action/mod IDs=%q/%q/%v; want %q/%q/[%q]", result.BulkCallLibraryID, result.BulkCallAction, result.BulkCallModIDs, result.LibraryID, models.BulkActionDisable, result.BetaModID)
+	modIDByName := map[string]string{
+		expectedScenario.alphaName: result.AlphaModID,
+		expectedScenario.betaName:  result.BetaModID,
+		expectedScenario.gammaName: result.GammaModID,
+	}
+	wantCallIDs := make([]string, 0, len(expectedScenario.disabledNames))
+	for _, name := range expectedScenario.disabledNames {
+		wantCallIDs = append(wantCallIDs, modIDByName[name])
+	}
+	gotCallIDs := append([]string(nil), result.BulkCallModIDs...)
+	slices.Sort(wantCallIDs)
+	slices.Sort(gotCallIDs)
+	if result.BulkCallLibraryID != result.LibraryID || result.BulkCallAction != string(models.BulkActionDisable) || !slices.Equal(gotCallIDs, wantCallIDs) {
+		return fmt.Errorf("child bulk call library/action/mod IDs=%q/%q/%v; want %q/%q/%v", result.BulkCallLibraryID, result.BulkCallAction, result.BulkCallModIDs, result.LibraryID, models.BulkActionDisable, wantCallIDs)
 	}
 	return nil
 }
@@ -235,9 +329,9 @@ func hiddenBulkSafeID(id string) bool {
 	return id != "" && id != "." && id != ".." && filepath.Clean(id) == id && filepath.Base(id) == id && !strings.ContainsAny(id, `/\\:`)
 }
 
-func validateHiddenBulkDisableArtifacts(t *testing.T, root, nonce string) {
+func validateHiddenBulkDisableArtifacts(t *testing.T, root, nonce string, scenario hiddenBulkDisableScenario) {
 	t.Helper()
-	result := readHiddenBulkDisableResult(t, root, nonce)
+	result := readHiddenBulkDisableResult(t, root, nonce, scenario)
 	fixtureRoot := filepath.Join(root, "fixture")
 	gameRoot := filepath.Join(fixtureRoot, "game")
 	libraryRoot := filepath.Join(fixtureRoot, "library")
@@ -253,16 +347,16 @@ func validateHiddenBulkDisableArtifacts(t *testing.T, root, nonce string) {
 		"deployment backups": filepath.Join(gameRoot, ".mod_keeper", "backups"),
 		"application config": filepath.Join(fixtureRoot, "config", "config.toml"),
 	}
-	for label, path := range hiddenBulkArchivePaths(fixtureRoot) {
+	for label, path := range hiddenBulkArchivePaths(fixtureRoot, scenario) {
 		artifactPaths[label] = path
 	}
 	expected := []struct {
 		name string
 		id   string
 	}{
-		{hiddenBulkAlpha, result.AlphaModID},
-		{hiddenBulkBeta, result.BetaModID},
-		{hiddenBulkGamma, result.GammaModID},
+		{scenario.alphaName, result.AlphaModID},
+		{scenario.betaName, result.BetaModID},
+		{scenario.gammaName, result.GammaModID},
 	}
 	for _, mod := range expected {
 		artifactPaths["payload "+mod.name] = filepath.Join(libraryRoot, "mods", mod.id, "SPT", "user", "mods", mod.name, "payload.txt")
@@ -311,7 +405,7 @@ func validateHiddenBulkDisableArtifacts(t *testing.T, root, nonce string) {
 	if len(manifest.Mods) != len(expected) {
 		t.Fatalf("persisted manifest has %d mods; want exactly the three child IDs", len(manifest.Mods))
 	}
-	for _, name := range []string{hiddenBulkAlpha, hiddenBulkBeta, hiddenBulkGamma} {
+	for _, name := range scenario.modNames() {
 		archive, err := zip.OpenReader(filepath.Join(fixtureRoot, name+".zip"))
 		if err != nil {
 			t.Fatalf("parent read-only fixture payload archive %s: %v", name, err)
@@ -340,8 +434,9 @@ func validateHiddenBulkDisableArtifacts(t *testing.T, root, nonce string) {
 		t.Fatalf("parent sentinel is not a regular mode-0600 file: info=%v err=%v", info, err)
 	}
 	contents, err := os.ReadFile(sentinelPath)
-	if err != nil || string(contents) != hiddenBulkSentinel {
-		t.Fatalf("parent sentinel bytes = %q err=%v; want unchanged %q", contents, err, hiddenBulkSentinel)
+	wantSentinel := hiddenBulkSentinelForNonce(nonce)
+	if err != nil || string(contents) != wantSentinel {
+		t.Fatalf("parent sentinel bytes = %q err=%v; want unchanged %q", contents, err, wantSentinel)
 	}
 }
 
