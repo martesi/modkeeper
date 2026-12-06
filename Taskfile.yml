@@ -87,7 +87,7 @@ tasks:
   test:headless-library-activation-selection-e2e:
     desc: Runs activation-root safety regressions and the production-root selection reset journey
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestActivationSelection(RootPreflightRejectsUnsafeRoots|CompleteParentAndChildPreflight)|TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation)$'
+      - go test -tags e2e -count=1 . -run '^(TestActivationSelection(RootPreflightRejectsUnsafeRoots|IntermediateSymlinkRootRejectedByParentAndChild|CompleteParentAndChildPreflight)|TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation)$'
 
   test:headless-library-sort-route-e2e:
     desc: Runs production-root Library responsive geometry and natural-sort route journeys

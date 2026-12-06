@@ -43,6 +43,30 @@ func TestActivationSelectionRootPreflightRejectsUnsafeRoots(t *testing.T) {
 	}
 }
 
+func TestActivationSelectionIntermediateSymlinkRootRejectedByParentAndChild(t *testing.T) {
+	privateRoot := newPrivateE2ERoot(t, "activation-selection-intermediate-target-")
+	intermediateLink := filepath.Join(filepath.Dir(privateRoot), "activation-selection-intermediate-link")
+	if err := os.Symlink(privateRoot, intermediateLink); err != nil {
+		t.Fatal(err)
+	}
+	rootThroughLink := filepath.Join(intermediateLink, "not-created")
+	validators := []struct {
+		name string
+		call func(string) error
+	}{
+		{name: "parent", call: preflightActivationSelectionParent},
+		{name: "child", call: func(root string) error { return validateActivationSelectionSandbox(root, "") }},
+	}
+	for _, validator := range validators {
+		t.Run(validator.name, func(t *testing.T) {
+			err := validator.call(rootThroughLink)
+			if err == nil || !strings.Contains(err.Error(), "is a symlink") {
+				t.Fatalf("activation root %q through intermediate symlink error = %v; want symlink-specific rejection", rootThroughLink, err)
+			}
+		})
+	}
+}
+
 func TestActivationSelectionCompleteParentAndChildPreflight(t *testing.T) {
 	root := newPrivateE2ERoot(t, "activation-selection-complete-")
 	if err := preflightActivationSelectionParent(root); err != nil {
