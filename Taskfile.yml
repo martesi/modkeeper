@@ -89,6 +89,11 @@ tasks:
     cmds:
       - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryCancelsIncompatibleVersionWarning$'
 
+  test:headless-registry-initial-failure-e2e:
+    desc: Runs the production-root Registry initial add-on failure and retry journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryRetriesInitialAddonEndpointFailure$'
+
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium
     cmds:
