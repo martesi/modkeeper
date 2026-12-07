@@ -245,7 +245,7 @@ func libraryActiveFilterToggleJourneyChild(t *testing.T, root, nonce string) {
 	if libraryState.View != "list" {
 		t.Fatalf("production Library view=%q; want list", libraryState.View)
 	}
-	assertLibraryActiveFilterSelectedView(t, tester, "List view")
+	assertLibraryActiveFilterSelectedView(t, tester, libraryState, "List view")
 	selectLibraryActiveFilterStatus(t, tester, libraryState, "Enabled only", "enabled")
 	waitForLibraryActiveFilterEvidence(t, tester,
 		[]libraryActiveFilterExpectedMod{
@@ -421,11 +421,14 @@ func clickLibraryActiveFilterControl(t *testing.T, tester *ui.Tester, role ui.Ro
 	}
 }
 
-func assertLibraryActiveFilterSelectedView(t *testing.T, tester *ui.Tester, name string) {
+func assertLibraryActiveFilterSelectedView(t *testing.T, tester *ui.Tester, state *screens.LibraryState, name string) {
 	t.Helper()
-	view, err := uniqueSettingsInstallAccessNode(tester.AccessAll(), ui.RoleButton, name)
-	if err != nil || !view.Selected {
-		t.Fatalf("Library view control %q=%+v err=%v; want selected", name, view, err)
+	if state == nil {
+		t.Fatal("production Library state is nil while validating selected view")
+	}
+	viewport := ui.Rect{W: 1200, H: 800}
+	if err := validateLibraryActiveFilterViewSelection(tester.AccessAll(), name, state.View, viewport); err != nil {
+		t.Fatalf("Library view control %q and actual state %q: %v; nodes=%+v", name, state.View, err, tester.AccessAll())
 	}
 }
 

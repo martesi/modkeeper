@@ -21,6 +21,53 @@ type libraryActiveFilterExpectedMod struct {
 
 func TestLibraryActiveFilterSingleToggleAccessEvidence(t *testing.T) {
 	viewport := ui.Rect{W: 1200, H: 800}
+	listView := libraryActiveFilterViewButtonsFixture("List view")
+	if err := validateLibraryActiveFilterViewSelection(listView, "List view", "list", viewport); err != nil {
+		t.Fatalf("valid initial List view selection rejected: %v", err)
+	}
+	gridView := libraryActiveFilterViewButtonsFixture("Grid view")
+	if err := validateLibraryActiveFilterViewSelection(gridView, "Grid view", "grid", viewport); err != nil {
+		t.Fatalf("valid Grid view selection rejected: %v", err)
+	}
+	for _, tc := range []struct {
+		name       string
+		actualView string
+		mutate     func([]ui.AccessInfo) []ui.AccessInfo
+	}{
+		{name: "unchecked expected view", actualView: "list", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			libraryActiveFilterViewNode(nodes, "List view").Checked = false
+			return nodes
+		}},
+		{name: "Selected without Checked", actualView: "list", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			view := libraryActiveFilterViewNode(nodes, "List view")
+			view.Checked = false
+			view.Selected = true
+			return nodes
+		}},
+		{name: "duplicate expected view button", actualView: "list", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			return append(nodes, *libraryActiveFilterViewNode(nodes, "List view"))
+		}},
+		{name: "clipped expected view bounds", actualView: "list", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			libraryActiveFilterViewNode(nodes, "List view").Bounds.X = 1190
+			return nodes
+		}},
+		{name: "mixed expected view", actualView: "list", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			libraryActiveFilterViewNode(nodes, "List view").Mixed = true
+			return nodes
+		}},
+		{name: "actual state disagrees with expected view", actualView: "grid", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			return nodes
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes := append([]ui.AccessInfo(nil), listView...)
+			nodes = tc.mutate(nodes)
+			if err := validateLibraryActiveFilterViewSelection(nodes, "List view", tc.actualView, viewport); err == nil {
+				t.Fatal("invalid view-selection accessibility or actual-state evidence passed validation")
+			}
+		})
+	}
+
 	alpha := libraryActiveFilterExpectedMod{id: "toggle-alpha-id", name: "active-filter-toggle-alpha", enabled: true}
 	beta := libraryActiveFilterExpectedMod{id: "toggle-beta-id", name: "active-filter-toggle-beta", enabled: true}
 
@@ -111,6 +158,64 @@ func TestLibraryActiveFilterSingleToggleAccessEvidence(t *testing.T) {
 			}
 		})
 	}
+}
+
+// MyGo reports ButtonBase.Selected through AccessInfo.Checked; AccessInfo.Selected is for tabs and chosen list items.
+func validateLibraryActiveFilterViewSelection(nodes []ui.AccessInfo, expectedName, actualView string, viewport ui.Rect) error {
+	viewValues := map[string]string{"List view": "list", "Grid view": "grid", "Icons view": "icons"}
+	expectedValue, ok := viewValues[expectedName]
+	if !ok {
+		return fmt.Errorf("unknown expected Library view %q", expectedName)
+	}
+	if actualView != expectedValue {
+		return fmt.Errorf("actual Library view state=%q; want %q for %q", actualView, expectedValue, expectedName)
+	}
+	if !settingsInstallValidAccessRect(viewport) {
+		return fmt.Errorf("invalid Library view test viewport: %+v", viewport)
+	}
+	checkedCount := 0
+	for _, label := range []string{"List view", "Grid view", "Icons view"} {
+		button, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleButton, label)
+		if err != nil {
+			return err
+		}
+		if button.Disabled || !settingsInstallAccessRectInside(button, button.Bounds, viewport) {
+			return fmt.Errorf("view button %q is disabled, offscreen, clipped, or has invalid bounds: %+v viewport=%+v", label, button, viewport)
+		}
+		wantChecked := label == expectedName
+		if button.Checked {
+			checkedCount++
+		}
+		if button.Checked != wantChecked || button.Mixed {
+			return fmt.Errorf("view button %q checked/mixed=%t/%t; want %t/false: %+v", label, button.Checked, button.Mixed, wantChecked, button)
+		}
+	}
+	if checkedCount != 1 {
+		return fmt.Errorf("checked Library view button count=%d; want exactly one (%q)", checkedCount, expectedName)
+	}
+	return nil
+}
+
+func libraryActiveFilterViewButtonsFixture(checkedView string) []ui.AccessInfo {
+	labels := []string{"List view", "Grid view", "Icons view"}
+	nodes := make([]ui.AccessInfo, 0, len(labels))
+	for index, label := range labels {
+		nodes = append(nodes, ui.AccessInfo{
+			Role: ui.RoleButton, Name: label,
+			Bounds:  ui.Rect{X: float32(300 + index*40), Y: 60, W: 32, H: 32},
+			Checked: label == checkedView,
+		})
+	}
+	return nodes
+}
+
+func libraryActiveFilterViewNode(nodes []ui.AccessInfo, name string) *ui.AccessInfo {
+	for index := range nodes {
+		if nodes[index].Role == ui.RoleButton && nodes[index].Name == name {
+			return &nodes[index]
+		}
+	}
+	panic(fmt.Sprintf("test fixture has no view button %q", name))
 }
 
 func TestLibraryActiveFilterSingleToggleWarningEvidence(t *testing.T) {
