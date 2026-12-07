@@ -56,8 +56,10 @@ jobs:
         # Other CI journeys keep the e2e shell's normal runtime library path.
         run: nix develop .#e2e -c bash -c 'LD_LIBRARY_PATH="$MYGO_HEADLESS_TEST_LD_LIBRARY_PATH" go test ./...'
 
-      - name: Headless real-service Sync, archive-drop, and Forge journeys (Linux)
+      - name: Headless real-service Sync and Forge journeys (Linux)
         run: nix develop .#e2e -c task test:headless-sync-e2e
+      - name: Headless production desktop mixed-success archive-drop journey (Linux)
+        run: nix develop .#e2e -c task test:headless-archive-drop-e2e
       - name: Headless production-root Library hidden-selection journey (Linux)
         run: nix develop .#e2e -c task test:headless-library-selection-e2e
       - name: Headless production-root Library hidden-selection bulk-disable journey (Linux)
