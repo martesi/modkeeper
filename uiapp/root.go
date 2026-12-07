@@ -422,7 +422,7 @@ func (m *rootModel) manageDialog(c *ui.Context) {
 				scroll := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("manage-library.scroll")
 				scroll.Children(func() { m.screens.ManageLibrary(c, m.theme) })
 			}
-			close := ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(16).Top(14).Size(16, 16).Center().Children(func() { ui.Text(c, "×") })
+			close := ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(8).Top(6).Size(32, 32).Center().Children(func() { ui.Text(c, "×") })
 			JourneyTraceElement("manage.close", close)
 			if close.Clicked() {
 				m.showManage = false

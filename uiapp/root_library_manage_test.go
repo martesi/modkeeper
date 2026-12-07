@@ -79,6 +79,24 @@ func TestRootManageLibraryOpensOneDialogAndCreateForm(t *testing.T) {
 			t.Errorf("%s button must fit in the resized window: bounds=%+v present=%t", name, button.Bounds, ok)
 		}
 	}
+	closeButton, hasClose := tester.AccessByRole(ui.RoleButton, "Close manage library")
+	box := closeButton.Bounds
+	if !hasClose || box.W != 32 || box.H != 32 ||
+		box.X < dialog.X || box.Y < dialog.Y || box.X+box.W > dialog.X+dialog.W || box.Y+box.H > dialog.Y+dialog.H {
+		t.Fatalf("close target = %+v present=%t; want 32x32 inside the resized dialog", box, hasClose)
+	}
+	right := dialog.X + dialog.W - (box.X + box.W/2)
+	top := box.Y + box.H/2 - dialog.Y
+	if right < 23 || right > 25 || top < 21 || top > 23 {
+		t.Errorf("close center inset = right %v, top %v; want about right 24, top 22", right, top)
+	}
+	if err := tester.Click("Close manage library"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if _, stillOpen := tester.Find("manage-library.dialog"); stillOpen {
+		t.Fatal("close button did not dismiss the resized dialog")
+	}
 }
 
 func countText(texts []string, want string) int {

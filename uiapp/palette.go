@@ -186,9 +186,16 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
 					input.SetTextSelection(0, len([]rune(p.query)))
 					p.selectOnOpen = false
 				}
-				ui.Text(c, "Esc").FontSize(10).TextColor(color(theme.MutedForeground))
-				close := ui.ButtonBase(c).Label("Close search").Size(32, 32).Center().Radius(4)
-				close.Children(func() { ui.Text(c, "×").FontSize(18).TextColor(color(theme.MutedForeground)) })
+				ui.Text(c, "Esc").Shrink(0).FontSize(10).TextColor(color(theme.MutedForeground)).
+					Padding(2, 4).Radius(2).Border(1, color(theme.Border))
+				close := ui.ButtonBase(c).Label("Close search").Tooltip("Close (Esc)").
+					Size(32, 32).Shrink(0).Center().Radius(4)
+				closeColor := theme.MutedForeground
+				if close.Hovered() {
+					close.Background(color(theme.SurfaceHover))
+					closeColor = theme.Foreground
+				}
+				close.Children(func() { ui.Text(c, "×").FontSize(18).TextColor(color(closeColor)) })
 				if close.Clicked() {
 					p.Close()
 				}

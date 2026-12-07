@@ -136,6 +136,21 @@ func TestPaletteShowsGroupsAndNoResults(t *testing.T) {
 	}
 }
 
+func TestPaletteEscapeHintHasKeycapBounds(t *testing.T) {
+	for _, theme := range []Theme{MKLight(), MKDark()} {
+		p := NewPalette()
+		p.Open()
+		tester := ui.NewTester(func(c *ui.Context) { p.View(c, theme) }, 640, 480)
+		bounds, ok := tester.Find("Esc")
+		if !ok {
+			t.Fatal("Escape hint is not visible")
+		}
+		if bounds.W < 20 || bounds.H < 14 {
+			t.Fatalf("Escape hint bounds = %.1fx%.1f, want a padded keycap", bounds.W, bounds.H)
+		}
+	}
+}
+
 func TestPaletteDismissalReturnsFocus(t *testing.T) {
 	for _, dismiss := range []string{"escape", "outside", "close"} {
 		t.Run(dismiss, func(t *testing.T) {
