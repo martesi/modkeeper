@@ -107,7 +107,7 @@ tasks:
   test:headless-registry-switch-stale-confirmation-e2e:
     desc: Runs the production-root Registry stale-confirmation guard after real Manage library activation
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootRegistryConfirmStaleIncompatibleVersionAfterLibrarySwitch|TestRegistrySwitchStaleRootPreflightRejectsUnsafeRoots|TestRegistrySwitchStaleCompleteParentAndChildPreflight)$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootRegistryConfirmStaleIncompatibleVersionAfterLibrarySwitch|TestRegistrySwitchStaleRootPreflightRejectsUnsafeRoots|TestRegistrySwitchStaleCompleteParentAndChildPreflight|TestRegistrySwitchStaleAddonInspectorAccessEvidence|TestRegistrySwitchStaleWarningAccessEvidence)$'
 
   test:headless-registry-initial-failure-e2e:
     desc: Runs the production-root Registry initial add-on failure and retry journey

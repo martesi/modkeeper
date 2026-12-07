@@ -129,17 +129,13 @@ func registrySwitchStaleAssertAddonInspector(nodes []ui.AccessInfo) error {
 		!registrySwitchStaleRectContains(viewport, versionAction.Bounds) {
 		return fmt.Errorf("exact add-on version action=%+v; want enabled and visible in its version row, Registry inspector, and viewport", versionAction)
 	}
-	nameVisible := false
-	for _, text := range nodes {
-		if text.Role == ui.RoleText && text.Name == registrySwitchStaleAddonName && !text.Offscreen &&
-			registrySwitchStaleRectContains(content.Bounds, text.Bounds) && registrySwitchStaleRectContains(panel.Bounds, text.Bounds) &&
-			registrySwitchStaleRectContains(viewport, text.Bounds) {
-			nameVisible = true
-			break
-		}
+	addonName, err := registrySwitchStaleUniqueAccessNode(nodes, ui.RoleText, registrySwitchStaleAddonName)
+	if err != nil {
+		return err
 	}
-	if !nameVisible {
-		return fmt.Errorf("exact add-on name %q is not visible inside Registry inspector %+v", registrySwitchStaleAddonName, panel.Bounds)
+	if addonName.Offscreen || !registrySwitchStaleRectContains(content.Bounds, addonName.Bounds) ||
+		!registrySwitchStaleRectContains(panel.Bounds, addonName.Bounds) || !registrySwitchStaleRectContains(viewport, addonName.Bounds) {
+		return fmt.Errorf("exact add-on name=%+v; want unique visible text inside Registry detail content and inspector", addonName)
 	}
 	result, err := registrySwitchStaleUniqueAccessNode(nodes, ui.RoleButton, registrySwitchStaleAddonName)
 	if err != nil {
@@ -198,10 +194,10 @@ func registrySwitchStaleUniqueAccessNode(nodes []ui.AccessInfo, role ui.Role, na
 		}
 	}
 	if count != 1 {
-		return ui.AccessInfo{}, fmt.Errorf("accessible %s %q count=%d; want exactly one", role, name, count)
+		return ui.AccessInfo{}, fmt.Errorf("accessible %v %q count=%d; want exactly one", role, name, count)
 	}
 	if !registrySwitchStaleRectValid(match.Bounds) {
-		return ui.AccessInfo{}, fmt.Errorf("accessible %s %q has invalid bounds %+v", role, name, match.Bounds)
+		return ui.AccessInfo{}, fmt.Errorf("accessible %v %q has invalid bounds %+v", role, name, match.Bounds)
 	}
 	return match, nil
 }
