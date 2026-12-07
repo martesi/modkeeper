@@ -105,9 +105,9 @@ tasks:
       - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention|TestLibraryResponsiveGeometryPredicates|TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames)$'
 
   test:headless-registry-warning-cancel-e2e:
-    desc: Runs the production-root Registry incompatible-version warning-cancel journey
+    desc: Runs production-root Registry warning-cancel and Settings-preference install journeys
     cmds:
-      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryCancelsIncompatibleVersionWarning$'
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistry(CancelsIncompatibleVersionWarning|SettingsWarningPreferenceInstallsLocalArchive)$'
 
   test:headless-registry-switch-stale-confirmation-e2e:
     desc: Runs the production-root Registry stale-confirmation guard after real Manage library activation
