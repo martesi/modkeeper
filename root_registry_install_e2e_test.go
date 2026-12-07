@@ -20,6 +20,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/screens"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
@@ -84,6 +85,13 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	desktopTaskStateDir = filepath.Join(root, "task-state")
 	bus := uiapp.NewEventBus()
 	var appBackend uiapp.Backend
+	var registryStateMu sync.Mutex
+	var registryState *screens.RegistryState
+	getRegistryState := func() *screens.RegistryState {
+		registryStateMu.Lock()
+		defer registryStateMu.Unlock()
+		return registryState
+	}
 	fixture := testkit.NewFixtureAtWithAppSetup(t, filepath.Join(root, "app"), func(fixture *testkit.Fixture) func() {
 		// Install the production app-to-event-bus adapter before App.Start.
 		appBackend = uiapp.NewDesktopBackend(fixture.App, bus)
@@ -108,6 +116,8 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	var requestMu sync.Mutex
 	var requests []string
 	var forgeServer *httptest.Server
+	var closeServerOnce sync.Once
+	closeForgeServer := func() { closeServerOnce.Do(func() { forgeServer.Close() }) }
 	forgeServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestMu.Lock()
 		requests = append(requests, r.Method+" "+r.URL.Path)
@@ -140,7 +150,19 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	}))
 	defer func() {
 		releaseArchive()
-		forgeServer.Close()
+		if state := getRegistryState(); state != nil {
+			if err := drainRegistryInstallUIWork(state, 10*time.Second); err != nil {
+				t.Errorf("Registry UI work did not drain before backend cleanup: %v", err)
+				// Closing the fixture service releases any request still blocked on
+				// the local archive gate before the bounded second drain.
+				closeForgeServer()
+				if err := drainRegistryInstallUIWork(state, 10*time.Second); err != nil {
+					t.Errorf("Registry UI work remained active after closing the local Forge service: %v", err)
+				}
+			}
+		}
+		fixture.App.Library.Wait()
+		closeForgeServer()
 	}()
 
 	settings, err := fixture.App.GetSettings()
@@ -154,7 +176,14 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	if err := fixture.App.Library.WaitForInitialLoad(); err != nil {
 		t.Fatalf("wait for real backend startup: %v", err)
 	}
-	uiapp.RegisterRootScreens(desktopRootScreens)
+	uiapp.RegisterRootScreens(func(b uiapp.Backend, eventBus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+		return desktopRootScreensWithRegistryHook(b, eventBus, manage, func(state *screens.RegistryState) {
+			registryStateMu.Lock()
+			registryState = state
+			registryStateMu.Unlock()
+		})
+	})
+	t.Cleanup(func() { uiapp.RegisterRootScreens(desktopRootScreens) })
 	tester := ui.NewTester(RootView(appBackend, bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, bus)
 	workspace := fixture.Workspace()
@@ -198,6 +227,7 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	releaseArchive()
 
 	workspaceEvent := waitForRegistryInstallCompletion(t, tester, fixture, eventCursor, taskID, libraryID)
+	waitForRegistryInstallUIWork(t, getRegistryState())
 	fixture.App.Library.Wait()
 	if workspaceEvent.Type != models.WorkspaceEventModInstallCompleted {
 		t.Fatalf("Forge install workspace event type = %q, want completion", workspaceEvent.Type)
@@ -239,6 +269,49 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	if !waitForDesktopRootText(t, tester, "Completed") {
 		t.Fatalf("Task Center did not show completed real Forge install; UI=%q events=%+v", tester.Texts(), fixture.Events.Events()[eventCursor:])
 	}
+
+	archiveName := "root-drop-after-forge"
+	dropArchive := fixture.WriteArchive(archiveName, "payload.txt")
+	dropEventCursor := fixture.Events.Cursor()
+	if err := uiapp.DispatchDroppedArchives(bus.SessionState(), []string{dropArchive}); err != nil {
+		t.Fatalf("dispatch distinct real archive through desktop root: %v", err)
+	}
+	dropTaskID := waitForStartedArchiveDropTaskID(t, tester, fixture, dropEventCursor, libraryID)
+	if !strings.HasPrefix(dropTaskID, "drop-") || dropTaskID == taskID {
+		t.Fatalf("Forge and archive-drop task IDs = %q/%q; want distinct Registry and drop identities", taskID, dropTaskID)
+	}
+	dropWorkspaceEvent := fixture.WaitForWorkspaceEventAfter(dropEventCursor, models.WorkspaceEventModInstallCompleted, dropTaskID, libraryID)
+	waitForRegistryInstallUIWork(t, getRegistryState())
+	fixture.App.Library.Wait()
+	if dropWorkspaceEvent.Type != models.WorkspaceEventModInstallCompleted {
+		t.Fatalf("archive-drop workspace event type = %q, want completion", dropWorkspaceEvent.Type)
+	}
+	if dropWorkspaceEvent.Workspace.ActiveLibraryID == nil || *dropWorkspaceEvent.Workspace.ActiveLibraryID != libraryID {
+		t.Fatalf("archive-drop completion workspace active library = %v, want %q", dropWorkspaceEvent.Workspace.ActiveLibraryID, libraryID)
+	}
+	assertRootArchiveDropPayload(t, dropWorkspaceEvent.Workspace, libraryID, archiveName)
+	assertArchiveDropProgress(t, fixture.Events.Events()[dropEventCursor:], dropTaskID, libraryID)
+	libraryName := registryInstallLibraryName(t, workspace, libraryID)
+	expectedUploadLabel := "Upload · Library: " + libraryName
+	if !waitForTaskHistoryRows(t, tester, expectedUploadLabel, taskID, dropTaskID) {
+		t.Fatalf("Task Center did not render both completed task rows: access=%+v", tester.AccessAll())
+	}
+	viewport := ui.Rect{W: 1200, H: 800}
+	// The base Task Center derives the label from admission: Forge is admitted as
+	// install and reports forge_install on the backend wire, so both rows display
+	// Upload here. This journey records that mismatch; it does not claim the Forge
+	// history label is correct.
+	ids := []string{taskID, dropTaskID}
+	assertTaskHistoryRows(t, tester, ids, expectedUploadLabel, "Completed", viewport)
+	assertTaskHistoryLogs(t, tester, ids, nil, expectedUploadLabel, "Completed", viewport)
+	toggleTaskHistoryLog(t, tester, taskID, viewport)
+	assertTaskHistoryLogs(t, tester, ids, []string{taskID}, expectedUploadLabel, "Completed", viewport)
+	toggleTaskHistoryLog(t, tester, dropTaskID, viewport)
+	assertTaskHistoryLogs(t, tester, ids, ids, expectedUploadLabel, "Completed", viewport)
+	toggleTaskHistoryLog(t, tester, taskID, viewport)
+	assertTaskHistoryLogs(t, tester, ids, []string{dropTaskID}, expectedUploadLabel, "Completed", viewport)
+	toggleTaskHistoryLog(t, tester, dropTaskID, viewport)
+	assertTaskHistoryLogs(t, tester, ids, nil, expectedUploadLabel, "Completed", viewport)
 	for _, want := range []string{"GET /mods", "GET /addons", "GET /mod/41", "GET /mod/41/versions", "GET /archive.zip"} {
 		if !containsString(registryInstallRequests(&requestMu, &requests), want) {
 			t.Errorf("local Forge service did not receive %q; requests=%v", want, registryInstallRequests(&requestMu, &requests))
