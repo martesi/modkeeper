@@ -268,8 +268,8 @@ func TestDesktopArchiveDropParentResultRejectsMalformedOrUnsafeFiles(t *testing.
 			if err := os.Symlink(target, path); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := readDesktopArchiveDropResult(root); err == nil || !strings.Contains(err.Error(), "regular mode-0600 file") {
-				t.Fatalf("symlink result validation error = %v; want regular-file/mode rejection", err)
+			if _, err := readDesktopArchiveDropResult(root); err == nil || !strings.Contains(err.Error(), "symlink") {
+				t.Fatalf("symlink result validation error = %v; want symlink rejection", err)
 			}
 		})
 	}
