@@ -82,6 +82,15 @@
             shellHook = commonHook;
           };
 
+          ui-review = pkgs.mkShell {
+            packages = [ pkgs.go ];
+            shellHook = ''
+              export CGO_ENABLED=0
+              export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath (with pkgs; [ glib pango cairo fontconfig ])}"
+              export FONTCONFIG_FILE="${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}"
+            '';
+          };
+
           windows-release = pkgs.mkShell {
             packages = basePackages ++ [ pkgs.nsis ];
             shellHook = commonHook;
