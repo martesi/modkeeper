@@ -130,6 +130,32 @@ func awaitRegistrySwitchStaleManageCompletion(t *testing.T, completions <-chan r
 	}
 }
 
+func registrySwitchStaleCloseSearchPaletteIfOpen(t *testing.T, tester *ui.Tester) {
+	t.Helper()
+	if !tester.HasText("Registry query") {
+		return
+	}
+	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Close search")
+	if tester.HasText("Registry query") {
+		t.Fatalf("Registry search palette remained open after its explicit close action: UI=%q", tester.Texts())
+	}
+}
+
+func registrySwitchStaleClickAccess(t *testing.T, tester *ui.Tester, role ui.Role, name string) {
+	t.Helper()
+	node, err := registrySwitchStaleUniqueAccessNode(tester.AccessAll(), role, name)
+	if err != nil {
+		t.Fatalf("production control %v %q is not unique: %v; UI=%q", role, name, err, tester.Texts())
+	}
+	viewport := ui.Rect{W: 1200, H: 800}
+	if node.Disabled || node.Offscreen || !registrySwitchStaleRectContains(viewport, node.Bounds) {
+		t.Fatalf("production control %v %q is not enabled and visible: %+v; UI=%q", role, name, node, tester.Texts())
+	}
+	if err := tester.Click(name); err != nil {
+		t.Fatalf("click production control %v %q: %v; UI=%q", role, name, err, tester.Texts())
+	}
+}
+
 func waitForRegistrySwitchStaleWarningDismissal(tester *ui.Tester) bool {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
