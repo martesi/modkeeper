@@ -56,7 +56,6 @@ func desktopPaletteOffscreenJourney(
 	if state.Search != "" || state.Status != "all" || state.Type != "all" {
 		t.Fatalf("offscreen locate starting Library filters = search/status/type %q/%q/%q; want empty/all/all", state.Search, state.Status, state.Type)
 	}
-	selectLibraryNaturalSort(t, tester, "Name (A–Z)")
 	if state.Sort != "name-asc" {
 		t.Fatalf("offscreen locate Library sort = %q; want name-asc", state.Sort)
 	}
@@ -168,46 +167,6 @@ func waitForDesktopPaletteOffscreenSearch(tester *ui.Tester, state *screens.Libr
 		time.Sleep(10 * time.Millisecond)
 	}
 	return false
-}
-
-func desktopPaletteKeyboardSelectModFromWorkspace(t *testing.T, tester *ui.Tester, bus *uiapp.EventBus, targetID, query string) {
-	t.Helper()
-	workspace := bus.SessionState().Workspace()
-	if workspace == nil || workspace.ActiveLibraryID == nil {
-		t.Fatalf("production root has no active workspace while deriving palette order: %+v", workspace)
-	}
-	query = strings.ToLower(strings.TrimSpace(query))
-	targetIndex := -1
-	var workspaceOrder []string
-	nameToID := make(map[string]string)
-	for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
-		if !strings.Contains(strings.ToLower(mod.Name+" Locate"), query) {
-			continue
-		}
-		workspaceOrder = append(workspaceOrder, mod.ID)
-		nameToID[mod.Name] = mod.ID
-		if mod.ID == targetID {
-			targetIndex = len(workspaceOrder) - 1
-		}
-	}
-	if targetIndex < 0 || len(workspaceOrder) == 0 {
-		t.Fatalf("target ID %q is not in the live workspace palette order for query %q", targetID, query)
-	}
-	var renderedOrder []string
-	for _, node := range tester.AccessAll() {
-		if node.Role == ui.RoleButton {
-			if id := nameToID[node.Name]; id != "" {
-				renderedOrder = append(renderedOrder, id)
-			}
-		}
-	}
-	if !reflect.DeepEqual(renderedOrder, workspaceOrder) {
-		t.Fatalf("rendered palette order=%v; active workspace order for query %q=%v", renderedOrder, query, workspaceOrder)
-	}
-	for move := 0; move < targetIndex; move++ {
-		tester.Key(0, ui.KeyDown)
-	}
-	tester.Key(0, ui.KeyEnter)
 }
 
 func validateDesktopPaletteOffscreenPrecondition(

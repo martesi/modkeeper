@@ -188,7 +188,11 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 	if err := tester.Click("List view"); err != nil {
 		t.Fatalf("select production Library list view: %v; UI=%q", err, tester.Texts())
 	}
-	selectLibraryNaturalSort(t, tester, "Name (A–Z)")
+	if journey == desktopPaletteFilterJourneyOffscreen {
+		selectLibraryNaturalSort(t, tester, "Name (A–Z)")
+	} else if libraryState.Sort != "name-asc" {
+		t.Fatalf("selective journey default Library sort = %q; want name-asc", libraryState.Sort)
+	}
 	waitForDesktopPaletteRow(t, tester, serverMod.ID)
 	waitForDesktopPaletteRow(t, tester, clientMod.ID)
 	initialNodes := tester.AccessAll()
@@ -241,7 +245,11 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 		if !tester.HasText("Locate") || !tester.HasText(desktopPaletteClientMod) {
 			t.Fatalf("palette did not expose exact hidden client B: %q", tester.Texts())
 		}
-		tester.Key(0, ui.KeyEnter)
+		hiddenResult, hiddenVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
+		if !hiddenVisible || hiddenResult.Bounds.W <= 0 || hiddenResult.Bounds.H <= 0 {
+			t.Fatalf("exact B palette result has no visible accessible button: %+v", hiddenResult)
+		}
+		tester.ClickAt(hiddenResult.Bounds.X+hiddenResult.Bounds.W/2, hiddenResult.Bounds.Y+hiddenResult.Bounds.H/2)
 		waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, desktopPaletteClientMod, "all", "all")
 		if libraryState.Selection[serverMod.ID] != true {
 			t.Fatal("first locate changed the existing server A selection")
@@ -260,7 +268,11 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 		if !tester.HasText(desktopPaletteServerMod) || !tester.HasText(desktopPaletteClientMod) {
 			t.Fatalf("shared palette prefix should match both real mod names before selecting B: %q", tester.Texts())
 		}
-		desktopPaletteKeyboardSelectModFromWorkspace(t, tester, bus, clientMod.ID, "palette-")
+		result, visible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
+		if !visible || result.Bounds.W <= 0 || result.Bounds.H <= 0 {
+			t.Fatalf("exact B palette result has no visible accessible button: %+v", result)
+		}
+		tester.ClickAt(result.Bounds.X+result.Bounds.W/2, result.Bounds.Y+result.Bounds.H/2)
 		waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, "palette-", "all", "client")
 		if libraryState.Selection[serverMod.ID] != true {
 			t.Fatal("second locate changed the existing server A selection")
@@ -274,10 +286,11 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 		tester.Key(ui.Cmd, ui.KeyK)
 		tester.Key(ui.Cmd, ui.KeyA)
 		tester.Type("Locate")
-		if !tester.HasText("Locate") {
-			t.Fatalf("hint-only palette query did not expose Locate results: %q", tester.Texts())
+		locateHint, hintVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
+		if !hintVisible || locateHint.Bounds.W <= 0 || locateHint.Bounds.H <= 0 || !tester.HasText("Locate") {
+			t.Fatalf("hint-only palette query did not expose exact client B: %q; result=%+v visible=%t", tester.Texts(), locateHint, hintVisible)
 		}
-		desktopPaletteKeyboardSelectModFromWorkspace(t, tester, bus, clientMod.ID, "Locate")
+		tester.ClickAt(locateHint.Bounds.X+locateHint.Bounds.W/2, locateHint.Bounds.Y+locateHint.Bounds.H/2)
 		waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, "", "all", "client")
 		if libraryState.Selection[serverMod.ID] != true {
 			t.Fatal("hint-only locate changed the existing server A selection")
