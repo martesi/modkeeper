@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"sync"
-	"time"
 
 	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/uiapp"
