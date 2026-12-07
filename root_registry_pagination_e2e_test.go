@@ -34,6 +34,9 @@ const (
 	registryPaginationAddonCount = 1
 )
 
+// This production-root journey provides unique-identity coverage through the
+// real desktop backend and a synthetic Forge fixture. It complements the
+// duplicate-item fixture test in uiapp/screens/registry_test.go.
 func TestHeadlessProductionDesktopRootRegistryUnevenPaginationAndNameSort(t *testing.T) {
 	root := os.Getenv(registryPaginationRootEnv)
 	if root == "" {
@@ -213,8 +216,11 @@ func registryPaginationJourneyChild(t *testing.T, root string) {
 	if !ok || !previous.Disabled {
 		t.Fatalf("Previous page must be disabled at page 1: %+v (present=%v)", previous, ok)
 	}
-	assertRegistryPaginationSearchCalls(t, searchRecorder.snapshot())
-	assertRegistryPaginationRequests(t, forgeFixture.snapshot())
+	searchCalls := searchRecorder.snapshot()
+	requests := forgeFixture.snapshot()
+	assertRegistryPaginationSearchCalls(t, searchCalls)
+	assertRegistryPaginationRequests(t, requests)
+	assertRegistryPaginationCacheHits(t, searchCalls, requests)
 }
 
 func waitForRegistryPaginationAsync(t *testing.T, state *screens.RegistryState) {
@@ -337,12 +343,12 @@ func assertRegistryPaginationIdentitySet(t *testing.T, seen map[string]bool, exp
 
 func assertRegistryPaginationRequests(t *testing.T, requests []registryPaginationRequest) {
 	t.Helper()
-	// Forward All navigation requests each shared page from both categories. The
-	// synthetic fixture returns empty data for exhausted add-ons; back navigation
-	// may fetch the already visited pages again.
+	// Each unique shared category page reaches the fixture once. Previous
+	// navigation calls ForgeSearch again, while CachedJSON serves those responses
+	// from cache. The synthetic fixture returns empty data for exhausted add-ons.
 	want := map[string]int{
-		"mod:1": 2, "addon:1": 2,
-		"mod:2": 2, "addon:2": 2,
+		"mod:1": 1, "addon:1": 1,
+		"mod:2": 1, "addon:2": 1,
 		"mod:3": 1, "addon:3": 1,
 	}
 	seen := make(map[string]int, len(want))
@@ -381,6 +387,38 @@ func assertRegistryPaginationRequests(t *testing.T, requests []registryPaginatio
 	}
 	if len(initialSeen) != 2 {
 		t.Errorf("initial Registry search endpoints = %v; want one mods and one add-ons request", initialSeen)
+	}
+}
+
+func assertRegistryPaginationCacheHits(t *testing.T, calls []registryPaginationSearchCall, requests []registryPaginationRequest) {
+	t.Helper()
+	// Repeated ForgeSearch calls without matching HTTP requests prove the real
+	// desktop backend served those exact category URLs from CachedJSON.
+	searchCounts := make(map[string]int, 6)
+	requestCounts := make(map[string]int, 6)
+	for _, call := range calls {
+		if call.Query == "" {
+			continue
+		}
+		searchCounts[fmt.Sprintf("mod:%d", call.ModPage)]++
+		searchCounts[fmt.Sprintf("addon:%d", call.AddonPage)]++
+	}
+	for _, request := range requests {
+		if request.Query == "" {
+			continue
+		}
+		requestCounts[fmt.Sprintf("%s:%d", request.Kind, request.Page)]++
+	}
+	wantHits := map[string]int{
+		"mod:1": 1, "addon:1": 1,
+		"mod:2": 1, "addon:2": 1,
+		"mod:3": 0, "addon:3": 0,
+	}
+	for key, want := range wantHits {
+		got := searchCounts[key] - requestCounts[key]
+		if got != want {
+			t.Errorf("Forge CachedJSON hits for %s = %d (ForgeSearch calls=%d, fixture requests=%d); want %d", key, got, searchCounts[key], requestCounts[key], want)
+		}
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
 
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -163,4 +164,90 @@ func TestRegistryPaginationFixturePreflightRejectsExistingAndSymlinkRoots(t *tes
 			}
 		})
 	}
+}
+
+func TestRegistryPaginationSandboxRejectsInvalidProofBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, wantError string
+		corrupt         func(*testing.T, string)
+	}{
+		{name: "valid isolated proof"},
+		{name: "wrong nonce", wantError: "does not match child proof", corrupt: func(t *testing.T, root string) {
+			marker := filepath.Join(root, ".registry-pagination-sandbox")
+			if err := os.WriteFile(marker, []byte("wrong nonce"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "marker permissions", wantError: "mode-0600", corrupt: func(t *testing.T, root string) {
+			if err := os.Chmod(filepath.Join(root, ".registry-pagination-sandbox"), 0640); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "working directory", wantError: "working directory", corrupt: func(t *testing.T, root string) {
+			if err := os.Chdir(filepath.Dir(root)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "environment outside private root", wantError: "isolated child environment HOME", corrupt: func(t *testing.T, root string) {
+			outside := filepath.Join(filepath.Dir(root), filepath.Base(root)+"-outside-home")
+			if _, err := os.Lstat(outside); !os.IsNotExist(err) {
+				t.Fatalf("outside HOME path must be absent before validation: %q: %v", outside, err)
+			}
+			t.Setenv("HOME", outside)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, nonce := prepareRegistryPaginationSandboxValidation(t)
+			if tc.corrupt != nil {
+				tc.corrupt(t, root)
+			}
+			err := validateRegistryPaginationSandbox(root, nonce)
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatalf("valid isolated sandbox proof rejected: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("invalid sandbox proof error = %v; want diagnostic containing %q", err, tc.wantError)
+			}
+			if tc.name == "environment outside private root" {
+				outside := filepath.Join(filepath.Dir(root), filepath.Base(root)+"-outside-home")
+				if _, statErr := os.Lstat(outside); !os.IsNotExist(statErr) {
+					t.Fatalf("sandbox validation created the outside HOME path %q: %v", outside, statErr)
+				}
+			}
+		})
+	}
+}
+
+func prepareRegistryPaginationSandboxValidation(t *testing.T) (string, string) {
+	t.Helper()
+	root := newPrivateE2ERoot(t, "modkeeper-registry-pagination-sandbox-validation-")
+	if err := preflightRegistryPaginationParent(root); err != nil {
+		t.Fatalf("sandbox validation fixture preflight: %v", err)
+	}
+	nonce := "registry-pagination-sandbox-validation-proof"
+	if err := os.WriteFile(filepath.Join(root, ".registry-pagination-sandbox"), []byte(nonce), 0600); err != nil {
+		t.Fatalf("write sandbox validation nonce: %v", err)
+	}
+	if err := createRegistryMissingParentEnvironment(root); err != nil {
+		t.Fatalf("create sandbox validation environment directories: %v", err)
+	}
+	for key, value := range registryPaginationEnvironmentMap(root) {
+		t.Setenv(key, value)
+	}
+	originalWorkingDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("read test working directory: %v", err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatalf("enter sandbox validation root: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(originalWorkingDirectory); err != nil {
+			t.Errorf("restore test working directory: %v", err)
+		}
+	})
+	return root, nonce
 }
