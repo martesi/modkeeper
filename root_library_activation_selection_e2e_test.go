@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -164,7 +165,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	}
 	workspace = fixture.Workspace()
 	alphaID := requireActivationSelectionLibrary(t, workspace, "Alpha")
-	activationSelectionInstallArchive(t, fixture, fixtureRoot, betaGameRoot, alphaRoot, activationSelectionAlphaName)
+	alphaInstallTaskID := activationSelectionInstallArchive(t, fixture, fixtureRoot, betaGameRoot, alphaRoot, activationSelectionAlphaName)
 	if err := createActivationSelectionBetaGame(t, fixtureRoot, betaGameRoot); err != nil {
 		t.Fatalf("create confined Beta game fixture: %v", err)
 	}
@@ -185,7 +186,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 		t.Fatalf("registered library IDs/count are invalid: Alpha=%q Beta=%q libraries=%+v", alphaID, betaID, workspace.Libraries)
 	}
 	assertActivationSelectionLibraryLocations(t, workspace, alphaID, betaID, fixture.Env.GameRoot, betaGameRoot, alphaRoot, betaRoot)
-	activationSelectionInstallArchive(t, fixture, fixtureRoot, betaGameRoot, betaRoot, activationSelectionBetaName)
+	betaInstallTaskID := activationSelectionInstallArchive(t, fixture, fixtureRoot, betaGameRoot, betaRoot, activationSelectionBetaName)
 	workspace = fixture.Workspace()
 	alphaModID := requireActivationSelectionInstalledMod(t, workspace, alphaID, activationSelectionAlphaName)
 	betaModID := requireActivationSelectionInstalledMod(t, workspace, betaID, activationSelectionBetaName)
@@ -193,6 +194,14 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 		t.Fatalf("real archive installs have overlapping mod IDs %q; want disjoint IDs", alphaModID)
 	}
 	baseline := activationSelectionModSnapshot(workspace, alphaID, betaID)
+	// InstallArchives joins each backend task, which publishes terminal progress
+	// before its workspace completion event. EventBus applies that progress to
+	// SessionState synchronously, so these completed setup attempts are stable.
+	setupAttempts := bus.SessionState().TaskAttempts()
+	assertActivationSelectionSetupAttempts(t, setupAttempts, map[string]string{
+		alphaInstallTaskID: alphaID,
+		betaInstallTaskID:  betaID,
+	})
 
 	activationPaths := activationSelectionActivationPaths(fixtureRoot, fixture, betaGameRoot, alphaRoot, betaRoot, alphaID, betaID)
 	if err := validateActivationSelectionActivationTarget(activationPaths, alphaID); err != nil {
@@ -203,6 +212,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	}
 	workspace = fixture.Workspace()
 	assertActivationSelectionWorkspace(t, workspace, alphaID, alphaID, betaID, baseline)
+	assertActivationSelectionTaskAttemptsUnchanged(t, bus.SessionState(), setupAttempts, "initial Alpha activation")
 
 	backend := &activationSelectionBackend{
 		Backend: desktopBackend,
@@ -230,6 +240,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	}
 
 	activateLibraryFromManage(t, tester, "Beta", betaID, backend, completions, bus, alphaID, betaID, baseline)
+	assertActivationSelectionTaskAttemptsUnchanged(t, bus.SessionState(), setupAttempts, "Manage activation of Beta")
 	assertActivationSelectionModCard(t, tester, betaModID, activationSelectionBetaName, false)
 	assertActivationSelectionBulkAction(t, tester, false)
 	if tester.HasText(activationSelectionAlphaName) {
@@ -237,6 +248,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	}
 
 	activateLibraryFromManage(t, tester, "Alpha", alphaID, backend, completions, bus, alphaID, betaID, baseline)
+	assertActivationSelectionTaskAttemptsUnchanged(t, bus.SessionState(), setupAttempts, "Manage activation of Alpha")
 	assertActivationSelectionModCard(t, tester, alphaModID, activationSelectionAlphaName, false)
 	assertActivationSelectionBulkAction(t, tester, false)
 	if tester.HasText(activationSelectionBetaName) {
@@ -244,9 +256,6 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	}
 	if calls := backend.bulkCallCount(); calls != 0 {
 		t.Fatalf("read-only activation journey attempted %d bulk mutations", calls)
-	}
-	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
-		t.Fatalf("read-only activation journey admitted backend tasks: %+v", attempts)
 	}
 	assertActivationSelectionBusyManageActivation(t, root, nonce, fixture, tester, backend, rootBackend, completions, bus, alphaID, alphaID, betaID, baseline)
 	result := activationSelectionChildResult{
@@ -257,6 +266,31 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	}
 	if err := writeActivationSelectionChildResult(root, result); err != nil {
 		t.Fatalf("write fixed child result after activation assertions: %v", err)
+	}
+}
+
+func assertActivationSelectionSetupAttempts(t *testing.T, attempts []uiapp.TaskAttempt, installs map[string]string) {
+	t.Helper()
+	if len(attempts) != len(installs) {
+		t.Fatalf("setup task attempts = %+v; want exactly %d completed archive installs", attempts, len(installs))
+	}
+	seen := make(map[string]bool, len(attempts))
+	for _, attempt := range attempts {
+		libraryID, expected := installs[attempt.TaskID]
+		if !expected || seen[attempt.TaskID] {
+			t.Fatalf("unexpected or duplicate setup task attempt: %+v", attempt)
+		}
+		if attempt.LibraryID != libraryID || attempt.Operation != models.TaskOperationInstall || !attempt.Completed || attempt.Unknown || attempt.ExecutionID == "" {
+			t.Fatalf("setup archive-install attempt = %+v; want completed install for library %q", attempt, libraryID)
+		}
+		seen[attempt.TaskID] = true
+	}
+}
+
+func assertActivationSelectionTaskAttemptsUnchanged(t *testing.T, state *uiapp.SessionState, baseline []uiapp.TaskAttempt, action string) {
+	t.Helper()
+	if current := state.TaskAttempts(); !reflect.DeepEqual(current, baseline) {
+		t.Fatalf("%s changed task attempts; before=%+v after=%+v", action, baseline, current)
 	}
 }
 

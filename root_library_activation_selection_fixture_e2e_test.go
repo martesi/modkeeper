@@ -305,7 +305,7 @@ func validateActivationSelectionActivationTarget(paths activationSelectionPathSe
 	return nil
 }
 
-func activationSelectionInstallArchive(t *testing.T, fixture *testkit.Fixture, fixtureRoot, betaGameRoot, libraryRoot, archiveName string) {
+func activationSelectionInstallArchive(t *testing.T, fixture *testkit.Fixture, fixtureRoot, betaGameRoot, libraryRoot, archiveName string) string {
 	t.Helper()
 	paths := activationSelectionActualPaths(fixtureRoot, fixture, betaGameRoot)
 	if err := validateHiddenSelectionPaths(fixtureRoot, paths); err != nil {
@@ -332,12 +332,10 @@ func activationSelectionInstallArchive(t *testing.T, fixture *testkit.Fixture, f
 	if got := activationSelectionLibraryName(workspace, *workspace.ActiveLibraryID); got != wantLibraryName {
 		t.Fatalf("active library before %s archive install=%q; want %s", archiveName, got, wantLibraryName)
 	}
-	if _, err := fixture.App.InstallModArchives(models.InstallModArchivesInput{
-		TaskID: "activation-selection-" + archiveName, LibraryID: *workspace.ActiveLibraryID, ArchivePaths: []string{fixture.WriteArchive(archiveName, "payload.txt")},
-	}); err != nil {
-		t.Fatalf("install real %s archive: %v", archiveName, err)
+	installEvent := fixture.InstallArchives(fixture.WriteArchive(archiveName, "payload.txt"))
+	if installEvent.TaskID == "" || installEvent.LibraryID != *workspace.ActiveLibraryID {
+		t.Fatalf("install event for real %s archive = %+v; want library %q and task ID", archiveName, installEvent, *workspace.ActiveLibraryID)
 	}
-	fixture.App.Library.Wait()
 	workspace = fixture.Workspace()
 	if len(workspace.ModsByLibraryID[*workspace.ActiveLibraryID]) != 1 {
 		t.Fatalf("workspace after installing %s = %+v; want exactly one mod", archiveName, workspace)
@@ -345,6 +343,7 @@ func activationSelectionInstallArchive(t *testing.T, fixture *testkit.Fixture, f
 	if _, err := activationSelectionFindMod(workspace, *workspace.ActiveLibraryID, archiveName); err != nil {
 		t.Fatalf("installed archive identity for %s: %v", archiveName, err)
 	}
+	return installEvent.TaskID
 }
 
 func requireActivationSelectionLibrary(t *testing.T, workspace *models.LibraryWorkspace, name string) string {
