@@ -54,19 +54,34 @@ func continueRegistryMissingParentParentVersionJourney(t *testing.T, journey reg
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			matched, err := journey.fixture.App.ForgeMatchInstalledMod(models.ForgeMatchInstalledModInput{
+			if journey.registryState == nil || journey.registryState.Backend == nil || journey.bus == nil {
+				t.Fatal("production Registry backend and root session must be initialized before matching the parent")
+			}
+			filesBeforeMatch := registryMissingParentParentVersionFilesystemSnapshot(t, journey)
+			matched, err := journey.registryState.Backend.ForgeMatchInstalledMod(models.ForgeMatchInstalledModInput{
 				LibraryID: journey.libraryID, InstalledModID: journey.installedModID,
 				Kind: models.ForgeKindMod, ItemID: registryMissingParentParentID, VersionID: tc.versionID,
 			})
 			if err != nil {
-				t.Fatalf("match the real archive-backed parent to Forge version %s: %v", tc.version, err)
+				t.Fatalf("match the real archive-backed parent through the production Registry backend to Forge version %s: %v", tc.version, err)
 			}
-			workspace := journey.fixture.Workspace()
-			if !reflect.DeepEqual(registryMissingParentComparableWorkspace(matched), registryMissingParentComparableWorkspace(workspace)) {
-				t.Fatalf("Forge match response differs from persisted real backend workspace: response=%+v persisted=%+v", matched, workspace)
+			sessionWorkspace := journey.bus.SessionState().Workspace()
+			backendWorkspace := journey.fixture.Workspace()
+			for label, workspace := range map[string]*models.LibraryWorkspace{
+				"production match result": matched,
+				"production session":      sessionWorkspace,
+				"persisted real backend":  backendWorkspace,
+			} {
+				if err := validateRegistryMatchedParentWorkspace(workspace, journey.libraryID, journey.installedModID, tc.versionID, tc.version); err != nil {
+					t.Fatalf("%s does not contain the exact matched parent identity/version before UI assertion: %v", label, err)
+				}
 			}
-			if err := validateRegistryMatchedParentWorkspace(workspace, journey.libraryID, journey.installedModID, tc.versionID, tc.version); err != nil {
-				t.Fatalf("real archive-backed parent Forge identity/version: %v", err)
+			if !reflect.DeepEqual(registryMissingParentComparableWorkspace(matched), registryMissingParentComparableWorkspace(sessionWorkspace)) {
+				t.Fatalf("production match result differs from the updated session workspace: result=%+v session=%+v", matched, sessionWorkspace)
+			}
+			filesAfterMatch := registryMissingParentParentVersionFilesystemSnapshot(t, journey)
+			if err := assertRegistryParentMatchChangedOnlyManifest(filesBeforeMatch, filesAfterMatch, journey); err != nil {
+				t.Fatalf("production parent match changed unexpected fixture files: %v", err)
 			}
 			if err := requireHiddenSelectionPathWithin(journey.fixtureRoot, journey.payloadPath); err != nil {
 				t.Fatalf("matched parent payload escaped the private fixture: %v", err)
@@ -80,7 +95,8 @@ func continueRegistryMissingParentParentVersionJourney(t *testing.T, journey reg
 			*journey.requests = nil
 			*journey.archiveRequests = 0
 			journey.requestMu.Unlock()
-			workspaceBefore := registryMissingParentComparableWorkspace(workspace)
+			workspaceBefore := registryMissingParentComparableWorkspace(sessionWorkspace)
+			backendWorkspaceBefore := registryMissingParentComparableWorkspace(backendWorkspace)
 			filesBefore := registryMissingParentParentVersionFilesystemSnapshot(t, journey)
 
 			if err := journey.tester.Click("Library"); err != nil {
@@ -103,9 +119,13 @@ func continueRegistryMissingParentParentVersionJourney(t *testing.T, journey reg
 			}
 			assertRegistryMatchedParentNoInstall(t, journey)
 
-			workspaceAfter := registryMissingParentComparableWorkspace(journey.fixture.Workspace())
+			workspaceAfter := registryMissingParentComparableWorkspace(journey.bus.SessionState().Workspace())
 			if !reflect.DeepEqual(workspaceBefore, workspaceAfter) {
-				t.Fatalf("passive Registry parent-version view changed the real workspace: before=%+v after=%+v", workspaceBefore, workspaceAfter)
+				t.Fatalf("passive Registry parent-version view changed the production session workspace: before=%+v after=%+v", workspaceBefore, workspaceAfter)
+			}
+			backendWorkspaceAfter := registryMissingParentComparableWorkspace(journey.fixture.Workspace())
+			if !reflect.DeepEqual(backendWorkspaceBefore, backendWorkspaceAfter) {
+				t.Fatalf("passive Registry parent-version view changed the persisted backend workspace: before=%+v after=%+v", backendWorkspaceBefore, backendWorkspaceAfter)
 			}
 			filesAfter := registryMissingParentParentVersionFilesystemSnapshot(t, journey)
 			if !reflect.DeepEqual(filesBefore, filesAfter) {
@@ -114,6 +134,42 @@ func continueRegistryMissingParentParentVersionJourney(t *testing.T, journey reg
 			assertEmptyHiddenSelectionRecoveryRoots(t, journey.libraryRoot)
 		})
 	}
+}
+
+func assertRegistryParentMatchChangedOnlyManifest(before, after map[string]string, journey registryMissingParentParentVersionJourney) error {
+	manifestPath := filepath.Join(journey.libraryRoot, "manifest.toml")
+	fixtureRelativeManifest, err := filepath.Rel(journey.fixtureRoot, manifestPath)
+	if err != nil {
+		return fmt.Errorf("resolve fixture manifest path: %w", err)
+	}
+	allowed := map[string]bool{
+		"fixture:" + fixtureRelativeManifest: true,
+		"library:manifest.toml":              true,
+	}
+	for key, value := range before {
+		if allowed[key] {
+			continue
+		}
+		if afterValue, ok := after[key]; !ok || afterValue != value {
+			return fmt.Errorf("unexpected file change at %q: before=%q after=%q present=%t", key, value, afterValue, ok)
+		}
+	}
+	for key, value := range after {
+		if allowed[key] {
+			continue
+		}
+		if beforeValue, ok := before[key]; !ok || beforeValue != value {
+			return fmt.Errorf("unexpected new or changed file at %q: before=%q after=%q present=%t", key, beforeValue, value, ok)
+		}
+	}
+	for key := range allowed {
+		beforeValue, beforeExists := before[key]
+		afterValue, afterExists := after[key]
+		if !beforeExists || !afterExists || beforeValue == afterValue {
+			return fmt.Errorf("expected library manifest change at %q: before=%q present=%t after=%q present=%t", key, beforeValue, beforeExists, afterValue, afterExists)
+		}
+	}
+	return nil
 }
 
 func validateRegistryMatchedParentWorkspace(workspace *models.LibraryWorkspace, libraryID, installedModID string, versionID uint64, version string) error {
