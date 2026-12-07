@@ -165,16 +165,22 @@ func TestRootSettingsSaveChangesRegistryWarningBehavior(t *testing.T) {
 	registry.SelectedItem = &item
 	registry.Detail = &models.ForgeDetail{Name: item.Name, Kind: item.Kind, ID: item.ID}
 	registry.Versions = &models.ForgeVersionsPage{Kind: item.Kind, ItemID: item.ID, Versions: []models.ForgeVersion{{Kind: item.Kind, ItemID: item.ID, ID: 8, Version: "9.0.0", SPTVersionConstraint: &constraint}}}
-	installed := false
-	registry.OnInstall = func(string, models.ForgeVersion) { installed = true }
+	installRequested := make(chan struct{}, 1)
+	registry.OnInstall = func(string, models.ForgeVersion) { installRequested <- struct{}{} }
 	if err := tester.Click("Registry"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Install 9.0.0"); err != nil {
 		t.Fatal(err)
 	}
-	if tester.HasText("Install anyway") || !installed {
-		t.Fatalf("Registry used a stale warning preference: installed=%v texts=%q", installed, tester.Texts())
+	tester.Frame()
+	if tester.HasText("Install anyway") {
+		t.Fatalf("Registry displayed the warning after it was disabled: %q", tester.Texts())
+	}
+	select {
+	case <-installRequested:
+	case <-time.After(time.Second):
+		t.Fatalf("Registry did not dispatch the install after the warning was disabled: %q", tester.Texts())
 	}
 }
 
@@ -831,6 +837,24 @@ func TestRootManageLibraryOpensOneDialogAndCreateForm(t *testing.T) {
 		if !ok || button.Bounds.W < 100 || button.Bounds.X+button.Bounds.W > narrowWidth {
 			t.Errorf("%s button must fit in the resized window: bounds=%+v present=%t", name, button.Bounds, ok)
 		}
+	}
+	closeButton, hasClose := tester.AccessByRole(ui.RoleButton, "Close manage library")
+	box := closeButton.Bounds
+	if !hasClose || box.W != 32 || box.H != 32 ||
+		box.X < dialog.X || box.Y < dialog.Y || box.X+box.W > dialog.X+dialog.W || box.Y+box.H > dialog.Y+dialog.H {
+		t.Fatalf("close target = %+v present=%t; want 32x32 inside the resized dialog", box, hasClose)
+	}
+	right := dialog.X + dialog.W - (box.X + box.W/2)
+	top := box.Y + box.H/2 - dialog.Y
+	if right < 23 || right > 25 || top < 21 || top > 23 {
+		t.Errorf("close center inset = right %v, top %v; want about right 24, top 22", right, top)
+	}
+	if err := tester.Click("Close manage library"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if _, stillOpen := tester.Find("manage-library.dialog"); stillOpen {
+		t.Fatal("close button did not dismiss the resized dialog")
 	}
 }
 
