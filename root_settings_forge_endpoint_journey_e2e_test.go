@@ -481,26 +481,3 @@ func waitForForgeEndpointText(t *testing.T, tester *ui.Tester, text string) {
 		t.Fatalf("production desktop root did not render %q: %q", text, tester.Texts())
 	}
 }
-
-func assertNewForgeSearchCall(t *testing.T, before int, calls []forgeSearchCall, query string, exact bool) {
-	t.Helper()
-	if before > len(calls) {
-		t.Fatalf("Forge search call count shrank from %d to %d", before, len(calls))
-	}
-	matches := 0
-	for _, call := range calls[before:] {
-		if call.query != query {
-			continue
-		}
-		matches++
-		if call.modPage != 1 || call.addonPage != 1 || call.size != 20 {
-			t.Errorf("Registry search request = %+v, want query %q with category page 1 and size 20", call, query)
-		}
-		if call.err != nil || call.response == nil {
-			t.Errorf("Registry search for %q did not succeed: response=%+v error=%v", query, call.response, call.err)
-		}
-	}
-	if matches == 0 || (exact && matches != 1) {
-		t.Fatalf("new Registry calls for query %q = %d; calls before=%+v all=%+v", query, matches, calls[:before], calls)
-	}
-}
