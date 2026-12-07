@@ -34,13 +34,24 @@ jobs:
         working-directory: candidate
         run: node --test .github/scripts/ui-screenshot-comment.test.cjs
 
+      - name: Check renderer compatibility
+        id: compatible
+        run: |
+          if [ -f base/uiapp/root_test.go ] && [ -f candidate/uiapp/root_test.go ]; then
+            echo "mygo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Screenshot comparison requires MyGo in both revisions." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Install Nix
+        if: steps.compatible.outputs.mygo == 'true'
         uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32
         with:
           extra_nix_config: experimental-features = nix-command flakes
 
       - name: Capture and compare the native UI
         id: compare
+        if: steps.compatible.outputs.mygo == 'true'
         working-directory: candidate
         env:
           REVIEW_ATTEMPT: ${{ github.run_attempt }}
@@ -127,6 +138,7 @@ jobs:
           if-no-files-found: error
 
       - name: Record completed comparison
+        if: steps.compatible.outputs.mygo == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-complete.txt
