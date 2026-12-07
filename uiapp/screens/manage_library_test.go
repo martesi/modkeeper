@@ -483,10 +483,7 @@ func TestManageDialogCloseButtonTarget(t *testing.T) {
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{}}
 	open := true
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState()) }, 1200, 800)
-	close, ok := tester.AccessByRole(ui.RoleButton, "Close manage library")
-	if !ok || close.Bounds.W != 16 || close.Bounds.H != 16 {
-		t.Fatalf("close target = %+v found=%v; want 16x16", close.Bounds, ok)
-	}
+	assertManageDialogCloseTarget(t, tester)
 	if err := tester.Click("Close manage library"); err != nil {
 		t.Fatal(err)
 	}
@@ -530,8 +527,23 @@ func TestManageDialogWideGeometryMatchesWailsGrouping(t *testing.T) {
 	if rebuild.Bounds.Y-dialog.Y < 557 || rebuild.Bounds.Y-dialog.Y > 573 {
 		t.Errorf("footer action offset = %v; want about 564 below the dialog top", rebuild.Bounds.Y-dialog.Y)
 	}
-	closeButton, ok := tester.AccessByRole(ui.RoleButton, "Close manage library")
-	if !ok || closeButton.Bounds.W != 16 || closeButton.Bounds.H != 16 {
-		t.Fatalf("close hit target = %+v; want 16x16", closeButton.Bounds)
+	assertManageDialogCloseTarget(t, tester)
+}
+
+func assertManageDialogCloseTarget(t *testing.T, tester *ui.Tester) {
+	t.Helper()
+	dialog, hasDialog := tester.Find("manage-library.dialog")
+	closeButton, hasClose := tester.AccessByRole(ui.RoleButton, "Close manage library")
+	box := closeButton.Bounds
+	if !hasDialog || !hasClose || box.W != 32 || box.H != 32 ||
+		box.X < dialog.X || box.Y < dialog.Y || box.X+box.W > dialog.X+dialog.W || box.Y+box.H > dialog.Y+dialog.H {
+		t.Fatalf("close target = %+v found=%v, dialog = %+v found=%v; want 32x32 inside the dialog", box, hasClose, dialog, hasDialog)
+	}
+	// Expanding the click area must keep the glyph centered 24px from the
+	// right edge and 22px from the top. Allow one pixel for the panel border.
+	right := dialog.X + dialog.W - (box.X + box.W/2)
+	top := box.Y + box.H/2 - dialog.Y
+	if right < 23 || right > 25 || top < 21 || top > 23 {
+		t.Errorf("close center inset = right %v, top %v; want about right 24, top 22", right, top)
 	}
 }
