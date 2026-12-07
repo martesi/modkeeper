@@ -371,6 +371,8 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 		if selectDirectory.Clicked() {
 			s.GameRoot = s.BrowsePath
 		}
+	}
+	if s.BrowsePath != "" || s.BrowseLoading || s.BrowseError != "" {
 		list := ui.Scroll(c).FillWidth().MaxHeight(192).Padding(8).Radius(4).Background(c.Theme().Surface).Border(1, c.Theme().Border).Label("manage.directory-list")
 		list.Children(func() {
 			if s.BrowseLoading {

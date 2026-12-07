@@ -30,7 +30,12 @@ type directoryLibraryBackend struct {
 	homeErr error
 }
 
-func (b *directoryLibraryBackend) HomeDirectory() (string, error) { return "/home/test", b.homeErr }
+func (b *directoryLibraryBackend) HomeDirectory() (string, error) {
+	if b.homeErr != nil {
+		return "", b.homeErr
+	}
+	return "/home/test", nil
+}
 func (b *directoryLibraryBackend) ListDirectory(path string) ([]uiapp.DirectoryEntry, error) {
 	b.mu.Lock()
 	b.paths = append(b.paths, path)
