@@ -15,10 +15,19 @@ import (
 	"github.com/martes/modkeeper/uiapp/screens"
 )
 
+// At 540 DIP, fixed shell content leaves a 320-DIP Mod list; the Linux CI
+// failure reported the sixteenth row at Y=568. The palette result scroll also
+// remains at its 320-DIP cap at this height.
 const (
 	desktopPaletteOffscreenQuery    = "zz-offscreen-shared-"
 	desktopPaletteOffscreenModCount = 16
+	desktopPaletteFilterTestWidth   = 1200
+	desktopPaletteFilterTestHeight  = 540
 )
+
+func desktopPaletteFilterTestViewport() ui.Rect {
+	return ui.Rect{W: desktopPaletteFilterTestWidth, H: desktopPaletteFilterTestHeight}
+}
 
 type desktopPaletteOffscreenMod struct {
 	ID      string `json:"id"`
@@ -71,7 +80,7 @@ func desktopPaletteOffscreenJourney(
 	tester.Key(0, ui.KeyEscape)
 	tester.Frame()
 
-	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
+	viewport := desktopPaletteFilterTestViewport()
 	expectedRows := append([]desktopPaletteOffscreenMod(nil), mods...)
 	geometry, err := validateDesktopPaletteOffscreenPrecondition(tester.AccessAll(), expectedRows, viewport)
 	if err != nil {
@@ -380,15 +389,15 @@ func TestDesktopPaletteOffscreenGeometryRejectsInvalidEvidence(t *testing.T) {
 		first    = "zz-offscreen-shared-01"
 		target   = "zz-offscreen-shared-zz-target"
 	)
-	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
+	viewport := desktopPaletteFilterTestViewport()
 	base := []ui.AccessInfo{
-		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 20, Y: 100, W: 1160, H: 600}},
+		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 20, Y: 100, W: 1160, H: 400}},
 		{Role: ui.RoleGroup, Name: "mod." + firstID, Bounds: ui.Rect{X: 24, Y: 120, W: 1152, H: 48}},
 		{Role: ui.RoleText, Name: first, Bounds: ui.Rect{X: 60, Y: 132, W: 240, H: 24}},
 		{Role: ui.RoleGroup, Name: "mod.real-middle-id", Bounds: ui.Rect{X: 24, Y: 180, W: 1152, H: 48}},
 		{Role: ui.RoleText, Name: "zz-offscreen-shared-02", Bounds: ui.Rect{X: 60, Y: 192, W: 240, H: 24}},
-		{Role: ui.RoleGroup, Name: "mod." + targetID, Bounds: ui.Rect{X: 24, Y: 820, W: 1152, H: 48}},
-		{Role: ui.RoleText, Name: target, Bounds: ui.Rect{X: 60, Y: 832, W: 240, H: 24}},
+		{Role: ui.RoleGroup, Name: "mod." + targetID, Bounds: ui.Rect{X: 24, Y: 560, W: 1152, H: 48}},
+		{Role: ui.RoleText, Name: target, Bounds: ui.Rect{X: 60, Y: 572, W: 240, H: 24}},
 	}
 	expected := []desktopPaletteOffscreenMod{{ID: firstID, Name: first}, {ID: "real-middle-id", Name: "zz-offscreen-shared-02"}, {ID: targetID, Name: target}}
 	if _, err := validateDesktopPaletteOffscreenPrecondition(base, expected, viewport); err != nil {
@@ -403,8 +412,8 @@ func TestDesktopPaletteOffscreenGeometryRejectsInvalidEvidence(t *testing.T) {
 		{name: "wrong target ID", wantError: "unexpected ID-labelled row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[5].Name = "mod.wrong-target-id"; return nodes }},
 		{name: "zero-size target bounds", wantError: "zero-size or invalid bounds", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { nodes[5].Bounds.W = 0; return nodes }},
 		{name: "partially clipped target row", wantError: "not fully outside both positive list", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[5].Bounds.Y = 690
-			nodes[6].Bounds.Y = 696
+			nodes[5].Bounds.Y = 490
+			nodes[6].Bounds.Y = 496
 			return nodes
 		}},
 	} {
@@ -414,5 +423,43 @@ func TestDesktopPaletteOffscreenGeometryRejectsInvalidEvidence(t *testing.T) {
 				t.Fatalf("invalid evidence error = %v; want it to contain %q", err, tc.wantError)
 			}
 		})
+	}
+}
+
+func TestDesktopPaletteOffscreenGeometryFitsShortViewport(t *testing.T) {
+	const (
+		listTop      = float32(208)
+		listBottom   = float32(528)
+		firstRowTop  = float32(208)
+		targetRowTop = float32(568)
+		rowStride    = float32(24)
+		rowHeight    = float32(24)
+	)
+	viewport := desktopPaletteFilterTestViewport()
+	wantList := ui.Rect{X: 20, Y: listTop, W: 1160, H: listBottom - listTop}
+	nodes := []ui.AccessInfo{{Role: ui.RoleScroll, Name: "Mod list", Bounds: wantList}}
+	names := desktopPaletteOffscreenModNames()
+	expected := make([]desktopPaletteOffscreenMod, 0, len(names))
+	for i, name := range names {
+		mod := desktopPaletteOffscreenMod{ID: fmt.Sprintf("short-viewport-%02d-id", i+1), Name: name}
+		expected = append(expected, mod)
+		rowTop := firstRowTop + float32(i)*rowStride
+		row := ui.Rect{X: 24, Y: rowTop, W: 1152, H: rowHeight}
+		nodes = append(nodes,
+			ui.AccessInfo{Role: ui.RoleGroup, Name: "mod." + mod.ID, Bounds: row},
+			ui.AccessInfo{Role: ui.RoleText, Name: mod.Name, Bounds: ui.Rect{X: 60, Y: rowTop + 4, W: 240, H: 16}},
+		)
+	}
+
+	geometry, err := validateDesktopPaletteOffscreenPrecondition(nodes, expected, viewport)
+	if err != nil {
+		t.Fatalf("predicted 540-DIP offscreen geometry rejected: %v", err)
+	}
+	wantTarget := ui.Rect{X: 24, Y: targetRowTop, W: 1152, H: rowHeight}
+	if geometry.List.Bounds != wantList || geometry.First.Bounds.Y != firstRowTop || geometry.Target.Bounds != wantTarget {
+		t.Fatalf("geometry list/first/target=%+v/%+v/%+v; want %+v/{Y:%g}/{%+v}", geometry.List.Bounds, geometry.First.Bounds, geometry.Target.Bounds, wantList, firstRowTop, wantTarget)
+	}
+	if desktopPaletteOffscreenRectsIntersect(geometry.Target.Bounds, geometry.List.Bounds) || desktopPaletteOffscreenRectsIntersect(geometry.Target.Bounds, viewport) {
+		t.Fatalf("predicted target must be fully outside list and viewport: target=%+v list=%+v viewport=%+v", geometry.Target.Bounds, geometry.List.Bounds, viewport)
 	}
 }

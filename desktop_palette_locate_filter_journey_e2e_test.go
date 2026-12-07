@@ -180,7 +180,7 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 			libraryState = state
 		})
 	})
-	tester := ui.NewTester(RootView(observedBackend, bus), 1200, 800)
+	tester := ui.NewTester(RootView(observedBackend, bus), desktopPaletteFilterTestWidth, desktopPaletteFilterTestHeight)
 	waitForDesktopRootWorkspace(t, tester, bus)
 	if libraryState == nil {
 		t.Fatal("production desktop root did not expose its Library state to the test observer")
@@ -199,7 +199,7 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 	if expectedOffscreenModCount > 0 {
 		initialNodes = desktopPaletteWithoutOffscreenRows(initialNodes, offscreenMods)
 	}
-	if err := validateLibrarySortRows(initialNodes, []librarySortExpectedRow{{ID: clientMod.ID, Name: desktopPaletteClientMod}, {ID: serverMod.ID, Name: desktopPaletteServerMod}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800}); err != nil {
+	if err := validateLibrarySortRows(initialNodes, []librarySortExpectedRow{{ID: clientMod.ID, Name: desktopPaletteClientMod}, {ID: serverMod.ID, Name: desktopPaletteServerMod}}, desktopPaletteFilterTestViewport()); err != nil {
 		t.Fatalf("production Library must show both exact installed rows before filtering: %v; nodes=%+v", err, tester.AccessAll())
 	}
 	if err := tester.Click("Select " + desktopPaletteServerMod); err != nil {
@@ -237,7 +237,7 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 		if libraryState.Status != "enabled" || libraryState.Type != "server" {
 			t.Fatalf("initial status/type filters = %q/%q; want enabled/server", libraryState.Status, libraryState.Type)
 		}
-		if err := validateLibrarySortRows(tester.AccessAll(), []librarySortExpectedRow{{ID: serverMod.ID, Name: desktopPaletteServerMod}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800}); err != nil {
+		if err := validateLibrarySortRows(tester.AccessAll(), []librarySortExpectedRow{{ID: serverMod.ID, Name: desktopPaletteServerMod}}, desktopPaletteFilterTestViewport()); err != nil {
 			t.Fatalf("enabled/server filters must hide disabled client B and retain server A: %v; nodes=%+v", err, tester.AccessAll())
 		}
 		tester.Key(ui.Cmd, ui.KeyK)
@@ -417,7 +417,7 @@ func waitForDesktopPaletteLocatedRow(t *testing.T, tester *ui.Tester, state *scr
 		tester.Frame()
 		if state.Search == search && state.Status == status && state.Type == modType && state.LocateModID == "" && !tester.HasText("Library mods") {
 			nodes := tester.AccessAll()
-			lastErr = validateLibrarySortRows(nodes, []librarySortExpectedRow{{ID: id, Name: name}}, ui.Rect{X: 0, Y: 0, W: 1200, H: 800})
+			lastErr = validateLibrarySortRows(nodes, []librarySortExpectedRow{{ID: id, Name: name}}, desktopPaletteFilterTestViewport())
 			if lastErr == nil {
 				if _, dialogOpen := tester.AccessByRole(ui.RoleDialog, ""); dialogOpen {
 					lastErr = errors.New("palette dialog remains open after locate")
