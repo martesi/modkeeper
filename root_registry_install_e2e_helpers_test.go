@@ -365,9 +365,10 @@ func TestTaskHistoryAccessibilityAssociationPredicates(t *testing.T) {
 		t.Fatal("two status nodes assigned to one task row should be rejected")
 	}
 	clipped := append([]ui.AccessInfo(nil), base...)
-	clipped[1].Bounds.Y = 710 // Outside the Task Center scroll, but inside the window.
+	clipped[1].Bounds.X = 1150 // Cross the scroll's right edge without changing Y.
+	clipped[1].Bounds.W = 20
 	if err := validateTaskHistoryAccess(clipped, ids, title, "Completed", nil, viewport); err == nil {
-		t.Fatal("a task log control clipped by the Task Center scroll should be rejected")
+		t.Fatal("a horizontally clipped task log control should be rejected")
 	}
 	offscreen := append([]ui.AccessInfo(nil), base...)
 	offscreen[3].Offscreen = true

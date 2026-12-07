@@ -71,6 +71,8 @@ func runRegistryInstallChild(t *testing.T, root, nonce string) {
 		}
 	}
 	cmd.Env = append(cmd.Env, registryInstallRootEnv+"="+root, registryInstallNonceEnv+"="+nonce)
+	// CombinedOutput waits for and reaps the child before this function returns
+	// and the parent-owned t.TempDir can be cleaned up.
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		t.Fatalf("bounded Registry install child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
@@ -151,20 +153,41 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	defer func() {
 		releaseArchive()
 		state := getRegistryState()
+		// Tester frames and Registry actions run synchronously in this journey.
+		// Registry async work starts from those frames/actions; completions only
+		// invalidate the view. This journey does not change the query or schedule
+		// a debounce, and tester driving has stopped before this defer runs.
+		// Therefore the async-work count cannot gain a new producer while it drains.
 		err := drainRegistryWarningPreferenceLifecycle(
 			func() error {
-				if state == nil {
-					return nil
+				if _, err := fmt.Fprintln(os.Stderr, "registry-install cleanup phase=waiting-for-registry-ui"); err != nil {
+					t.Errorf("write Registry cleanup phase diagnostic: %v", err)
 				}
-				return drainRegistryInstallUIWork(state, 10*time.Second)
+				if state == nil {
+					return fmt.Errorf("Registry state unavailable; cannot prove that UI work drained")
+				}
+				return state.WaitForAsyncWorkForTesting(context.Background())
 			},
-			fixture.App.Library.Wait,
-			closeForgeServer,
+			func() {
+				if _, err := fmt.Fprintln(os.Stderr, "registry-install cleanup phase=waiting-for-backend"); err != nil {
+					t.Errorf("write backend cleanup phase diagnostic: %v", err)
+				}
+				fixture.App.Library.Wait()
+			},
+			func() {
+				if _, err := fmt.Fprintln(os.Stderr, "registry-install cleanup phase=closing-forge-fixture"); err != nil {
+					t.Errorf("write Forge cleanup phase diagnostic: %v", err)
+				}
+				closeForgeServer()
+			},
 		)
 		if err != nil {
-			// Preserve the live fixture service if Registry work did not drain.
-			// The bounded child-process timeout is the final cleanup boundary.
-			t.Errorf("Registry UI work did not drain; leaving the local Forge service open: %v", err)
+			t.Errorf("Registry/backend/Forge cleanup lifecycle failed; child will remain alive until its parent timeout: %v", err)
+			// Returning would run fixture t.Cleanup before the parent kills and
+			// reaps this child. The parent-owned CommandContext is the only boundary.
+			for {
+				time.Sleep(time.Hour)
+			}
 		}
 	}()
 

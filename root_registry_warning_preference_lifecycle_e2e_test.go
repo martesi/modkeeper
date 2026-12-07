@@ -3,15 +3,34 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/screens"
+)
+
+const (
+	registryCleanupChildRootEnv  = "MODKEEPER_E2E_REGISTRY_CLEANUP_ROOT"
+	registryCleanupChildNonceEnv = "MODKEEPER_E2E_REGISTRY_CLEANUP_NONCE"
+	registryCleanupChildModeEnv  = "MODKEEPER_E2E_REGISTRY_CLEANUP_MODE"
+	registryCleanupChildMarker   = ".registry-cleanup-sandbox"
 )
 
 func drainRegistryWarningPreferenceLifecycle(
@@ -172,5 +191,231 @@ func TestRegistryWarningPreferenceCleanupLeavesForgeOpenWhenRegistryDrainFails(t
 	)
 	if err == nil || backendWaited || serverClosed {
 		t.Fatalf("failed Registry drain cleanup = err %v, backendWaited %v, serverClosed %v; want stop before backend join and server close", err, backendWaited, serverClosed)
+	}
+}
+
+func TestRegistryWarningPreferenceCleanupControlledChildDrainBoundary(t *testing.T) {
+	t.Run("release drains in order", func(t *testing.T) {
+		runRegistryCleanupDrainChild(t, "release", 15*time.Second, true)
+	})
+	t.Run("timeout kills and reaps without cleanup", func(t *testing.T) {
+		runRegistryCleanupDrainChild(t, "hold", 8*time.Second, false)
+	})
+}
+
+func runRegistryCleanupDrainChild(t *testing.T, mode string, timeout time.Duration, release bool) {
+	t.Helper()
+	root := t.TempDir()
+	proof := make([]byte, 16)
+	if _, err := rand.Read(proof); err != nil {
+		t.Fatal(err)
+	}
+	nonce := hex.EncodeToString(proof)
+	if err := os.WriteFile(filepath.Join(root, registryCleanupChildMarker), []byte(nonce), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	binary, err := filepath.Abs(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestRegistryWarningPreferenceCleanupDrainChild$", "-test.count=1")
+	cmd.Dir = root
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if key == registryCleanupChildRootEnv || key == registryCleanupChildNonceEnv || key == registryCleanupChildModeEnv {
+			continue
+		}
+		cmd.Env = append(cmd.Env, entry)
+	}
+	cmd.Env = append(cmd.Env,
+		registryCleanupChildRootEnv+"="+root,
+		registryCleanupChildNonceEnv+"="+nonce,
+		registryCleanupChildModeEnv+"="+mode,
+	)
+	var output bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &output, &output
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start bounded Registry cleanup child: %v", err)
+	}
+	waitDone := make(chan error, 1)
+	go func() { waitDone <- cmd.Wait() }()
+	waited := false
+	defer func() {
+		cancel()
+		if !waited {
+			// Cancel the CommandContext and wait for Wait to reap the child before
+			// the parent test is allowed to clean its private sandbox.
+			if err := <-waitDone; err != nil && ctx.Err() == nil {
+				t.Errorf("reap Registry cleanup child after test failure: %v", err)
+			}
+		}
+	}()
+
+	waitForRegistryCleanupMarker(t, root, nonce, "registry-wait-started", 3*time.Second)
+	markers := registryCleanupReadMarkers(t, root)
+	if !registryCleanupMarkersEqual(markers, []string{"registry-action-started", "registry-wait-started"}) {
+		t.Fatalf("held Registry drain allowed cleanup to advance: markers=%v", markers)
+	}
+	serverURL, err := os.ReadFile(filepath.Join(root, "server-url"))
+	if err != nil {
+		t.Fatalf("read held child Forge URL: %v", err)
+	}
+	assertRegistryCleanupProbeServes(t, string(serverURL))
+
+	if release {
+		if err := os.WriteFile(filepath.Join(root, "release-registry-drain"), []byte(nonce), 0600); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-waitDone:
+			waited = true
+			if err != nil {
+				t.Fatalf("released Registry cleanup child failed: %v\n%s", err, output.String())
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("released Registry cleanup child did not exit: %s", output.String())
+		}
+		if cmd.ProcessState == nil || !cmd.ProcessState.Success() {
+			t.Fatalf("released Registry cleanup child did not exit successfully: process state=%v", cmd.ProcessState)
+		}
+		want := []string{"registry-action-started", "registry-wait-started", "registry-action-released", "registry-drained", "backend-joined", "forge-server-closed", "observer-cleanup"}
+		if got := registryCleanupReadMarkers(t, root); !registryCleanupMarkersEqual(got, want) {
+			t.Fatalf("released cleanup phases=%v; want exact Registry/backend/server/observer order %v", got, want)
+		}
+		return
+	}
+
+	select {
+	case err := <-waitDone:
+		waited = true
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) || err == nil {
+			t.Fatalf("held Registry cleanup child ended without its forced timeout: context=%v wait=%v output=%s", ctx.Err(), err, output.String())
+		}
+	case <-time.After(timeout + 5*time.Second):
+		t.Fatalf("CommandContext did not kill the held Registry cleanup child: %s", output.String())
+	}
+	if cmd.ProcessState == nil || cmd.ProcessState.Success() {
+		t.Fatalf("timed-out Registry cleanup child was not terminated and reaped: process state=%v", cmd.ProcessState)
+	}
+	if !strings.Contains(output.String(), "registry-cleanup phase=waiting-for-registry-ui") {
+		t.Fatalf("timeout output omitted the blocked cleanup phase diagnostic: %s", output.String())
+	}
+	if got := registryCleanupReadMarkers(t, root); !registryCleanupMarkersEqual(got, []string{"registry-action-started", "registry-wait-started"}) {
+		t.Fatalf("forced child timeout allowed backend/server/observer cleanup: markers=%v", got)
+	}
+}
+
+func TestRegistryWarningPreferenceCleanupDrainChild(t *testing.T) {
+	root := os.Getenv(registryCleanupChildRootEnv)
+	if root == "" {
+		t.Skip("controlled child entry point")
+	}
+	nonce := os.Getenv(registryCleanupChildNonceEnv)
+	if err := validateRegistryCleanupChild(root, nonce); err != nil {
+		t.Fatal(err)
+	}
+	mode := os.Getenv(registryCleanupChildModeEnv)
+	if mode != "release" && mode != "hold" {
+		t.Fatalf("controlled child mode=%q; want release or hold", mode)
+	}
+	bus := uiapp.NewEventBus()
+	unobserve := bus.Observe(func(uiapp.Event) {})
+	t.Cleanup(func() {
+		unobserve()
+		if err := registryCleanupAppendMarker(root, "observer-cleanup"); err != nil {
+			t.Errorf("record observer cleanup: %v", err)
+		}
+	})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, "serving")
+	}))
+	if err := os.WriteFile(filepath.Join(root, "server-url"), []byte(server.URL), 0600); err != nil {
+		t.Fatal(err)
+	}
+	libraryID := "registry-cleanup-fixture"
+	actionStarted := make(chan struct{})
+	actionErr := make(chan error, 1)
+	state := &screens.RegistryState{
+		ConfirmIncompatible: true,
+		PendingLibraryID:    libraryID,
+		SelectedVersion:     &models.ForgeVersion{},
+		OnInstall: func(id string, _ models.ForgeVersion) {
+			if id != libraryID {
+				actionErr <- fmt.Errorf("Registry install library ID=%q; want %q", id, libraryID)
+				close(actionStarted)
+				return
+			}
+			if err := registryCleanupAppendMarker(root, "registry-action-started"); err != nil {
+				actionErr <- err
+				close(actionStarted)
+				return
+			}
+			close(actionStarted)
+			actionErr <- waitForRegistryCleanupRelease(root, nonce)
+		},
+	}
+	workspace := &models.LibraryWorkspace{ActiveLibraryID: &libraryID}
+	tester := ui.NewTester(func(c *ui.Context) {
+		if ui.Button(c, "Start Registry action").Clicked() {
+			state.ConfirmInstall(c, workspace)
+		}
+	}, 400, 300)
+	if err := tester.Click("Start Registry action"); err != nil {
+		t.Fatalf("start controlled Registry action: %v", err)
+	}
+	select {
+	case <-actionStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("controlled Registry install action did not start")
+	}
+	err := drainRegistryWarningPreferenceLifecycle(
+		func() error {
+			if err := registryCleanupAppendMarker(root, "registry-wait-started"); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintln(os.Stderr, "registry-cleanup phase=waiting-for-registry-ui"); err != nil {
+				return err
+			}
+			if err := state.WaitForAsyncWorkForTesting(context.Background()); err != nil {
+				return err
+			}
+			return registryCleanupAppendMarker(root, "registry-drained")
+		},
+		func() {
+			if err := registryCleanupAppendMarker(root, "backend-joined"); err != nil {
+				t.Errorf("record backend join: %v", err)
+			}
+		},
+		func() {
+			server.Close()
+			if err := registryCleanupAppendMarker(root, "forge-server-closed"); err != nil {
+				t.Errorf("record Forge close: %v", err)
+			}
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-actionErr; err != nil {
+		t.Fatalf("controlled Registry action failed: %v", err)
+	}
+}
+
+func waitForRegistryCleanupRelease(root, nonce string) error {
+	for {
+		proof, err := os.ReadFile(filepath.Join(root, "release-registry-drain"))
+		if err == nil {
+			if string(proof) != nonce {
+				return fmt.Errorf("Registry drain release proof mismatch")
+			}
+			return registryCleanupAppendMarker(root, "registry-action-released")
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("read Registry drain release: %w", err)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
