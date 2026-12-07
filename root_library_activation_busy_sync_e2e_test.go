@@ -90,7 +90,7 @@ func assertActivationSelectionBusyManageActivation(t *testing.T, sandboxRoot, no
 	if err := validateActivationSelectionBusySyncPreflight(sandboxRoot, nonce, fixture.Env.Root, backend.paths, fixture.Workspace(), activeID, betaID, alphaID, betaID); err != nil {
 		t.Fatalf("confined clean Alpha/Beta preflight before real Sync admission: %v", err)
 	}
-	taskID, progress := startActivationSelectionSyncAtBoundary(t, tester, subscription, activeID, hookDir)
+	taskID, progress := startActivationSelectionSyncAtBoundary(t, tester, subscription, bus, activeID, hookDir)
 	assertActivationSelectionSyncAttempt(t, bus.SessionState(), taskID, activeID, false)
 	if _, err := os.Lstat(filepath.Join(hookDir, "release")); !os.IsNotExist(err) {
 		t.Fatalf("real Sync boundary was released before the activation attempt: %v", err)
@@ -177,7 +177,7 @@ func releaseActivationSelectionBusySyncHook(t *testing.T, dir string) {
 	}
 }
 
-func startActivationSelectionSyncAtBoundary(t *testing.T, tester *ui.Tester, subscription *uiapp.EventSubscription, libraryID, hookDir string) (string, []models.TaskProgressEvent) {
+func startActivationSelectionSyncAtBoundary(t *testing.T, tester *ui.Tester, subscription *uiapp.EventSubscription, bus *uiapp.EventBus, libraryID, hookDir string) (string, []models.TaskProgressEvent) {
 	t.Helper()
 	if err := tester.Click("Sync"); err != nil {
 		t.Fatalf("start real Sync for busy activation journey: %v; UI=%q", err, tester.Texts())
@@ -213,7 +213,11 @@ func startActivationSelectionSyncAtBoundary(t *testing.T, tester *ui.Tester, sub
 				return taskID, progress
 			}
 		case <-deadline.C:
-			t.Fatalf("real Sync did not reach deployment progress; events=%+v", progress)
+			_, hookErr := os.Stat(filepath.Join(hookDir, "reached"))
+			t.Fatalf(
+				"real Sync did not reach deployment progress; hook reached=%t (stat=%v); root task attempts=%+v; events=%+v",
+				hookErr == nil, hookErr, bus.SessionState().TaskAttempts(), progress,
+			)
 		default:
 			runtime.Gosched()
 		}

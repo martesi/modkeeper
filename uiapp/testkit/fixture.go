@@ -64,7 +64,14 @@ func NewFixtureAt(t testing.TB, root string) *Fixture {
 // creating fixture data through that app.
 func NewEmptyFixtureAt(t testing.TB, root string) *Fixture {
 	t.Helper()
-	return newFixtureAtWithLibrary(t, root, nil, false)
+	return NewEmptyFixtureAtWithAppSetup(t, root, nil)
+}
+
+// NewEmptyFixtureAtWithAppSetup creates an empty real backend fixture and
+// configures its app before Start binds event senders and loads the workspace.
+func NewEmptyFixtureAtWithAppSetup(t testing.TB, root string, setup func(*Fixture) func()) *Fixture {
+	t.Helper()
+	return newFixtureAtWithLibrary(t, root, setup, false)
 }
 
 func newFixtureAtWithLibrary(t testing.TB, root string, setup func(*Fixture) func(), createLibrary bool) *Fixture {

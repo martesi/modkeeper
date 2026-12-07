@@ -44,6 +44,49 @@ func TestFixtureUsesTempConfigAndRealBackend(t *testing.T) {
 	}
 }
 
+func TestEmptyFixtureAppSetupBindsEventBusBeforeStart(t *testing.T) {
+	bus := uiapp.NewEventBus()
+	var desktopBackend uiapp.Backend
+	fixture := NewEmptyFixtureAtWithAppSetup(t, t.TempDir(), func(fixture *Fixture) func() {
+		desktopBackend = uiapp.NewDesktopBackend(fixture.App, bus)
+		return nil
+	})
+	if workspace := fixture.Workspace(); workspace.ActiveLibraryID != nil || len(workspace.Libraries) != 0 {
+		t.Fatalf("empty fixture workspace = %+v; want no registered library", workspace)
+	}
+	libraryRoot := filepath.Join(fixture.Env.Root, "library")
+	if _, err := desktopBackend.CreateLibrary(models.CreateLibraryInput{GameRoot: fixture.Env.GameRoot, LibraryRoot: &libraryRoot}); err != nil {
+		t.Fatalf("create real library after empty app startup: %v", err)
+	}
+	workspace, err := desktopBackend.GetLibraryWorkspace()
+	if err != nil || workspace == nil || workspace.ActiveLibraryID == nil {
+		t.Fatalf("load real active library: workspace=%+v err=%v", workspace, err)
+	}
+	archive := fixture.WriteArchive("empty-setup-event-sink", "payload.txt")
+	const taskID = "empty-setup-event-sink-install"
+	accepted, err := desktopBackend.InstallModArchives(models.InstallModArchivesInput{
+		TaskID: taskID, LibraryID: *workspace.ActiveLibraryID, ArchivePaths: []string{archive},
+	})
+	if err != nil || accepted == nil || !accepted.Accepted {
+		t.Fatalf("real fixture archive install receipt = %+v, err=%v", accepted, err)
+	}
+	fixture.App.Library.Wait()
+	events, _ := bus.EventsAfter(0)
+	for _, event := range events {
+		if event.Kind != uiapp.EventProgress {
+			continue
+		}
+		var progress models.TaskProgressEvent
+		if err := json.Unmarshal(event.Data, &progress); err != nil {
+			t.Fatalf("decode real install progress event: %v", err)
+		}
+		if progress.TaskID == taskID && progress.Operation == models.TaskOperationInstall {
+			return
+		}
+	}
+	t.Fatalf("real archive install progress for task %q did not reach the EventBus: %+v", taskID, events)
+}
+
 func TestReloadThenImmediateCleanupWaitsForStartup(t *testing.T) {
 	f := NewFixture(t)
 	f.Reload()

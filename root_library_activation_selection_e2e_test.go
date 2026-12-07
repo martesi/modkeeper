@@ -126,7 +126,19 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	desktopTaskStateDir = filepath.Join(root, "task-state")
 	t.Cleanup(func() { desktopTaskStateDir = previousTaskStateDir })
 
-	fixture := testkit.NewEmptyFixtureAt(t, fixtureRoot)
+	bus := uiapp.NewEventBus()
+	var desktopBackend uiapp.Backend
+	fixture := testkit.NewEmptyFixtureAtWithAppSetup(t, fixtureRoot, func(fixture *testkit.Fixture) func() {
+		// App.Start captures this bus in the service's progress and workspace
+		// senders. Constructing the desktop adapter after Start would only update
+		// App.Sink and leave the already-started service on the fixture recorder.
+		desktopBackend = uiapp.NewDesktopBackend(fixture.App, bus)
+		return bus.Observe(func(event uiapp.Event) {
+			testkit.RecordBusEvent(fixture.Events, event.Kind, event.Sequence, event.Data, func(err error) {
+				t.Errorf("record activation fixture bus event: %v", err)
+			})
+		})
+	})
 	paths := activationSelectionActualPaths(fixtureRoot, fixture, betaGameRoot)
 	if err := validateHiddenSelectionPaths(fixtureRoot, paths); err != nil {
 		t.Fatalf("actual game, config, install, and recovery paths after empty startup: %v", err)
@@ -192,9 +204,8 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	workspace = fixture.Workspace()
 	assertActivationSelectionWorkspace(t, workspace, alphaID, alphaID, betaID, baseline)
 
-	bus := uiapp.NewEventBus()
 	backend := &activationSelectionBackend{
-		Backend: uiapp.NewDesktopBackend(fixture.App, bus),
+		Backend: desktopBackend,
 		paths:   activationPaths,
 		results: make(chan activationSelectionForwarded, 2),
 	}
