@@ -70,14 +70,14 @@ tasks:
       - go test ./...
 
   test:headless-sync-e2e:
-    desc: Runs headless real-service Settings/install, Sync, Registry pagination with a synthetic Forge fixture, retry, navigation, and palette journeys
+    desc: Runs headless real-service Settings/install, Sync, archive-drop, Registry pagination with a synthetic Forge fixture, retry, navigation, and palette journeys
     cmds:
-       - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|RetriesTransientForgeFailure|UnevenPaginationAndNameSort)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootPaletteLocatesInstalledMods|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestTaskHistoryAccessibilityAssociationPredicates|TestProductionRootSync(PathWithin|JournalFixtures)|TestRegistryPagination(ForgeFixtureSyntheticOutOfRangePagesAreEmpty|ForgeFixtureRejectsMalformedRequests|FixturePreflightRejectsExistingAndSymlinkRoots|SandboxRejectsInvalidProofBoundaries)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
+       - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|RetriesTransientForgeFailure|UnevenPaginationAndNameSort)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootPaletteLocatesInstalledMods|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestTaskHistoryAccessibilityAssociationPredicates|TestProductionRootSync(PathWithin|JournalFixtures)|TestRegistryPagination(ForgeFixtureSyntheticOutOfRangePagesAreEmpty|ForgeFixtureRejectsMalformedRequests|FixturePreflightRejectsExistingAndSymlinkRoots|SandboxRejectsInvalidProofBoundaries)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
 
   test:headless-archive-drop-e2e:
-    desc: Runs the production desktop mixed-success multi-archive drop journey and its sandbox/history validation
+    desc: Runs mixed-success desktop archive-drop and sandbox/result/history safety regressions
     cmds:
-      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootArchiveDropMixedSuccessRealArchives$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootArchiveDropMixedSuccessRealArchives|TestDesktopArchiveDrop(PreflightRejectsExistingAndSymlinkPaths|ParentValidationRejectsChangedProofFiles|ParentResultRejectsMalformedOrUnsafeFiles|PersistedHistoryRejectsPrivateValues|FailedChildPreservesSentinelAndLeavesFixtureAbsent))$'
 
   test:headless-library-selection-e2e:
     desc: Runs focused fixture-safety checks and the production-root hidden-selection journey

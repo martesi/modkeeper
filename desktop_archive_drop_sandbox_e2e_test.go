@@ -31,7 +31,7 @@ func desktopArchiveDropNames(nonce string) (string, string, error) {
 	return "archive-drop-valid-" + suffix, "archive-drop-corrupt-" + suffix, nil
 }
 
-func runRootArchiveDropParent(t *testing.T) {
+func runMixedArchiveDropParent(t *testing.T) {
 	t.Helper()
 	root := newPrivateE2ERoot(t, "desktop-archive-drop-")
 	proof := make([]byte, 16)
@@ -57,7 +57,9 @@ func runRootArchiveDropParent(t *testing.T) {
 	if err := validateHiddenBulkEnvironment(root); err != nil {
 		t.Fatalf("validate parent-created isolated archive-drop environment: %v", err)
 	}
-	runRootArchiveDropChild(t, root, nonce)
+	if output, err := runMixedArchiveDropChild(root, nonce); err != nil {
+		t.Fatalf("production mixed archive-drop child failed: %v\n%s", err, output)
+	}
 	validateDesktopArchiveDropParentArtifacts(t, root, nonce)
 }
 
@@ -220,7 +222,7 @@ func writeDesktopArchiveDropCorruptArchive(path string) error {
 	return closeErr
 }
 
-func validateRootArchiveDropSandbox(t *testing.T, root, nonce string) {
+func validateMixedArchiveDropSandbox(t *testing.T, root, nonce string) {
 	t.Helper()
 	if err := validateRegistryMissingParentRoot(root); err != nil {
 		t.Fatalf("archive-drop child root must be canonical and private: %v", err)
@@ -258,13 +260,12 @@ func validateRootArchiveDropSandbox(t *testing.T, root, nonce string) {
 	}
 }
 
-func runRootArchiveDropChild(t *testing.T, root, nonce string) {
-	t.Helper()
+func runMixedArchiveDropChild(root, nonce string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	binary, err := filepath.Abs(os.Args[0])
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
 	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopRootArchiveDropMixedSuccessRealArchives$", "-test.count=1")
 	cmd.Dir = root
@@ -288,11 +289,12 @@ func runRootArchiveDropChild(t *testing.T, root, nonce string) {
 	)
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
-		t.Fatalf("bounded production archive-drop child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
+		return string(output), fmt.Errorf("bounded production archive-drop child exceeded 90 seconds: %w", ctx.Err())
 	}
 	if err != nil {
-		t.Fatalf("production mixed archive-drop child failed: %v\n%s", err, output)
+		return string(output), err
 	}
+	return string(output), nil
 }
 
 func writeDesktopArchiveDropPrivateFile(path string, data []byte) error {
