@@ -18,21 +18,24 @@ import (
 )
 
 func TestHeadlessProductionDesktopLibraryBulkDisableThenEnable(t *testing.T) {
-	scenario := hiddenBulkDisableScenario{
-		alphaName: hiddenBulkAlpha,
-		betaName:  hiddenBulkBeta,
-		gammaName: hiddenBulkGamma,
+	scenario, ok := hiddenBulkScenarioForID(hiddenBulkScenarioRoundTripID)
+	if !ok {
+		t.Fatal("bulk disable/enable roundtrip scenario is not registered")
 	}
-	root := newPrivateE2ERoot(t, "library-bulk-roundtrip-")
+	runHiddenBulkDisableScenario(t, scenario)
+}
+
+func hiddenBulkDisableEnableJourneyChild(t *testing.T, root, nonce string, scenario hiddenBulkDisableScenario) {
+	t.Helper()
+	desktopTaskStateDir = filepath.Join(root, "task-state")
 	fixtureRoot := filepath.Join(root, "fixture")
 	if err := preflightHiddenSelectionFixture(root, fixtureRoot); err != nil {
-		t.Fatalf("private fixture preflight before writes: %v", err)
+		t.Fatalf("fixture path/symlink preflight before writes: %v", err)
 	}
-	taskStateRoot := filepath.Join(root, "task-state")
-	if err := requireHiddenSelectionPathWithin(root, taskStateRoot); err != nil {
+	if err := requireHiddenSelectionPathWithin(root, desktopTaskStateDir); err != nil {
 		t.Fatalf("task-state path containment: %v", err)
 	}
-	if err := requireFreshHiddenSelectionRoot(taskStateRoot); err != nil {
+	if err := requireFreshHiddenSelectionRoot(desktopTaskStateDir); err != nil {
 		t.Fatalf("task-state path must be fresh: %v", err)
 	}
 	gameRoot := filepath.Join(fixtureRoot, "game")
@@ -55,10 +58,9 @@ func TestHeadlessProductionDesktopLibraryBulkDisableThenEnable(t *testing.T) {
 			t.Fatalf("%s must be absent before archive creation: %v", label, err)
 		}
 	}
-
-	previousTaskStateDir := desktopTaskStateDir
-	desktopTaskStateDir = taskStateRoot
-	t.Cleanup(func() { desktopTaskStateDir = previousTaskStateDir })
+	if err := validateHiddenBulkEnvironment(root); err != nil {
+		t.Fatalf("isolated child environment setup contract before backend startup: %v", err)
+	}
 	fixture := testkit.NewEmptyFixtureAt(t, fixtureRoot)
 	workspace := fixture.Workspace()
 	if workspace.ActiveLibraryID != nil || len(workspace.Libraries) != 0 || len(workspace.ModsByLibraryID) != 0 {
@@ -179,6 +181,26 @@ func TestHeadlessProductionDesktopLibraryBulkDisableThenEnable(t *testing.T) {
 	}
 	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
 	assertEmptyHiddenBulkDeploymentRoots(t, fixture.Env.GameRoot)
+	calls := backend.callSnapshot()
+	result := hiddenBulkDisableResult{
+		Version: hiddenBulkResultVersion, Nonce: nonce, Scenario: scenario.id,
+		LibraryID: libraryID,
+		AlphaName: scenario.alphaName, BetaName: scenario.betaName, GammaName: scenario.gammaName,
+		AlphaModID: ids[scenario.alphaName], BetaModID: ids[scenario.betaName], GammaModID: ids[scenario.gammaName],
+		AlphaInitiallyEnabled: true, BetaInitiallyEnabled: true, GammaInitiallyEnabled: true,
+		AlphaEnabledAfterAction: true, BetaEnabledAfterAction: true, GammaEnabledAfterAction: true,
+		EnabledAfterDisable:  []bool{false, false, false},
+		BulkCallLibraryID:    calls[0].LibraryID,
+		BulkCallLibraryIDs:   []string{calls[0].LibraryID, calls[1].LibraryID},
+		BulkCallAction:       string(calls[0].Action),
+		BulkCallModIDs:       append([]string(nil), calls[0].ModIDs...),
+		BulkCallActions:      []string{string(calls[0].Action), string(calls[1].Action)},
+		BulkCallModIDsByCall: [][]string{append([]string(nil), calls[0].ModIDs...), append([]string(nil), calls[1].ModIDs...)},
+		BulkCallCount:        len(calls), TaskAttemptCount: 0,
+	}
+	if err := writeHiddenBulkDisableResult(root, result); err != nil {
+		t.Fatalf("write fixed child result after roundtrip assertions: %v", err)
+	}
 }
 
 func assertBulkRoundTripInstalledMods(t *testing.T, workspace *models.LibraryWorkspace, libraryID string, scenario hiddenBulkDisableScenario) map[string]string {
@@ -299,5 +321,108 @@ func awaitHiddenBulkRoundTripCompletion(t *testing.T, completions <-chan error, 
 		}
 	case <-timer.C:
 		t.Fatalf("timed out waiting for real Library bulk %s completion and root reconciliation", action)
+	}
+}
+
+func validateHiddenBulkCallSequence(result hiddenBulkDisableResult, scenario hiddenBulkDisableScenario) error {
+	expectedActions := []models.BulkAction{models.BulkActionDisable}
+	if scenario.roundTrip {
+		expectedActions = append(expectedActions, models.BulkActionEnable)
+		if !slices.Equal(result.EnabledAfterDisable, []bool{false, false, false}) {
+			return fmt.Errorf("enabled state after disable=%v; want all three exact mods disabled", result.EnabledAfterDisable)
+		}
+	} else if len(result.EnabledAfterDisable) != 0 {
+		return fmt.Errorf("single-disable scenario unexpectedly reported an intermediate roundtrip state: %v", result.EnabledAfterDisable)
+	}
+	if result.BulkCallCount != len(expectedActions) || result.TaskAttemptCount != 0 {
+		return fmt.Errorf("child observed bulk calls=%d and task attempts=%d; want %d bulk calls and no task attempts", result.BulkCallCount, result.TaskAttemptCount, len(expectedActions))
+	}
+	if len(result.BulkCallActions) != len(expectedActions) || len(result.BulkCallModIDsByCall) != len(expectedActions) || len(result.BulkCallLibraryIDs) != len(expectedActions) {
+		return fmt.Errorf("child bulk sequence actions/ID sets/library IDs=%d/%d/%d; want %d each", len(result.BulkCallActions), len(result.BulkCallModIDsByCall), len(result.BulkCallLibraryIDs), len(expectedActions))
+	}
+	if result.BulkCallLibraryID != result.LibraryID {
+		return fmt.Errorf("child bulk call library ID=%q; want active library %q", result.BulkCallLibraryID, result.LibraryID)
+	}
+	modIDByName := map[string]string{
+		scenario.alphaName: result.AlphaModID,
+		scenario.betaName:  result.BetaModID,
+		scenario.gammaName: result.GammaModID,
+	}
+	wantIDs := make([]string, 0, len(scenario.disabledNames))
+	for _, name := range scenario.disabledNames {
+		id := modIDByName[name]
+		if id == "" {
+			return fmt.Errorf("scenario bulk call references unknown or empty mod name %q", name)
+		}
+		wantIDs = append(wantIDs, id)
+	}
+	slices.Sort(wantIDs)
+	for index, action := range expectedActions {
+		if result.BulkCallLibraryIDs[index] != result.LibraryID {
+			return fmt.Errorf("child bulk library ID for action %q=%q; want active library %q", action, result.BulkCallLibraryIDs[index], result.LibraryID)
+		}
+		if result.BulkCallActions[index] != string(action) {
+			return fmt.Errorf("child bulk action %d=%q; want %q", index, result.BulkCallActions[index], action)
+		}
+		gotIDs := append([]string(nil), result.BulkCallModIDsByCall[index]...)
+		slices.Sort(gotIDs)
+		if !slices.Equal(gotIDs, wantIDs) {
+			return fmt.Errorf("child bulk mod IDs for action %q=%v; want exact IDs %v", action, result.BulkCallModIDsByCall[index], wantIDs)
+		}
+	}
+	firstCallIDs := append([]string(nil), result.BulkCallModIDs...)
+	slices.Sort(firstCallIDs)
+	if result.BulkCallAction != string(expectedActions[0]) || !slices.Equal(firstCallIDs, wantIDs) {
+		return fmt.Errorf("child first bulk action/IDs=%q/%v; want %q/%v", result.BulkCallAction, result.BulkCallModIDs, expectedActions[0], wantIDs)
+	}
+	return nil
+}
+
+func TestHiddenBulkRoundTripCallSequenceRejectsInvalidEvidence(t *testing.T) {
+	scenario, ok := hiddenBulkScenarioForID(hiddenBulkScenarioRoundTripID)
+	if !ok {
+		t.Fatal("bulk disable/enable roundtrip scenario is not registered")
+	}
+	base := hiddenBulkDisableResult{
+		LibraryID: "library-id", AlphaModID: "alpha-id", BetaModID: "beta-id", GammaModID: "gamma-id",
+		BulkCallLibraryID: "library-id", BulkCallLibraryIDs: []string{"library-id", "library-id"}, BulkCallAction: string(models.BulkActionDisable),
+		BulkCallModIDs: []string{"alpha-id", "beta-id", "gamma-id"}, BulkCallCount: 2,
+		BulkCallActions:      []string{string(models.BulkActionDisable), string(models.BulkActionEnable)},
+		BulkCallModIDsByCall: [][]string{{"alpha-id", "beta-id", "gamma-id"}, {"alpha-id", "beta-id", "gamma-id"}},
+		EnabledAfterDisable:  []bool{false, false, false},
+	}
+	if err := validateHiddenBulkCallSequence(base, scenario); err != nil {
+		t.Fatalf("valid exact disable/enable evidence rejected: %v", err)
+	}
+	clone := func() hiddenBulkDisableResult {
+		result := base
+		result.BulkCallLibraryIDs = append([]string(nil), base.BulkCallLibraryIDs...)
+		result.BulkCallActions = append([]string(nil), base.BulkCallActions...)
+		result.BulkCallModIDs = append([]string(nil), base.BulkCallModIDs...)
+		result.BulkCallModIDsByCall = make([][]string, len(base.BulkCallModIDsByCall))
+		for index := range base.BulkCallModIDsByCall {
+			result.BulkCallModIDsByCall[index] = append([]string(nil), base.BulkCallModIDsByCall[index]...)
+		}
+		result.EnabledAfterDisable = append([]bool(nil), base.EnabledAfterDisable...)
+		return result
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*hiddenBulkDisableResult)
+	}{
+		{name: "wrong action order", mutate: func(result *hiddenBulkDisableResult) { result.BulkCallActions[1] = string(models.BulkActionDisable) }},
+		{name: "enable forwards the wrong ID", mutate: func(result *hiddenBulkDisableResult) { result.BulkCallModIDsByCall[1][0] = "other-id" }},
+		{name: "enable targets the wrong library", mutate: func(result *hiddenBulkDisableResult) { result.BulkCallLibraryIDs[1] = "other-library" }},
+		{name: "disabled first-call summary disagrees", mutate: func(result *hiddenBulkDisableResult) { result.BulkCallAction = string(models.BulkActionEnable) }},
+		{name: "intermediate state was not disabled", mutate: func(result *hiddenBulkDisableResult) { result.EnabledAfterDisable[0] = true }},
+		{name: "missing second call", mutate: func(result *hiddenBulkDisableResult) { result.BulkCallCount = 1 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := clone()
+			tc.mutate(&result)
+			if err := validateHiddenBulkCallSequence(result, scenario); err == nil {
+				t.Fatal("malformed bulk roundtrip evidence passed validation")
+			}
+		})
 	}
 }

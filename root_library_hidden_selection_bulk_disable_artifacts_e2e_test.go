@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -19,12 +18,13 @@ import (
 
 const (
 	hiddenBulkResultFile          = "library-hidden-bulk-result.json"
-	hiddenBulkResultVersion       = 1
+	hiddenBulkResultVersion       = 2
 	hiddenBulkLegacyAlpha         = "hidden-bulk-alpha"
 	hiddenBulkLegacyBeta          = "hidden-bulk-beta"
 	hiddenBulkLegacyGamma         = "hidden-bulk-gamma"
 	hiddenBulkScenarioLegacyID    = "hidden-selection"
 	hiddenBulkScenarioSelectAllID = "select-all-visible"
+	hiddenBulkScenarioRoundTripID = "bulk-disable-enable-roundtrip"
 )
 
 type hiddenBulkDisableScenario struct {
@@ -34,6 +34,7 @@ type hiddenBulkDisableScenario struct {
 	gammaName           string
 	filter              string
 	selectAllVisible    bool
+	roundTrip           bool
 	selectedAfterAction [3]bool
 	enabledAfterAction  [3]bool
 	disabledNames       []string
@@ -55,6 +56,14 @@ func hiddenBulkScenarioForID(id string) (hiddenBulkDisableScenario, bool) {
 			selectAllVisible: true, selectedAfterAction: [3]bool{false, true, false},
 			enabledAfterAction: [3]bool{true, false, true}, disabledNames: []string{hiddenBulkBeta},
 		}, true
+	case hiddenBulkScenarioRoundTripID:
+		return hiddenBulkDisableScenario{
+			id: hiddenBulkScenarioRoundTripID, alphaName: hiddenBulkAlpha,
+			betaName: hiddenBulkBeta, gammaName: hiddenBulkGamma,
+			roundTrip: true, selectedAfterAction: [3]bool{true, true, true},
+			enabledAfterAction: [3]bool{true, true, true},
+			disabledNames:      []string{hiddenBulkAlpha, hiddenBulkBeta, hiddenBulkGamma},
+		}, true
 	default:
 		return hiddenBulkDisableScenario{}, false
 	}
@@ -69,27 +78,31 @@ func hiddenBulkSentinelForNonce(nonce string) string {
 }
 
 type hiddenBulkDisableResult struct {
-	Version                 int      `json:"version"`
-	Nonce                   string   `json:"nonce"`
-	Scenario                string   `json:"scenario"`
-	LibraryID               string   `json:"libraryId"`
-	AlphaName               string   `json:"alphaName"`
-	BetaName                string   `json:"betaName"`
-	GammaName               string   `json:"gammaName"`
-	AlphaModID              string   `json:"alphaModId"`
-	BetaModID               string   `json:"betaModId"`
-	GammaModID              string   `json:"gammaModId"`
-	AlphaInitiallyEnabled   bool     `json:"alphaInitiallyEnabled"`
-	BetaInitiallyEnabled    bool     `json:"betaInitiallyEnabled"`
-	GammaInitiallyEnabled   bool     `json:"gammaInitiallyEnabled"`
-	AlphaEnabledAfterAction bool     `json:"alphaEnabledAfterAction"`
-	BetaEnabledAfterAction  bool     `json:"betaEnabledAfterAction"`
-	GammaEnabledAfterAction bool     `json:"gammaEnabledAfterAction"`
-	BulkCallLibraryID       string   `json:"bulkCallLibraryId"`
-	BulkCallAction          string   `json:"bulkCallAction"`
-	BulkCallModIDs          []string `json:"bulkCallModIds"`
-	BulkCallCount           int      `json:"bulkCallCount"`
-	TaskAttemptCount        int      `json:"taskAttemptCount"`
+	Version                 int        `json:"version"`
+	Nonce                   string     `json:"nonce"`
+	Scenario                string     `json:"scenario"`
+	LibraryID               string     `json:"libraryId"`
+	AlphaName               string     `json:"alphaName"`
+	BetaName                string     `json:"betaName"`
+	GammaName               string     `json:"gammaName"`
+	AlphaModID              string     `json:"alphaModId"`
+	BetaModID               string     `json:"betaModId"`
+	GammaModID              string     `json:"gammaModId"`
+	AlphaInitiallyEnabled   bool       `json:"alphaInitiallyEnabled"`
+	BetaInitiallyEnabled    bool       `json:"betaInitiallyEnabled"`
+	GammaInitiallyEnabled   bool       `json:"gammaInitiallyEnabled"`
+	AlphaEnabledAfterAction bool       `json:"alphaEnabledAfterAction"`
+	BetaEnabledAfterAction  bool       `json:"betaEnabledAfterAction"`
+	GammaEnabledAfterAction bool       `json:"gammaEnabledAfterAction"`
+	BulkCallLibraryID       string     `json:"bulkCallLibraryId"`
+	BulkCallLibraryIDs      []string   `json:"bulkCallLibraryIds"`
+	BulkCallAction          string     `json:"bulkCallAction"`
+	BulkCallModIDs          []string   `json:"bulkCallModIds"`
+	BulkCallActions         []string   `json:"bulkCallActions"`
+	BulkCallModIDsByCall    [][]string `json:"bulkCallModIdsByCall"`
+	EnabledAfterDisable     []bool     `json:"enabledAfterDisable,omitempty"`
+	BulkCallCount           int        `json:"bulkCallCount"`
+	TaskAttemptCount        int        `json:"taskAttemptCount"`
 }
 
 func hiddenBulkArchivePaths(fixtureRoot string, scenario hiddenBulkDisableScenario) map[string]string {
@@ -304,23 +317,8 @@ func validateHiddenBulkDisableResult(result hiddenBulkDisableResult, expectedNon
 	if gotEnabled != expectedScenario.enabledAfterAction {
 		return fmt.Errorf("final enabled states=%t/%t/%t; want %t/%t/%t", gotEnabled[0], gotEnabled[1], gotEnabled[2], expectedScenario.enabledAfterAction[0], expectedScenario.enabledAfterAction[1], expectedScenario.enabledAfterAction[2])
 	}
-	if result.BulkCallCount != 1 || result.TaskAttemptCount != 0 {
-		return fmt.Errorf("child observed bulk calls=%d and task attempts=%d; want exactly one call and no task attempts", result.BulkCallCount, result.TaskAttemptCount)
-	}
-	modIDByName := map[string]string{
-		expectedScenario.alphaName: result.AlphaModID,
-		expectedScenario.betaName:  result.BetaModID,
-		expectedScenario.gammaName: result.GammaModID,
-	}
-	wantCallIDs := make([]string, 0, len(expectedScenario.disabledNames))
-	for _, name := range expectedScenario.disabledNames {
-		wantCallIDs = append(wantCallIDs, modIDByName[name])
-	}
-	gotCallIDs := append([]string(nil), result.BulkCallModIDs...)
-	slices.Sort(wantCallIDs)
-	slices.Sort(gotCallIDs)
-	if result.BulkCallLibraryID != result.LibraryID || result.BulkCallAction != string(models.BulkActionDisable) || !slices.Equal(gotCallIDs, wantCallIDs) {
-		return fmt.Errorf("child bulk call library/action/mod IDs=%q/%q/%v; want %q/%q/%v", result.BulkCallLibraryID, result.BulkCallAction, result.BulkCallModIDs, result.LibraryID, models.BulkActionDisable, wantCallIDs)
+	if err := validateHiddenBulkCallSequence(result, expectedScenario); err != nil {
+		return err
 	}
 	return nil
 }

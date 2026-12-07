@@ -86,6 +86,10 @@ func runHiddenBulkDisableScenario(t *testing.T, scenario hiddenBulkDisableScenar
 	}
 	nonce := os.Getenv(hiddenBulkNonceEnv)
 	validateHiddenBulkDisableChild(t, root, nonce)
+	if scenario.roundTrip {
+		hiddenBulkDisableEnableJourneyChild(t, root, nonce, scenario)
+		return
+	}
 	hiddenBulkDisableJourneyChild(t, root, nonce, scenario)
 }
 
@@ -117,10 +121,10 @@ func runHiddenBulkDisableChild(t *testing.T, root, nonce, testName string) {
 	)
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
-		t.Fatalf("bounded hidden bulk-disable child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
+		t.Fatalf("bounded hidden bulk child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
 	}
 	if err != nil {
-		t.Fatalf("production-root hidden bulk-disable child failed: %v\n%s", err, output)
+		t.Fatalf("production-root hidden bulk child failed: %v\n%s", err, output)
 	}
 }
 
@@ -434,8 +438,11 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root, nonce string, scenario hi
 		BetaEnabledAfterAction:  finalStates[ids[scenario.betaName]],
 		GammaEnabledAfterAction: finalStates[ids[scenario.gammaName]],
 		BulkCallLibraryID:       call.LibraryID,
+		BulkCallLibraryIDs:      []string{call.LibraryID},
 		BulkCallAction:          string(call.Action),
 		BulkCallModIDs:          append([]string(nil), call.ModIDs...),
+		BulkCallActions:         []string{string(call.Action)},
+		BulkCallModIDsByCall:    [][]string{append([]string(nil), call.ModIDs...)},
 		BulkCallCount:           len(calls), TaskAttemptCount: len(attempts),
 	}
 	if err := writeHiddenBulkDisableResult(root, result); err != nil {
