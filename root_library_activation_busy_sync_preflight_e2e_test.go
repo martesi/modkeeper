@@ -180,6 +180,14 @@ func validateActivationSelectionBusySyncPreflight(sandboxRoot, nonce, actualFixt
 	if len(wantRecoverySet) != 0 {
 		return fmt.Errorf("busy Sync recovery path set omits expected fixture roots: %v", wantRecoverySet)
 	}
+	if err := activationSelectionProtectedPurgeQuarantineClean(
+		paths.fixtureRoot,
+		expectedGameRoots[alphaID],
+		paths.paths["Alpha server destination"],
+		paths.paths["Alpha client destination"],
+	); err != nil {
+		return fmt.Errorf("busy Sync purge-recovery preflight: %w", err)
+	}
 	if workspace == nil || workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != activeID {
 		var workspaceActive any
 		if workspace != nil && workspace.ActiveLibraryID != nil {
@@ -310,4 +318,38 @@ func TestActivationSelectionBusySyncPreflightRejectsUnsafeAndUnexpectedState(t *
 			}
 		})
 	}
+	t.Run("rejects purge recovery manifest", func(t *testing.T) {
+		fixture := newActivationSelectionBusySyncPreflightFixture(t)
+		path := filepath.Join(fixture.paths.libraryRoots[fixture.alphaID], ".modkeeper-purge-recovery.toml")
+		if err := os.WriteFile(path, []byte("record"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := fixture.validate(fixture.alphaID, fixture.betaID, fixture.nonce); err == nil {
+			t.Fatal("purge recovery manifest passed busy Sync preflight")
+		}
+	})
+	t.Run("rejects library-root purge quarantine", func(t *testing.T) {
+		fixture := newActivationSelectionBusySyncPreflightFixture(t)
+		path := filepath.Join(fixture.paths.libraryRoots[fixture.alphaID], ".mkp-orphan")
+		if err := os.WriteFile(path, []byte("quarantine"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := fixture.validate(fixture.alphaID, fixture.betaID, fixture.nonce); err == nil {
+			t.Fatal("library-root purge quarantine passed busy Sync preflight")
+		}
+	})
+	t.Run("rejects protected-root purge quarantine symlink", func(t *testing.T) {
+		fixture := newActivationSelectionBusySyncPreflightFixture(t)
+		serverRoot := fixture.paths.paths["Alpha server destination"]
+		if err := os.MkdirAll(serverRoot, 0700); err != nil {
+			t.Fatal(err)
+		}
+		quarantine := filepath.Join(serverRoot, ".mkp-orphan")
+		if err := os.Symlink(fixture.paths.libraryRoots[fixture.alphaID], quarantine); err != nil {
+			t.Fatal(err)
+		}
+		if err := fixture.validate(fixture.alphaID, fixture.betaID, fixture.nonce); err == nil {
+			t.Fatal("protected-root purge quarantine symlink passed busy Sync preflight")
+		}
+	})
 }
