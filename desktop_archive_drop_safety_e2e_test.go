@@ -341,6 +341,31 @@ func TestDesktopArchiveDropPersistedHistoryRejectsUnknownFields(t *testing.T) {
 	}
 }
 
+func TestDesktopArchiveDropPersistedHistoryRejectsPrivateLogMessages(t *testing.T) {
+	cases := []struct {
+		name    string
+		message string
+	}{
+		{"unrelated full path", "/unrelated/private/source/archive.zip"},
+		{"permission denied detail", "permission denied reading /unrelated/private/source/archive.zip"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			root := newDesktopArchiveDropProofRoot(t)
+			validArchive := filepath.Join(root, "fixture", "valid.zip")
+			corruptArchive := filepath.Join(root, "fixture", "corrupt.zip")
+			entry := safeDesktopArchiveDropHistoryEntry()
+			entry.LogTail[0].Message = test.message
+			writeDesktopArchiveDropHistory(t, root, []logic.TaskHistoryEntry{entry})
+			result := validDesktopArchiveDropResult(desktopArchiveDropSafetyNonce)
+			err := validateDesktopArchiveDropPersistedHistory(root, desktopArchiveDropSafetyNonce, result, validArchive, corruptArchive)
+			if err == nil || !strings.Contains(err.Error(), "not normalized to the safe schema") {
+				t.Fatalf("private log-message validation error = %v; want normalized-message rejection", err)
+			}
+		})
+	}
+}
+
 func TestDesktopArchiveDropPersistedHistoryAllowsSanitizedSummary(t *testing.T) {
 	root := newDesktopArchiveDropProofRoot(t)
 	successName, corruptName, _ := desktopArchiveDropNames(desktopArchiveDropSafetyNonce)
