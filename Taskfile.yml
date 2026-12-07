@@ -127,7 +127,7 @@ tasks:
   test:headless-settings-forge-endpoint-e2e:
     desc: Runs the production-root saved Forge endpoint handoff and sandbox preflight regressions
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopSettingsForgeEndpointChangesNextRegistrySearch|TestForgeEndpointHandoffPreflightRejectsExistingTargetsAndSymlinkDescendants)$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopSettingsForgeEndpointChangesNextRegistrySearch|TestForgeEndpointHandoffCleanupFailsClosedWhenRootReadinessIsUnobserved|TestForgeEndpointHandoffPreflightRejectsExistingTargetsAndSymlinkDescendants)$'
 
   test:headless-registry-missing-parent-e2e:
     desc: Runs the production-root Registry missing-parent journey and access-predicate regressions

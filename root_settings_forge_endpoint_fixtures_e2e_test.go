@@ -91,6 +91,7 @@ type forgeSearchCall struct {
 	query                    string
 	modPage, addonPage, size uint32
 	response                 *models.ForgeSearchResponse
+	err                      error
 }
 
 type recordingForgeBackend struct {
@@ -110,7 +111,8 @@ func (b *recordingForgeBackend) ForgeSearch(query string, modPage, addonPage, pe
 	}
 	b.mu.Lock()
 	b.calls = append(b.calls, forgeSearchCall{
-		query: query, modPage: modPage, addonPage: addonPage, size: perPage, response: snapshot,
+		query: query, modPage: modPage, addonPage: addonPage, size: perPage,
+		response: snapshot, err: err,
 	})
 	b.mu.Unlock()
 	return response, err
@@ -147,6 +149,9 @@ func assertRootRegistrySearchResults(t *testing.T, calls []forgeSearchCall, star
 			continue
 		}
 		matched++
+		if call.err != nil || call.response == nil {
+			t.Fatalf("%s Registry search for %q failed: response=%+v error=%v", label, query, call.response, call.err)
+		}
 		assertRootRegistryResults(t, call.response, label, modID, addonID)
 	}
 	if matched == 0 {

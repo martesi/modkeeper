@@ -23,6 +23,14 @@ import (
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
+const forgeEndpointHandoffFailureModeEnv = "MODKEEPER_E2E_FORGE_ENDPOINT_FAILURE_MODE"
+
+const (
+	forgeEndpointFailureTestError = "error-before-readiness"
+	forgeEndpointFailureTestFatal = "fatal-before-readiness"
+	forgeEndpointFailurePanic     = "panic-before-readiness"
+)
+
 func TestHeadlessProductionDesktopSettingsForgeEndpointChangesNextRegistrySearch(t *testing.T) {
 	root := os.Getenv(forgeEndpointHandoffRootEnv)
 	if root == "" {
@@ -56,27 +64,48 @@ func TestHeadlessProductionDesktopSettingsForgeEndpointChangesNextRegistrySearch
 	if err := validateForgeEndpointHandoffSandbox(root, os.Getenv(forgeEndpointHandoffNonceEnv)); err != nil {
 		t.Fatalf("validate isolated Forge endpoint child sandbox before fixture writes: %v", err)
 	}
+	failureMode := os.Getenv(forgeEndpointHandoffFailureModeEnv)
+	if failureMode != "" && failureMode != forgeEndpointFailureTestError &&
+		failureMode != forgeEndpointFailureTestFatal && failureMode != forgeEndpointFailurePanic {
+		t.Fatalf("unknown Forge endpoint child failure mode %q", failureMode)
+	}
 	endpointA, endpointB := os.Getenv(forgeEndpointAEnv), os.Getenv(forgeEndpointBEnv)
 	if endpointA == "" || endpointB == "" || endpointA == endpointB {
 		t.Fatalf("settings child needs distinct parent-owned Forge fixture endpoints: A=%q B=%q", endpointA, endpointB)
 	}
-	forgeEndpointHandoffJourneyChild(t, root, endpointA, endpointB)
+	forgeEndpointHandoffJourneyChild(t, root, endpointA, endpointB, failureMode)
 }
 
 func runForgeEndpointHandoffChild(t *testing.T, root, nonce string, endpointOverrides ...string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	output, err, timedOut := runForgeEndpointHandoffChildProcess(
+		t, root, nonce, 90*time.Second, "", endpointOverrides...,
+	)
+	if timedOut {
+		t.Fatalf("bounded Forge endpoint child exceeded 90 seconds\n%s", output)
+	}
+	if err != nil {
+		t.Fatalf("production desktop-root Forge endpoint child failed: %v\n%s", err, output)
+	}
+}
+
+func runForgeEndpointHandoffChildProcess(
+	t *testing.T, root, nonce string, timeout time.Duration, failureMode string, endpointOverrides ...string,
+) ([]byte, error, bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	binary, err := filepath.Abs(os.Args[0])
 	if err != nil {
-		t.Fatal(err)
+		return nil, err, false
 	}
 	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopSettingsForgeEndpointChangesNextRegistrySearch$", "-test.count=1")
 	cmd.Dir = root
 	isolated := map[string]bool{
 		forgeEndpointHandoffRootEnv: true, forgeEndpointHandoffNonceEnv: true,
 		forgeEndpointAEnv: true, forgeEndpointBEnv: true,
-		"HOME": true, "USERPROFILE": true, "XDG_CONFIG_HOME": true, "XDG_DATA_HOME": true,
+		forgeEndpointHandoffFailureModeEnv: true,
+		"HOME":                             true, "USERPROFILE": true, "XDG_CONFIG_HOME": true, "XDG_DATA_HOME": true,
 		"XDG_CACHE_HOME": true, "XDG_STATE_HOME": true, "XDG_RUNTIME_DIR": true,
 		"TMPDIR": true, "TMP": true, "TEMP": true,
 	}
@@ -88,33 +117,43 @@ func runForgeEndpointHandoffChild(t *testing.T, root, nonce string, endpointOver
 	}
 	cmd.Env = append(cmd.Env, forgeEndpointHandoffRootEnv+"="+root, forgeEndpointHandoffNonceEnv+"="+nonce)
 	cmd.Env = append(cmd.Env, endpointOverrides...)
+	if failureMode != "" {
+		cmd.Env = append(cmd.Env, forgeEndpointHandoffFailureModeEnv+"="+failureMode)
+	}
 	for key, value := range forgeEndpointHandoffEnvironment(root) {
 		cmd.Env = append(cmd.Env, key+"="+value)
 	}
 	// CombinedOutput waits for the child, including after CommandContext kills it.
 	// Parent-owned Forge servers and the sandbox are cleaned only after that wait.
 	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("bounded Forge endpoint child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
-	}
-	if err != nil {
-		t.Fatalf("production desktop-root Forge endpoint child failed: %v\n%s", err, output)
-	}
+	return output, err, ctx.Err() != nil
 }
 
-func forgeEndpointHandoffJourneyChild(t *testing.T, root, endpointA, endpointB string) {
+func forgeEndpointHandoffJourneyChild(t *testing.T, root, endpointA, endpointB, failureMode string) {
 	t.Helper()
 	fixtureRoot := filepath.Join(root, "fixture")
 	previousTaskStateDir := desktopTaskStateDir
 	desktopTaskStateDir = filepath.Join(root, "task-state")
 	t.Cleanup(func() { desktopTaskStateDir = previousTaskStateDir })
+	if failureMode != "" {
+		// Registered before NewFixtureAt so this marker runs only after the real
+		// fixture cleanup would have completed.
+		t.Cleanup(func() {
+			if err := os.WriteFile(filepath.Join(root, forgeEndpointHandoffCleanupMarker), []byte(failureMode), 0600); err != nil {
+				t.Errorf("record fixture cleanup after controlled child failure: %v", err)
+			}
+		})
+	}
 	fixture := testkit.NewFixtureAt(t, fixtureRoot)
 	var screensMu sync.Mutex
 	var registry *screens.RegistryState
 	var settingsScreen *screens.Settings
 	settingsCompleted := make(chan error, 1)
+	rootFactoryEntered := make(chan struct{})
+	rootFactoryRelease := make(chan struct{})
 	settingsSaveStarted, settingsSaveCompleted := false, false
 	rootInitializationStarted := false
+	rootInitializationComplete := false
 	settings, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +166,7 @@ func forgeEndpointHandoffJourneyChild(t *testing.T, root, endpointA, endpointB s
 	bus := uiapp.NewEventBus()
 	backend := &recordingForgeBackend{Backend: uiapp.NewDesktopBackend(fixture.App, bus)}
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, eventBus *uiapp.EventBus, manage func()) uiapp.RootScreens {
-		return desktopRootScreensWithHooks(b, eventBus, manage,
+		rootScreens := desktopRootScreensWithHooks(b, eventBus, manage,
 			func(state *screens.RegistryState) {
 				screensMu.Lock()
 				registry = state
@@ -140,15 +179,26 @@ func forgeEndpointHandoffJourneyChild(t *testing.T, root, endpointA, endpointB s
 				screensMu.Unlock()
 			}, nil, nil,
 		)
+		if failureMode != "" {
+			// Hold the real root initializer after it publishes Registry state but
+			// before the factory returns and root initialization can complete.
+			close(rootFactoryEntered)
+			<-rootFactoryRelease
+		}
+		return rootScreens
 	})
 	t.Cleanup(func() { uiapp.RegisterRootScreens(desktopRootScreens) })
 	t.Cleanup(func() {
-		phase := "settings"
+		phase := "root-initialization"
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				exitForgeEndpointChildBeforeFixtureCleanup(phase, fmt.Errorf("panic while draining child work: %v", recovered))
 			}
 		}()
+		if rootInitializationStarted && !rootInitializationComplete {
+			exitForgeEndpointChildBeforeFixtureCleanup(phase, fmt.Errorf("production root readiness was not established"))
+		}
+		phase = "settings"
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 
@@ -203,7 +253,39 @@ func forgeEndpointHandoffJourneyChild(t *testing.T, root, endpointA, endpointB s
 
 	rootInitializationStarted = true
 	tester := ui.NewTester(RootView(backend, bus), 1200, 800)
+	if _, err := fmt.Fprintln(os.Stderr, "forge-endpoint phase=root-initialization-started"); err != nil {
+		t.Fatal(err)
+	}
+	if failureMode != "" {
+		select {
+		case <-rootFactoryEntered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("controlled root initializer did not publish its Registry screen hook")
+		}
+		screensMu.Lock()
+		registryPublished := registry != nil
+		screensMu.Unlock()
+		if !registryPublished {
+			t.Fatal("controlled root initializer returned without publishing Registry state")
+		}
+		if _, err := fmt.Fprintln(os.Stderr, "forge-endpoint phase=registry-hook-published-root-initialization-incomplete"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	switch failureMode {
+	case forgeEndpointFailureTestError:
+		t.Error("controlled failure before observing production root readiness")
+		return
+	case forgeEndpointFailureTestFatal:
+		t.Fatal("controlled fatal before observing production root readiness")
+	case forgeEndpointFailurePanic:
+		panic("controlled panic before observing production root readiness")
+	}
+	// The production root shows its ready Library view only after
+	// rootModel.finishInitialization and a nonnil session workspace. A screen
+	// hook alone is earlier and cannot authorize fixture cleanup.
 	waitForDesktopRootWorkspace(t, tester, bus)
+	rootInitializationComplete = true
 	screensMu.Lock()
 	registryState, settingsState := registry, settingsScreen
 	screensMu.Unlock()
@@ -216,9 +298,18 @@ func forgeEndpointHandoffJourneyChild(t *testing.T, root, endpointA, endpointB s
 	}
 	waitForForgeEndpointInitialRegistrySearch(t, tester, registryState, backend)
 	initialCalls := backend.searchCalls()
-	if len(initialCalls) == 0 || initialCalls[len(initialCalls)-1].query != "" ||
-		initialCalls[len(initialCalls)-1] != (forgeSearchCall{query: "", modPage: 1, addonPage: 1, size: 20}) {
+	if len(initialCalls) == 0 {
 		t.Fatalf("initial Registry search call = %+v", initialCalls)
+	}
+	initialCall := initialCalls[len(initialCalls)-1]
+	if initialCall.query != "" || initialCall.modPage != 1 || initialCall.addonPage != 1 || initialCall.size != 20 {
+		t.Fatalf("initial Registry search request = %+v; want empty query, category pages 1, size 20", initialCall)
+	}
+	if initialCall.err != nil || initialCall.response == nil {
+		t.Fatalf("initial Registry search did not succeed: response=%+v error=%v", initialCall.response, initialCall.err)
+	}
+	if len(initialCall.response.Mods.Items) != 0 || len(initialCall.response.Addons.Items) != 0 {
+		t.Fatalf("initial empty-query Registry result = %+v; want empty mod and add-on categories", initialCall.response)
 	}
 
 	searchCallsBeforeA := len(initialCalls)
@@ -404,6 +495,9 @@ func assertNewForgeSearchCall(t *testing.T, before int, calls []forgeSearchCall,
 		matches++
 		if call.modPage != 1 || call.addonPage != 1 || call.size != 20 {
 			t.Errorf("Registry search request = %+v, want query %q with category page 1 and size 20", call, query)
+		}
+		if call.err != nil || call.response == nil {
+			t.Errorf("Registry search for %q did not succeed: response=%+v error=%v", query, call.response, call.err)
 		}
 	}
 	if matches == 0 || (exact && matches != 1) {

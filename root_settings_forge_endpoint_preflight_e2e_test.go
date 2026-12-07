@@ -11,10 +11,12 @@ import (
 )
 
 const (
-	forgeEndpointHandoffRootEnv  = "MODKEEPER_E2E_FORGE_ENDPOINT_HANDOFF_ROOT"
-	forgeEndpointHandoffNonceEnv = "MODKEEPER_E2E_FORGE_ENDPOINT_HANDOFF_NONCE"
-	forgeEndpointHandoffMarker   = ".forge-endpoint-handoff-sandbox"
-	forgeEndpointHandoffSentinel = "parent-owned Forge endpoint handoff sentinel"
+	forgeEndpointHandoffRootEnv        = "MODKEEPER_E2E_FORGE_ENDPOINT_HANDOFF_ROOT"
+	forgeEndpointHandoffNonceEnv       = "MODKEEPER_E2E_FORGE_ENDPOINT_HANDOFF_NONCE"
+	forgeEndpointHandoffMarker         = ".forge-endpoint-handoff-sandbox"
+	forgeEndpointHandoffCleanupMarker  = ".forge-endpoint-fixture-cleanup-ran"
+	forgeEndpointHandoffSentinel       = "parent-owned Forge endpoint handoff sentinel"
+	forgeEndpointCleanupMarkerContents = "controlled child fixture cleanup ran"
 )
 
 func forgeEndpointHandoffEnvironment(root string) map[string]string {
@@ -57,8 +59,9 @@ func preflightForgeEndpointHandoffRoot(root string) error {
 		return err
 	}
 	paths := map[string]string{
-		"nonce marker": filepath.Join(root, forgeEndpointHandoffMarker),
-		"task state":   filepath.Join(root, "task-state"),
+		"nonce marker":           filepath.Join(root, forgeEndpointHandoffMarker),
+		"fixture cleanup marker": filepath.Join(root, forgeEndpointHandoffCleanupMarker),
+		"task state":             filepath.Join(root, "task-state"),
 	}
 	for index, path := range forgeEndpointHandoffEnvironmentDirectories(root) {
 		paths[fmt.Sprintf("isolated environment directory %d", index)] = path
@@ -183,6 +186,13 @@ func validateForgeEndpointHandoffSandbox(root, nonce string) error {
 	if err := requireFreshHiddenSelectionRoot(taskState); err != nil {
 		return fmt.Errorf("task-state must be fresh: %w", err)
 	}
+	cleanupMarker := filepath.Join(root, forgeEndpointHandoffCleanupMarker)
+	if err := requireHiddenSelectionPathWithin(root, cleanupMarker); err != nil {
+		return fmt.Errorf("fixture cleanup marker containment: %w", err)
+	}
+	if err := requireFreshHiddenSelectionRoot(cleanupMarker); err != nil {
+		return fmt.Errorf("fixture cleanup marker must be fresh: %w", err)
+	}
 	return nil
 }
 
@@ -240,6 +250,15 @@ func TestForgeEndpointHandoffPreflightRejectsExistingTargetsAndSymlinkDescendant
 				return "", ""
 			},
 		},
+		{
+			name: "existing cleanup marker target",
+			setup: func(t *testing.T, root string) (string, string) {
+				if err := os.WriteFile(filepath.Join(root, forgeEndpointHandoffCleanupMarker), []byte(forgeEndpointCleanupMarkerContents), 0600); err != nil {
+					t.Fatal(err)
+				}
+				return "", ""
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -275,6 +294,17 @@ func TestForgeEndpointHandoffPreflightRejectsExistingTargetsAndSymlinkDescendant
 				contents, err := os.ReadFile(filepath.Join(root, forgeEndpointHandoffMarker))
 				if err != nil || string(contents) != "pre-existing" {
 					t.Errorf("rejected preflight changed existing nonce marker: contents=%q err=%v", contents, err)
+				}
+			}
+			cleanupMarker := filepath.Join(root, forgeEndpointHandoffCleanupMarker)
+			if tc.name != "existing cleanup marker target" {
+				if _, err := os.Lstat(cleanupMarker); !os.IsNotExist(err) {
+					t.Errorf("rejected preflight created fixture cleanup marker: %v", err)
+				}
+			} else {
+				contents, err := os.ReadFile(cleanupMarker)
+				if err != nil || string(contents) != forgeEndpointCleanupMarkerContents {
+					t.Errorf("rejected preflight changed existing fixture cleanup marker: contents=%q err=%v", contents, err)
 				}
 			}
 			if outside != "" {
