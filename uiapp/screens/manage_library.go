@@ -351,7 +351,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 					ui.Text(c, "›").Shrink(0).TextColor(c.Theme().TextMuted).Padding(0, 2)
 				}
 				current := i == len(crumbs)-1
-				button := ui.ButtonBase(c).Label("Browse path " + crumb.path).Tooltip(crumb.path).Height(28).MaxWidth(220).Padding(4, 6).Radius(4).Selected(current)
+				button := ui.ButtonBase(c).Label("Browse path "+crumb.path).Tooltip(crumb.path).Height(28).MaxWidth(220).Padding(4, 6).Radius(4).Selected(current)
 				if current {
 					button.Background(c.Theme().SurfaceHover)
 				}
@@ -388,7 +388,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 				}
 				count++
 				traceName := "manage.directory." + entry.Name
-				open := ui.ButtonBase(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey())).Label("Open directory " + entry.Name).Tooltip(entry.Name).FillWidth().Height(28).Padding(4, 8).Radius(4)
+				open := ui.ButtonBase(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey())).Label("Open directory "+entry.Name).Tooltip(entry.Name).FillWidth().Height(28).Padding(4, 8).Radius(4)
 				if open.Hovered() {
 					open.Background(c.Theme().SurfaceHover)
 				}
