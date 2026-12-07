@@ -6,9 +6,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/martes/modkeeper/backend/models"
@@ -251,11 +252,34 @@ func validateDesktopArchiveDropPersistedHistory(root, nonce string, result deskt
 	if err != nil {
 		return fmt.Errorf("read persisted Task Center history: %w", err)
 	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
 	var history []logic.TaskHistoryEntry
-	if err := json.Unmarshal(raw, &history); err != nil {
+	if err := decoder.Decode(&history); err != nil {
 		return fmt.Errorf("decode persisted Task Center history: %w", err)
 	}
-	if len(history) != 1 || history[0].TaskID != result.TaskID || history[0].LibraryID != result.LibraryID || history[0].Operation != "install" || history[0].Status != "partial_failure" {
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return fmt.Errorf("persisted Task Center history has trailing JSON")
+		}
+		return fmt.Errorf("decode trailing persisted Task Center history: %w", err)
+	}
+	canonical, err := json.Marshal(history)
+	if err != nil {
+		return fmt.Errorf("re-encode persisted Task Center history: %w", err)
+	}
+	if !bytes.Equal(raw, canonical) {
+		return fmt.Errorf("persisted Task Center history does not match the canonical desktop schema")
+	}
+	if len(history) != 1 {
+		return fmt.Errorf("persisted Task Center history has %d entries; want one correlated partial install", len(history))
+	}
+	normalized, ok := logic.NormalizeTaskHistoryEntry(history[0])
+	if !ok || !reflect.DeepEqual(history[0], normalized) {
+		return fmt.Errorf("persisted Task Center history entry is not normalized to the safe schema")
+	}
+	if history[0].TaskID != result.TaskID || history[0].LibraryID != result.LibraryID || history[0].Operation != "install" || history[0].Status != "partial_failure" || history[0].Cause != "" {
 		return fmt.Errorf("persisted Task Center history identity/outcome = %+v; want the correlated partial install", history)
 	}
 	wantLog := logic.TaskProgressLog{Level: "warn", Code: "task_partial_failure", Message: "Operation completed with some failures"}
@@ -269,9 +293,6 @@ func validateDesktopArchiveDropPersistedHistory(root, nonce string, result deskt
 		if privateValue != "" && bytes.Contains(raw, []byte(privateValue)) {
 			return fmt.Errorf("persisted Task Center history contains private archive outcome value %q: %s", privateValue, raw)
 		}
-	}
-	if !strings.Contains(string(raw), "task_partial_failure") {
-		return fmt.Errorf("persisted history omitted its safe partial-failure summary: %s", raw)
 	}
 	if err := validateDesktopArchiveDropProofFiles(root, nonce); err != nil {
 		return fmt.Errorf("parent proof after persisted-history validation: %w", err)

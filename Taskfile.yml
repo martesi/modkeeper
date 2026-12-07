@@ -77,7 +77,7 @@ tasks:
   test:headless-archive-drop-e2e:
     desc: Runs mixed-success desktop archive-drop and sandbox/result/history safety regressions
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootArchiveDropMixedSuccessRealArchives|TestDesktopArchiveDrop(PreflightRejectsExistingAndSymlinkPaths|ParentValidationRejectsChangedProofFiles|ParentResultRejectsMalformedOrUnsafeFiles|PersistedHistoryRejectsPrivateValues|FailedChildPreservesSentinelAndLeavesFixtureAbsent))$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootArchiveDropMixedSuccessRealArchives|TestDesktopArchiveDrop(PreflightRejectsExistingAndSymlinkPaths|ParentValidationRejectsChangedProofFiles|ParentResultRejectsMalformedOrUnsafeFiles|PersistedHistoryRejectsPrivateValues|PersistedHistoryRejectsUnknownFields|PersistedHistoryAllowsSanitizedSummary|FailedChildPreservesSentinelAndLeavesFixtureAbsent))$'
 
   test:headless-library-selection-e2e:
     desc: Runs focused fixture-safety checks and the production-root hidden-selection journey
