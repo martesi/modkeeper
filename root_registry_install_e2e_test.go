@@ -150,19 +150,22 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	}))
 	defer func() {
 		releaseArchive()
-		if state := getRegistryState(); state != nil {
-			if err := drainRegistryInstallUIWork(state, 10*time.Second); err != nil {
-				t.Errorf("Registry UI work did not drain before backend cleanup: %v", err)
-				// Closing the fixture service releases any request still blocked on
-				// the local archive gate before the bounded second drain.
-				closeForgeServer()
-				if err := drainRegistryInstallUIWork(state, 10*time.Second); err != nil {
-					t.Errorf("Registry UI work remained active after closing the local Forge service: %v", err)
+		state := getRegistryState()
+		err := drainRegistryWarningPreferenceLifecycle(
+			func() error {
+				if state == nil {
+					return nil
 				}
-			}
+				return drainRegistryInstallUIWork(state, 10*time.Second)
+			},
+			fixture.App.Library.Wait,
+			closeForgeServer,
+		)
+		if err != nil {
+			// Preserve the live fixture service if Registry work did not drain.
+			// The bounded child-process timeout is the final cleanup boundary.
+			t.Errorf("Registry UI work did not drain; leaving the local Forge service open: %v", err)
 		}
-		fixture.App.Library.Wait()
-		closeForgeServer()
 	}()
 
 	settings, err := fixture.App.GetSettings()

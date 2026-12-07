@@ -360,19 +360,26 @@ func TestTaskHistoryAccessibilityAssociationPredicates(t *testing.T) {
 	}
 
 	misassociated := append([]ui.AccessInfo(nil), base...)
-	misassociated[3].Bounds.Y = 335
+	misassociated[4].Bounds.Y = 335 // Move the Forge status into the drop row.
 	if err := validateTaskHistoryAccess(misassociated, ids, title, "Completed", nil, viewport); err == nil {
 		t.Fatal("two status nodes assigned to one task row should be rejected")
 	}
 	clipped := append([]ui.AccessInfo(nil), base...)
-	clipped[0].Bounds.X = 1195
-	clipped[0].Bounds.W = 20
+	clipped[1].Bounds.Y = 710 // Outside the Task Center scroll, but inside the window.
 	if err := validateTaskHistoryAccess(clipped, ids, title, "Completed", nil, viewport); err == nil {
-		t.Fatal("a task log control clipped by the viewport should be rejected")
+		t.Fatal("a task log control clipped by the Task Center scroll should be rejected")
 	}
 	offscreen := append([]ui.AccessInfo(nil), base...)
-	offscreen[2].Offscreen = true
+	offscreen[3].Offscreen = true
 	if err := validateTaskHistoryAccess(offscreen, ids, title, "Completed", nil, viewport); err == nil {
 		t.Fatal("an offscreen task title should be rejected")
+	}
+	duplicateNode := append(append([]ui.AccessInfo(nil), base...), base[1])
+	if err := validateTaskHistoryAccess(duplicateNode, ids, title, "Completed", nil, viewport); err == nil {
+		t.Fatal("a duplicate task log accessibility node should be rejected")
+	}
+	duplicateID := []string{ids[0], ids[0]}
+	if err := validateTaskHistoryAccess(base, duplicateID, title, "Completed", nil, viewport); err == nil {
+		t.Fatal("a duplicate task ID should be rejected")
 	}
 }
