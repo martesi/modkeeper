@@ -165,16 +165,22 @@ func TestRootSettingsSaveChangesRegistryWarningBehavior(t *testing.T) {
 	registry.SelectedItem = &item
 	registry.Detail = &models.ForgeDetail{Name: item.Name, Kind: item.Kind, ID: item.ID}
 	registry.Versions = &models.ForgeVersionsPage{Kind: item.Kind, ItemID: item.ID, Versions: []models.ForgeVersion{{Kind: item.Kind, ItemID: item.ID, ID: 8, Version: "9.0.0", SPTVersionConstraint: &constraint}}}
-	installed := false
-	registry.OnInstall = func(string, models.ForgeVersion) { installed = true }
+	installRequested := make(chan struct{}, 1)
+	registry.OnInstall = func(string, models.ForgeVersion) { installRequested <- struct{}{} }
 	if err := tester.Click("Registry"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Install 9.0.0"); err != nil {
 		t.Fatal(err)
 	}
-	if tester.HasText("Install anyway") || !installed {
-		t.Fatalf("Registry used a stale warning preference: installed=%v texts=%q", installed, tester.Texts())
+	tester.Frame()
+	if tester.HasText("Install anyway") {
+		t.Fatalf("Registry displayed the warning after it was disabled: %q", tester.Texts())
+	}
+	select {
+	case <-installRequested:
+	case <-time.After(time.Second):
+		t.Fatalf("Registry did not dispatch the install after the warning was disabled: %q", tester.Texts())
 	}
 }
 
