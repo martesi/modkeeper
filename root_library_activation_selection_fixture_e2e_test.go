@@ -347,27 +347,6 @@ func activationSelectionInstallArchive(t *testing.T, fixture *testkit.Fixture, f
 	}
 }
 
-func activationSelectionRecoveryClean(root string) error {
-	for _, name := range []string{"staging", "backups"} {
-		path := filepath.Join(root, name)
-		info, err := os.Lstat(path)
-		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%s is not a real recovery directory: %v", path, err)
-		}
-		entries, err := os.ReadDir(path)
-		if err != nil || len(entries) != 0 {
-			return fmt.Errorf("%s entries=%v err=%v; want empty", path, entries, err)
-		}
-	}
-	for _, name := range []string{"deployment-v2.toml", "sync-intent.toml"} {
-		path := filepath.Join(root, name)
-		if _, err := os.Lstat(path); !os.IsNotExist(err) {
-			return fmt.Errorf("recovery file %s exists or is unreadable: %v", path, err)
-		}
-	}
-	return nil
-}
-
 func requireActivationSelectionLibrary(t *testing.T, workspace *models.LibraryWorkspace, name string) string {
 	t.Helper()
 	if workspace == nil {

@@ -291,4 +291,23 @@ func TestActivationSelectionBusySyncPreflightRejectsUnsafeAndUnexpectedState(t *
 			t.Fatal("dirty Alpha recovery root passed busy Sync preflight")
 		}
 	})
+	for _, record := range []struct {
+		name     string
+		filename string
+	}{
+		{name: "canonical journal", filename: "sync-intent.toml"},
+		{name: "operation journal", filename: ".sync-intent-op-test-token.toml"},
+		{name: "retired journal", filename: ".sync-intent-retired-test-token.toml"},
+	} {
+		t.Run("rejects "+record.name, func(t *testing.T) {
+			fixture := newActivationSelectionBusySyncPreflightFixture(t)
+			path := filepath.Join(fixture.paths.libraryRoots[fixture.alphaID], record.filename)
+			if err := os.WriteFile(path, []byte("record"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := fixture.validate(fixture.alphaID, fixture.betaID, fixture.nonce); err == nil {
+				t.Fatalf("Sync intent record %q passed busy Sync preflight", record.filename)
+			}
+		})
+	}
 }
