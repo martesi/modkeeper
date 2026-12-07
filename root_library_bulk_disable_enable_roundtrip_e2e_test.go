@@ -156,12 +156,8 @@ func hiddenBulkDisableEnableJourneyChild(t *testing.T, root, nonce string, scena
 	assertBulkRoundTripWorkspace(t, "production root workspace after disable", bus.SessionState().Workspace(), libraryID, scenario, ids, false)
 	assertBulkRoundTripWorkspace(t, "backend workspace after disable", fixture.Workspace(), libraryID, scenario, ids, false)
 	assertBulkRoundTripPersistedManifest(t, fixtureRoot, libraryRoot, libraryID, scenario, ids, false)
+	waitForHiddenBulkEnabledSwitches(t, tester, scenario, ids, false)
 	assertHiddenBulkSelectionCheckboxes(t, tester, scenario, ids, [3]bool{true, true, true})
-	assertHiddenBulkEnabledSwitches(t, tester,
-		ids[scenario.alphaName], scenario.alphaName, false,
-		ids[scenario.betaName], scenario.betaName, false,
-		ids[scenario.gammaName], scenario.gammaName, false,
-	)
 
 	clickHiddenBulkRoundTripAction(t, tester, "Enable selected")
 	awaitHiddenBulkRoundTripCompletion(t, completions, "enable")
@@ -170,12 +166,8 @@ func hiddenBulkDisableEnableJourneyChild(t *testing.T, root, nonce string, scena
 	assertBulkRoundTripWorkspace(t, "production root workspace after enable", bus.SessionState().Workspace(), libraryID, scenario, ids, true)
 	assertBulkRoundTripWorkspace(t, "backend workspace after enable", fixture.Workspace(), libraryID, scenario, ids, true)
 	assertBulkRoundTripPersistedManifest(t, fixtureRoot, libraryRoot, libraryID, scenario, ids, true)
+	waitForHiddenBulkEnabledSwitches(t, tester, scenario, ids, true)
 	assertHiddenBulkSelectionCheckboxes(t, tester, scenario, ids, [3]bool{true, true, true})
-	assertHiddenBulkEnabledSwitches(t, tester,
-		ids[scenario.alphaName], scenario.alphaName, true,
-		ids[scenario.betaName], scenario.betaName, true,
-		ids[scenario.gammaName], scenario.gammaName, true,
-	)
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("bulk Library roundtrip unexpectedly admitted operation tasks: %+v", attempts)
 	}
@@ -322,6 +314,33 @@ func awaitHiddenBulkRoundTripCompletion(t *testing.T, completions <-chan error, 
 	case <-timer.C:
 		t.Fatalf("timed out waiting for real Library bulk %s completion and root reconciliation", action)
 	}
+}
+
+func waitForHiddenBulkEnabledSwitches(t *testing.T, tester *ui.Tester, scenario hiddenBulkDisableScenario, ids map[string]string, enabled bool) {
+	t.Helper()
+	viewport := ui.Rect{W: 1200, H: 800}
+	deadline := time.Now().Add(5 * time.Second)
+	var lastErr error
+	for time.Now().Before(deadline) {
+		tester.Frame()
+		nodes := tester.AccessAll()
+		lastErr = nil
+		for _, mod := range []struct{ id, name string }{
+			{ids[scenario.alphaName], scenario.alphaName},
+			{ids[scenario.betaName], scenario.betaName},
+			{ids[scenario.gammaName], scenario.gammaName},
+		} {
+			lastErr = validateHiddenBulkEnabledSwitchAccess(nodes, mod.id, mod.name, enabled, viewport)
+			if lastErr != nil {
+				break
+			}
+		}
+		if lastErr == nil {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("enabled switches did not settle to %t for exact mod IDs: %v; UI=%q nodes=%+v", enabled, lastErr, tester.Texts(), tester.AccessAll())
 }
 
 func validateHiddenBulkCallSequence(result hiddenBulkDisableResult, scenario hiddenBulkDisableScenario) error {
