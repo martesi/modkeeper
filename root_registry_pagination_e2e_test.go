@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,7 +60,7 @@ func TestHeadlessProductionDesktopRootRegistryUnevenPaginationAndNameSort(t *tes
 		}
 		return
 	}
-	if err := validateRegistryPaginationSandbox(t, root, os.Getenv(registryPaginationNonceEnv)); err != nil {
+	if err := validateRegistryPaginationSandbox(root, os.Getenv(registryPaginationNonceEnv)); err != nil {
 		t.Fatal(err)
 	}
 	registryPaginationJourneyChild(t, root)
@@ -339,177 +338,4 @@ func assertRegistryPaginationIdentitySet(t *testing.T, seen map[string]bool, exp
 			t.Errorf("Registry All pagination omitted fixture identity %s", identity)
 		}
 	}
-}
-
-func assertRegistryPaginationRequests(t *testing.T, requests []registryPaginationRequest) {
-	t.Helper()
-	// Each unique shared category page reaches the fixture once. Previous
-	// navigation calls ForgeSearch again, while CachedJSON serves those responses
-	// from cache. The synthetic fixture returns empty data for exhausted add-ons.
-	want := map[string]int{
-		"mod:1": 1, "addon:1": 1,
-		"mod:2": 1, "addon:2": 1,
-		"mod:3": 1, "addon:3": 1,
-	}
-	seen := make(map[string]int, len(want))
-	initialSeen := make(map[string]bool, 2)
-	for _, request := range requests {
-		if request.Query == "" {
-			if request.Method != http.MethodGet || request.Status != http.StatusOK || request.Page != 1 || request.PerPage != registryPaginationPerPage {
-				t.Errorf("initial production Forge request = %+v; want successful page 1 with per_page=20", request)
-			}
-			if request.Kind != "mod" && request.Kind != "addon" {
-				t.Errorf("unexpected initial production Forge endpoint: %+v", request)
-			} else if initialSeen[request.Kind] {
-				t.Errorf("production Registry repeated initial %s search", request.Kind)
-			}
-			initialSeen[request.Kind] = true
-			continue
-		}
-		if request.Query != registryPaginationQuery || request.Method != http.MethodGet || request.Status != http.StatusOK || request.PerPage != registryPaginationPerPage {
-			t.Errorf("unexpected production Forge pagination request: %+v", request)
-			continue
-		}
-		key := fmt.Sprintf("%s:%d", request.Kind, request.Page)
-		if _, ok := want[key]; !ok {
-			t.Errorf("unexpected production Forge page request %q: %+v", key, request)
-			continue
-		}
-		seen[key]++
-	}
-	if len(seen) != len(want) {
-		t.Errorf("production Registry Forge page requests = %v; want page counts %v", seen, want)
-	}
-	for key, count := range want {
-		if seen[key] != count {
-			t.Errorf("production Registry requested Forge page %q %d times; want %d", key, seen[key], count)
-		}
-	}
-	if len(initialSeen) != 2 {
-		t.Errorf("initial Registry search endpoints = %v; want one mods and one add-ons request", initialSeen)
-	}
-}
-
-func assertRegistryPaginationCacheHits(t *testing.T, calls []registryPaginationSearchCall, requests []registryPaginationRequest) {
-	t.Helper()
-	// Repeated ForgeSearch calls without matching HTTP requests prove the real
-	// desktop backend served those exact category URLs from CachedJSON.
-	searchCounts := make(map[string]int, 6)
-	requestCounts := make(map[string]int, 6)
-	for _, call := range calls {
-		if call.Query == "" {
-			continue
-		}
-		searchCounts[fmt.Sprintf("mod:%d", call.ModPage)]++
-		searchCounts[fmt.Sprintf("addon:%d", call.AddonPage)]++
-	}
-	for _, request := range requests {
-		if request.Query == "" {
-			continue
-		}
-		requestCounts[fmt.Sprintf("%s:%d", request.Kind, request.Page)]++
-	}
-	wantHits := map[string]int{
-		"mod:1": 1, "addon:1": 1,
-		"mod:2": 1, "addon:2": 1,
-		"mod:3": 0, "addon:3": 0,
-	}
-	for key, want := range wantHits {
-		got := searchCounts[key] - requestCounts[key]
-		if got != want {
-			t.Errorf("Forge CachedJSON hits for %s = %d (ForgeSearch calls=%d, fixture requests=%d); want %d", key, got, searchCounts[key], requestCounts[key], want)
-		}
-	}
-}
-
-func assertRegistryPaginationSearchCalls(t *testing.T, calls []registryPaginationSearchCall) {
-	t.Helper()
-	want := []registryPaginationSearchCall{
-		{Query: "", ModPage: 1, AddonPage: 1, PerPage: registryPaginationPerPage},
-		{Query: registryPaginationQuery, ModPage: 1, AddonPage: 1, PerPage: registryPaginationPerPage},
-		{Query: registryPaginationQuery, ModPage: 2, AddonPage: 2, PerPage: registryPaginationPerPage},
-		{Query: registryPaginationQuery, ModPage: 3, AddonPage: 3, PerPage: registryPaginationPerPage},
-		{Query: registryPaginationQuery, ModPage: 2, AddonPage: 2, PerPage: registryPaginationPerPage},
-		{Query: registryPaginationQuery, ModPage: 1, AddonPage: 1, PerPage: registryPaginationPerPage},
-	}
-	if len(calls) != len(want) {
-		t.Fatalf("production Registry ForgeSearch calls = %+v; want %+v", calls, want)
-	}
-	for i := range want {
-		if calls[i] != want[i] {
-			t.Errorf("production Registry ForgeSearch call %d = %+v; want %+v", i, calls[i], want[i])
-		}
-	}
-}
-
-type registryPaginationItem struct {
-	Kind models.ForgeKind
-	ID   uint32
-	Name string
-	GUID string
-	Slug string
-}
-
-func registryPaginationItems() []registryPaginationItem {
-	items := make([]registryPaginationItem, 0, registryPaginationModCount+registryPaginationAddonCount)
-	for i := 1; i <= registryPaginationModCount; i++ {
-		nameNumber := registryPaginationModCount + 1 - i
-		items = append(items, registryPaginationItem{
-			Kind: models.ForgeKindMod, ID: 936000 + uint32(i),
-			Name: fmt.Sprintf("%s Mod %02d", registryPaginationPrefix, nameNumber),
-			GUID: fmt.Sprintf("registry-pagination-mod-%02d-guid", i),
-			Slug: fmt.Sprintf("registry-pagination-mod-%02d", i),
-		})
-	}
-	items = append(items, registryPaginationItem{
-		Kind: models.ForgeKindAddon, ID: 937001,
-		Name: registryPaginationPrefix + " Add-on 01", GUID: "registry-pagination-addon-01-guid", Slug: "registry-pagination-addon-01",
-	})
-	return items
-}
-
-func registryPaginationItemsForPage(items []registryPaginationItem, page int) []registryPaginationItem {
-	result := registryPaginationItemsForKindPage(items, models.ForgeKindMod, page)
-	result = append(result, registryPaginationItemsForKindPage(items, models.ForgeKindAddon, page)...)
-	return result
-}
-
-func registryPaginationItemsForKindPage(items []registryPaginationItem, kind models.ForgeKind, page int) []registryPaginationItem {
-	kindItems := make([]registryPaginationItem, 0)
-	for _, item := range items {
-		if item.Kind == kind {
-			kindItems = append(kindItems, item)
-		}
-	}
-	start := (page - 1) * registryPaginationPerPage
-	if start < 0 || start >= len(kindItems) {
-		return nil
-	}
-	end := min(start+registryPaginationPerPage, len(kindItems))
-	return kindItems[start:end]
-}
-
-func registryPaginationResponseItems(response *models.ForgeSearchResponse) []models.ForgeSearchItem {
-	if response == nil {
-		return nil
-	}
-	items := make([]models.ForgeSearchItem, 0, len(response.Mods.Items)+len(response.Addons.Items))
-	items = append(items, response.Mods.Items...)
-	items = append(items, response.Addons.Items...)
-	return items
-}
-
-func registryPaginationModelIdentity(item models.ForgeSearchItem) string {
-	return fmt.Sprintf("%s:%d:%s", item.Kind, item.ID, item.Name)
-}
-
-func registryPaginationFixtureIdentity(item registryPaginationItem) string {
-	return fmt.Sprintf("%s:%d:%s", item.Kind, item.ID, item.Name)
-}
-
-func lastPage(value *uint32) uint32 {
-	if value == nil {
-		return 0
-	}
-	return *value
 }

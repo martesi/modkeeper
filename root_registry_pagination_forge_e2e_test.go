@@ -229,3 +229,75 @@ func TestRegistryPaginationForgeFixtureRejectsMalformedRequests(t *testing.T) {
 		})
 	}
 }
+
+type registryPaginationItem struct {
+	Kind models.ForgeKind
+	ID   uint32
+	Name string
+	GUID string
+	Slug string
+}
+
+func registryPaginationItems() []registryPaginationItem {
+	items := make([]registryPaginationItem, 0, registryPaginationModCount+registryPaginationAddonCount)
+	for i := 1; i <= registryPaginationModCount; i++ {
+		nameNumber := registryPaginationModCount + 1 - i
+		items = append(items, registryPaginationItem{
+			Kind: models.ForgeKindMod, ID: 936000 + uint32(i),
+			Name: fmt.Sprintf("%s Mod %02d", registryPaginationPrefix, nameNumber),
+			GUID: fmt.Sprintf("registry-pagination-mod-%02d-guid", i),
+			Slug: fmt.Sprintf("registry-pagination-mod-%02d", i),
+		})
+	}
+	items = append(items, registryPaginationItem{
+		Kind: models.ForgeKindAddon, ID: 937001,
+		Name: registryPaginationPrefix + " Add-on 01", GUID: "registry-pagination-addon-01-guid", Slug: "registry-pagination-addon-01",
+	})
+	return items
+}
+
+func registryPaginationItemsForPage(items []registryPaginationItem, page int) []registryPaginationItem {
+	result := registryPaginationItemsForKindPage(items, models.ForgeKindMod, page)
+	result = append(result, registryPaginationItemsForKindPage(items, models.ForgeKindAddon, page)...)
+	return result
+}
+
+func registryPaginationItemsForKindPage(items []registryPaginationItem, kind models.ForgeKind, page int) []registryPaginationItem {
+	kindItems := make([]registryPaginationItem, 0)
+	for _, item := range items {
+		if item.Kind == kind {
+			kindItems = append(kindItems, item)
+		}
+	}
+	start := (page - 1) * registryPaginationPerPage
+	if start < 0 || start >= len(kindItems) {
+		return nil
+	}
+	end := min(start+registryPaginationPerPage, len(kindItems))
+	return kindItems[start:end]
+}
+
+func registryPaginationResponseItems(response *models.ForgeSearchResponse) []models.ForgeSearchItem {
+	if response == nil {
+		return nil
+	}
+	items := make([]models.ForgeSearchItem, 0, len(response.Mods.Items)+len(response.Addons.Items))
+	items = append(items, response.Mods.Items...)
+	items = append(items, response.Addons.Items...)
+	return items
+}
+
+func registryPaginationModelIdentity(item models.ForgeSearchItem) string {
+	return fmt.Sprintf("%s:%d:%s", item.Kind, item.ID, item.Name)
+}
+
+func registryPaginationFixtureIdentity(item registryPaginationItem) string {
+	return fmt.Sprintf("%s:%d:%s", item.Kind, item.ID, item.Name)
+}
+
+func lastPage(value *uint32) uint32 {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
