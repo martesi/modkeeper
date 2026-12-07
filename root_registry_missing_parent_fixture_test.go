@@ -235,6 +235,10 @@ func assertRegistryMissingParentRequestLedger(requests []registryMissingParentRe
 			want = url.Values{"include": {"mod"}}
 		case registryMissingParentVersionsPath:
 			want = registryMissingParentVersionsQuery()
+		case registryMissingParentParentPath:
+			want = url.Values{}
+		case registryMissingParentParentVersionsPath:
+			want = registryMissingParentVersionsQuery()
 		case registryMissingParentDecoyPath:
 			want = url.Values{}
 		case registryMissingParentDecoyVersionsPath:

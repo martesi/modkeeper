@@ -34,6 +34,8 @@ const (
 	registryMissingParentParentID                  = 401
 	registryMissingParentAddonPath                 = "/addon/941"
 	registryMissingParentVersionsPath              = "/addon/941/versions"
+	registryMissingParentParentPath                = "/mod/401"
+	registryMissingParentParentVersionsPath        = "/mod/401/versions"
 	registryMissingParentArchivePath               = "/archive.zip"
 	registryMissingParentDecoyPath                 = "/mod/402"
 	registryMissingParentDecoyVersionsPath         = "/mod/402/versions"
@@ -46,6 +48,8 @@ const (
 	registryMissingParentVersionSPTConstraint      = "^4.0.0"
 	registryMissingParentDecoyID                   = 402
 	registryMissingParentDecoyVersionID            = 40201
+	registryMissingParentParentVersionIncompatible = 40101
+	registryMissingParentParentVersionCompatible   = 40102
 	registryMissingParentDecoyGUID                 = "decoy.parent.guid"
 	registryMissingParentDecoyVersion              = "9.9.9"
 	registryMissingParentDecoyVersionSPTConstraint = "^4.0.0"
@@ -280,6 +284,10 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 			respond(http.StatusOK, fmt.Sprintf(`{"data":{"id":%d,"guid":%q,"name":%q,"slug":"wrong-parent-identity","description":"Installed decoy with same name and wrong Forge identity"}}`, registryMissingParentDecoyID, registryMissingParentDecoyGUID, registryMissingParentParentName))
 		case registryMissingParentDecoyVersionsPath:
 			respond(http.StatusOK, fmt.Sprintf(`{"data":[{"id":%d,"version":%q,"link":%q,"content_length":1,"spt_version_constraint":%q}],"meta":{"current_page":1,"last_page":1}}`, registryMissingParentDecoyVersionID, registryMissingParentDecoyVersion, forgeServer.URL+registryMissingParentArchivePath, registryMissingParentDecoyVersionSPTConstraint))
+		case registryMissingParentParentPath:
+			respond(http.StatusOK, fmt.Sprintf(`{"data":{"id":%d,"guid":%q,"name":%q,"slug":"required-parent"}}`, registryMissingParentParentID, registryMissingParentParentGUID, registryMissingParentParentName))
+		case registryMissingParentParentVersionsPath:
+			respond(http.StatusOK, fmt.Sprintf(`{"data":[{"id":%d,"version":"0.9.0","link":%q,"content_length":1,"spt_version_constraint":"%s"},{"id":%d,"version":"1.2.0","link":%q,"content_length":1,"spt_version_constraint":"%s"}],"meta":{"current_page":1,"last_page":1}}`, registryMissingParentParentVersionIncompatible, forgeServer.URL+registryMissingParentArchivePath, registryMissingParentVersionSPTConstraint, registryMissingParentParentVersionCompatible, forgeServer.URL+registryMissingParentArchivePath, registryMissingParentVersionSPTConstraint))
 		case registryMissingParentArchivePath:
 			respond(http.StatusForbidden, `{"error":"archive download is not part of this read-only journey"}`)
 		default:
@@ -426,7 +434,7 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 	}
 	// MyGo exposes the parent status and disabled install control; this UI does
 	// not expose the legacy Wails parent-resolution dialog.
-	if err := validateRegistryMissingParentDetailAccess(tester.AccessAll(), viewport); err != nil {
+	if err := validateRegistryMissingParentDetailAccess(tester.AccessAll(), viewport, "Required parent is not installed", true); err != nil {
 		t.Fatalf("exact missing-parent status and disabled install button are not associated with the selected inspector/version row: %v; nodes=%+v", err, tester.AccessAll())
 	}
 	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
@@ -466,4 +474,12 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 		t.Fatalf("missing-parent Registry journey changed library, install, deployment, config, or task-state files: before=%v after=%v", filesBefore, filesAfter)
 	}
 	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
+	continueRegistryMissingParentParentVersionJourney(t, registryMissingParentParentVersionJourney{
+		fixture: fixture, fixtureRoot: fixtureRoot, libraryRoot: libraryRoot,
+		gameRoot: gameRoot, libraryID: libraryID, installedModID: decoy.ID,
+		archivePath: archivePath, payloadPath: decoyPayload,
+		requestMu: &requestMu, requests: &requests, archiveRequests: &archiveRequests,
+		countedBackend: countedBackend, bus: bus, registryState: registryState,
+		tester: tester, viewport: viewport,
+	})
 }

@@ -142,7 +142,7 @@ func validateRegistryMissingParentResultAccess(nodes []ui.AccessInfo, viewport u
 	return nil
 }
 
-func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport ui.Rect) error {
+func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport ui.Rect, expectedParentStatus string, installDisabled bool) error {
 	details, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleComplementary, "Registry details")
 	if err != nil {
 		return err
@@ -159,7 +159,7 @@ func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport u
 	if err != nil {
 		return err
 	}
-	parentStatus, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleText, "Required parent is not installed")
+	parentStatus, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleText, expectedParentStatus)
 	if err != nil {
 		return err
 	}
@@ -179,8 +179,8 @@ func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport u
 	if err != nil {
 		return err
 	}
-	if !install.Disabled {
-		return fmt.Errorf("exact version Install control is enabled: %+v", install)
+	if install.Disabled != installDisabled {
+		return fmt.Errorf("exact version Install control disabled=%t, want %t: %+v", install.Disabled, installDisabled, install)
 	}
 
 	for label, node := range map[string]ui.AccessInfo{"detail landmark": details, "detail content": content} {
@@ -262,7 +262,7 @@ func TestRegistryMissingParentAccessPredicatesRejectInvalidEvidence(t *testing.T
 	if err := validateRegistryMissingParentResultAccess(base, viewport); err != nil {
 		t.Fatalf("valid visible exact-result evidence rejected: %v", err)
 	}
-	if err := validateRegistryMissingParentDetailAccess(base, viewport); err != nil {
+	if err := validateRegistryMissingParentDetailAccess(base, viewport, "Required parent is not installed", true); err != nil {
 		t.Fatalf("valid exact missing-parent detail evidence rejected: %v", err)
 	}
 
@@ -285,7 +285,7 @@ func TestRegistryMissingParentAccessPredicatesRejectInvalidEvidence(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			nodes := append([]ui.AccessInfo(nil), base...)
 			nodes = tc.mutate(nodes)
-			if err := validateRegistryMissingParentDetailAccess(nodes, viewport); err == nil {
+			if err := validateRegistryMissingParentDetailAccess(nodes, viewport, "Required parent is not installed", true); err == nil {
 				t.Fatal("invalid detail evidence passed validation")
 			}
 		})
