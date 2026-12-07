@@ -77,6 +77,9 @@ func activationSelectionProtectedPurgeQuarantineClean(fixtureRoot, gameRoot, exp
 		if info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("protected purge root %q is a symlink", root)
 		}
+		if !info.IsDir() {
+			return fmt.Errorf("protected purge root %q is not a directory", root)
+		}
 		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr

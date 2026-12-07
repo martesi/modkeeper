@@ -352,4 +352,19 @@ func TestActivationSelectionBusySyncPreflightRejectsUnsafeAndUnexpectedState(t *
 			t.Fatal("protected-root purge quarantine symlink passed busy Sync preflight")
 		}
 	})
+	for _, rootLabel := range []string{"Alpha server destination", "Alpha client destination"} {
+		t.Run("rejects non-directory "+rootLabel, func(t *testing.T) {
+			fixture := newActivationSelectionBusySyncPreflightFixture(t)
+			protectedRoot := fixture.paths.paths[rootLabel]
+			if err := os.MkdirAll(filepath.Dir(protectedRoot), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(protectedRoot, []byte("not a directory"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := fixture.validate(fixture.alphaID, fixture.betaID, fixture.nonce); err == nil {
+				t.Fatalf("regular-file protected root %q passed busy Sync preflight", protectedRoot)
+			}
+		})
+	}
 }
