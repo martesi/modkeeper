@@ -41,40 +41,30 @@ func TestHeadlessProductionDesktopRootRegistrySettingsWarningPreferenceInstallsL
 			t.Fatal(err)
 		}
 		nonce := hex.EncodeToString(proof)
-		if err := os.WriteFile(filepath.Join(root, ".registry-warning-preference-sandbox"), []byte(nonce), 0600); err != nil {
+		markerPath := filepath.Join(root, registryWarningPreferenceMarker)
+		if err := os.WriteFile(markerPath, []byte(nonce), 0600); err != nil {
 			t.Fatal(err)
 		}
-		const sentinelContents = "parent-owned Registry preference sentinel"
-		sentinelPath := filepath.Join(root, "parent-sentinel.txt")
-		if err := os.WriteFile(sentinelPath, []byte(sentinelContents), 0600); err != nil {
+		if err := os.Chmod(markerPath, 0600); err != nil {
 			t.Fatal(err)
 		}
+		sentinelPath := filepath.Join(root, registryWarningPreferenceSentinelFile)
+		if err := os.WriteFile(sentinelPath, []byte(registryWarningPreferenceSentinelContents), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(sentinelPath, 0600); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := verifyRegistryWarningPreferenceSentinel(root); err != nil {
+				t.Errorf("parent sentinel after bounded child exit: %v", err)
+			}
+		}()
 		runRegistryWarningPreferenceChild(t, root, nonce)
-		info, statErr := os.Lstat(sentinelPath)
-		if statErr != nil {
-			t.Fatalf("parent sentinel after bounded child exit: %v", statErr)
-		}
-		contents, readErr := os.ReadFile(sentinelPath)
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || readErr != nil || string(contents) != sentinelContents {
-			t.Fatalf("parent sentinel after bounded child exit = mode %v, bytes %q, read %v; want unchanged regular-file bytes", info.Mode(), contents, readErr)
-		}
 		return
 	}
-	if !filepath.IsAbs(root) {
-		t.Fatalf("Registry preference child root must be absolute, got %q", root)
-	}
-	rootInfo, err := os.Lstat(root)
-	if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
-		t.Fatalf("Registry preference root must be an existing real directory at %q: %v", root, err)
-	}
-	markerPath := filepath.Join(root, ".registry-warning-preference-sandbox")
-	markerInfo, err := os.Lstat(markerPath)
-	if err != nil || !markerInfo.Mode().IsRegular() || markerInfo.Mode()&os.ModeSymlink != 0 {
-		t.Fatalf("Registry preference nonce marker must be a regular file at %q: %v", markerPath, err)
-	}
-	marker, err := os.ReadFile(markerPath)
-	if err != nil || os.Getenv(registryWarningPreferenceNonceEnv) == "" || string(marker) != os.Getenv(registryWarningPreferenceNonceEnv) {
-		t.Fatalf("Registry preference child has no matching parent-owned fixture nonce at %q: %v", root, err)
+	if err := validateRegistryWarningPreferenceChild(root, os.Getenv(registryWarningPreferenceNonceEnv)); err != nil {
+		t.Fatal(err)
 	}
 	registryWarningPreferenceJourneyChild(t, root)
 }
@@ -97,13 +87,10 @@ func runRegistryWarningPreferenceChild(t *testing.T, root, nonce string) {
 		}
 		cmd.Env = append(cmd.Env, entry)
 	}
-	cmd.Env = append(cmd.Env,
-		"HOME="+filepath.Join(root, "home"), "USERPROFILE="+filepath.Join(root, "home"),
-		"XDG_CONFIG_HOME="+filepath.Join(root, "config"), "XDG_DATA_HOME="+filepath.Join(root, "data"),
-		"XDG_CACHE_HOME="+filepath.Join(root, "cache"), "TMPDIR="+filepath.Join(root, "tmp"),
-		"TMP="+filepath.Join(root, "tmp"), "TEMP="+filepath.Join(root, "tmp"),
-		registryWarningPreferenceRootEnv+"="+root, registryWarningPreferenceNonceEnv+"="+nonce,
-	)
+	for key, value := range registryWarningPreferenceIsolationEnvironment(root) {
+		cmd.Env = append(cmd.Env, key+"="+value)
+	}
+	cmd.Env = append(cmd.Env, registryWarningPreferenceRootEnv+"="+root, registryWarningPreferenceNonceEnv+"="+nonce)
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		t.Fatalf("bounded Registry preference child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
@@ -121,6 +108,9 @@ type registryWarningPreferenceRequest struct {
 
 func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	t.Helper()
+	if err := validateRegistryWarningPreferenceIsolationEnvironment(root); err != nil {
+		t.Fatalf("Registry preference environment isolation: %v", err)
+	}
 	fixtureRoot := filepath.Join(root, "fixture")
 	if err := preflightHiddenSelectionFixture(root, fixtureRoot); err != nil {
 		t.Fatalf("fixture path/symlink preflight before backend setup: %v", err)
@@ -132,17 +122,8 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	if err := validateHiddenSelectionInstallPaths(fixtureRoot, gameRoot, deploymentRoot, filepath.Join(deploymentRoot, "mods"), filepath.Join(deploymentRoot, "staging"), filepath.Join(gameRoot, "SPT", "user", "mods"), filepath.Join(gameRoot, "BepInEx", "plugins"), libraryRoot, configPath); err != nil {
 		t.Fatalf("predicted app/library install and recovery paths before backend writes: %v", err)
 	}
-	for label, path := range map[string]string{
-		"task state": filepath.Join(root, "task-state"),
-		"home":       filepath.Join(root, "home"), "config home": filepath.Join(root, "config"),
-		"data home": filepath.Join(root, "data"), "cache home": filepath.Join(root, "cache"), "temporary directory": filepath.Join(root, "tmp"),
-	} {
-		if err := requireHiddenSelectionPathWithin(root, path); err != nil {
-			t.Fatalf("%s isolation path preflight: %v", label, err)
-		}
-		if err := requireFreshHiddenSelectionRoot(path); err != nil {
-			t.Fatalf("%s isolation path must be fresh: %v", label, err)
-		}
+	if err := preflightRegistryWarningPreferenceIsolation(root); err != nil {
+		t.Fatalf("Registry preference isolation preflight: %v", err)
 	}
 	if err := os.Mkdir(filepath.Join(root, "tmp"), 0700); err != nil {
 		t.Fatalf("create child-owned temporary directory: %v", err)
@@ -340,7 +321,7 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
 		t.Fatalf("drain Registry work before install: %v", err)
 	}
-	workspace := fixture.Workspace()
+	workspace = fixture.Workspace()
 	if workspace.ActiveLibraryID == nil || len(workspace.ModsByLibraryID[*workspace.ActiveLibraryID]) != 0 {
 		t.Fatalf("workspace immediately before install is not the expected empty active library: %+v", workspace)
 	}

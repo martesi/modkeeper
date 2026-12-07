@@ -70,7 +70,7 @@ jobs:
         run: nix develop .#e2e -c task test:headless-library-activation-selection-e2e
       - name: Headless production-root Library natural-sort and route-retention journey (Linux)
         run: nix develop .#e2e -c task test:headless-library-sort-route-e2e
-      - name: Headless production-root Registry warning-cancel journey (Linux)
+      - name: Headless production-root Registry warning and preflight journeys (Linux)
         run: nix develop .#e2e -c task test:headless-registry-warning-cancel-e2e
       - name: Headless production-root Registry stale-confirmation after library switch (Linux)
         run: nix develop .#e2e -c task test:headless-registry-switch-stale-confirmation-e2e
