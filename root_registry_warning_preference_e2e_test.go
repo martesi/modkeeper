@@ -141,6 +141,7 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 			})
 		})
 	})
+	configPath := fixture.ConfigPath
 	// The parent bounds this child process to 90 seconds. Keep cleanup ordered
 	// inside that bound: Registry submissions first, admitted library tasks
 	// second, and the Forge listener last. If either drain blocks, the parent
@@ -293,8 +294,8 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 		t.Fatalf("open production Settings route: %v; UI=%q", err, tester.Texts())
 	}
 	warningSwitch, ok := tester.AccessByRole(ui.RoleSwitch, "Warn before installing incompatible Forge versions")
-	if !ok {
-		t.Fatal("Settings route did not expose the incompatible Forge warning preference")
+	if !ok || !warningSwitch.Checked {
+		t.Fatalf("Settings route warning preference = %+v, found=%t; want enabled", warningSwitch, ok)
 	}
 	tester.ClickAt(warningSwitch.Bounds.X+warningSwitch.Bounds.W/2, warningSwitch.Bounds.Y+warningSwitch.Bounds.H/2)
 	select {
@@ -314,6 +315,40 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	}
 	if sessionWorkspace := bus.SessionState().Workspace(); sessionWorkspace == nil || sessionWorkspace.Settings.WarnIncompatibleForgeInstall {
 		t.Fatalf("root session did not reconcile the disabled warning preference: %+v", sessionWorkspace)
+	}
+	if !waitForDesktopRootSwitch(t, tester, "Warn before installing incompatible Forge versions", false) {
+		t.Fatal("production Settings did not render the saved warning preference as disabled")
+	}
+	if registryState == nil {
+		t.Fatal("first production desktop root did not expose its Registry state")
+	}
+	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
+		t.Fatalf("drain first production Registry root before reopening the backend: %v", err)
+	}
+
+	// Drain the first real backend app, then open a second desktop root with a
+	// fresh event bus over the same persisted config while the local Forge
+	// fixture remains available.
+	registryState = nil
+	bus = uiapp.NewEventBus()
+	fixture.Reload()
+	if fixture.ConfigPath != configPath || fixture.App.ConfigPath != configPath {
+		t.Fatalf("reopened backend config path = %q (fixture path %q), want original disposable config %q", fixture.App.ConfigPath, fixture.ConfigPath, configPath)
+	}
+	tester = ui.NewTester(RootView(appBackend, bus), 1200, 800)
+	waitForDesktopRootWorkspace(t, tester, bus)
+	if err := tester.Click("Settings"); err != nil {
+		t.Fatalf("open Settings in fresh production desktop root: %v; UI=%q", err, tester.Texts())
+	}
+	if !waitForDesktopRootSwitch(t, tester, "Warn before installing incompatible Forge versions", false) {
+		t.Fatalf("fresh production Settings did not reopen with the warning preference disabled: UI=%q", tester.Texts())
+	}
+	reopenedWarningSwitch, ok := tester.AccessByRole(ui.RoleSwitch, "Warn before installing incompatible Forge versions")
+	if !ok || reopenedWarningSwitch.Checked {
+		t.Fatalf("reopened production Settings warning preference = %+v, found=%t; want disabled", reopenedWarningSwitch, ok)
+	}
+	if sessionWorkspace := bus.SessionState().Workspace(); sessionWorkspace == nil || sessionWorkspace.Settings.WarnIncompatibleForgeInstall {
+		t.Fatalf("fresh desktop root session did not load the persisted disabled warning preference: %+v", sessionWorkspace)
 	}
 
 	if err := tester.Click("Registry"); err != nil {
