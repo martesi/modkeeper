@@ -95,9 +95,9 @@ tasks:
       - go test -tags e2e -count=1 . ./uiapp ./uiapp/screens -run '^(TestDesktopPalette(ExactFocusDoesNotInheritAncestorFocus|FilterArtifactCheckerAccepts(ArchiveInstalledServer|OffscreenArchiveIdentities)|FilterChildResultRequiresParentExpectedOffscreenIdentities|OffscreenGeometry(RejectsInvalidEvidence|FitsShortViewport))|TestDesktopPaletteSandboxSnapshot(SkipsOnlyFontconfigContents|IgnoresRuntimeDirectoryPresenceTransitions|RejectsSymlinksOutsideFontconfig|RejectsCacheOrFontconfigSymlinks|RejectsRootSymlink|RejectsNonDirectoryCachePaths)|TestHeadlessProductionDesktopRootPaletteLocates(HiddenInstalledModWithSelectiveFilters|OffscreenInstalledMods)|TestLibraryLocate(FocusesExactModRow|ResetsOnlyFiltersThatHideTarget|IgnoresMissingModID|ClearsMissingIDWhenNoLibraryIsActive|PreservesMatchingFilters|ClearsOnlySearchThatHidesTarget)|TestPaletteDismissalReturnsFocus)$'
 
   test:headless-library-activation-selection-e2e:
-    desc: Runs activation-root safety regressions and the production-root selection reset journey
+    desc: Runs activation-root and busy-Sync safety regressions plus the production-root selection reset journey
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestActivationSelection(RootPreflightRejectsUnsafeRoots|IntermediateSymlinkRootRejectedByParentAndChild|CompleteParentAndChildPreflight)|TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation)$'
+      - go test -tags e2e -count=1 . -run '^(TestActivationSelection(BusySyncPreflightRejectsUnsafeAndUnexpectedState|RootPreflightRejectsUnsafeRoots|IntermediateSymlinkRootRejectedByParentAndChild|CompleteParentAndChildPreflight)|TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation)$'
 
   test:headless-library-sort-route-e2e:
     desc: Runs production-root Library responsive geometry and natural-sort route journeys

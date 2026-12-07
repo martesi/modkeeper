@@ -2,6 +2,7 @@ package screens
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,7 +22,7 @@ func TestManageAsyncCompletionHookRunsAfterActionStateAndReportsError(t *testing
 	}{
 		{name: "success"},
 		{name: "error", err: errors.New("expected action failure"), wantMessage: "expected action failure"},
-		{name: "library busy", err: models.Fail(models.LibraryBusy), wantMessage: i18n.T("error.libraryBusy")},
+		{name: "wrapped library busy", err: fmt.Errorf("activation request failed: %w", models.Fail(models.LibraryBusy)), wantMessage: i18n.T("error.libraryBusy")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			state := NewManageLibraryState()

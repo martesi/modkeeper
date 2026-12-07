@@ -31,6 +31,7 @@ type activationSelectionPathSet struct {
 	fixtureRoot  string
 	paths        map[string]string
 	libraryRoots map[string]string
+	gameRoots    map[string]string
 	recovery     []string
 }
 
@@ -281,6 +282,7 @@ func activationSelectionActivationPaths(fixtureRoot string, fixture *testkit.Fix
 		fixtureRoot:  fixtureRoot,
 		paths:        paths,
 		libraryRoots: map[string]string{alphaID: alphaRoot, betaID: betaRoot},
+		gameRoots:    map[string]string{alphaID: fixture.Env.GameRoot, betaID: betaGameRoot},
 		recovery:     []string{alphaGame.install, betaGame.install, alphaRoot, betaRoot},
 	}
 }

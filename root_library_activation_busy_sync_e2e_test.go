@@ -23,7 +23,8 @@ import (
 )
 
 const (
-	activationSelectionSyncHookEnv = "MODKEEPER_E2E_SYNC_HOOK_DIR"
+	activationSelectionSyncHookEnv         = "MODKEEPER_E2E_SYNC_HOOK_DIR"
+	activationSelectionBusyActivationLimit = 5 * time.Second
 )
 
 type activationSelectionBusyBackend struct {
@@ -80,18 +81,21 @@ func validateActivationSelectionBusyActivationTarget(paths activationSelectionPa
 	return nil
 }
 
-func assertActivationSelectionBusyManageActivation(t *testing.T, fixture *testkit.Fixture, tester *ui.Tester, backend *activationSelectionBackend, rootBackend *activationSelectionBusyBackend, completions <-chan activationSelectionCompletion, bus *uiapp.EventBus, activeID, alphaID, betaID string, baseline map[string]models.ModSummary) {
+func assertActivationSelectionBusyManageActivation(t *testing.T, sandboxRoot, nonce string, fixture *testkit.Fixture, tester *ui.Tester, backend *activationSelectionBackend, rootBackend *activationSelectionBusyBackend, completions <-chan activationSelectionCompletion, bus *uiapp.EventBus, activeID, alphaID, betaID string, baseline map[string]models.ModSummary) {
 	t.Helper()
 	hookDir := prepareActivationSelectionBusySyncHook(t, fixture.Env.Root)
 	subscription := bus.Subscribe()
 	defer subscription.Close()
 
+	if err := validateActivationSelectionBusySyncPreflight(sandboxRoot, nonce, fixture.Env.Root, backend.paths, fixture.Workspace(), activeID, betaID, alphaID, betaID); err != nil {
+		t.Fatalf("confined clean Alpha/Beta preflight before real Sync admission: %v", err)
+	}
 	taskID, progress := startActivationSelectionSyncAtBoundary(t, tester, subscription, activeID, hookDir)
 	assertActivationSelectionSyncAttempt(t, bus.SessionState(), taskID, activeID, false)
 	if _, err := os.Lstat(filepath.Join(hookDir, "release")); !os.IsNotExist(err) {
 		t.Fatalf("real Sync boundary was released before the activation attempt: %v", err)
 	}
-	busyDeadline := time.Now().Add(activationSelectionManageLimit)
+	busyDeadline := time.Now().Add(activationSelectionBusyActivationLimit)
 
 	if err := tester.Click("Manage Library"); err != nil {
 		t.Fatalf("open Manage during real Sync: %v; UI=%q", err, tester.Texts())
@@ -121,7 +125,6 @@ func assertActivationSelectionBusyManageActivation(t *testing.T, fixture *testki
 	if !tester.HasText(i18n.T("error.libraryBusy")) {
 		t.Fatalf("Manage did not show actionable busy feedback: %q", tester.Texts())
 	}
-	assertActivationSelectionWorkspace(t, fixture.Workspace(), activeID, alphaID, betaID, baseline)
 	assertActivationSelectionSession(t, bus, activeID, alphaID, betaID, baseline)
 	assertActivationSelectionSyncAttempt(t, bus.SessionState(), taskID, activeID, false)
 

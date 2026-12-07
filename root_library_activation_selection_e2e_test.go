@@ -237,7 +237,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("read-only activation journey admitted backend tasks: %+v", attempts)
 	}
-	assertActivationSelectionBusyManageActivation(t, fixture, tester, backend, rootBackend, completions, bus, alphaID, alphaID, betaID, baseline)
+	assertActivationSelectionBusyManageActivation(t, root, nonce, fixture, tester, backend, rootBackend, completions, bus, alphaID, alphaID, betaID, baseline)
 	result := activationSelectionChildResult{
 		Version: activationSelectionResultVersion, Nonce: nonce,
 		AlphaLibraryID: alphaID, BetaLibraryID: betaID,
