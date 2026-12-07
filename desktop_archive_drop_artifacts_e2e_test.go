@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/martes/modkeeper/backend/models"
@@ -298,4 +299,158 @@ func validateDesktopArchiveDropPersistedHistory(root, nonce string, result deskt
 		return fmt.Errorf("parent proof after persisted-history validation: %w", err)
 	}
 	return nil
+}
+
+func TestDesktopArchiveDropPersistedHistoryRejectsPrivateValues(t *testing.T) {
+	sensitive := []struct {
+		name  string
+		value func(root, validArchive, corruptArchive string) string
+	}{
+		{"sandbox path", func(root, _, _ string) string { return root }},
+		{"archive path", func(_, _, corruptArchive string) string { return corruptArchive }},
+		{"archive basename", func(_, _, corruptArchive string) string { return filepath.Base(corruptArchive) }},
+		{"failure code", func(_, _, _ string) string { return models.UnhandledCompression }},
+		{"unrelated full path", func(_, _, _ string) string { return "/unrelated/private/source/archive.zip" }},
+		{"error detail", func(_, _, _ string) string { return "permission denied reading /unrelated/private/source/archive.zip" }},
+	}
+	for _, test := range sensitive {
+		t.Run(test.name, func(t *testing.T) {
+			root := newDesktopArchiveDropProofRoot(t)
+			successName, corruptName, _ := desktopArchiveDropNames(desktopArchiveDropSafetyNonce)
+			validArchive := filepath.Join(root, "fixture", successName+".zip")
+			corruptArchive := filepath.Join(root, "fixture", corruptName+".zip")
+			entry := safeDesktopArchiveDropHistoryEntry()
+			entry.Cause = test.value(root, validArchive, corruptArchive)
+			writeDesktopArchiveDropHistory(t, root, []logic.TaskHistoryEntry{entry})
+			result := validDesktopArchiveDropResult(desktopArchiveDropSafetyNonce)
+			err := validateDesktopArchiveDropPersistedHistory(root, desktopArchiveDropSafetyNonce, result, validArchive, corruptArchive)
+			if err == nil || !strings.Contains(err.Error(), "not normalized to the safe schema") {
+				t.Fatalf("private history validation error = %v; want schema/allowlist rejection", err)
+			}
+		})
+	}
+}
+
+func TestDesktopArchiveDropPersistedHistoryRejectsUnknownFields(t *testing.T) {
+	cases := []struct {
+		name      string
+		field     string
+		value     string
+		nestedLog bool
+	}{
+		{"unrelated path field", "archivePath", "/unrelated/private/source/archive.zip", false},
+		{"error detail field", "details", "permission denied reading /unrelated/private/source/archive.zip", true},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			root := newDesktopArchiveDropProofRoot(t)
+			validArchive := filepath.Join(root, "fixture", "valid.zip")
+			corruptArchive := filepath.Join(root, "fixture", "corrupt.zip")
+			raw := desktopArchiveDropHistoryWithUnknownField(t, test.field, test.value, test.nestedLog)
+			writeDesktopArchiveDropRawHistory(t, root, raw)
+			result := validDesktopArchiveDropResult(desktopArchiveDropSafetyNonce)
+			err := validateDesktopArchiveDropPersistedHistory(root, desktopArchiveDropSafetyNonce, result, validArchive, corruptArchive)
+			want := `unknown field "` + test.field + `"`
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("unknown history field validation error = %v; want %q rejection", err, want)
+			}
+		})
+	}
+}
+
+func TestDesktopArchiveDropPersistedHistoryRejectsPrivateLogMessages(t *testing.T) {
+	cases := []struct {
+		name    string
+		message string
+	}{
+		{"unrelated full path", "/unrelated/private/source/archive.zip"},
+		{"permission denied detail", "permission denied reading /unrelated/private/source/archive.zip"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			root := newDesktopArchiveDropProofRoot(t)
+			validArchive := filepath.Join(root, "fixture", "valid.zip")
+			corruptArchive := filepath.Join(root, "fixture", "corrupt.zip")
+			entry := safeDesktopArchiveDropHistoryEntry()
+			entry.LogTail[0].Message = test.message
+			writeDesktopArchiveDropHistory(t, root, []logic.TaskHistoryEntry{entry})
+			result := validDesktopArchiveDropResult(desktopArchiveDropSafetyNonce)
+			err := validateDesktopArchiveDropPersistedHistory(root, desktopArchiveDropSafetyNonce, result, validArchive, corruptArchive)
+			if err == nil || !strings.Contains(err.Error(), "not normalized to the safe schema") {
+				t.Fatalf("private log-message validation error = %v; want normalized-message rejection", err)
+			}
+		})
+	}
+}
+
+func TestDesktopArchiveDropPersistedHistoryAllowsSanitizedSummary(t *testing.T) {
+	root := newDesktopArchiveDropProofRoot(t)
+	successName, corruptName, _ := desktopArchiveDropNames(desktopArchiveDropSafetyNonce)
+	validArchive := filepath.Join(root, "fixture", successName+".zip")
+	corruptArchive := filepath.Join(root, "fixture", corruptName+".zip")
+	writeDesktopArchiveDropHistory(t, root, []logic.TaskHistoryEntry{safeDesktopArchiveDropHistoryEntry()})
+	if err := validateDesktopArchiveDropPersistedHistory(root, desktopArchiveDropSafetyNonce, validDesktopArchiveDropResult(desktopArchiveDropSafetyNonce), validArchive, corruptArchive); err != nil {
+		t.Fatalf("sanitized partial-failure summary was rejected: %v", err)
+	}
+}
+
+func safeDesktopArchiveDropHistoryEntry() logic.TaskHistoryEntry {
+	return logic.TaskHistoryEntry{
+		TaskID: "drop-test", Timestamp: "2026-12-07T12:00:00.000Z", LibraryID: "library-test", Operation: "install", Status: "partial_failure",
+		LogTail: []logic.TaskProgressLog{{Level: "warn", Code: "task_partial_failure", Message: "Operation completed with some failures"}},
+	}
+}
+
+func writeDesktopArchiveDropHistory(t *testing.T, root string, entries []logic.TaskHistoryEntry) {
+	t.Helper()
+	data, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeDesktopArchiveDropRawHistory(t, root, data)
+}
+
+func writeDesktopArchiveDropRawHistory(t *testing.T, root string, data []byte) {
+	t.Helper()
+	stateDir := filepath.Join(root, "task-state")
+	if err := os.Mkdir(stateDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeDesktopArchiveDropPrivateFile(filepath.Join(stateDir, "task-history.json"), data); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func desktopArchiveDropHistoryWithUnknownField(t *testing.T, field, value string, nestedLog bool) []byte {
+	t.Helper()
+	data, err := json.Marshal(safeDesktopArchiveDropHistoryEntry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	unknown, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nestedLog {
+		var logs []map[string]json.RawMessage
+		if err := json.Unmarshal(fields["logTail"], &logs); err != nil {
+			t.Fatal(err)
+		}
+		logs[0][field] = unknown
+		fields["logTail"], err = json.Marshal(logs)
+	} else {
+		fields[field] = unknown
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err = json.Marshal([]map[string]json.RawMessage{fields})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
