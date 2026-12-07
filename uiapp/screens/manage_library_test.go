@@ -145,6 +145,20 @@ func TestManageLibraryCreateShowsLabelsAtNarrowWidth(t *testing.T) {
 	}
 }
 
+func TestManageLibraryCloseTargetIsUsableAtNarrowWidth(t *testing.T) {
+	b := &libraryBackend{workspace: &models.LibraryWorkspace{}}
+	open := true
+	tester := ui.NewTester(func(c *ui.Context) {
+		ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState())
+	}, 560, 600)
+	closeButton, found := tester.AccessByRole(ui.RoleButton, "Close manage library")
+	if !found || closeButton.Bounds.W < 32 || closeButton.Bounds.H < 32 ||
+		closeButton.Bounds.X < 0 || closeButton.Bounds.Y < 0 ||
+		closeButton.Bounds.X+closeButton.Bounds.W > 560 || closeButton.Bounds.Y+closeButton.Bounds.H > 600 {
+		t.Fatalf("close target must be at least 32×32 and stay in the viewport: bounds=%+v found=%t", closeButton.Bounds, found)
+	}
+}
+
 func TestManageLibraryCreateAndActivate(t *testing.T) {
 	b := &asyncLibraryBackend{libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}}}, done: make(chan struct{})}
 	state := NewManageLibraryState()
@@ -305,7 +319,8 @@ func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
 		s.mu.Lock()
 		loading := s.BrowseLoading
 		s.mu.Unlock()
-		if tester.HasText("Choose a game directory: /absolute/entered") && !loading {
+		_, current := tester.AccessByRole(ui.RoleButton, "Browse path /absolute/entered")
+		if current && !loading {
 			break
 		}
 		time.Sleep(time.Millisecond)
@@ -319,7 +334,8 @@ func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
 		s.mu.Lock()
 		loading := s.BrowseLoading
 		s.mu.Unlock()
-		if tester.HasText("Choose a game directory: /absolute") && !loading {
+		_, current := tester.AccessByRole(ui.RoleButton, "Browse path /absolute")
+		if current && !loading {
 			break
 		}
 		time.Sleep(time.Millisecond)
