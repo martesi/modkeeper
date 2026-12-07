@@ -357,7 +357,7 @@ func createFreshLibraryFromManage(t *testing.T) {
 	if err := waitManageAsyncCompletion(t, completions, "home-browse"); err != nil {
 		t.Fatalf("home browse wrapper failed: %v", err)
 	}
-	waitForRootText(t, tester, "Choose a game directory: "+home)
+	waitForManagePickerDirectory(t, tester, home)
 	waitForRootText(t, tester, "Directory path")
 	if err := tester.Click("Directory path"); err != nil {
 		t.Fatal(err)
@@ -429,6 +429,24 @@ func createFreshLibraryFromManage(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("real Manage Create did not complete in the root session; backend=%+v session=%+v texts=%q", created.workspace.Libraries, bus.SessionState().Workspace(), tester.Texts())
+}
+
+func waitForManagePickerDirectory(t *testing.T, tester *ui.Tester, path string) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for {
+		breadcrumb, hasBreadcrumb := tester.AccessByRole(ui.RoleButton, "Browse path "+path)
+		selectDirectory, hasSelectDirectory := tester.AccessByRole(ui.RoleButton, "Select this directory")
+		if hasBreadcrumb && breadcrumb.Bounds.W > 0 && hasSelectDirectory && !selectDirectory.Disabled {
+			return
+		}
+		if !time.Now().Before(deadline) {
+			t.Fatalf("Manage Library picker did not show ready directory %q: breadcrumb=%+v present=%t selector=%+v present=%t UI=%q",
+				path, breadcrumb.Bounds, hasBreadcrumb, selectDirectory, hasSelectDirectory, tester.Texts())
+		}
+		tester.Frame()
+		runtime.Gosched()
+	}
 }
 
 type createBackendResult struct {
