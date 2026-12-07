@@ -4,15 +4,11 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -20,7 +16,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
-	"github.com/martes/modkeeper/uiapp/screens"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
@@ -34,27 +29,12 @@ const (
 
 func TestHeadlessProductionDesktopRootRegistrySettingsWarningPreferenceInstallsLocalArchive(t *testing.T) {
 	root := os.Getenv(registryWarningPreferenceRootEnv)
+	failureMode := os.Getenv(registryWarningPreferenceFailureModeEnv)
+	if failureMode != "" && failureMode != registryWarningPreferenceFailSecondRoot {
+		t.Fatalf("unknown Registry warning-preference failure mode %q", failureMode)
+	}
 	if root == "" {
-		root = t.TempDir()
-		proof := make([]byte, 16)
-		if _, err := rand.Read(proof); err != nil {
-			t.Fatal(err)
-		}
-		nonce := hex.EncodeToString(proof)
-		markerPath := filepath.Join(root, registryWarningPreferenceMarker)
-		if err := os.WriteFile(markerPath, []byte(nonce), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(markerPath, 0600); err != nil {
-			t.Fatal(err)
-		}
-		sentinelPath := filepath.Join(root, registryWarningPreferenceSentinelFile)
-		if err := os.WriteFile(sentinelPath, []byte(registryWarningPreferenceSentinelContents), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(sentinelPath, 0600); err != nil {
-			t.Fatal(err)
-		}
+		root, nonce := newRegistryWarningPreferenceParentSandbox(t)
 		defer func() {
 			if err := verifyRegistryWarningPreferenceSentinel(root); err != nil {
 				t.Errorf("parent sentinel after bounded child exit: %v", err)
@@ -66,47 +46,10 @@ func TestHeadlessProductionDesktopRootRegistrySettingsWarningPreferenceInstallsL
 	if err := validateRegistryWarningPreferenceChild(root, os.Getenv(registryWarningPreferenceNonceEnv)); err != nil {
 		t.Fatal(err)
 	}
-	registryWarningPreferenceJourneyChild(t, root)
+	registryWarningPreferenceJourneyChild(t, root, failureMode)
 }
 
-func runRegistryWarningPreferenceChild(t *testing.T, root, nonce string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	binary, err := filepath.Abs(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopRootRegistrySettingsWarningPreferenceInstallsLocalArchive$", "-test.count=1")
-	cmd.Dir = root
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		switch key {
-		case registryWarningPreferenceRootEnv, registryWarningPreferenceNonceEnv, "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "TMPDIR", "TMP", "TEMP":
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
-	}
-	for key, value := range registryWarningPreferenceIsolationEnvironment(root) {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
-	cmd.Env = append(cmd.Env, registryWarningPreferenceRootEnv+"="+root, registryWarningPreferenceNonceEnv+"="+nonce)
-	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("bounded Registry preference child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
-	}
-	if err != nil {
-		t.Fatalf("production-root Registry preference child failed: %v\n%s", err, output)
-	}
-}
-
-type registryWarningPreferenceRequest struct {
-	Method string
-	Path   string
-	Query  string
-}
-
-func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
+func registryWarningPreferenceJourneyChild(t *testing.T, root, failureMode string) {
 	t.Helper()
 	if err := validateRegistryWarningPreferenceIsolationEnvironment(root); err != nil {
 		t.Fatalf("Registry preference environment isolation: %v", err)
@@ -131,8 +74,15 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	desktopTaskStateDir = filepath.Join(root, "task-state")
 	bus := uiapp.NewEventBus()
 	var appBackend uiapp.Backend
-	var registryState *screens.RegistryState
 	var forgeServer *httptest.Server
+	rootLifecycle := newRegistryWarningPreferenceRootLifecycle(failureMode)
+	if failureMode != "" {
+		t.Cleanup(func() {
+			if err := os.WriteFile(filepath.Join(root, registryWarningPreferenceCleanupMarker), []byte("fixture cleanup completed"), 0600); err != nil {
+				t.Errorf("record fixture cleanup after controlled second-root failure: %v", err)
+			}
+		})
+	}
 	fixture := testkit.NewEmptyFixtureAtWithAppSetup(t, fixtureRoot, func(fixture *testkit.Fixture) func() {
 		appBackend = uiapp.NewDesktopBackend(fixture.App, bus)
 		return bus.Observe(func(event uiapp.Event) {
@@ -141,34 +91,55 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 			})
 		})
 	})
-	configPath := fixture.ConfigPath
 	// The parent bounds this child process to 90 seconds. Keep cleanup ordered
-	// inside that bound: Registry submissions first, admitted library tasks
-	// second, and the Forge listener last. If either drain blocks, the parent
-	// timeout ends the child before the listener is closed under active work.
+	// inside that bound: both roots and Settings saves, backend startup, Registry
+	// submissions, admitted library tasks, then the Forge listener. A missing
+	// readiness/completion proof exits before fixture cleanup; the parent reaps
+	// the bounded child.
 	// Register after fixture construction so this cleanup runs before the
 	// fixture's own app-task cleanup (testing.T runs cleanups in reverse order).
+	rootLifecycle.RegisterRootScreens()
+	t.Cleanup(func() { uiapp.RegisterRootScreens(desktopRootScreens) })
 	t.Cleanup(func() {
+		phase := "root-readiness"
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				exitRegistryWarningPreferenceChildBeforeFixtureCleanup(phase, fmt.Errorf("panic while draining child work: %v", recovered))
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
 		err := drainRegistryWarningPreferenceLifecycle(
 			func() error {
-				if registryState == nil {
-					return nil
+				if err := rootLifecycle.WaitForRootReadiness(); err != nil {
+					return err
 				}
-				return registryState.WaitForAsyncWorkForTesting(context.Background())
+				phase = "settings"
+				if err := rootLifecycle.WaitForSettingsSaves(ctx); err != nil {
+					return err
+				}
+				phase = "backend-startup"
+				if err := waitForRegistryWarningPreferenceBackendStartup(ctx, fixture.App); err != nil {
+					return err
+				}
+				phase = "registry"
+				return rootLifecycle.WaitForRegistryWork(ctx)
 			},
 			func() {
-				if fixture.App != nil && fixture.App.Library != nil {
-					fixture.App.Library.Wait()
+				phase = "backend-tasks"
+				if err := waitForRegistryWarningPreferenceBackendTasks(ctx, fixture.App); err != nil {
+					exitRegistryWarningPreferenceChildBeforeFixtureCleanup(phase, err)
 				}
 			},
 			func() {
+				phase = "forge-fixture"
 				if forgeServer != nil {
 					forgeServer.Close()
 				}
 			},
 		)
 		if err != nil {
-			t.Errorf("drain Registry submissions before Forge server shutdown: %v", err)
+			exitRegistryWarningPreferenceChildBeforeFixtureCleanup(phase, err)
 		}
 	})
 	workspace := fixture.Workspace()
@@ -276,20 +247,17 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	if !initialSettings.WarnIncompatibleForgeInstall {
 		t.Fatal("fixture did not start with incompatible-version warnings enabled")
 	}
-	if err := fixture.App.Library.WaitForInitialLoad(); err != nil {
+	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := waitForRegistryWarningPreferenceBackendStartup(startupCtx, fixture.App); err != nil {
+		cancelStartup()
 		t.Fatalf("wait for real backend startup: %v", err)
 	}
+	cancelStartup()
 
-	settingsSaveCompleted := make(chan error, 1)
-	uiapp.RegisterRootScreens(func(b uiapp.Backend, eventBus *uiapp.EventBus, manage func()) uiapp.RootScreens {
-		return desktopRootScreensWithHooks(b, eventBus, manage,
-			func(state *screens.RegistryState) { registryState = state },
-			func(state *screens.Settings) {
-				state.SetAsyncCompletionHookForTesting(func(err error) { settingsSaveCompleted <- err })
-			}, nil, nil)
-	})
+	firstRoot := rootLifecycle.BeginRoot()
 	tester := ui.NewTester(RootView(appBackend, bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, bus)
+	rootLifecycle.MarkRootReady(firstRoot)
 	if err := tester.Click("Settings"); err != nil {
 		t.Fatalf("open production Settings route: %v; UI=%q", err, tester.Texts())
 	}
@@ -297,15 +265,14 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	if !ok || !warningSwitch.Checked {
 		t.Fatalf("Settings route warning preference = %+v, found=%t; want enabled", warningSwitch, ok)
 	}
+	rootLifecycle.MarkSettingsSaveStarted(firstRoot)
 	tester.ClickAt(warningSwitch.Bounds.X+warningSwitch.Bounds.W/2, warningSwitch.Bounds.Y+warningSwitch.Bounds.H/2)
-	select {
-	case err := <-settingsSaveCompleted:
-		if err != nil {
-			t.Fatalf("save warning preference through production Settings route: %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("production Settings route did not complete the warning preference save")
+	saveCtx, cancelSave := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := rootLifecycle.WaitForSettingsSaves(saveCtx); err != nil {
+		cancelSave()
+		t.Fatalf("save warning preference through production Settings route: %v", err)
 	}
+	cancelSave()
 	savedSettings, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -319,24 +286,56 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	if !waitForDesktopRootSwitch(t, tester, "Warn before installing incompatible Forge versions", false) {
 		t.Fatal("production Settings did not render the saved warning preference as disabled")
 	}
-	if registryState == nil {
+	firstRegistryState := rootLifecycle.RegistryState(firstRoot)
+	if firstRegistryState == nil {
 		t.Fatal("first production desktop root did not expose its Registry state")
 	}
-	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
+	firstRegistryCtx, cancelFirstRegistry := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := firstRegistryState.WaitForAsyncWorkForTesting(firstRegistryCtx); err != nil {
+		cancelFirstRegistry()
 		t.Fatalf("drain first production Registry root before reopening the backend: %v", err)
 	}
+	cancelFirstRegistry()
+	backendCtx, cancelBackend := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := waitForRegistryWarningPreferenceBackendTasks(backendCtx, fixture.App); err != nil {
+		cancelBackend()
+		t.Fatalf("drain first real backend before reopening the persisted config: %v", err)
+	}
+	cancelBackend()
 
 	// Drain the first real backend app, then open a second desktop root with a
 	// fresh event bus over the same persisted config while the local Forge
 	// fixture remains available.
-	registryState = nil
 	bus = uiapp.NewEventBus()
 	fixture.Reload()
 	if fixture.ConfigPath != configPath || fixture.App.ConfigPath != configPath {
 		t.Fatalf("reopened backend config path = %q (fixture path %q), want original disposable config %q", fixture.App.ConfigPath, fixture.ConfigPath, configPath)
 	}
+	startupCtx, cancelStartup = context.WithTimeout(context.Background(), 10*time.Second)
+	if err := waitForRegistryWarningPreferenceBackendStartup(startupCtx, fixture.App); err != nil {
+		cancelStartup()
+		t.Fatalf("wait for reloaded real backend startup: %v", err)
+	}
+	cancelStartup()
+	secondRoot := rootLifecycle.BeginRoot()
 	tester = ui.NewTester(RootView(appBackend, bus), 1200, 800)
+	if failureMode == registryWarningPreferenceFailSecondRoot {
+		factoryCtx, cancelFactory := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := rootLifecycle.WaitForSecondRootFactory(factoryCtx); err != nil {
+			cancelFactory()
+			t.Fatalf("controlled second root factory did not publish Registry state: %v", err)
+		}
+		cancelFactory()
+		if rootLifecycle.RegistryState(secondRoot) == nil {
+			t.Fatal("controlled second root factory returned before publishing Registry state")
+		}
+		if _, err := fmt.Fprintln(os.Stderr, "registry-warning-preference phase=first-root-real-save-completed-second-root-initialization-pending"); err != nil {
+			t.Fatal(err)
+		}
+		t.Fatal("controlled failure before observing the second production root readiness")
+	}
 	waitForDesktopRootWorkspace(t, tester, bus)
+	rootLifecycle.MarkRootReady(secondRoot)
 	if err := tester.Click("Settings"); err != nil {
 		t.Fatalf("open Settings in fresh production desktop root: %v; UI=%q", err, tester.Texts())
 	}
@@ -370,10 +369,11 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	if !tester.HasText("SPT >=9.0.0") {
 		t.Fatalf("local Forge fixture did not expose its intentionally incompatible constraint: UI=%q", tester.Texts())
 	}
-	if registryState == nil {
+	secondRegistryState := rootLifecycle.RegistryState(secondRoot)
+	if secondRegistryState == nil {
 		t.Fatal("production Registry state was not observed")
 	}
-	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
+	if err := secondRegistryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
 		t.Fatalf("drain Registry work before install: %v", err)
 	}
 	workspace = fixture.Workspace()
@@ -388,7 +388,7 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 	if tester.HasText("This version may not support your SPT version. Install anyway?") || tester.HasText("Install anyway") {
 		t.Fatalf("Registry ignored the disabled Settings preference and showed confirmation: UI=%q", tester.Texts())
 	}
-	if err := registryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
+	if err := secondRegistryState.WaitForAsyncWorkForTesting(context.Background()); err != nil {
 		t.Fatalf("drain Registry install submission: %v", err)
 	}
 	select {
@@ -397,7 +397,12 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 		t.Fatalf("real Registry install did not reach the local archive: requests=%+v UI=%q events=%+v", registryWarningPreferenceRequests(&requestMu, &requests), tester.Texts(), fixture.Events.Events()[eventCursor:])
 	}
 	workspaceEvent := waitForRegistryInstallCompletion(t, tester, fixture, eventCursor, registryWarningPreferenceTaskID, libraryID)
-	fixture.App.Library.Wait()
+	backendCtx, cancelBackend = context.WithTimeout(context.Background(), 10*time.Second)
+	if err := waitForRegistryWarningPreferenceBackendTasks(backendCtx, fixture.App); err != nil {
+		cancelBackend()
+		t.Fatalf("wait for real Forge install backend work: %v", err)
+	}
+	cancelBackend()
 	if workspaceEvent.Type != models.WorkspaceEventModInstallCompleted {
 		t.Fatalf("incompatible Forge install workspace event type = %q, want completion", workspaceEvent.Type)
 	}
@@ -433,9 +438,9 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 		t.Fatalf("installed Forge metadata = %+v; want item 942, version 94201 / %s", installed, registryWarningPreferenceVersion)
 	}
 	assertRegistryInstallProgress(t, fixture.Events.Events()[eventCursor:], registryWarningPreferenceTaskID, libraryID)
+	requestSnapshot := registryWarningPreferenceRequests(&requestMu, &requests)
 	requestMu.Lock()
 	archiveRequestCount := archiveRequests
-	requestSnapshot := append([]registryWarningPreferenceRequest(nil), requests...)
 	requestMu.Unlock()
 	if archiveRequestCount != 1 {
 		t.Fatalf("local adversarial Forge fixture received %d archive requests, want exactly one: %+v", archiveRequestCount, requestSnapshot)
@@ -445,18 +450,4 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root string) {
 			t.Errorf("local Forge service did not receive %q: %+v", want, requestSnapshot)
 		}
 	}
-}
-
-func registryWarningPreferenceRequests(mu *sync.Mutex, requests *[]registryWarningPreferenceRequest) []registryWarningPreferenceRequest {
-	mu.Lock()
-	defer mu.Unlock()
-	return append([]registryWarningPreferenceRequest(nil), (*requests)...)
-}
-
-func registryWarningPreferenceRequestPaths(requests []registryWarningPreferenceRequest) []string {
-	paths := make([]string, 0, len(requests))
-	for _, request := range requests {
-		paths = append(paths, request.Method+" "+request.Path)
-	}
-	return paths
 }
