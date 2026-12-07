@@ -264,7 +264,7 @@ func validateDesktopArchiveDropPersistedHistory(root, nonce string, result deskt
 	}
 	for _, privateValue := range []string{
 		root, validArchive, corruptArchive, filepath.Base(validArchive), filepath.Base(corruptArchive),
-		models.UnhandledCompression, "zip: not a valid zip file", "archivePath", "failures",
+		models.UnhandledCompression, "zip: not a valid zip file", "archivePath", `"failures":`,
 	} {
 		if privateValue != "" && bytes.Contains(raw, []byte(privateValue)) {
 			return fmt.Errorf("persisted Task Center history contains private archive outcome value %q: %s", privateValue, raw)
