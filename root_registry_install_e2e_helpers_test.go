@@ -56,6 +56,16 @@ func drainRegistryInstallUIWork(state *screens.RegistryState, timeout time.Durat
 	return state.WaitForAsyncWorkForTesting(ctx)
 }
 
+func waitForRegistryInstallUIWorkForCleanup(rootInitializationStarted bool, state *screens.RegistryState) error {
+	if state == nil {
+		if !rootInitializationStarted {
+			return nil
+		}
+		return fmt.Errorf("root initialization started but Registry state is not available")
+	}
+	return state.WaitForAsyncWorkForTesting(context.Background())
+}
+
 func registryInstallLibraryName(t *testing.T, workspace *models.LibraryWorkspace, libraryID string) string {
 	t.Helper()
 	if workspace != nil {

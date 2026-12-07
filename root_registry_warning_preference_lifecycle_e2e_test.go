@@ -194,6 +194,30 @@ func TestRegistryWarningPreferenceCleanupLeavesForgeOpenWhenRegistryDrainFails(t
 	}
 }
 
+func TestRegistryWarningPreferenceCleanupBeforeRootInitializationAllowsFixtureCleanup(t *testing.T) {
+	var phases []string
+	err := drainRegistryWarningPreferenceLifecycle(
+		func() error { return waitForRegistryInstallUIWorkForCleanup(false, nil) },
+		func() { phases = append(phases, "backend-joined") },
+		func() { phases = append(phases, "forge-server-closed") },
+	)
+	if err != nil || len(phases) != 2 || phases[0] != "backend-joined" || phases[1] != "forge-server-closed" {
+		t.Fatalf("cleanup after setup failure before root startup: err=%v phases=%v; want backend join then Forge close", err, phases)
+	}
+}
+
+func TestRegistryWarningPreferenceCleanupWhileRootInitializationIsPendingDoesNotAdvance(t *testing.T) {
+	backendJoined, forgeClosed := false, false
+	err := drainRegistryWarningPreferenceLifecycle(
+		func() error { return waitForRegistryInstallUIWorkForCleanup(true, nil) },
+		func() { backendJoined = true },
+		func() { forgeClosed = true },
+	)
+	if err == nil || backendJoined || forgeClosed {
+		t.Fatalf("cleanup while root initialization is pending: err=%v backendJoined=%v forgeClosed=%v; want no cleanup advance", err, backendJoined, forgeClosed)
+	}
+}
+
 func TestRegistryWarningPreferenceCleanupControlledChildDrainBoundary(t *testing.T) {
 	t.Run("release drains in order", func(t *testing.T) {
 		runRegistryCleanupDrainChild(t, "release", 15*time.Second, true)
@@ -276,7 +300,9 @@ func runRegistryCleanupDrainChild(t *testing.T, mode string, timeout time.Durati
 				t.Fatalf("released Registry cleanup child failed: %v\n%s", err, output.String())
 			}
 		case <-time.After(10 * time.Second):
-			t.Fatalf("released Registry cleanup child did not exit: %s", output.String())
+			waitErr := cancelAndReapRegistryCleanupChild(cancel, waitDone)
+			waited = true
+			t.Fatalf("released Registry cleanup child did not exit; cancellation wait=%v output=%s", waitErr, output.String())
 		}
 		if cmd.ProcessState == nil || !cmd.ProcessState.Success() {
 			t.Fatalf("released Registry cleanup child did not exit successfully: process state=%v", cmd.ProcessState)
@@ -295,7 +321,9 @@ func runRegistryCleanupDrainChild(t *testing.T, mode string, timeout time.Durati
 			t.Fatalf("held Registry cleanup child ended without its forced timeout: context=%v wait=%v output=%s", ctx.Err(), err, output.String())
 		}
 	case <-time.After(timeout + 5*time.Second):
-		t.Fatalf("CommandContext did not kill the held Registry cleanup child: %s", output.String())
+		waitErr := cancelAndReapRegistryCleanupChild(cancel, waitDone)
+		waited = true
+		t.Fatalf("CommandContext did not kill the held Registry cleanup child; cancellation wait=%v output=%s", waitErr, output.String())
 	}
 	if cmd.ProcessState == nil || cmd.ProcessState.Success() {
 		t.Fatalf("timed-out Registry cleanup child was not terminated and reaped: process state=%v", cmd.ProcessState)

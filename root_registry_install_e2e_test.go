@@ -89,6 +89,7 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	var appBackend uiapp.Backend
 	var registryStateMu sync.Mutex
 	var registryState *screens.RegistryState
+	rootInitializationStarted := false
 	getRegistryState := func() *screens.RegistryState {
 		registryStateMu.Lock()
 		defer registryStateMu.Unlock()
@@ -160,13 +161,17 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 		// Therefore the async-work count cannot gain a new producer while it drains.
 		err := drainRegistryWarningPreferenceLifecycle(
 			func() error {
-				if _, err := fmt.Fprintln(os.Stderr, "registry-install cleanup phase=waiting-for-registry-ui"); err != nil {
+				phase := "waiting-for-registry-ui"
+				if state == nil {
+					phase = "root-never-started"
+					if rootInitializationStarted {
+						phase = "waiting-for-registry-state"
+					}
+				}
+				if _, err := fmt.Fprintf(os.Stderr, "registry-install cleanup phase=%s\n", phase); err != nil {
 					t.Errorf("write Registry cleanup phase diagnostic: %v", err)
 				}
-				if state == nil {
-					return fmt.Errorf("Registry state unavailable; cannot prove that UI work drained")
-				}
-				return state.WaitForAsyncWorkForTesting(context.Background())
+				return waitForRegistryInstallUIWorkForCleanup(rootInitializationStarted, state)
 			},
 			func() {
 				if _, err := fmt.Fprintln(os.Stderr, "registry-install cleanup phase=waiting-for-backend"); err != nil {
@@ -210,6 +215,9 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 		})
 	})
 	t.Cleanup(func() { uiapp.RegisterRootScreens(desktopRootScreens) })
+	// NewRootView starts asynchronous initialization. Mark this before calling it,
+	// so cleanup cannot mistake an in-flight root factory for a root never started.
+	rootInitializationStarted = true
 	tester := ui.NewTester(RootView(appBackend, bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, bus)
 	workspace := fixture.Workspace()

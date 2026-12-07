@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,11 @@ import (
 	"testing"
 	"time"
 )
+
+func cancelAndReapRegistryCleanupChild(cancel context.CancelFunc, waitDone <-chan error) error {
+	cancel()
+	return <-waitDone
+}
 
 func validateRegistryCleanupChild(root, nonce string) error {
 	if !filepath.IsAbs(root) {
