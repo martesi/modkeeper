@@ -13,7 +13,9 @@ import (
 	"testing"
 
 	"github.com/BurntSushi/toml"
+	"github.com/martes/modkeeper/backend/deployment"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/backend/spt"
 )
 
 const activationSelectionResultVersion = 1
@@ -145,16 +147,17 @@ func verifyActivationSelectionArtifacts(t *testing.T, root, nonce string) {
 	}
 	alphaRoot := filepath.Join(fixtureRoot, "libraries", "alpha")
 	betaRoot := filepath.Join(fixtureRoot, "libraries", "beta")
+	// Alpha holds the one expected successful Sync; the remaining fixture roots stay clean.
 	for label, recoveryRoot := range map[string]string{
 		"Alpha game install": filepath.Join(fixtureRoot, "game", ".mod_keeper"),
 		"Beta game install":  filepath.Join(fixtureRoot, "game-beta", ".mod_keeper"),
-		"Alpha":              alphaRoot,
 		"Beta":               betaRoot,
 	} {
 		if err := activationSelectionRecoveryClean(recoveryRoot); err != nil {
 			t.Fatalf("parent read-only %s recovery roots: %v", label, err)
 		}
 	}
+	verifyActivationSelectionAlphaDeployment(t, fixtureRoot, alphaRoot)
 	alpha := readActivationSelectionManifest(t, fixtureRoot, alphaRoot, "Alpha", activationSelectionAlphaName, result.AlphaLibraryID, result.AlphaModID, result.AlphaModEnabled)
 	beta := readActivationSelectionManifest(t, fixtureRoot, betaRoot, "Beta", activationSelectionBetaName, result.BetaLibraryID, result.BetaModID, result.BetaModEnabled)
 	if alpha.ID == beta.ID || alpha.ModID == beta.ModID {
@@ -163,6 +166,65 @@ func verifyActivationSelectionArtifacts(t *testing.T, root, nonce string) {
 	verifyActivationSelectionArchive(t, filepath.Join(fixtureRoot, activationSelectionAlphaName+".zip"), activationSelectionAlphaName)
 	verifyActivationSelectionArchive(t, filepath.Join(fixtureRoot, activationSelectionBetaName+".zip"), activationSelectionBetaName)
 	assertActivationSelectionSentinel(t, root)
+}
+
+func verifyActivationSelectionAlphaDeployment(t *testing.T, fixtureRoot, alphaRoot string) {
+	t.Helper()
+	for _, name := range []string{"staging", "backups"} {
+		path := filepath.Join(alphaRoot, name)
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			t.Fatalf("Alpha %s must remain a real recovery directory: mode=%v err=%v", name, info, err)
+		}
+		entries, err := os.ReadDir(path)
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("Alpha %s has leftover Sync artifacts: entries=%v err=%v", name, entries, err)
+		}
+	}
+	gameRoot := filepath.Join(fixtureRoot, "game")
+	rules, err := spt.Discover(gameRoot)
+	if err != nil {
+		t.Fatalf("discover disposable Alpha game layout after real Sync: %v", err)
+	}
+	layout := deployment.Layout{LibraryRoot: alphaRoot, GameRoot: gameRoot, Rules: rules}
+	if err := deployment.CheckNoPendingSync(layout); err != nil {
+		t.Fatalf("Alpha deployment has pending recovery after released real Sync: %v", err)
+	}
+	ownershipKey := filepath.Join(alphaRoot, ".deployment-ownership-key")
+	if err := requireHiddenSelectionPathWithin(fixtureRoot, ownershipKey); err != nil {
+		t.Fatalf("Alpha deployment ownership key path containment: %v", err)
+	}
+	keyInfo, err := os.Lstat(ownershipKey)
+	if err != nil || !keyInfo.Mode().IsRegular() || keyInfo.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("Alpha deployment ownership key must already exist as a regular file: mode=%v err=%v", keyInfo, err)
+	}
+	state, err := deployment.LoadState(layout)
+	if err != nil {
+		t.Fatalf("read Alpha deployment ownership state after real Sync: %v", err)
+	}
+	wantTarget := filepath.ToSlash(filepath.Join(rules.ServerMods, activationSelectionAlphaName, "payload.txt"))
+	var foundTarget bool
+	for _, artifact := range state.Artifacts {
+		if filepath.ToSlash(artifact.Target) == wantTarget {
+			foundTarget = true
+			break
+		}
+	}
+	if !foundTarget {
+		t.Fatalf("Alpha deployment state does not own expected target %q: %+v", wantTarget, state.Artifacts)
+	}
+	target := filepath.Join(gameRoot, rules.ServerMods, activationSelectionAlphaName, "payload.txt")
+	if err := requireHiddenSelectionPathWithin(fixtureRoot, target); err != nil {
+		t.Fatalf("Alpha deployed payload path containment: %v", err)
+	}
+	info, err := os.Lstat(target)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("Alpha deployed payload must be a regular file: mode=%v err=%v", info, err)
+	}
+	contents, err := os.ReadFile(target)
+	if err != nil || string(contents) != "test archive" {
+		t.Fatalf("Alpha deployed payload=%q err=%v; want the exact fixture bytes", contents, err)
+	}
 }
 
 type activationSelectionManifest struct {

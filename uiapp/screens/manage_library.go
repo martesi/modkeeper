@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/i18n"
 )
 
 type libraryManager interface {
@@ -452,7 +454,7 @@ func asyncManageLibraryAction(c *ui.Context, s *ManageLibraryState, operation st
 		}
 		s.mu.Lock()
 		if err != nil {
-			s.Error = err.Error()
+			s.Error = manageLibraryActionMessage(err)
 		} else {
 			s.Error = ""
 		}
@@ -460,4 +462,12 @@ func asyncManageLibraryAction(c *ui.Context, s *ManageLibraryState, operation st
 		c.Invalidate()
 		s.notifyAsyncCompletionForTesting(operation, err)
 	}()
+}
+
+func manageLibraryActionMessage(err error) string {
+	var coded *models.Error
+	if errors.As(err, &coded) && coded.Code == models.LibraryBusy {
+		return i18n.T("error.libraryBusy")
+	}
+	return err.Error()
 }

@@ -8,16 +8,20 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/i18n"
 )
 
 func TestManageAsyncCompletionHookRunsAfterActionStateAndReportsError(t *testing.T) {
 	for _, test := range []struct {
-		name string
-		err  error
+		name        string
+		err         error
+		wantMessage string
 	}{
 		{name: "success"},
-		{name: "error", err: errors.New("expected action failure")},
+		{name: "error", err: errors.New("expected action failure"), wantMessage: "expected action failure"},
+		{name: "library busy", err: models.Fail(models.LibraryBusy), wantMessage: i18n.T("error.libraryBusy")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			state := NewManageLibraryState()
@@ -48,8 +52,8 @@ func TestManageAsyncCompletionHookRunsAfterActionStateAndReportsError(t *testing
 			state.mu.Lock()
 			gotStateError := state.Error
 			state.mu.Unlock()
-			if test.err != nil && gotStateError != test.err.Error() {
-				t.Fatalf("error state = %q before completion, want %q", gotStateError, test.err)
+			if gotStateError != test.wantMessage {
+				t.Fatalf("error state = %q before completion, want %q", gotStateError, test.wantMessage)
 			}
 		})
 	}

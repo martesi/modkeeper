@@ -198,6 +198,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 		paths:   activationPaths,
 		results: make(chan activationSelectionForwarded, 2),
 	}
+	rootBackend := &activationSelectionBusyBackend{activationSelectionBackend: backend}
 	completions := make(chan activationSelectionCompletion, 2)
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, eventBus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		return desktopRootScreensWithManageCompletionHook(b, eventBus, manage, func(operation string, err error) {
@@ -205,7 +206,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 		})
 	})
 	t.Cleanup(func() { uiapp.RegisterRootScreens(desktopRootScreens) })
-	tester := ui.NewTester(RootView(backend, bus), 1200, 800)
+	tester := ui.NewTester(RootView(rootBackend, bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, bus)
 	assertActivationSelectionSession(t, bus, alphaID, alphaID, betaID, baseline)
 	if err := tester.Click("Select " + activationSelectionAlphaName); err != nil {
@@ -236,6 +237,7 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("read-only activation journey admitted backend tasks: %+v", attempts)
 	}
+	assertActivationSelectionBusyManageActivation(t, fixture, tester, backend, rootBackend, completions, bus, alphaID, alphaID, betaID, baseline)
 	result := activationSelectionChildResult{
 		Version: activationSelectionResultVersion, Nonce: nonce,
 		AlphaLibraryID: alphaID, BetaLibraryID: betaID,
