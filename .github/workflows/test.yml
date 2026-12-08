@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MODKEEPER_TEST_NETWORK_POLICY: loopback
+
 jobs:
   windows-native-links:
     runs-on: windows-2025
@@ -90,6 +93,7 @@ jobs:
 
       - name: Browser E2E network guard tests
         run: |
+          nix develop .#e2e -c bun install --cwd e2e/browser --frozen-lockfile --ignore-scripts
           nix develop .#e2e -c bash scripts/with-ci-chromium-sandbox.sh \
             bun run --cwd e2e/browser test:network-guard
 

@@ -227,31 +227,11 @@ func copyResponse(w http.ResponseWriter, response *httptest.ResponseRecorder) {
 }
 
 func main() {
-	if os.Getenv("MODKEEPER_WASM_CONTRACT_NETWORK_PROBE_ONLY") == "1" {
-		if err := runHostNetworkPolicyProbe(); err != nil {
-			fmt.Fprintln(os.Stderr, "WASM contract host network policy proof failed:", err)
-			os.Exit(1)
-		}
-		fmt.Println("WASM contract host backend network policy proof passed")
-		return
-	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "WASM contract proof failed:", err)
 		os.Exit(1)
 	}
 	fmt.Println("WASM contract proofs passed in Chromium: loopback network policy, restart failure recovery, future_cursor, replay_expired, typed wrapped error, browser archive picker")
-}
-
-func runHostNetworkPolicyProbe() error {
-	if !wasmContractHostNetworkPolicyTagged {
-		return fmt.Errorf("WASM contract host requires the modkeeper_test_network build tag")
-	}
-	temp, err := os.MkdirTemp("", "modkeeper-wasm-host-network-policy-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(temp)
-	return verifyBackendForgeNetworkPolicy(filepath.Join(temp, "config.toml"))
 }
 
 func run() error {
@@ -597,7 +577,7 @@ window.fetch = (input, options) => {
 	}
 	command := exec.CommandContext(caseCtx, chromium, "--headless", "--disable-dev-shm-usage", "--disable-gpu",
 		"--disable-background-networking", "--disable-quic", "--user-data-dir="+profile,
-		"--proxy-server="+browserDenyProxy.URL, "--proxy-bypass-list=127.0.0.0/8;[::1]",
+		"--proxy-server="+browserDenyProxy.URL, "--proxy-bypass-list=<-loopback>;127.0.0.0/8;[::1]",
 		"--timeout=15000", "--dump-dom", url)
 	command.WaitDelay = 2 * time.Second
 	output, err := command.CombinedOutput()

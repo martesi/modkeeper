@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MODKEEPER_TEST_NETWORK_POLICY: loopback
+
 concurrency:
   group: ui-screenshots-${{ github.event.pull_request.number }}
   cancel-in-progress: true

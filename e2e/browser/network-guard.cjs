@@ -82,7 +82,8 @@ async function startLoopbackBrowserProxy(onBlock = () => {}) {
   return {
     args: [
       `--proxy-server=http://127.0.0.1:${server.address().port}`,
-      "--proxy-bypass-list=127.0.0.0/8;[::1]",
+      // Chrome implicitly bypasses link-local addresses too. Keep only numeric loopback.
+      "--proxy-bypass-list=<-loopback>;127.0.0.0/8;[::1]",
       "--disable-quic",
       "--disable-background-networking",
     ],

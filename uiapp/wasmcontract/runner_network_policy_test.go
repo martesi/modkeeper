@@ -20,7 +20,7 @@ func TestWASMContractHostProbeFailsClosedWithoutNetworkBuildTag(t *testing.T) {
 	if wasmContractHostNetworkPolicyTagged {
 		t.Skip("the network policy build tag is active")
 	}
-	if err := runHostNetworkPolicyProbe(); err == nil || err.Error() != "WASM contract host requires the modkeeper_test_network build tag" {
+	if err := run(); err == nil || err.Error() != "WASM contract host requires the modkeeper_test_network build tag" {
 		t.Fatalf("untagged host probe error = %v, want a build-tag rejection", err)
 	}
 }
