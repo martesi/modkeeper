@@ -142,7 +142,7 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	if data, err := os.ReadFile(published); err != nil || string(data) != "test archive" {
 		t.Fatalf("completed Sync did not publish fixture bytes: %q (%v)", data, err)
 	}
-	xdotoolInput(t, xserver, app.Process.Pid, window, "windowquit", window)
+	requestNativeWindowClose(t, xserver, app.Process.Pid, window)
 	select {
 	case <-done:
 		if err := app.ProcessState.ExitCode(); err != 0 {
