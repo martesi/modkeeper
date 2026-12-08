@@ -19,9 +19,17 @@ Browser startup includes the HTTP server and the browser; native startup starts 
 Memory samples every 50 ms sum the test, app and Xvfb trees or the test, Chromium and server trees.
 RSS can count shared pages more than once. The numbers describe the test process trees, not app-only memory.
 
-One serial build pass took 1.42 s for the desktop and automation CLI, and 29.50 s for WASM and the HTTP server.
-It used preloaded Go modules and an existing compiler cache. Cache hit rates were not controlled.
-A paired cold-build comparison remains open.
+## Build cost
+
+| Go build cache | Desktop + automation CLI | WASM + HTTP server |
+| --- | ---: | ---: |
+| Empty compiler cache | 32.03 s | 45.45 s |
+| Unchanged rebuild | 0.16 s | 0.24 s |
+
+One serial pair per target, with Go build parallelism set to one. Each target started with its own empty cache
+and repeated with that cache and its build outputs intact.
+Both reused the preloaded module cache and the host page cache.
+The timing covers Go builds only, with no dependency downloads or app launches.
 
 Use [the native shell journey](shell_test.go) and [the browser shell journey](../browser/shell.test.cjs) to repeat the
 same workload. Build with the loopback-only test tags. Put timers around launch to first paint and first paint to
