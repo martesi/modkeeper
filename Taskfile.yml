@@ -36,9 +36,9 @@ tasks:
       - CGO_ENABLED=0 go build -trimpath -tags server -o build/bin/modkeeper-server .
 
   build:server-e2e:
-    desc: Builds the headless server with E2E test hooks
+    desc: Builds loopback-guarded headless server and browser assets for E2E tests
     deps:
-      - build:web
+      - build:web:journey
     cmds:
       - mkdir -p build/bin
       - CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/bin/modkeeper-server-e2e .

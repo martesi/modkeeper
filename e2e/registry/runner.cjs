@@ -156,6 +156,7 @@ async function startServer(name, binary, existingHome) {
     XDG_CONFIG_HOME: path.join(home, "config"),
     XDG_DATA_HOME: path.join(home, "data"),
     XDG_CACHE_HOME: path.join(home, "cache"),
+    MODKEEPER_TEST_NETWORK_POLICY: "loopback",
     MODKEEPER_SERVER_HOST: "127.0.0.1",
     MODKEEPER_SERVER_PORT: String(port),
   };

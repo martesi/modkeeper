@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
 func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
@@ -27,16 +29,8 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	if len(socket) >= 108 {
 		t.Fatalf("native automation socket path is too long (%d bytes): %s; run with a short TMPDIR", len(socket), socket)
 	}
-	env := map[string]string{
-		"HOME": root, "USERPROFILE": root, "APPDATA": filepath.Join(root, "config"),
-		"LOCALAPPDATA":    filepath.Join(root, "local"),
-		"XDG_CONFIG_HOME": filepath.Join(root, "config"), "XDG_DATA_HOME": filepath.Join(root, "data"),
-		"XDG_CACHE_HOME": filepath.Join(root, "cache"), "XDG_RUNTIME_DIR": filepath.Join(root, "runtime"),
-		"TMPDIR": filepath.Join(root, "tmp"), "TMP": filepath.Join(root, "tmp"), "TEMP": filepath.Join(root, "tmp"),
-		"MYGO_AUTOMATION": socket, "MYGO_AUTOMATION_SESSION": "native-shell", "GDK_BACKEND": "x11",
-	}
 	app := exec.Command(binary)
-	app.Env = envWith(os.Environ(), env)
+	app.Env = manageRouteAppEnvironment(os.Environ(), root, socket)
 	var appOutput synchronizedBuffer
 	app.Stdout, app.Stderr = &appOutput, &appOutput
 	if err := app.Start(); err != nil {
@@ -121,6 +115,35 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	}
 	if err := xserver.verify(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func manageRouteAppEnvironment(parent []string, root, socket string) []string {
+	return envWith(parent, map[string]string{
+		"HOME": root, "USERPROFILE": root, "APPDATA": filepath.Join(root, "config"),
+		"LOCALAPPDATA":    filepath.Join(root, "local"),
+		"XDG_CONFIG_HOME": filepath.Join(root, "config"), "XDG_DATA_HOME": filepath.Join(root, "data"),
+		"XDG_CACHE_HOME": filepath.Join(root, "cache"), "XDG_RUNTIME_DIR": filepath.Join(root, "runtime"),
+		"TMPDIR": filepath.Join(root, "tmp"), "TMP": filepath.Join(root, "tmp"), "TEMP": filepath.Join(root, "tmp"),
+		"MYGO_AUTOMATION": socket, "MYGO_AUTOMATION_SESSION": "native-shell", "GDK_BACKEND": "x11",
+		testnetwork.PolicyEnv: testnetwork.PolicyLoopback,
+	})
+}
+
+func TestManageRouteAppEnvironmentForcesLoopbackPolicy(t *testing.T) {
+	environment := manageRouteAppEnvironment(
+		[]string{testnetwork.PolicyEnv + "=" + testnetwork.PolicyAllowExternal},
+		"/tmp/modkeeper-native-root",
+		"/tmp/modkeeper-native.sock",
+	)
+	var policies []string
+	for _, entry := range environment {
+		if strings.HasPrefix(entry, testnetwork.PolicyEnv+"=") {
+			policies = append(policies, entry)
+		}
+	}
+	if len(policies) != 1 || policies[0] != testnetwork.PolicyEnv+"="+testnetwork.PolicyLoopback {
+		t.Fatalf("native app child policy entries = %q, want exactly one loopback policy", policies)
 	}
 }
 

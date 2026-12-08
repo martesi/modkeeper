@@ -5,11 +5,12 @@ on an available loopback port. It launches its own sandboxed Chromium process. T
 reads the selected rail indicator from the rendered canvas and exercises the
 toggle with pointer and keyboard input across a resize.
 
-Build the server with `task build:server`, install the test dependencies with
+Build the loopback-guarded server and browser assets with
+`task build:server-e2e`, install the test dependencies with
 `bun install --cwd e2e/browser`, then run:
 
 ```sh
-MODKEEPER_E2E_BINARY="$(pwd)/build/bin/modkeeper-server" \
+MODKEEPER_E2E_BINARY="$(pwd)/build/bin/modkeeper-server-e2e" \
 PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)" \
 bun run --cwd e2e/browser test:shell
 ```

@@ -19,7 +19,7 @@ const (
 	PolicyEnv = "MODKEEPER_TEST_NETWORK_POLICY"
 	// PolicyLoopback restricts HTTP requests and dials to loopback destinations.
 	PolicyLoopback = "loopback"
-	// PolicyAllowExternal is an explicit local-only opt-in for external test traffic.
+	// PolicyAllowExternal is a local-only opt-in; CI Go tests and tagged test builds ignore it.
 	PolicyAllowExternal = "allow-external"
 )
 
@@ -30,7 +30,7 @@ var (
 )
 
 func init() {
-	if isGoTestBinary() && strings.TrimSpace(os.Getenv(PolicyEnv)) == "" {
+	if mustEnforceLoopback() || (isGoTestBinary() && strings.TrimSpace(os.Getenv(PolicyEnv)) == "") {
 		if err := os.Setenv(PolicyEnv, PolicyLoopback); err != nil {
 			panic("enable default test network policy: " + err.Error())
 		}
@@ -40,11 +40,12 @@ func init() {
 	}
 }
 
-// ActivateForTest enables the policy for this process and its children.
+// ActivateForTest enables the policy for this process and its children unless
+// an explicit local opt-in is active. CI and tagged builds always enforce it.
 func ActivateForTest() error {
 	defaultMu.Lock()
 	defer defaultMu.Unlock()
-	if strings.EqualFold(strings.TrimSpace(os.Getenv(PolicyEnv)), PolicyAllowExternal) {
+	if !mustEnforceLoopback() && strings.EqualFold(strings.TrimSpace(os.Getenv(PolicyEnv)), PolicyAllowExternal) {
 		return nil
 	}
 	if err := os.Setenv(PolicyEnv, PolicyLoopback); err != nil {
@@ -55,13 +56,26 @@ func ActivateForTest() error {
 }
 
 // Enabled reports whether strict policy is active. Go test binaries default to
-// loopback; external traffic requires an explicit local opt-in.
+// loopback; CI Go tests and tagged test builds cannot opt out, and external test
+// traffic requires an explicit local opt-in.
 func Enabled() bool {
+	if mustEnforceLoopback() {
+		return true
+	}
 	policy := strings.TrimSpace(os.Getenv(PolicyEnv))
 	if strings.EqualFold(policy, PolicyAllowExternal) {
 		return false
 	}
-	return policy != "" || forceEnabled || isGoTestBinary()
+	return policy != "" || isGoTestBinary()
+}
+
+func mustEnforceLoopback() bool {
+	return forceEnabled || (isCI() && isGoTestBinary())
+}
+
+func isCI() bool {
+	value := strings.TrimSpace(os.Getenv("CI"))
+	return value != "" && value != "0" && !strings.EqualFold(value, "false")
 }
 
 func isGoTestBinary() bool {

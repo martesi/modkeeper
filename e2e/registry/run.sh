@@ -20,6 +20,20 @@ trap 'rm -rf -- "$root"' EXIT
 mkdir -p "$root/mygo" "$root/mygo/build/bin" "$root/wails"
 git -C "$repo" archive HEAD | tar -x -C "$root/mygo"
 git -C "$repo" archive afe5897 | tar -x -C "$root/wails"
+# The historical Wails archive predates this guard; inject it only for the
+# test-tagged comparison binary below.
+mkdir -p "$root/wails/internal/testnetwork"
+cp "$root/mygo/internal/testnetwork/loopback.go" \
+  "$root/mygo/internal/testnetwork/force_default.go" \
+  "$root/mygo/internal/testnetwork/force_test_build.go" \
+  "$root/wails/internal/testnetwork/"
+cat > "$root/wails/testnetwork_guard_testpath.go" <<'GUARD'
+//go:build modkeeper_test_network
+
+package main
+
+import _ "github.com/martes/modkeeper/internal/testnetwork"
+GUARD
 printf 'MyGo revision: %s\nWails revision: %s\nEvidence: %s\n' \
   "$(git -C "$repo" rev-parse HEAD)" "$(git -C "$repo" rev-parse afe5897)" "$results"
 node --test "$root/mygo/e2e/registry/runner.test.cjs" "$root/mygo/e2e/registry/fetch-observer.test.cjs" "$root/mygo/e2e/registry/task-fixture.test.cjs" "$root/mygo/e2e/registry/task-proxy.test.cjs"
@@ -42,7 +56,7 @@ node --test "$root/mygo/e2e/registry/runner.test.cjs" "$root/mygo/e2e/registry/f
   # environment starting the Wails runtime WebSocket against an unrelated port.
   sed -i '1i// @vitest-environment node' src/redesign/registry/registry-screen.test.tsx
   bun run vitest run src/redesign/data/registry-runner.test.ts src/redesign/registry/registry-screen.test.tsx
-  CGO_ENABLED=0 go build -tags server -o "$root/wails-server" .
+  CGO_ENABLED=0 go build -tags server,modkeeper_test_network -o "$root/wails-server" .
 )
 
 CHROMIUM="$chrome" REGISTRY_ROOT="$root" REGISTRY_EVIDENCE="$results" \

@@ -397,6 +397,7 @@ async function startServer(binary, state) {
     XDG_CACHE_HOME: path.join(state, "cache"),
     XDG_RUNTIME_DIR: state,
     TMPDIR: state,
+    MODKEEPER_TEST_NETWORK_POLICY: "loopback",
     MODKEEPER_SERVER_HOST: "127.0.0.1",
     MODKEEPER_SERVER_PORT: String(port),
   };

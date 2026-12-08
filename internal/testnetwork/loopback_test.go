@@ -27,9 +27,47 @@ func TestGoTestBinaryDefaultsToLoopbackWithoutEnvironment(t *testing.T) {
 }
 
 func TestExplicitLocalOptInAllowsExternalTestRequests(t *testing.T) {
+	if mustEnforceLoopback() {
+		t.Skip("CI and tagged test artifacts cannot opt out of the loopback policy")
+	}
 	t.Setenv(PolicyEnv, PolicyAllowExternal)
 	if Enabled() {
 		t.Fatal("explicit allow-external test policy still enabled loopback restriction")
+	}
+}
+
+func TestCIAndTaggedBuildsCannotOptOut(t *testing.T) {
+	previous := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	t.Setenv("CI", "true")
+	t.Setenv(PolicyEnv, PolicyAllowExternal)
+	if !Enabled() {
+		t.Fatal("CI test binary allowed the inherited allow-external policy")
+	}
+	if err := ActivateForTest(); err != nil {
+		t.Fatal(err)
+	}
+	if got := os.Getenv(PolicyEnv); got != PolicyLoopback {
+		t.Fatalf("enforced test policy = %q, want loopback", got)
+	}
+}
+
+func TestTaggedBuildCannotOptOut(t *testing.T) {
+	if !forceEnabled {
+		t.Skip("test artifact build tag is not enabled")
+	}
+	previous := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	t.Setenv("CI", "")
+	t.Setenv(PolicyEnv, PolicyAllowExternal)
+	if !Enabled() {
+		t.Fatal("test artifact build tag allowed the inherited allow-external policy")
+	}
+	if err := ActivateForTest(); err != nil {
+		t.Fatal(err)
+	}
+	if got := os.Getenv(PolicyEnv); got != PolicyLoopback {
+		t.Fatalf("tagged test policy = %q, want loopback", got)
 	}
 }
 
@@ -72,6 +110,63 @@ func TestTestPolicyDefaultsInChildTestBinary(t *testing.T) {
 
 	command := exec.Command(os.Args[0], "-test.run=^TestTestPolicyDefaultsInChildTestBinary$")
 	command.Env = append(environmentWithoutPolicy(os.Environ()), "MODKEEPER_TESTNETWORK_CHILD=1")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("child test process failed: %v\n%s", err, output)
+	}
+}
+
+func TestCIStartupOverridesInheritedAllowExternal(t *testing.T) {
+	assertChildStartsWithLoopback(t, "MODKEEPER_TESTNETWORK_CI_CHILD", "true")
+}
+
+func TestTaggedStartupOverridesInheritedAllowExternal(t *testing.T) {
+	if !forceEnabled {
+		t.Skip("test artifact build tag is not enabled")
+	}
+	assertChildStartsWithLoopback(t, "MODKEEPER_TESTNETWORK_TAGGED_CHILD", "")
+}
+
+func TestLocalOptInIsAppliedBeforeTestBinaryStartup(t *testing.T) {
+	if mustEnforceLoopback() {
+		t.Skip("local external opt-in is unavailable in CI and tagged test builds")
+	}
+	const marker = "MODKEEPER_TESTNETWORK_LOCAL_OPT_IN_CHILD"
+	if os.Getenv(marker) == "1" {
+		if got := os.Getenv(PolicyEnv); !strings.EqualFold(got, PolicyAllowExternal) {
+			t.Fatalf("local child policy = %q, want allow-external", got)
+		}
+		if Enabled() {
+			t.Fatal("local child enabled loopback policy despite explicit opt-in")
+		}
+		if _, ok := http.DefaultTransport.(*loopbackTransport); ok {
+			t.Fatal("local opt-in child retained the loopback default transport")
+		}
+		return
+	}
+
+	t.Setenv("CI", "")
+	command := exec.Command(os.Args[0], "-test.run=^TestLocalOptInIsAppliedBeforeTestBinaryStartup$")
+	command.Env = append(environmentWithoutPolicy(os.Environ()), PolicyEnv+"="+PolicyAllowExternal, marker+"=1")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("local opt-in child process failed: %v\n%s", err, output)
+	}
+}
+
+func assertChildStartsWithLoopback(t *testing.T, marker, ciValue string) {
+	t.Helper()
+	if os.Getenv(marker) == "1" {
+		if got := os.Getenv(PolicyEnv); got != PolicyLoopback {
+			t.Fatalf("child startup policy = %q, want loopback", got)
+		}
+		if !Enabled() {
+			t.Fatal("child startup did not enforce the loopback policy")
+		}
+		return
+	}
+
+	t.Setenv("CI", ciValue)
+	command := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+	command.Env = append(environmentWithoutPolicy(os.Environ()), PolicyEnv+"="+PolicyAllowExternal, marker+"=1")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("child test process failed: %v\n%s", err, output)
 	}

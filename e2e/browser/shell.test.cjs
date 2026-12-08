@@ -37,6 +37,7 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
       TMPDIR: root,
       TMP: root,
       TEMP: root,
+      MODKEEPER_TEST_NETWORK_POLICY: "loopback",
       MODKEEPER_SERVER_HOST: "127.0.0.1",
       MODKEEPER_SERVER_PORT: String(port),
     },

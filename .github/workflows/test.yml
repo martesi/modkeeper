@@ -119,7 +119,10 @@ jobs:
         run: |
           nix develop .#default -c bash -c '
             set -euo pipefail
-            MODKEEPER_SERVER_PORT=18080 XDG_CONFIG_HOME="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" build/ci/modkeeper-server > /tmp/server.log 2>&1 &
+            # Constrain the smoke-test process without adding test tags to the production binary.
+            MODKEEPER_TEST_NETWORK_POLICY=loopback \
+              MODKEEPER_SERVER_PORT=18080 XDG_CONFIG_HOME="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" \
+              build/ci/modkeeper-server > /tmp/server.log 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
             ready=0
