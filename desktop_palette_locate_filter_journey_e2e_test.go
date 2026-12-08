@@ -215,7 +215,17 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 
 	workspaceBeforeLocate := desktopPaletteWorkspaceSnapshot(fixture.Workspace())
 	sessionWorkspaceBeforeLocate := desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace())
-	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend and root session before locate", workspaceBeforeLocate, sessionWorkspaceBeforeLocate)
+	if workspaceBeforeLocate == nil || sessionWorkspaceBeforeLocate == nil {
+		t.Fatal("backend and root session must both have a workspace before locate")
+	}
+	if workspaceBeforeLocate.RegistryScopeToken != "" || sessionWorkspaceBeforeLocate.RegistryScopeToken == "" {
+		t.Fatal("only the root session workspace should carry Registry admission metadata")
+	}
+	// Compare the same workspace content across layers. Keep both original
+	// snapshots for exact within-layer checks after each locate.
+	sessionContent := *sessionWorkspaceBeforeLocate
+	sessionContent.RegistryScopeToken = ""
+	assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend and root session before locate", workspaceBeforeLocate, &sessionContent)
 	filesBeforeLocate, snapshotErr := snapshotDesktopPaletteSandbox(root)
 	if snapshotErr != nil {
 		t.Fatalf("snapshot disposable sandbox before locate: %v", snapshotErr)
