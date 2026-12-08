@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MODKEEPER_TEST_NETWORK_POLICY: loopback
+
 jobs:
   windows-native-links:
     runs-on: windows-2025
@@ -85,6 +88,15 @@ jobs:
       - name: Server-tagged backend tests
         run: nix develop .#default -c env CGO_ENABLED=0 go test -tags server ./backend/...
 
+      - name: Tagged test-network policy tests
+        run: nix develop .#default -c go test -tags modkeeper_test_network -count=1 ./internal/testnetwork
+
+      - name: Browser E2E network guard tests
+        run: |
+          nix develop .#e2e -c bun install --cwd e2e/browser --frozen-lockfile --ignore-scripts
+          nix develop .#e2e -c bash scripts/with-ci-chromium-sandbox.sh \
+            bun run --cwd e2e/browser test:network-guard
+
       - name: Real Linux deployment policy save and reopen
         # ubuntu-24.04 is a real non-WSL Linux host. The test uses a disposable
         # game and real server process; host capability checks remain unchanged.
@@ -98,8 +110,9 @@ jobs:
             mkdir -p build/ci
             go build -trimpath -o build/ci/modkeeper .
             CGO_ENABLED=0 go build -trimpath -tags server -o build/ci/modkeeper-server .
-            CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/ci/modkeeper-server-e2e .
             GOOS=js GOARCH=wasm go build -trimpath -o build/ci/modkeeper.wasm ./cmd/modkeeper-web
+            task build:web:journey
+            CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/ci/modkeeper-server-e2e .
           '
 
       - name: Native-window shell journey (Linux/Xvfb)
@@ -119,7 +132,10 @@ jobs:
         run: |
           nix develop .#default -c bash -c '
             set -euo pipefail
-            MODKEEPER_SERVER_PORT=18080 XDG_CONFIG_HOME="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" build/ci/modkeeper-server > /tmp/server.log 2>&1 &
+            # Constrain the smoke-test process without adding test tags to the production binary.
+            MODKEEPER_TEST_NETWORK_POLICY=loopback \
+              MODKEEPER_SERVER_PORT=18080 XDG_CONFIG_HOME="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" \
+              build/ci/modkeeper-server > /tmp/server.log 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
             ready=0

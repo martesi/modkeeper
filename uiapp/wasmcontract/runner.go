@@ -11,6 +11,7 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,10 +21,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/martes/modkeeper/backend"
+	"github.com/martes/modkeeper/backend/forge"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/internal/testnetwork"
 	"github.com/martes/modkeeper/uiapp"
 )
 
@@ -227,10 +231,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "WASM contract proof failed:", err)
 		os.Exit(1)
 	}
-	fmt.Println("WASM contract proofs passed in Chromium: restart failure recovery, future_cursor, replay_expired, typed wrapped error, browser archive picker")
+	fmt.Println("WASM contract proofs passed in Chromium: loopback network policy, restart failure recovery, future_cursor, replay_expired, typed wrapped error, browser archive picker")
 }
 
 func run() error {
+	if !wasmContractHostNetworkPolicyTagged {
+		return fmt.Errorf("WASM contract host requires the modkeeper_test_network build tag")
+	}
 	root, err := filepath.Abs(filepath.Join("uiapp", "wasmcontract"))
 	if err != nil {
 		return err
@@ -240,8 +247,11 @@ func run() error {
 		return err
 	}
 	defer os.RemoveAll(temp)
+	if err := verifyBackendForgeNetworkPolicy(filepath.Join(temp, "host-network-policy.toml")); err != nil {
+		return fmt.Errorf("verify WASM contract host backend network policy: %w", err)
+	}
 	wasmPath := filepath.Join(temp, "contract.wasm")
-	build := exec.Command("go", "build", "-trimpath", "-o", wasmPath, "./uiapp/wasmcontract")
+	build := exec.Command("go", "build", "-tags", "modkeeper_test_network", "-trimpath", "-o", wasmPath, "./uiapp/wasmcontract")
 	build.Dir = filepath.Dir(filepath.Dir(root))
 	build.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 	if output, err := build.CombinedOutput(); err != nil {
@@ -263,6 +273,77 @@ func run() error {
 		if err := runCase(temp, mode, wasm, wasmExec); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func verifyBackendForgeNetworkPolicy(configPath string) error {
+	if !testnetwork.Enabled() {
+		return fmt.Errorf("test network policy is disabled; run the WASM contract host with modkeeper_test_network")
+	}
+	app := backend.NewAppAt(configPath)
+	if app.InitErr != nil {
+		return fmt.Errorf("create fixture backend: %w", app.InitErr)
+	}
+	if app.Forge == nil || app.Forge.Client == nil || app.Forge.Client.HTTP == nil {
+		return fmt.Errorf("fixture backend has no Forge HTTP client")
+	}
+	app.Forge.Endpoint = nil
+	app.Forge.BaseURL = forge.APIBase
+	app.Forge.ActiveVersion = func() (string, error) { return "4.0.11", nil }
+	probe := &hostForgeTransportProbe{}
+	app.Forge.Client.HTTP.Transport = probe.transport()
+	if _, err := app.Forge.Search("inert WASM host policy proof", 1, 1, 20); err == nil || !strings.Contains(err.Error(), "test network policy") {
+		return fmt.Errorf("default Forge endpoint error = %v, want loopback-only rejection", err)
+	}
+	if err := probe.assertUnused(); err != nil {
+		return err
+	}
+
+	var fixtureRequests atomic.Int32
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/mods" && r.URL.Path != "/addons" {
+			http.NotFound(w, r)
+			return
+		}
+		fixtureRequests.Add(1)
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer fixture.Close()
+	app.Forge.BaseURL = fixture.URL
+	if _, err := app.Forge.Search("inert local fixture proof", 1, 1, 20); err != nil {
+		return fmt.Errorf("loopback Forge fixture request failed: %w", err)
+	}
+	if got := fixtureRequests.Load(); got != 2 {
+		return fmt.Errorf("loopback Forge fixture received %d requests, want mods and addons", got)
+	}
+	return probe.assertUnused()
+}
+
+type hostForgeTransportProbe struct {
+	proxyCalls atomic.Int32
+	dialCalls  atomic.Int32
+}
+
+func (p *hostForgeTransportProbe) transport() *http.Transport {
+	return &http.Transport{
+		Proxy: func(*http.Request) (*url.URL, error) {
+			p.proxyCalls.Add(1)
+			return nil, nil
+		},
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			p.dialCalls.Add(1)
+			return nil, fmt.Errorf("inert WASM host Forge dial hook reached")
+		},
+	}
+}
+
+func (p *hostForgeTransportProbe) assertUnused() error {
+	if calls := p.proxyCalls.Load(); calls != 0 {
+		return fmt.Errorf("Forge proxy hook ran %d times, want zero", calls)
+	}
+	if calls := p.dialCalls.Load(); calls != 0 {
+		return fmt.Errorf("Forge dial hook ran %d times, want zero", calls)
 	}
 	return nil
 }
@@ -408,7 +489,37 @@ func runCase(temp, mode string, wasm, wasmExec []byte) (caseErr error) {
 	// pending until the contract posts its result so the dumped DOM always
 	// contains the final proof instead of the initial RUNNING placeholder.
 	resultPosted := make(chan string, 1)
-	page := `<!doctype html><meta charset="utf-8"><pre id="result">RUNNING</pre><script>window.finishContract=value=>{document.getElementById('result').textContent=value;fetch('/notify?result='+encodeURIComponent(value)).then(()=>location.replace('/done?result='+encodeURIComponent(value)))};window.reportJSError=message=>{if(document.getElementById('result').textContent==='RUNNING')window.finishContract(message)};window.onerror=(message,source,line,column,error)=>window.reportJSError('JS ERROR: '+message+' at '+source+':'+line+':'+column+' '+(error&&error.stack||''));window.onunhandledrejection=event=>window.reportJSError('JS REJECTION: '+(event.reason&&event.reason.stack||event.reason));</script>`
+	page := `<!doctype html>
+<meta charset="utf-8">
+<pre id="result">RUNNING</pre>
+<script>
+window.finishContract = value => {
+  document.getElementById('result').textContent = value;
+  fetch('/notify?result=' + encodeURIComponent(value)).then(() =>
+    location.replace('/done?result=' + encodeURIComponent(value))
+  );
+};
+window.reportJSError = message => {
+  if (document.getElementById('result').textContent === 'RUNNING')
+    window.finishContract(message);
+};
+window.onerror = (message, source, line, column, error) =>
+  window.reportJSError('JS ERROR: ' + message + ' at ' + source + ':' + line + ':' + column + ' ' + (error && error.stack || ''));
+window.onunhandledrejection = event =>
+  window.reportJSError('JS REJECTION: ' + (event.reason && event.reason.stack || event.reason));
+
+// Prevent a broken WASM guard from reaching the network during this proof.
+window.__modkeeperBlockedExternalFetches = 0;
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input, options) => {
+  const url = new URL(typeof input === 'string' ? input : input.url, window.location.href);
+  if (url.origin !== window.location.origin) {
+    window.__modkeeperBlockedExternalFetches++;
+    return Promise.reject(new TypeError('test harness blocked a non-loopback browser fetch'));
+  }
+  return nativeFetch(input, options);
+};
+</script>`
 	page += `<script src="/wasm_exec.js"></script><script>
 (async()=>{try{const go=new Go();const response=await fetch('/contract.wasm');const bytes=await response.arrayBuffer();const instance=await WebAssembly.instantiate(bytes,go.importObject);await go.run(instance.instance)}catch(e){window.finishContract('FAIL: '+e.stack)}})();
 </script><script src="/hold"></script>`
@@ -453,7 +564,21 @@ func runCase(temp, mode string, wasm, wasmExec []byte) (caseErr error) {
 	}
 	caseCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	command := exec.CommandContext(caseCtx, chromium, "--headless", "--disable-dev-shm-usage", "--disable-gpu", "--timeout=15000", "--dump-dom", url)
+	// Reject each non-loopback browser hop even if an image or a redirected
+	// request bypasses the in-page Fetch check.
+	browserDenyProxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Connection", "close")
+		http.Error(w, "test browser proxy does not forward requests", http.StatusForbidden)
+	}))
+	defer browserDenyProxy.Close()
+	profile, err := os.MkdirTemp(temp, "browser-")
+	if err != nil {
+		return err
+	}
+	command := exec.CommandContext(caseCtx, chromium, "--headless", "--disable-dev-shm-usage", "--disable-gpu",
+		"--disable-background-networking", "--disable-quic", "--user-data-dir="+profile,
+		"--proxy-server="+browserDenyProxy.URL, "--proxy-bypass-list=<-loopback>;127.0.0.0/8;[::1]",
+		"--timeout=15000", "--dump-dom", url)
 	command.WaitDelay = 2 * time.Second
 	output, err := command.CombinedOutput()
 	if err != nil {

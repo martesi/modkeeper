@@ -24,16 +24,37 @@ func TestNativeHeadlessManagePickerSelectsRealFixtureDirectory(t *testing.T) {
 	state := NewManageLibraryState()
 	state.Adding = true
 	state.BrowsePath = f.Env.Root
-	view := testkit.NewView(t, func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 900, 700)
-	view.RequireText(t, "Create a library")
-	view.ClickWhenVisible(t, "Browse game path")
-	view.ClickWhenVisible(t, "Open directory game")
-	view.ClickWhenVisible(t, "Select this directory")
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && state.GameRoot != f.Env.GameRoot {
-		view.AdvanceFrame()
-		time.Sleep(16 * time.Millisecond)
+	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 900, 700)
+	if !tester.HasText("Create a library") {
+		t.Fatalf("create dialog missing; rendered text: %q", tester.Texts())
 	}
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+	}
+	waitForDirectory := func(path string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			tester.Frame()
+			directory, hasDirectory := tester.AccessByRole(ui.RoleTextField, "Directory path")
+			confirm, hasConfirm := tester.AccessByRole(ui.RoleButton, "Select this directory")
+			if hasDirectory && directory.Value == path && directory.Bounds.W > 0 && hasConfirm && !confirm.Disabled {
+				return
+			}
+			if !time.Now().Before(deadline) {
+				t.Fatalf("picker not ready for %q: rendered path %q, confirm=%+v, UI=%q", path, directory.Value, confirm, tester.Texts())
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	click("Browse game path")
+	waitForDirectory(f.Env.Root)
+	click("Open directory game")
+	waitForDirectory(f.Env.GameRoot)
+	click("Select this directory")
 	if state.GameRoot != f.Env.GameRoot {
 		t.Fatalf("selected picker path = %q, want %q", state.GameRoot, f.Env.GameRoot)
 	}

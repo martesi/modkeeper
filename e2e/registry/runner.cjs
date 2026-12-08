@@ -5,6 +5,7 @@ const { mkdir, readFile, writeFile } = require("node:fs/promises");
 const net = require("node:net");
 const path = require("node:path");
 const readline = require("node:readline");
+const { startLoopbackBrowserProxy } = require("../browser/network-guard.cjs");
 const {
   configureWailsRegistryMock,
   prepareWailsRegistryFixture,
@@ -15,6 +16,7 @@ const root = process.env.REGISTRY_ROOT;
 const evidence = process.env.REGISTRY_EVIDENCE;
 const children = [];
 let browser;
+let network;
 let serverCount = 0;
 const modeFile = path.join(root, "mode");
 
@@ -42,9 +44,10 @@ async function main() {
     process.env.REGISTRY_PLAYWRIGHT ||
     path.join(root, "wails/node_modules/playwright");
   const { chromium } = require(playwrightPath);
+  network = await startLoopbackBrowserProxy();
   browser = await chromium.launchPersistentContext(
     path.join(root, "browser-profile"),
-    browserLaunchOptions(process.env.CHROMIUM),
+    browserLaunchOptions(process.env.CHROMIUM, network.args),
   );
   await browser.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -156,6 +159,7 @@ async function startServer(name, binary, existingHome) {
     XDG_CONFIG_HOME: path.join(home, "config"),
     XDG_DATA_HOME: path.join(home, "data"),
     XDG_CACHE_HOME: path.join(home, "cache"),
+    MODKEEPER_TEST_NETWORK_POLICY: "loopback",
     MODKEEPER_SERVER_HOST: "127.0.0.1",
     MODKEEPER_SERVER_PORT: String(port),
   };
@@ -1180,12 +1184,12 @@ function validateSandbox(processes, profile) {
   return renderers.length;
 }
 
-function browserLaunchOptions(executablePath) {
+function browserLaunchOptions(executablePath, networkArgs) {
   return {
     executablePath,
     chromiumSandbox: true,
     headless: true,
-    args: ["--disable-gpu", "--no-first-run"],
+    args: ["--disable-gpu", "--no-first-run", ...networkArgs],
     ignoreDefaultArgs: [
       "--enable-unsafe-swiftshader",
       "--unsafely-disable-devtools-self-xss-warnings",
@@ -1229,6 +1233,7 @@ function delay(ms) {
 
 async function cleanup() {
   if (browser) await browser.close();
+  if (network) await network.close();
   await Promise.all(children.map(stop));
 }
 

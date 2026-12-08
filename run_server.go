@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"io/fs"
 	"log"
 	"mime"
@@ -21,9 +20,6 @@ import (
 )
 
 func runPlatform(appBackend *backend.App) { runServer(appBackend) }
-
-//go:embed web
-var webAssets embed.FS
 
 type serverConfig struct {
 	Host string
@@ -102,7 +98,7 @@ func registerServerHandlers(api *http.ServeMux, uiBackend uiapp.Backend, bus *ui
 }
 
 func webFS() (fs.FS, error) {
-	return fs.Sub(webAssets, "web")
+	return fs.Sub(webAssets, webAssetsDir)
 }
 
 func sameOriginMutations(next http.Handler) http.Handler {

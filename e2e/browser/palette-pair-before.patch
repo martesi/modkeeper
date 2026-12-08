@@ -1,27 +1,25 @@
-diff --git a/uiapp/palette.go b/uiapp/palette.go
-index b12b0ca..a7a3819 100644
 --- a/uiapp/palette.go
 +++ b/uiapp/palette.go
-@@ -6,0 +7 @@ import (
+@@ -6,0 +7 @@
 +	"github.com/martes/modkeeper/uiapp/icons"
-@@ -11,2 +12,2 @@ type PaletteItem struct {
+@@ -11,2 +12,2 @@
 -	ID, Label, Hint string
 -	OnPick          func()
 +	ID, Label, Hint, Group string
 +	OnPick                 func()
-@@ -23,0 +25,3 @@ type Palette struct {
+@@ -23,0 +25,3 @@
 +	ensureVisible bool
 +	contextual    bool
 +	registry      bool
-@@ -33,0 +38,3 @@ func (p *Palette) Open() {
+@@ -33,0 +38,3 @@
 +	if paletteTraceEnabled {
 +		paletteTrace("open", map[string]any{"query": p.query})
 +	}
-@@ -42,0 +50,3 @@ func (p *Palette) OpenForSearch(query string) {
+@@ -42,0 +50,3 @@
 +	if paletteTraceEnabled {
 +		paletteTrace("open-search", map[string]any{"query": p.query})
 +	}
-@@ -45 +55,6 @@ func (p *Palette) OpenForSearch(query string) {
+@@ -45 +55,6 @@
 -func (p *Palette) Close()                { p.open = false }
 +func (p *Palette) Close() {
 +	if paletteTraceEnabled {
@@ -29,13 +27,13 @@ index b12b0ca..a7a3819 100644
 +	}
 +	p.open = false
 +}
-@@ -49,0 +65,5 @@ func (p *Palette) SetItems(items []PaletteItem) {
+@@ -49,0 +65,5 @@
 +	previous := p.filteredItems()
 +	selectedID := ""
 +	if p.selection >= 0 && p.selection < len(previous) {
 +		selectedID = previous[p.selection].ID
 +	}
-@@ -51 +71,17 @@ func (p *Palette) SetItems(items []PaletteItem) {
+@@ -51 +71,17 @@
 -	p.selection = 0
 +	filtered := p.filteredItems()
 +	if selectedID != "" {
@@ -54,26 +52,26 @@ index b12b0ca..a7a3819 100644
 +	if n := len(filtered); p.selection >= n {
 +		p.selection = max(0, n-1)
 +	}
-@@ -76,0 +113 @@ func (p *Palette) HandleKey(mods ui.Modifiers, key ui.Key) bool {
+@@ -76,0 +113 @@
 +			p.ensureVisible = true
-@@ -81,0 +119 @@ func (p *Palette) HandleKey(mods ui.Modifiers, key ui.Key) bool {
+@@ -81,0 +119 @@
 +			p.ensureVisible = true
-@@ -101,0 +140,3 @@ func (p *Palette) filteredItems() []PaletteItem {
+@@ -101,0 +140,3 @@
 +		if p.contextual && query == "" && (p.registry || item.Group != "Mods") {
 +			continue
 +		}
-@@ -112,0 +154,3 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -112,0 +154,3 @@
 +		if paletteTraceEnabled {
 +			paletteTrace("state", map[string]any{"open": false, "query": p.query})
 +		}
-@@ -116 +160 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -116 +160 @@
 -		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.45))
 +		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.30))
-@@ -121 +165,2 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -121 +165,2 @@
 -		panel.Width(560).MaxWidth(560).Padding(theme.SpaceUnit*4).Radius(theme.Radius).Background(panelSurface).Border(1, color(theme.Border)).Children(func() {
 +		width, height := c.Size()
 +		panel.Width(min(640, max(1, width-32))).MaxHeight(max(1, height-32)).Radius(theme.Radius).Background(panelSurface).Border(1, color(theme.Border)).Children(func() {
-@@ -127,5 +172,24 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -127,5 +172,31 @@
 -			input := ui.TextInputBase(c, &query).Label(label).Placeholder(placeholder).FillWidth()
 -			if p.selectOnOpen {
 -				input.SetTextSelection(0, len([]rune(p.query)))
@@ -96,16 +94,23 @@ index b12b0ca..a7a3819 100644
 +					input.SetTextSelection(0, len([]rune(p.query)))
 +					p.selectOnOpen = false
 +				}
-+				ui.Text(c, "Esc").FontSize(10).TextColor(color(theme.MutedForeground))
-+				close := ui.ButtonBase(c).Label("Close search").Size(32, 32).Center().Radius(4)
-+				close.Children(func() { ui.Text(c, "×").FontSize(18).TextColor(color(theme.MutedForeground)) })
++				ui.Text(c, "Esc").Shrink(0).FontSize(10).TextColor(color(theme.MutedForeground)).
++					Padding(2, 4).Radius(2).Border(1, color(theme.Border))
++				close := ui.ButtonBase(c).Label("Close search").Tooltip("Close (Esc)").
++					Size(32, 32).Shrink(0).Center().Radius(4)
++				closeColor := theme.MutedForeground
++				if close.Hovered() {
++					close.Background(color(theme.SurfaceHover))
++					closeColor = theme.Foreground
++				}
++				close.Children(func() { ui.Text(c, "×").FontSize(18).TextColor(color(closeColor)) })
 +				if close.Clicked() {
 +					p.Close()
 +				}
 +			})
-@@ -133,0 +198 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -133,0 +205 @@
 +				p.selection = 0
-@@ -138,0 +204,13 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -138,0 +211,13 @@
 +			if paletteTraceEnabled {
 +				bounds := panel.Bounds()
 +				paletteTrace("panel", map[string]any{"open": p.open, "query": p.query, "count": len(items), "x": float64(bounds.X), "y": float64(bounds.Y), "w": float64(bounds.W), "h": float64(bounds.H)})
@@ -119,10 +124,10 @@ index b12b0ca..a7a3819 100644
 +				}
 +				ui.Text(c, empty).Padding(16).TextColor(color(theme.MutedForeground))
 +			}
-@@ -140 +218 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -140 +225 @@
 -				ui.Text(c, "No results").TextColor(color(theme.MutedForeground))
 +				return
-@@ -142,6 +220,6 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -142,6 +227,6 @@
 -			for i, item := range items {
 -				row := ui.ButtonBase(c).Label(item.Label).FillWidth().Padding(theme.SpaceUnit * 2).Radius(theme.Radius)
 -				if row.Clicked() {
@@ -135,7 +140,7 @@ index b12b0ca..a7a3819 100644
 +					if item.Group != "" && !(p.contextual && item.Group == "Mods") && item.Group != group {
 +						group = item.Group
 +						ui.Text(c, group).FillWidth().Padding(8, 12).FontSize(theme.FontSmall).TextColor(color(theme.MutedForeground))
-@@ -149,8 +227,4 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -149,8 +234,4 @@
 -				}
 -				if i == p.selection {
 -					row.Background(color(theme.SurfaceHover))
@@ -148,7 +153,7 @@ index b12b0ca..a7a3819 100644
 +					if paletteTraceEnabled {
 +						bounds := row.Bounds()
 +						paletteTrace("row", map[string]any{"query": p.query, "count": len(items), "id": item.ID, "label": item.Label, "x": float64(bounds.X), "y": float64(bounds.Y), "w": float64(bounds.W), "h": float64(bounds.H)})
-@@ -158,2 +232,32 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -158,2 +239,32 @@
 -				})
 -			}
 +					if i == p.selection && p.ensureVisible {
@@ -183,15 +188,31 @@ index b12b0ca..a7a3819 100644
 +					})
 +				}
 +			})
-@@ -161,0 +266,3 @@ func (p *Palette) View(c *ui.Context, theme Theme) {
+@@ -161,0 +273,3 @@
 +	if paletteTraceEnabled {
 +		paletteTrace("state", map[string]any{"open": p.open, "query": p.query})
 +	}
-diff --git a/uiapp/root.go b/uiapp/root.go
-index 9562202..64f8cb4 100644
 --- a/uiapp/root.go
 +++ b/uiapp/root.go
-@@ -359,7 +359 @@ func (m *rootModel) view(c *ui.Context) {
+@@ -31,0 +32 @@
++	LibrarySearchQuery func() string
+@@ -343,181 +343,0 @@
+-func (m *rootModel) view(c *ui.Context) {
+-	m.mu.RLock()
+-	screens := m.screens
+-	dropError := m.dropError
+-	m.mu.RUnlock()
+-	if screens.SyncSessionState != nil {
+-		screens.SyncSessionState(m.state)
+-	}
+-	applyMyGoTheme(c, m.theme)
+-	if !c.FocusTakesText() {
+-		if c.Shortcut(ui.Cmd, ui.KeyF) {
+-			m.openPaletteForSearch()
+-		} else if c.Shortcut(ui.Cmd, ui.KeyK) {
+-			m.openPalette()
+-		}
+-	}
 -	if m.palette.IsOpen() {
 -		for _, key := range []ui.Key{ui.KeyEscape, ui.KeyUp, ui.KeyDown, ui.KeyEnter} {
 -			if c.KeyDown(key) {
@@ -199,60 +220,133 @@ index 9562202..64f8cb4 100644
 -			}
 -		}
 -	}
-+	registryRendered := false
-@@ -379,0 +374 @@ func (m *rootModel) view(c *ui.Context) {
-+				registryRendered = true
-@@ -407,3 +402,2 @@ func (m *rootModel) view(c *ui.Context) {
+-	content := func(c *ui.Context) {
+-		if dropError != "" {
+-			ui.Text(c, dropError).TextColor(color(m.theme.Danger))
+-		}
+-		if m.configWarning != "" {
+-			ui.Text(c, "Warning: "+m.configWarning).TextColor(color(m.theme.Warning))
+-		}
+-		switch m.destination {
+-		case MKLibrary:
+-			if screens.Library != nil {
+-				screens.Library(c, m.theme)
+-			}
+-		case MKRegistry:
+-			if screens.Registry != nil {
+-				screens.Registry(c, m.theme)
+-			}
+-		case MKSettings:
+-			if screens.Settings != nil {
+-				screens.Settings(c, m.theme)
+-			} else {
+-				MKEmptyState(c, m.theme, "Settings unavailable", "Settings could not be loaded.")
+-			}
+-		}
+-	}
+-	var taskAnchor ui.Element
+-	searchPlaceholder := "Search mods…"
+-	if m.destination == MKRegistry {
+-		searchPlaceholder = "Search Forge mods & addons…"
+-	} else if m.destination == MKSettings {
+-		searchPlaceholder = "Search unavailable here"
+-	}
+-	MKShellView(c, MKShellOptions{
+-		Theme: m.theme, Selected: m.destination,
+-		NavigationCollapsed: &m.navigationCollapsed,
+-		SearchPlaceholder:   searchPlaceholder,
+-		ContentTopAligned:   m.destination == MKSettings,
+-		ContentFullWidth:    m.destination == MKLibrary || m.destination == MKRegistry || m.destination == MKSettings,
+-		OnNavigate:          func(destination MKDestination) { m.destination = destination },
+-		OnOpenTaskCenter:    func() { m.showTasks = true },
+-		OnTaskCenterAnchor:  func(anchor ui.Element) { taskAnchor = anchor },
+-		SearchValue:         &m.searchQuery,
 -		OnSearch: func(query string) {
 -			m.searchQuery = query
 -			m.openPaletteForSearch()
-+		OnSearch: func(_ string) {
-+			m.openPalette()
-@@ -412,0 +407,3 @@ func (m *rootModel) view(c *ui.Context) {
-+	if !registryRendered {
-+		JourneyTraceClear("registry.detail-close")
-+	}
-@@ -418,0 +416,7 @@ func (m *rootModel) view(c *ui.Context) {
-+	JourneyTrace("root", map[string]any{
-+		"destination": string(m.destination),
-+		"manageOpen":  m.showManage,
-+		"tasksOpen":   m.showTasks,
-+	})
-+	m.palette.contextual = m.destination == MKLibrary || m.destination == MKRegistry
-+	m.palette.registry = m.destination == MKRegistry
-@@ -460,0 +465 @@ func (m *rootModel) taskPopover(c *ui.Context, anchor ui.Element, content func(*
-+			JourneyTraceElement("tasks.close", close)
-@@ -477 +482 @@ func (m *rootModel) openPalette() {
+-		},
+-		Content: content,
+-	})
+-	if m.showTasks {
+-		m.taskPopover(c, taskAnchor, screens.TaskCenter)
+-	}
+-	if m.showManage {
+-		m.manageDialog(c)
+-	}
+-	m.palette.SetItems(m.paletteItems())
+-	if m.destination == MKRegistry {
+-		m.palette.SetSearchContext("Registry query", "Search Forge mods & addons…")
+-	} else if m.destination == MKLibrary {
+-		m.palette.SetSearchContext("Library mods", "Search mods…")
+-	} else {
+-		m.palette.SetSearchContext("Search destinations", "Search mods and commands…")
+-	}
+-	m.palette.OnQueryChange = func(query string) {
+-		m.searchQuery = query
+-		if screens.SetSearchQuery != nil {
+-			screens.SetSearchQuery(query)
+-		}
+-	}
+-	m.palette.OnLocate = func(id string) {
+-		if screens.LocateMod != nil {
+-			screens.LocateMod(id)
+-		}
+-	}
+-	m.palette.View(c, m.theme)
+-	m.searchQuery = m.palette.Query()
+-}
+-
+-func (m *rootModel) taskPopover(c *ui.Context, anchor ui.Element, content func(*ui.Context)) {
+-	const panelWidth = 397
+-	theme := m.theme
+-	padding := theme.SpaceUnit * 3
+-	gap := theme.SpaceUnit * 2
+-	width, height := c.Size()
+-	anchorBounds := anchor.Bounds()
+-	availableWidth := width - (anchorBounds.X + anchorBounds.W) - gap
+-	ui.PopoverBase(c, anchor, &m.showTasks, func(panel ui.Element) {
+-		panel.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorBottomLeft).
+-			Margin(0, 0, 0, 4).Width(min(panelWidth, max(1, availableWidth+8))).
+-			MaxHeight(min(600, max(1, height-2*gap))).Padding(padding, padding, padding*2).
+-			Gap(padding).Radius(theme.Radius).Background(color(theme.Surface).Alpha(1)).
+-			Border(1, color(theme.Border)).Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, 0.12)).
+-			Label("task-center.popover")
+-		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+-			ui.Text(c, "Tasks").FontSize(theme.FontBody + 1).FontWeight(600).Label("task-center.title")
+-			close := ui.ButtonBase(c).Label("Close task center").Tooltip("Close task center").
+-				Size(24, 24).Center().Radius(theme.SpaceUnit)
+-			if close.Hovered() {
+-				close.Background(color(theme.SurfaceHover))
+-			}
+-			close.Children(func() { ui.Text(c, "×").FontSize(18).TextColor(color(theme.MutedForeground)) })
+-			if close.Clicked() {
+-				m.showTasks = false
+-			}
+-		})
+-		if content != nil {
+-			ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("task-center.scroll").
+-				Children(func() { content(c) })
+-		}
+-	})
+-}
+-
+-func (m *rootModel) openPalette() {
 -	m.palette.SetQuery("")
-+	m.palette.SetQuery(m.searchQuery)
-@@ -486,5 +491,14 @@ func (m *rootModel) paletteItems() []PaletteItem {
+-	m.palette.Open()
+-}
+-
+-func (m *rootModel) openPaletteForSearch() {
+-	m.palette.OpenForSearch(m.searchQuery)
+-}
+-
+-func (m *rootModel) paletteItems() []PaletteItem {
 -	items := []PaletteItem{
 -		{ID: "library", Label: "Library", OnPick: func() { m.destination = MKLibrary }},
 -		{ID: "registry", Label: "Registry", OnPick: func() { m.destination = MKRegistry }},
 -		{ID: "settings", Label: "Settings", OnPick: func() { m.destination = MKSettings }},
 -		{ID: "tasks", Label: "Task Center", OnPick: func() { m.showTasks = true }},
-+	var items []PaletteItem
-+	if workspace := m.state.Workspace(); workspace != nil && workspace.ActiveLibraryID != nil && m.destination == MKLibrary {
-+		for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
-+			modName := mod.Name
-+			items = append(items, PaletteItem{ID: "mod:" + mod.ID, Label: modName, Hint: "Locate", Group: "Mods", OnPick: func() {
-+				m.destination = MKLibrary
-+				if paletteTraceEnabled {
-+					paletteTrace("locate", map[string]any{"id": mod.ID, "available": m.screens.LocateMod != nil})
-+				}
-+				if m.screens.LocateMod != nil {
-+					m.screens.LocateMod(mod.ID)
-+				}
-+			}})
-+		}
-@@ -491,0 +506,6 @@ func (m *rootModel) paletteItems() []PaletteItem {
-+	items = append(items,
-+		PaletteItem{ID: "library", Label: "Library", Group: "Navigation", OnPick: func() { m.destination = MKLibrary }},
-+		PaletteItem{ID: "registry", Label: "Registry", Group: "Navigation", OnPick: func() { m.destination = MKRegistry }},
-+		PaletteItem{ID: "settings", Label: "Settings", Group: "Navigation", OnPick: func() { m.destination = MKSettings }},
-+		PaletteItem{ID: "tasks", Label: "Task Center", Group: "Navigation", OnPick: func() { m.showTasks = true }},
-+	)
-@@ -493,16 +512,0 @@ func (m *rootModel) paletteItems() []PaletteItem {
+-	}
+-	if workspace := m.state.Workspace(); workspace != nil && workspace.ActiveLibraryID != nil {
 -		if m.destination == MKLibrary {
 -			for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
 -				modName := mod.Name
@@ -269,16 +363,242 @@ index 9562202..64f8cb4 100644
 -				}})
 -			}
 -		}
-@@ -510,2 +514,2 @@ func (m *rootModel) paletteItems() []PaletteItem {
+-		items = append(items,
 -			PaletteItem{ID: "manage-library", Label: "Manage Library", OnPick: m.openManageLibrary},
 -			PaletteItem{ID: "sync", Label: "Sync", OnPick: m.sync},
-+			PaletteItem{ID: "manage-library", Label: "Manage Library", Group: "Actions", OnPick: m.openManageLibrary},
-+			PaletteItem{ID: "sync", Label: "Sync", Group: "Actions", OnPick: m.sync},
-@@ -515 +519 @@ func (m *rootModel) paletteItems() []PaletteItem {
+-		)
+-	}
+-	if m.screens.ImportArchives != nil {
 -		items = append(items, PaletteItem{ID: "import-archives", Label: "Import archives", OnPick: m.importArchives})
-+		items = append(items, PaletteItem{ID: "import-archives", Label: "Import archives", Group: "Actions", OnPick: m.importArchives})
-@@ -605 +609,3 @@ func (m *rootModel) manageDialog(c *ui.Context) {
+-	}
+-	return items
+-}
+-
+-func applyMyGoTheme(c *ui.Context, theme Theme) {
+-	c.SetTheme(MKMyGoTheme(theme))
+-}
+-
+@@ -605 +425,3 @@
 -			if ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(16).Top(14).Size(16, 16).Center().Children(func() { ui.Text(c, "×") }).Clicked() {
-+			close := ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(16).Top(14).Size(16, 16).Center().Children(func() { ui.Text(c, "×") })
++			close := ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(8).Top(6).Size(32, 32).Center().Children(func() { ui.Text(c, "×") })
 +			JourneyTraceElement("manage.close", close)
 +			if close.Clicked() {
+--- /dev/null
++++ b/uiapp/root_palette.go
+@@ -0,0 +1,63 @@
++package uiapp
++
++func (m *rootModel) openPalette() {
++	m.palette.SetQuery(m.searchQuery)
++	m.palette.Open()
++}
++
++func (m *rootModel) syncLibrarySearchQuery(screens RootScreens) {
++	if m.destination != MKLibrary || screens.LibrarySearchQuery == nil {
++		return
++	}
++	query := screens.LibrarySearchQuery()
++	if m.searchQuery != query {
++		m.searchQuery = query
++		if screens.SetSearchQuery != nil {
++			// The palette query also feeds Registry state. Reuse the existing
++			// screen contract, but only when the root value actually changed so
++			// render-time reconciliation cannot create an invalidation loop.
++			screens.SetSearchQuery(query)
++		}
++	}
++	if m.palette.Query() != query {
++		m.palette.SetQuery(query)
++	}
++}
++
++func (m *rootModel) openPaletteForSearch() {
++	m.palette.OpenForSearch(m.searchQuery)
++}
++
++func (m *rootModel) paletteItems() []PaletteItem {
++	var items []PaletteItem
++	if workspace := m.state.Workspace(); workspace != nil && workspace.ActiveLibraryID != nil && m.destination == MKLibrary {
++		for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
++			modName := mod.Name
++			items = append(items, PaletteItem{ID: "mod:" + mod.ID, Label: modName, Hint: "Locate", Group: "Mods", OnPick: func() {
++				m.destination = MKLibrary
++				if paletteTraceEnabled {
++					paletteTrace("locate", map[string]any{"id": mod.ID, "available": m.screens.LocateMod != nil})
++				}
++				if m.screens.LocateMod != nil {
++					m.screens.LocateMod(mod.ID)
++				}
++			}})
++		}
++	}
++	items = append(items,
++		PaletteItem{ID: "library", Label: "Library", Group: "Navigation", OnPick: func() { m.destination = MKLibrary }},
++		PaletteItem{ID: "registry", Label: "Registry", Group: "Navigation", OnPick: func() { m.destination = MKRegistry }},
++		PaletteItem{ID: "settings", Label: "Settings", Group: "Navigation", OnPick: func() { m.destination = MKSettings }},
++		PaletteItem{ID: "tasks", Label: "Task Center", Group: "Navigation", OnPick: func() { m.showTasks = true }},
++	)
++	if workspace := m.state.Workspace(); workspace != nil && workspace.ActiveLibraryID != nil {
++		items = append(items,
++			PaletteItem{ID: "manage-library", Label: "Manage Library", Group: "Actions", OnPick: m.openManageLibrary},
++			PaletteItem{ID: "sync", Label: "Sync", Group: "Actions", OnPick: m.sync},
++		)
++	}
++	if m.screens.ImportArchives != nil {
++		items = append(items, PaletteItem{ID: "import-archives", Label: "Import archives", Group: "Actions", OnPick: m.importArchives})
++	}
++	return items
++}
+--- a/cmd/modkeeper-web/main.go
++++ b/cmd/modkeeper-web/main.go
+@@ -75,0 +76 @@
++		LibrarySearchQuery: func() string { return libraryState.Search },
+--- /dev/null
++++ b/uiapp/root_view.go
+@@ -0,0 +1,146 @@
++package uiapp
++
++import "github.com/egoist/mygo/ui"
++
++func (m *rootModel) view(c *ui.Context) {
++	m.mu.RLock()
++	screens := m.screens
++	dropError := m.dropError
++	m.mu.RUnlock()
++	if screens.SyncSessionState != nil {
++		screens.SyncSessionState(m.state)
++	}
++	applyMyGoTheme(c, m.theme)
++	if !c.FocusTakesText() {
++		if c.Shortcut(ui.Cmd, ui.KeyF) {
++			m.openPaletteForSearch()
++		} else if c.Shortcut(ui.Cmd, ui.KeyK) {
++			m.openPalette()
++		}
++	}
++	registryRendered := false
++	content := func(c *ui.Context) {
++		if dropError != "" {
++			ui.Text(c, dropError).TextColor(color(m.theme.Danger))
++		}
++		if m.configWarning != "" {
++			ui.Text(c, "Warning: "+m.configWarning).TextColor(color(m.theme.Warning))
++		}
++		switch m.destination {
++		case MKLibrary:
++			if screens.Library != nil {
++				screens.Library(c, m.theme)
++			}
++		case MKRegistry:
++			if screens.Registry != nil {
++				registryRendered = true
++				screens.Registry(c, m.theme)
++			}
++		case MKSettings:
++			if screens.Settings != nil {
++				screens.Settings(c, m.theme)
++			} else {
++				MKEmptyState(c, m.theme, "Settings unavailable", "Settings could not be loaded.")
++			}
++		}
++	}
++	var taskAnchor ui.Element
++	searchPlaceholder := "Search mods…"
++	if m.destination == MKRegistry {
++		searchPlaceholder = "Search Forge mods & addons…"
++	} else if m.destination == MKSettings {
++		searchPlaceholder = "Search unavailable here"
++	}
++	MKShellView(c, MKShellOptions{
++		Theme: m.theme, Selected: m.destination,
++		NavigationCollapsed: &m.navigationCollapsed,
++		SearchPlaceholder:   searchPlaceholder,
++		ContentTopAligned:   m.destination == MKSettings,
++		ContentFullWidth:    m.destination == MKLibrary || m.destination == MKRegistry || m.destination == MKSettings,
++		OnNavigate:          func(destination MKDestination) { m.destination = destination },
++		OnOpenTaskCenter:    func() { m.showTasks = true },
++		OnTaskCenterAnchor:  func(anchor ui.Element) { taskAnchor = anchor },
++		SearchValue:         &m.searchQuery,
++		OnSearch: func(_ string) {
++			m.openPalette()
++		},
++		Content: content,
++	})
++	m.syncLibrarySearchQuery(screens)
++	if !registryRendered {
++		JourneyTraceClear("registry.detail-close")
++	}
++	if m.showTasks {
++		m.taskPopover(c, taskAnchor, screens.TaskCenter)
++	}
++	if m.showManage {
++		m.manageDialog(c)
++	}
++	JourneyTrace("root", map[string]any{
++		"destination": string(m.destination),
++		"manageOpen":  m.showManage,
++		"tasksOpen":   m.showTasks,
++	})
++	m.palette.contextual = m.destination == MKLibrary || m.destination == MKRegistry
++	m.palette.registry = m.destination == MKRegistry
++	m.palette.SetItems(m.paletteItems())
++	if m.destination == MKRegistry {
++		m.palette.SetSearchContext("Registry query", "Search Forge mods & addons…")
++	} else if m.destination == MKLibrary {
++		m.palette.SetSearchContext("Library mods", "Search mods…")
++	} else {
++		m.palette.SetSearchContext("Search destinations", "Search mods and commands…")
++	}
++	m.palette.OnQueryChange = func(query string) {
++		m.searchQuery = query
++		if screens.SetSearchQuery != nil {
++			screens.SetSearchQuery(query)
++		}
++	}
++	m.palette.OnLocate = func(id string) {
++		if screens.LocateMod != nil {
++			screens.LocateMod(id)
++		}
++	}
++	m.palette.View(c, m.theme)
++	m.searchQuery = m.palette.Query()
++}
++
++func (m *rootModel) taskPopover(c *ui.Context, anchor ui.Element, content func(*ui.Context)) {
++	const panelWidth = 397
++	theme := m.theme
++	padding := theme.SpaceUnit * 3
++	gap := theme.SpaceUnit * 2
++	width, height := c.Size()
++	anchorBounds := anchor.Bounds()
++	availableWidth := width - (anchorBounds.X + anchorBounds.W) - gap
++	ui.PopoverBase(c, anchor, &m.showTasks, func(panel ui.Element) {
++		panel.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorBottomLeft).
++			Margin(0, 0, 0, 4).Width(min(panelWidth, max(1, availableWidth+8))).
++			MaxHeight(min(600, max(1, height-2*gap))).Padding(padding, padding, padding*2).
++			Gap(padding).Radius(theme.Radius).Background(color(theme.Surface).Alpha(1)).
++			Border(1, color(theme.Border)).Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, 0.12)).
++			Label("task-center.popover")
++		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
++			ui.Text(c, "Tasks").FontSize(theme.FontBody + 1).FontWeight(600).Label("task-center.title")
++			close := ui.ButtonBase(c).Label("Close task center").Tooltip("Close task center").
++				Size(24, 24).Center().Radius(theme.SpaceUnit)
++			JourneyTraceElement("tasks.close", close)
++			if close.Hovered() {
++				close.Background(color(theme.SurfaceHover))
++			}
++			close.Children(func() { ui.Text(c, "×").FontSize(18).TextColor(color(theme.MutedForeground)) })
++			if close.Shortcut(0, ui.KeyEscape) || close.Clicked() {
++				m.showTasks = false
++			}
++		})
++		if content != nil {
++			ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("task-center.scroll").
++				Children(func() { content(c) })
++		}
++	})
++}
++
++func applyMyGoTheme(c *ui.Context, theme Theme) {
++	c.SetTheme(MKMyGoTheme(theme))
++}

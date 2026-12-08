@@ -14,10 +14,12 @@ tasks:
       - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 
   build:web:journey:
-    desc: Builds the MyGo browser app with read-only journey traces
+    desc: Builds guarded browser journey assets without replacing production web assets
     cmds:
-      - GOOS=js GOARCH=wasm go build -tags journey_trace -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
-      - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+      - mkdir -p build/e2e-web
+      - cp web/index.html build/e2e-web/index.html
+      - GOOS=js GOARCH=wasm go build -tags journey_trace,modkeeper_test_network -trimpath -o build/e2e-web/modkeeper.wasm ./cmd/modkeeper-web
+      - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" build/e2e-web/wasm_exec.js
 
   build:
     desc: Builds the desktop application
@@ -36,18 +38,17 @@ tasks:
       - CGO_ENABLED=0 go build -trimpath -tags server -o build/bin/modkeeper-server .
 
   build:server-e2e:
-    desc: Builds the headless server with E2E test hooks
+    desc: Builds loopback-guarded headless server and browser assets for E2E tests
     deps:
-      - build:web
+      - build:web:journey
     cmds:
       - mkdir -p build/bin
-      - CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/bin/modkeeper-server-e2e .
+      - CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/bin/modkeeper-server-e2e .
 
   build:native-e2e:
-    desc: Builds the desktop app and matching MyGo native automation CLI for E2E
+    desc: Builds the MyGo automation CLI; the native app is built from source by the E2E harness
     cmds:
       - mkdir -p build/bin
-      - go build -trimpath -tags e2e -o build/bin/modkeeper-native-e2e .
       - go build -trimpath -o build/bin/mygo-automation github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
 
   test:native-e2e:
@@ -55,7 +56,7 @@ tasks:
     deps:
       - build:native-e2e
     env:
-      MODKEEPER_NATIVE_E2E_BINARY: '{{.ROOT_DIR}}/build/bin/modkeeper-native-e2e'
+      MODKEEPER_NATIVE_E2E_SOURCE_BUILD: '1'
       MYGO_AUTOMATION_BINARY: '{{.ROOT_DIR}}/build/bin/mygo-automation'
     cmds:
       - |
@@ -137,7 +138,7 @@ tasks:
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium
     cmds:
-      - go run ./uiapp/wasmcontract
+      - go run -tags modkeeper_test_network ./uiapp/wasmcontract
 
   vet:
     cmds:

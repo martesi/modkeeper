@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
 const APIBase = "https://sp-mod.com/api/v0"
@@ -37,6 +39,21 @@ func NewClient() *Client {
 		}
 		return nil
 	}}, cache: map[string]CachedResponse{}}
+}
+
+// requestClient keeps Forge HTTP requests on loopback in tests without
+// mutating the reusable client or trusting its transport hooks.
+func (c *Client) requestClient() *http.Client {
+	if !testnetwork.Enabled() {
+		return c.HTTP
+	}
+	client := *c.HTTP
+	transport := client.Transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	client.Transport = testnetwork.LoopbackOnlyTransport(transport)
+	return &client
 }
 
 func (c *Client) CachedJSON(rawURL string) (json.RawMessage, bool, error) {
@@ -68,7 +85,7 @@ func (c *Client) Get(rawURL string) (json.RawMessage, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Modkeeper")
-	res, err := c.HTTP.Do(req)
+	res, err := c.requestClient().Do(req)
 	if err != nil {
 		return nil, fail("IOError", "Forge request failed: "+err.Error())
 	}
