@@ -212,14 +212,28 @@ func (b *desktopBackend) publishRegistryScopeChanged(workspace *models.LibraryWo
 func (b *desktopBackend) mutateRegistryScope(call func() (*models.LibraryWorkspace, error)) (*models.LibraryWorkspace, error) {
 	var workspace, changedWorkspace *models.LibraryWorkspace
 	var callErr, tokenErr error
-	b.registryScopeMu.Lock()
-	before := forgeSearchScopeForWorkspace(b.registryWorkspaceSnapshot())
+	// Workspace readers can wait on a running Sync. Preserve the transition's
+	// nonblocking busy response rather than queue behind a reader or the Sync.
+	if !b.registryScopeMu.TryLock() {
+		return nil, models.Fail(models.LibraryBusy)
+	}
+	var beforeWorkspace *models.LibraryWorkspace
+	if b.app != nil && b.app.Library != nil {
+		beforeWorkspace = b.app.Library.TryWorkspace()
+	}
 	workspace, callErr = call()
+	var coded *models.Error
+	if errors.As(callErr, &coded) && coded.Code == models.LibraryBusy {
+		b.registryScopeMu.Unlock()
+		return workspace, callErr
+	}
 	afterWorkspace := workspace
 	if afterWorkspace == nil {
 		afterWorkspace = b.registryWorkspaceSnapshot()
 	}
-	changed := forgeSearchScopeForWorkspace(afterWorkspace) != before
+	// If the transition raced the end of Sync, conservatively retire tokens
+	// because there is no coherent before-snapshot for comparison.
+	changed := afterWorkspace != nil && (beforeWorkspace == nil || forgeSearchScopeForWorkspace(afterWorkspace) != forgeSearchScopeForWorkspace(beforeWorkspace))
 	if changed {
 		b.registryScopeToken.invalidate()
 	}
