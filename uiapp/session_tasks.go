@@ -244,7 +244,10 @@ func (s *SessionState) progressAttemptLocked(progress models.TaskProgressEvent) 
 			candidate = id
 		}
 	}
-	if scopeCount == 1 && matches == 1 {
+	// With an execution ID, known different executions were excluded above.
+	// The remaining unbound attempt can receive terminal progress before its
+	// receipt returns. Tokenless events still require an unreused scope.
+	if matches == 1 && (scopeCount == 1 || progress.ExecutionID != "") {
 		return candidate, s.tasks[candidate]
 	}
 	if scopeCount == 0 && progress.ExecutionID != "" && progress.LibraryID != "" && progress.Operation != "" {
