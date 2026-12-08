@@ -98,7 +98,7 @@ jobs:
             mkdir -p build/ci
             go build -trimpath -o build/ci/modkeeper .
             CGO_ENABLED=0 go build -trimpath -tags server -o build/ci/modkeeper-server .
-            CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/ci/modkeeper-server-e2e .
+            CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/ci/modkeeper-server-e2e .
             GOOS=js GOARCH=wasm go build -trimpath -o build/ci/modkeeper.wasm ./cmd/modkeeper-web
           '
 

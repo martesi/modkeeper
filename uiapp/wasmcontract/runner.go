@@ -227,7 +227,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "WASM contract proof failed:", err)
 		os.Exit(1)
 	}
-	fmt.Println("WASM contract proofs passed in Chromium: restart failure recovery, future_cursor, replay_expired, typed wrapped error, browser archive picker")
+	fmt.Println("WASM contract proofs passed in Chromium: loopback network policy, restart failure recovery, future_cursor, replay_expired, typed wrapped error, browser archive picker")
 }
 
 func run() error {
@@ -241,7 +241,7 @@ func run() error {
 	}
 	defer os.RemoveAll(temp)
 	wasmPath := filepath.Join(temp, "contract.wasm")
-	build := exec.Command("go", "build", "-trimpath", "-o", wasmPath, "./uiapp/wasmcontract")
+	build := exec.Command("go", "build", "-tags", "modkeeper_test_network", "-trimpath", "-o", wasmPath, "./uiapp/wasmcontract")
 	build.Dir = filepath.Dir(filepath.Dir(root))
 	build.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 	if output, err := build.CombinedOutput(); err != nil {
@@ -408,7 +408,37 @@ func runCase(temp, mode string, wasm, wasmExec []byte) (caseErr error) {
 	// pending until the contract posts its result so the dumped DOM always
 	// contains the final proof instead of the initial RUNNING placeholder.
 	resultPosted := make(chan string, 1)
-	page := `<!doctype html><meta charset="utf-8"><pre id="result">RUNNING</pre><script>window.finishContract=value=>{document.getElementById('result').textContent=value;fetch('/notify?result='+encodeURIComponent(value)).then(()=>location.replace('/done?result='+encodeURIComponent(value)))};window.reportJSError=message=>{if(document.getElementById('result').textContent==='RUNNING')window.finishContract(message)};window.onerror=(message,source,line,column,error)=>window.reportJSError('JS ERROR: '+message+' at '+source+':'+line+':'+column+' '+(error&&error.stack||''));window.onunhandledrejection=event=>window.reportJSError('JS REJECTION: '+(event.reason&&event.reason.stack||event.reason));</script>`
+	page := `<!doctype html>
+<meta charset="utf-8">
+<pre id="result">RUNNING</pre>
+<script>
+window.finishContract = value => {
+  document.getElementById('result').textContent = value;
+  fetch('/notify?result=' + encodeURIComponent(value)).then(() =>
+    location.replace('/done?result=' + encodeURIComponent(value))
+  );
+};
+window.reportJSError = message => {
+  if (document.getElementById('result').textContent === 'RUNNING')
+    window.finishContract(message);
+};
+window.onerror = (message, source, line, column, error) =>
+  window.reportJSError('JS ERROR: ' + message + ' at ' + source + ':' + line + ':' + column + ' ' + (error && error.stack || ''));
+window.onunhandledrejection = event =>
+  window.reportJSError('JS REJECTION: ' + (event.reason && event.reason.stack || event.reason));
+
+// Prevent a broken WASM guard from reaching the network during this proof.
+window.__modkeeperBlockedExternalFetches = 0;
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input, options) => {
+  const url = new URL(typeof input === 'string' ? input : input.url, window.location.href);
+  if (url.origin !== window.location.origin) {
+    window.__modkeeperBlockedExternalFetches++;
+    return Promise.reject(new TypeError('test harness blocked a non-loopback browser fetch'));
+  }
+  return nativeFetch(input, options);
+};
+</script>`
 	page += `<script src="/wasm_exec.js"></script><script>
 (async()=>{try{const go=new Go();const response=await fetch('/contract.wasm');const bytes=await response.arrayBuffer();const instance=await WebAssembly.instantiate(bytes,go.importObject);await go.run(instance.instance)}catch(e){window.finishContract('FAIL: '+e.stack)}})();
 </script><script src="/hold"></script>`

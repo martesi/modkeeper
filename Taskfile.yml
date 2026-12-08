@@ -14,9 +14,9 @@ tasks:
       - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 
   build:web:journey:
-    desc: Builds the MyGo browser app with read-only journey traces
+    desc: Builds the browser journey app with traces and loopback-only network access
     cmds:
-      - GOOS=js GOARCH=wasm go build -tags journey_trace -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
+      - GOOS=js GOARCH=wasm go build -tags journey_trace,modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
       - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 
   build:
@@ -41,13 +41,13 @@ tasks:
       - build:web
     cmds:
       - mkdir -p build/bin
-      - CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/bin/modkeeper-server-e2e .
+      - CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/bin/modkeeper-server-e2e .
 
   build:native-e2e:
     desc: Builds the desktop app and matching MyGo native automation CLI for E2E
     cmds:
       - mkdir -p build/bin
-      - go build -trimpath -tags e2e -o build/bin/modkeeper-native-e2e .
+      - go build -trimpath -tags e2e,modkeeper_test_network -o build/bin/modkeeper-native-e2e .
       - go build -trimpath -o build/bin/mygo-automation github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
 
   test:native-e2e:

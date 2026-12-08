@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/netimage"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/internal/testnetwork"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
@@ -280,7 +281,11 @@ func (registryImageTransport) RoundTrip(req *http.Request) (*http.Response, erro
 		req = req.Clone(req.Context())
 		req.Header.Set("js.fetch:redirect", "error")
 	}
-	return http.DefaultTransport.RoundTrip(req)
+	transport := http.DefaultTransport
+	if testnetwork.Enabled() {
+		transport = testnetwork.LoopbackOnlyTransport(transport)
+	}
+	return transport.RoundTrip(req)
 }
 
 func registryAvatar(c *ui.Context, name string, kind models.ForgeKind, thumbnail *string, endpoint string, size float32) {

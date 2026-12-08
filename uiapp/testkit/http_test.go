@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -129,6 +130,9 @@ func TestStartBinaryReadinessLogsAndStop(t *testing.T) {
 		if value := process.Environment[key]; !within(process.TempRoot, value) {
 			t.Errorf("child %s=%q is outside temp root %q", key, value, process.TempRoot)
 		}
+	}
+	if got := process.Environment["MODKEEPER_TEST_NETWORK_POLICY"]; got != "loopback" {
+		t.Fatalf("child test network policy = %q, want loopback", got)
 	}
 	if got := os.Getenv("XDG_CONFIG_HOME"); got == process.ConfigHome {
 		t.Fatal("helper changed parent process environment")
@@ -376,11 +380,27 @@ func TestStartBinaryReapsEarlyExitAndBoundsStalledResponse(t *testing.T) {
 }
 
 func TestStartBinaryRejectsIsolationOverrides(t *testing.T) {
-	for _, entry := range []string{"HOME=/outside", "USERPROFILE=/outside", "XDG_CONFIG_HOME=/outside", "XDG_DATA_HOME=/outside", "XDG_CACHE_HOME=/outside", "TMPDIR=/outside", "TMP=/outside", "TEMP=/outside", "APPDATA=/outside", "LOCALAPPDATA=/outside", "MODKEEPER_SERVER_HOST=elsewhere", "MODKEEPER_SERVER_PORT=1"} {
+	for _, entry := range []string{"HOME=/outside", "USERPROFILE=/outside", "XDG_CONFIG_HOME=/outside", "XDG_DATA_HOME=/outside", "XDG_CACHE_HOME=/outside", "TMPDIR=/outside", "TMP=/outside", "TEMP=/outside", "APPDATA=/outside", "LOCALAPPDATA=/outside", "MODKEEPER_SERVER_HOST=elsewhere", "MODKEEPER_SERVER_PORT=1", "MODKEEPER_TEST_NETWORK_POLICY=allow-external"} {
 		if err := validateExtraEnv([]string{entry}); err == nil {
 			t.Errorf("accepted protected override %q", entry)
 		}
 	}
+}
+
+func TestIsolatedEnvironmentForcesLoopbackPolicy(t *testing.T) {
+	environment := isolatedEnvironment(
+		[]string{"MODKEEPER_TEST_NETWORK_POLICY=allow-external"},
+		map[string]string{}, "127.0.0.1", 8080, nil,
+	)
+	for _, entry := range environment {
+		if strings.HasPrefix(entry, "MODKEEPER_TEST_NETWORK_POLICY=") {
+			if entry != "MODKEEPER_TEST_NETWORK_POLICY=loopback" {
+				t.Fatalf("isolated child policy = %q, want loopback", entry)
+			}
+			return
+		}
+	}
+	t.Fatal("isolated child environment omitted the loopback network policy")
 }
 
 func TestStartBinaryDetectsPortContention(t *testing.T) {

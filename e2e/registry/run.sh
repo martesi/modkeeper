@@ -27,7 +27,7 @@ node --test "$root/mygo/e2e/registry/runner.test.cjs" "$root/mygo/e2e/registry/f
 (
   cd "$root/mygo"
   task build:web:journey
-  CGO_ENABLED=0 go build -tags server -o "$root/mygo/build/bin/modkeeper-server" .
+  CGO_ENABLED=0 go build -tags server,modkeeper_test_network -o "$root/mygo/build/bin/modkeeper-server" .
   go build -o "$root/fixture" ./e2e/registry/fixture
 )
 (

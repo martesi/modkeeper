@@ -227,7 +227,7 @@ func (s *Service) downloadArchive(v object, root string, progress Progress) (pat
 		return "", fail("IOError", "Forge download request failed: "+err.Error())
 	}
 	req.Header.Set("User-Agent", "Modkeeper")
-	res, err := s.Client.HTTP.Do(req)
+	res, err := s.Client.requestClient().Do(req)
 	if err != nil {
 		return "", fail("IOError", "Forge download request failed: "+err.Error())
 	}

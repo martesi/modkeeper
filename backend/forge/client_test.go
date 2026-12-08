@@ -1,12 +1,36 @@
 package forge
 
 import (
+	"context"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
+
+func TestForgeClientDefaultsToLoopbackPolicyWithoutEnvironment(t *testing.T) {
+	t.Setenv(testnetwork.PolicyEnv, "")
+	var dialCalls atomic.Int32
+	client := NewClient()
+	client.HTTP.Transport = &http.Transport{
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			dialCalls.Add(1)
+			return nil, errors.New("custom dial hook reached")
+		},
+	}
+	if _, err := client.Get("https://192.0.2.8/api/v0/mods"); err == nil || !strings.Contains(err.Error(), "test network policy") {
+		t.Fatalf("direct Forge request error = %v, want default loopback-only rejection", err)
+	}
+	if dialCalls.Load() != 0 {
+		t.Fatalf("external Forge request reached custom dial hook %d times", dialCalls.Load())
+	}
+}
 
 func TestRejectsUnsafeRedirectSchemesAndLimitsHops(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "file:///etc/passwd", 302) }))

@@ -25,6 +25,18 @@ mkdir "$scratch/current" "$scratch/baseline" "$scratch/wails"
 git -C "$repo" archive HEAD | tar -x -C "$scratch/current"
 git -C "$repo" archive HEAD | tar -x -C "$scratch/baseline"
 git -C "$repo" archive afe5897 | tar -x -C "$scratch/wails"
+mkdir -p "$scratch/wails/internal/testnetwork"
+cp "$scratch/current/internal/testnetwork/loopback.go" \
+  "$scratch/current/internal/testnetwork/force_default.go" \
+  "$scratch/current/internal/testnetwork/force_test_build.go" \
+  "$scratch/wails/internal/testnetwork/"
+cat > "$scratch/wails/testnetwork_guard_testpath.go" <<'GUARD'
+//go:build modkeeper_test_network
+
+package main
+
+import _ "github.com/martes/modkeeper/internal/testnetwork"
+GUARD
 # Restore the pre-fix palette sources; blob checks reject stale or shifted patches.
 git -C "$scratch/baseline" apply \
   --unidiff-zero --reverse \
@@ -46,13 +58,25 @@ fi
   printf 'baseline app and dependency tree '; git -C "$repo" rev-parse HEAD
   printf 'wails '; git -C "$repo" rev-parse afe5897
 } > "$output/revisions.txt"
-(cd "$scratch/current" && GOFLAGS="${GOFLAGS:+$GOFLAGS }-tags=palette_trace" task build:server)
-(cd "$scratch/baseline" && task build:server)
+(
+  cd "$scratch/current"
+  GOOS=js GOARCH=wasm go build -tags palette_trace,modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
+  install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+  mkdir -p build/bin
+  CGO_ENABLED=0 go build -trimpath -tags server,modkeeper_test_network -o build/bin/modkeeper-server .
+)
+(
+  cd "$scratch/baseline"
+  GOOS=js GOARCH=wasm go build -tags modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
+  install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+  mkdir -p build/bin
+  CGO_ENABLED=0 go build -trimpath -tags server,modkeeper_test_network -o build/bin/modkeeper-server .
+)
 (
   cd "$scratch/wails"
   bun install --frozen-lockfile --ignore-scripts
   bun run build:wails
-  CGO_ENABLED=0 go build -tags server -o "$scratch/wails-server" .
+  CGO_ENABLED=0 go build -tags server,modkeeper_test_network -o "$scratch/wails-server" .
 )
 (
   cd "$scratch/current/e2e/browser"

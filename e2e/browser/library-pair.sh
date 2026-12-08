@@ -33,6 +33,39 @@ if [ "$before_library_blob" != af173b1983fe9da7328d5256caa5b28527e5c5fe ]; then
   echo "Pre-fix Library source hash mismatch: $before_library_blob" >&2
   exit 1
 fi
+# The archived baseline predates the network guard. Inject the same test-only
+# guard into its Go and WASM entry points before compiling either fixture.
+mkdir -p "$scratch/before/internal/testnetwork"
+cp "$scratch/current/internal/testnetwork/loopback.go" \
+  "$scratch/current/internal/testnetwork/force_default.go" \
+  "$scratch/current/internal/testnetwork/force_test_build.go" \
+  "$scratch/before/internal/testnetwork/"
+cat > "$scratch/before/testnetwork_guard_testpath.go" <<'GUARD'
+//go:build modkeeper_test_network
+
+package main
+
+import _ "github.com/martes/modkeeper/internal/testnetwork"
+GUARD
+cat > "$scratch/before/cmd/modkeeper-web/testnetwork_guard_testpath.go" <<'GUARD'
+//go:build js && wasm && modkeeper_test_network
+
+package main
+
+import _ "github.com/martes/modkeeper/internal/testnetwork"
+GUARD
+mkdir -p "$scratch/wails/internal/testnetwork"
+cp "$scratch/current/internal/testnetwork/loopback.go" \
+  "$scratch/current/internal/testnetwork/force_default.go" \
+  "$scratch/current/internal/testnetwork/force_test_build.go" \
+  "$scratch/wails/internal/testnetwork/"
+cat > "$scratch/wails/testnetwork_guard_testpath.go" <<'GUARD'
+//go:build modkeeper_test_network
+
+package main
+
+import _ "github.com/martes/modkeeper/internal/testnetwork"
+GUARD
 {
   printf 'current committed archive '; git -C "$repo" rev-parse HEAD
   printf 'baseline '; git -C "$repo" rev-parse "$baseline"
@@ -40,13 +73,25 @@ fi
   printf 'Caller worktree edits are not built or executed by this comparison.\n'
   git -C "$repo" status --short --untracked-files=all
 } > "$output/revisions-and-worktree-status.txt"
-(cd "$scratch/current" && GOFLAGS="${GOFLAGS:+$GOFLAGS }-tags=library_pair" task build:server)
-(cd "$scratch/before" && task build:server)
+(
+  cd "$scratch/current"
+  GOOS=js GOARCH=wasm go build -tags library_pair,modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
+  install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+  mkdir -p build/bin
+  CGO_ENABLED=0 go build -trimpath -tags server,modkeeper_test_network -o build/bin/modkeeper-server .
+)
+(
+  cd "$scratch/before"
+  GOOS=js GOARCH=wasm go build -tags modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
+  install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+  mkdir -p build/bin
+  CGO_ENABLED=0 go build -trimpath -tags server,modkeeper_test_network -o build/bin/modkeeper-server .
+)
 (
   cd "$scratch/wails"
   bun install --frozen-lockfile --ignore-scripts
   bun run build:wails
-  CGO_ENABLED=0 go build -tags server -o "$scratch/wails-server" .
+  CGO_ENABLED=0 go build -tags server,modkeeper_test_network -o "$scratch/wails-server" .
 )
 (cd "$scratch/browser/e2e/browser" && bun install --frozen-lockfile --ignore-scripts)
 NODE_PATH="$scratch/browser/e2e/browser/node_modules" \

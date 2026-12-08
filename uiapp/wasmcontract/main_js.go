@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"strings"
 	"sync"
 	"syscall/js"
 	"time"
@@ -29,6 +31,10 @@ func main() {
 	mode := query.Call("get", "case").String()
 	expectedEpoch := query.Call("get", "epoch").String()
 	if mode == "picker" {
+		if err := verifyBrowserNetworkPolicy(); err != nil {
+			fail(err)
+			return
+		}
 		runPickerContract()
 		return
 	}
@@ -127,6 +133,34 @@ func main() {
 			return
 		}
 	}
+}
+
+func verifyBrowserNetworkPolicy() error {
+	origin := js.Global().Get("window").Get("location").Get("origin").String()
+	response, err := http.Get(origin + "/contract.wasm")
+	if err != nil {
+		return fmt.Errorf("local browser fixture request failed: %w", err)
+	}
+	if err := response.Body.Close(); err != nil {
+		return fmt.Errorf("close local browser fixture response: %w", err)
+	}
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("local browser fixture returned HTTP %d", response.StatusCode)
+	}
+
+	_, err = http.Get("https://192.0.2.8/test-network-policy-probe")
+	if err == nil || !strings.Contains(err.Error(), "test network policy") {
+		return fmt.Errorf("external browser request error = %v, want loopback-only rejection", err)
+	}
+	window := js.Global().Get("window")
+	blocked := window.Get("__modkeeperBlockedExternalFetches")
+	if blocked.Type() != js.TypeNumber {
+		return fmt.Errorf("test page did not expose its external-fetch counter")
+	}
+	if count := blocked.Int(); count != 0 {
+		return fmt.Errorf("external browser request reached fetch %d times", count)
+	}
+	return nil
 }
 
 // runPickerContract mounts the shared root view in Chromium and clicks the

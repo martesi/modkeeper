@@ -1,17 +1,23 @@
 package screens
 
 import (
+	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/netimage"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
 func TestRegistryThumbnailLoadingAndFallback(t *testing.T) {
@@ -95,6 +101,34 @@ func TestRegistryThumbnailRedirectCannotChangeOrigin(t *testing.T) {
 	case <-hit:
 		t.Fatal("cross-origin redirect reached the other server")
 	default:
+	}
+}
+
+func TestRegistryThumbnailBlocksExternalHostWithDefaultTestPolicy(t *testing.T) {
+	t.Setenv(testnetwork.PolicyEnv, "")
+	if !testnetwork.Enabled() {
+		t.Fatal("Go test binary did not enable the default loopback-only policy")
+	}
+
+	var dialCalls atomic.Int32
+	previous := http.DefaultTransport
+	http.DefaultTransport = &http.Transport{
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			dialCalls.Add(1)
+			return nil, errors.New("test dial reached")
+		},
+	}
+	defer func() { http.DefaultTransport = previous }()
+
+	response, err := registryImageClient().Get("https://192.0.2.8/mods/image.png")
+	if response != nil {
+		response.Body.Close()
+	}
+	if err == nil || !strings.Contains(err.Error(), "test network policy") {
+		t.Fatalf("external thumbnail error = %v, want loopback-only rejection", err)
+	}
+	if dialCalls.Load() != 0 {
+		t.Fatalf("external thumbnail reached the configured dialer %d times", dialCalls.Load())
 	}
 }
 
