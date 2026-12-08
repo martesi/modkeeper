@@ -124,13 +124,14 @@ const (
 )
 
 type WorkspaceEvent struct {
-	Type              string
-	TaskID, LibraryID string
-	Failures          any
-	Status            SyncStatus
-	Cause             SyncCause
-	Workspace         LibraryWorkspace
-	CacheStatus       *CacheStatus
+	Type                         string
+	TaskID, LibraryID            string
+	ExecutionID, ClientAttemptID string
+	Failures                     any
+	Status                       SyncStatus
+	Cause                        SyncCause
+	Workspace                    LibraryWorkspace
+	CacheStatus                  *CacheStatus
 }
 
 func (e WorkspaceEvent) MarshalJSON() ([]byte, error) {
@@ -139,12 +140,14 @@ func (e WorkspaceEvent) MarshalJSON() ([]byte, error) {
 			return nil, fmt.Errorf("cache completion requires cache status")
 		}
 		return json.Marshal(struct {
-			Type        string           `json:"type"`
-			TaskID      string           `json:"taskId"`
-			LibraryID   string           `json:"libraryId"`
-			CacheStatus *CacheStatus     `json:"cacheStatus"`
-			Workspace   LibraryWorkspace `json:"workspace"`
-		}{e.Type, e.TaskID, e.LibraryID, e.CacheStatus, e.Workspace})
+			Type            string           `json:"type"`
+			TaskID          string           `json:"taskId"`
+			LibraryID       string           `json:"libraryId"`
+			ExecutionID     string           `json:"executionId,omitempty"`
+			ClientAttemptID string           `json:"clientAttemptId,omitempty"`
+			CacheStatus     *CacheStatus     `json:"cacheStatus"`
+			Workspace       LibraryWorkspace `json:"workspace"`
+		}{e.Type, e.TaskID, e.LibraryID, e.ExecutionID, e.ClientAttemptID, e.CacheStatus, e.Workspace})
 	}
 	if e.Type != WorkspaceEventModInstallCompleted && e.Type != WorkspaceEventSyncCompleted {
 		return nil, fmt.Errorf("unknown workspace event %q", e.Type)
@@ -155,38 +158,44 @@ func (e WorkspaceEvent) MarshalJSON() ([]byte, error) {
 	}
 	if e.Type == WorkspaceEventSyncCompleted {
 		return json.Marshal(struct {
-			Type      string           `json:"type"`
-			TaskID    string           `json:"taskId"`
-			LibraryID string           `json:"libraryId"`
-			Failures  any              `json:"failures"`
-			Status    SyncStatus       `json:"status"`
-			Cause     SyncCause        `json:"cause,omitempty"`
-			Workspace LibraryWorkspace `json:"workspace"`
-		}{e.Type, e.TaskID, e.LibraryID, failures, e.Status, e.Cause, e.Workspace})
+			Type            string           `json:"type"`
+			TaskID          string           `json:"taskId"`
+			LibraryID       string           `json:"libraryId"`
+			ExecutionID     string           `json:"executionId,omitempty"`
+			ClientAttemptID string           `json:"clientAttemptId,omitempty"`
+			Failures        any              `json:"failures"`
+			Status          SyncStatus       `json:"status"`
+			Cause           SyncCause        `json:"cause,omitempty"`
+			Workspace       LibraryWorkspace `json:"workspace"`
+		}{e.Type, e.TaskID, e.LibraryID, e.ExecutionID, e.ClientAttemptID, failures, e.Status, e.Cause, e.Workspace})
 	}
 	return json.Marshal(struct {
-		Type      string           `json:"type"`
-		TaskID    string           `json:"taskId"`
-		LibraryID string           `json:"libraryId"`
-		Failures  any              `json:"failures"`
-		Workspace LibraryWorkspace `json:"workspace"`
-	}{e.Type, e.TaskID, e.LibraryID, failures, e.Workspace})
+		Type            string           `json:"type"`
+		TaskID          string           `json:"taskId"`
+		LibraryID       string           `json:"libraryId"`
+		ExecutionID     string           `json:"executionId,omitempty"`
+		ClientAttemptID string           `json:"clientAttemptId,omitempty"`
+		Failures        any              `json:"failures"`
+		Workspace       LibraryWorkspace `json:"workspace"`
+	}{e.Type, e.TaskID, e.LibraryID, e.ExecutionID, e.ClientAttemptID, failures, e.Workspace})
 }
 func (e *WorkspaceEvent) UnmarshalJSON(data []byte) error {
 	var v struct {
-		Type        string           `json:"type"`
-		TaskID      string           `json:"taskId"`
-		LibraryID   string           `json:"libraryId"`
-		Failures    json.RawMessage  `json:"failures"`
-		Status      SyncStatus       `json:"status"`
-		Cause       SyncCause        `json:"cause"`
-		CacheStatus *CacheStatus     `json:"cacheStatus"`
-		Workspace   LibraryWorkspace `json:"workspace"`
+		Type            string           `json:"type"`
+		TaskID          string           `json:"taskId"`
+		LibraryID       string           `json:"libraryId"`
+		ExecutionID     string           `json:"executionId,omitempty"`
+		ClientAttemptID string           `json:"clientAttemptId,omitempty"`
+		Failures        json.RawMessage  `json:"failures"`
+		Status          SyncStatus       `json:"status"`
+		Cause           SyncCause        `json:"cause"`
+		CacheStatus     *CacheStatus     `json:"cacheStatus"`
+		Workspace       LibraryWorkspace `json:"workspace"`
 	}
 	if err := json.Unmarshal(data, &v); err != nil {
 		return err
 	}
-	result := WorkspaceEvent{Type: v.Type, TaskID: v.TaskID, LibraryID: v.LibraryID, CacheStatus: v.CacheStatus, Workspace: v.Workspace, Status: v.Status, Cause: v.Cause}
+	result := WorkspaceEvent{Type: v.Type, TaskID: v.TaskID, LibraryID: v.LibraryID, ExecutionID: v.ExecutionID, ClientAttemptID: v.ClientAttemptID, CacheStatus: v.CacheStatus, Workspace: v.Workspace, Status: v.Status, Cause: v.Cause}
 	switch v.Type {
 	case WorkspaceEventCacheRebuildCompleted:
 		if v.CacheStatus == nil {

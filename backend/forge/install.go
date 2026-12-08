@@ -46,7 +46,7 @@ type InstallHooks struct {
 	Match         func(ForgeMatchInstalledModInput, InstallMetadata, *AddonConstraint) (*models.LibraryWorkspace, error)
 	AssertLibrary func(string) error
 	SendProgress  func(models.TaskProgressEvent) error
-	Complete      func(ForgeDownloadVersionInput, error)
+	Complete      func(ForgeDownloadVersionInput, models.OperationAccepted, error)
 	Release       func(string)
 }
 
@@ -111,7 +111,7 @@ func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.Raw
 			outcome = task_progress.Failure
 		}
 		progress.Completed(outcome)
-		s.Hooks.Complete(input, err)
+		s.Hooks.Complete(input, receipt, err)
 		s.Hooks.Release(input.TaskID)
 	}()
 	accepted, err := json.Marshal(receipt)

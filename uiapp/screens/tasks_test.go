@@ -146,7 +146,7 @@ func TestTaskCenterUsesAcceptedTaskCancellationCapability(t *testing.T) {
 		cancellable       bool
 		wantCancel        bool
 	}{
-		{name: "forge install", operation: models.TaskOperationInstall, progressOperation: models.TaskOperationForgeInstall, stage: models.TaskStageForgeDownload, label: "install · forge_download"},
+		{name: "forge install", operation: models.TaskOperationForgeInstall, progressOperation: models.TaskOperationForgeInstall, stage: models.TaskStageForgeDownload, label: "forge_install · forge_download"},
 		{name: "sync", operation: models.TaskOperationSync, progressOperation: models.TaskOperationSync, stage: models.TaskStageSyncDeploy, label: "sync · sync_deploy", cancellable: true, wantCancel: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

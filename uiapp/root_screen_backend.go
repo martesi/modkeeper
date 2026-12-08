@@ -219,7 +219,7 @@ func (b *rootScreenBackend) InstallModArchives(input models.InstallModArchivesIn
 	})
 }
 func (b *rootScreenBackend) ForgeDownloadVersion(input models.ForgeDownloadVersionInput) (*models.OperationAccepted, error) {
-	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationInstall, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
+	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationForgeInstall, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
 		input.ClientAttemptID = id
 		return b.Backend.ForgeDownloadVersion(input)
 	})

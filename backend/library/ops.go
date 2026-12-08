@@ -223,7 +223,7 @@ func (s *Service) RebuildLibraryCache(in models.RebuildLibraryCacheInput, progre
 		rebuilt := time.Now().UTC().Format(time.RFC3339)
 		status := &models.CacheStatus{State: models.CacheStateReady, LastRebuiltAt: &rebuilt}
 		if s.sendWorkspace != nil {
-			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventCacheRebuildCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, CacheStatus: status})
+			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventCacheRebuildCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, ExecutionID: receipt.ExecutionID, ClientAttemptID: receipt.ClientAttemptID, CacheStatus: status})
 		}
 		return nil
 	}), nil
@@ -257,7 +257,7 @@ func (s *Service) SyncMods(in models.SyncModsInput, progress func(models.TaskPro
 		failures := []models.ModFailure{}
 		status, cause := models.SyncFailure, models.SyncCauseDiscovery
 		defer func() {
-			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventSyncCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, Failures: failures, Status: status, Cause: cause})
+			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventSyncCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, ExecutionID: receipt.ExecutionID, ClientAttemptID: receipt.ClientAttemptID, Failures: failures, Status: status, Cause: cause})
 		}()
 		if err := ctx.Err(); err != nil {
 			status, cause = models.SyncCancelled, ""

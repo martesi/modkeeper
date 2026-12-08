@@ -135,7 +135,11 @@ func cloneRecordedEvent(event RecordedEvent) (RecordedEvent, error) {
 		if err := json.Unmarshal(data, &copy); err != nil {
 			return RecordedEvent{}, fmt.Errorf("clone recorded workspace: %w", err)
 		}
-		cloned.Workspace = models.WorkspaceEvent{Type: copy.Type, TaskID: copy.TaskID, LibraryID: copy.LibraryID, Failures: copy.Failures, Status: copy.Status, Cause: copy.Cause, Workspace: copy.Workspace, CacheStatus: copy.CacheStatus}
+		cloned.Workspace = models.WorkspaceEvent{
+			Type: copy.Type, TaskID: copy.TaskID, LibraryID: copy.LibraryID,
+			ExecutionID: event.Workspace.ExecutionID, ClientAttemptID: event.Workspace.ClientAttemptID,
+			Failures: copy.Failures, Status: copy.Status, Cause: copy.Cause, Workspace: copy.Workspace, CacheStatus: copy.CacheStatus,
+		}
 	}
 	return cloned, nil
 }

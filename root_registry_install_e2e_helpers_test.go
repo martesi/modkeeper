@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/screens"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -123,14 +124,14 @@ func assertArchiveDropProgress(t *testing.T, events []testkit.RecordedEvent, tas
 	}
 }
 
-func waitForTaskHistoryRows(t *testing.T, tester *ui.Tester, title string, taskIDs ...string) bool {
+func waitForTaskHistoryRows(t *testing.T, tester *ui.Tester, titles map[string]string, taskIDs ...string) bool {
 	t.Helper()
 	viewport := ui.Rect{W: 1200, H: 800}
 	deadline := time.Now().Add(5 * time.Second)
 	var lastErr error
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		lastErr = validateTaskHistoryAccess(tester.AccessAll(), taskIDs, title, "Completed", nil, viewport)
+		lastErr = validateTaskHistoryAccess(tester.AccessAll(), taskIDs, titles, "Completed", nil, viewport)
 		if lastErr == nil {
 			return true
 		}
@@ -140,16 +141,16 @@ func waitForTaskHistoryRows(t *testing.T, tester *ui.Tester, title string, taskI
 	return false
 }
 
-func assertTaskHistoryRows(t *testing.T, tester *ui.Tester, taskIDs []string, title, status string, viewport ui.Rect) {
+func assertTaskHistoryRows(t *testing.T, tester *ui.Tester, taskIDs []string, titles map[string]string, status string, viewport ui.Rect) {
 	t.Helper()
-	if err := validateTaskHistoryAccess(tester.AccessAll(), taskIDs, title, status, nil, viewport); err != nil {
+	if err := validateTaskHistoryAccess(tester.AccessAll(), taskIDs, titles, status, nil, viewport); err != nil {
 		t.Fatalf("completed task rows are not associated by visible accessibility bounds: %v; nodes=%+v", err, tester.AccessAll())
 	}
 }
 
-func assertTaskHistoryLogs(t *testing.T, tester *ui.Tester, taskIDs, openIDs []string, title, status string, viewport ui.Rect) {
+func assertTaskHistoryLogs(t *testing.T, tester *ui.Tester, taskIDs, openIDs []string, titles map[string]string, status string, viewport ui.Rect) {
 	t.Helper()
-	if err := validateTaskHistoryAccess(tester.AccessAll(), taskIDs, title, status, openIDs, viewport); err != nil {
+	if err := validateTaskHistoryAccess(tester.AccessAll(), taskIDs, titles, status, openIDs, viewport); err != nil {
 		t.Fatalf("task history log disclosure state is not associated with the matching task controls: %v; nodes=%+v", err, tester.AccessAll())
 	}
 }
@@ -171,7 +172,7 @@ func toggleTaskHistoryLog(t *testing.T, tester *ui.Tester, taskID string, viewpo
 	tester.Frame()
 }
 
-func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, title, status string, openIDs []string, viewport ui.Rect) error {
+func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, titles map[string]string, status string, openIDs []string, viewport ui.Rect) error {
 	if !taskHistoryValidRect(viewport) || len(taskIDs) == 0 {
 		return fmt.Errorf("invalid viewport or empty task identity set: viewport=%+v taskIDs=%v", viewport, taskIDs)
 	}
@@ -208,9 +209,16 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, title, s
 		open[taskID] = true
 	}
 
-	titles := taskHistoryNamedNodes(nodes, ui.RoleText, title)
+	var titleNodes []ui.AccessInfo
+	seenTitles := make(map[string]bool, len(titles))
+	for _, title := range titles {
+		if !seenTitles[title] {
+			titleNodes = append(titleNodes, taskHistoryNamedNodes(nodes, ui.RoleText, title)...)
+			seenTitles[title] = true
+		}
+	}
 	statuses := taskHistoryNamedNodes(nodes, ui.RoleText, status)
-	titlesByTask, err := taskHistoryGroupNodes("title", titles, controls, len(taskIDs), viewport, contentViewport)
+	titlesByTask, err := taskHistoryGroupNodes("title", titleNodes, controls, len(taskIDs), viewport, contentViewport)
 	if err != nil {
 		return err
 	}
@@ -229,6 +237,9 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, title, s
 	}
 	for taskID, control := range controls {
 		titleNode := titlesByTask[taskID]
+		if titleNode.Name != titles[taskID] {
+			return fmt.Errorf("task %q shows title %q, want %q", taskID, titleNode.Name, titles[taskID])
+		}
 		statusNode := statusesByTask[taskID]
 		if taskHistoryCenterY(titleNode) >= taskHistoryCenterY(statusNode) || taskHistoryCenterY(statusNode) >= taskHistoryCenterY(control) {
 			return fmt.Errorf("task %q title, status, and log control do not appear in row order by their visible bounds: title=%+v status=%+v control=%+v", taskID, titleNode, statusNode, control)
@@ -342,55 +353,67 @@ func taskHistoryValidRect(rect ui.Rect) bool {
 func TestTaskHistoryAccessibilityAssociationPredicates(t *testing.T) {
 	viewport := ui.Rect{W: 1200, H: 800}
 	ids := []string{"forge-task", "drop-task"}
-	const title = "Upload · Library: Fixture"
+	titles := map[string]string{ids[0]: "Download · Library: Fixture", ids[1]: "Upload · Library: Fixture"}
 	base := []ui.AccessInfo{
 		{Role: ui.RoleScroll, Name: "task-center.scroll", Bounds: ui.Rect{X: 40, Y: 80, W: 1120, H: 640}},
 		{Role: ui.RoleButton, Name: "Toggle task log forge-task", Bounds: ui.Rect{X: 80, Y: 210, W: 120, H: 18}},
 		{Role: ui.RoleButton, Name: "Toggle task log drop-task", Bounds: ui.Rect{X: 80, Y: 360, W: 120, H: 18}},
-		{Role: ui.RoleText, Name: title, Bounds: ui.Rect{X: 80, Y: 150, W: 300, H: 20}},
+		{Role: ui.RoleText, Name: titles[ids[0]], Bounds: ui.Rect{X: 80, Y: 150, W: 300, H: 20}},
 		{Role: ui.RoleText, Name: "Completed", Bounds: ui.Rect{X: 80, Y: 180, W: 100, H: 18}},
-		{Role: ui.RoleText, Name: title, Bounds: ui.Rect{X: 80, Y: 300, W: 300, H: 20}},
+		{Role: ui.RoleText, Name: titles[ids[1]], Bounds: ui.Rect{X: 80, Y: 300, W: 300, H: 20}},
 		{Role: ui.RoleText, Name: "Completed", Bounds: ui.Rect{X: 80, Y: 330, W: 100, H: 18}},
 	}
-	if err := validateTaskHistoryAccess(base, ids, title, "Completed", nil, viewport); err != nil {
+	if err := validateTaskHistoryAccess(base, ids, titles, "Completed", nil, viewport); err != nil {
 		t.Fatalf("two closed, visible task rows should pass: %v", err)
 	}
 
 	oneOpen := append(append([]ui.AccessInfo(nil), base...), ui.AccessInfo{
 		Role: ui.RoleGroup, Name: "Operation completed", Bounds: ui.Rect{X: 80, Y: 234, W: 160, H: 20},
 	})
-	if err := validateTaskHistoryAccess(oneOpen, ids, title, "Completed", []string{ids[0]}, viewport); err != nil {
+	if err := validateTaskHistoryAccess(oneOpen, ids, titles, "Completed", []string{ids[0]}, viewport); err != nil {
 		t.Fatalf("one visible log should belong to only its open task row: %v", err)
 	}
 	twoOpen := append(append([]ui.AccessInfo(nil), oneOpen...), ui.AccessInfo{
 		Role: ui.RoleGroup, Name: "Operation completed", Bounds: ui.Rect{X: 80, Y: 384, W: 160, H: 20},
 	})
-	if err := validateTaskHistoryAccess(twoOpen, ids, title, "Completed", ids, viewport); err != nil {
+	if err := validateTaskHistoryAccess(twoOpen, ids, titles, "Completed", ids, viewport); err != nil {
 		t.Fatalf("both visible logs should map to their own rows: %v", err)
 	}
 
 	misassociated := append([]ui.AccessInfo(nil), base...)
 	misassociated[4].Bounds.Y = 335 // Move the Forge status into the drop row.
-	if err := validateTaskHistoryAccess(misassociated, ids, title, "Completed", nil, viewport); err == nil {
+	if err := validateTaskHistoryAccess(misassociated, ids, titles, "Completed", nil, viewport); err == nil {
 		t.Fatal("two status nodes assigned to one task row should be rejected")
 	}
 	clipped := append([]ui.AccessInfo(nil), base...)
 	clipped[1].Bounds.X = 1150 // Cross the scroll's right edge without changing Y.
 	clipped[1].Bounds.W = 20
-	if err := validateTaskHistoryAccess(clipped, ids, title, "Completed", nil, viewport); err == nil {
+	if err := validateTaskHistoryAccess(clipped, ids, titles, "Completed", nil, viewport); err == nil {
 		t.Fatal("a horizontally clipped task log control should be rejected")
 	}
 	offscreen := append([]ui.AccessInfo(nil), base...)
 	offscreen[3].Offscreen = true
-	if err := validateTaskHistoryAccess(offscreen, ids, title, "Completed", nil, viewport); err == nil {
+	if err := validateTaskHistoryAccess(offscreen, ids, titles, "Completed", nil, viewport); err == nil {
 		t.Fatal("an offscreen task title should be rejected")
 	}
 	duplicateNode := append(append([]ui.AccessInfo(nil), base...), base[1])
-	if err := validateTaskHistoryAccess(duplicateNode, ids, title, "Completed", nil, viewport); err == nil {
+	if err := validateTaskHistoryAccess(duplicateNode, ids, titles, "Completed", nil, viewport); err == nil {
 		t.Fatal("a duplicate task log accessibility node should be rejected")
 	}
 	duplicateID := []string{ids[0], ids[0]}
-	if err := validateTaskHistoryAccess(base, duplicateID, title, "Completed", nil, viewport); err == nil {
+	if err := validateTaskHistoryAccess(base, duplicateID, titles, "Completed", nil, viewport); err == nil {
 		t.Fatal("a duplicate task ID should be rejected")
 	}
+}
+
+func assertWorkspaceMatchesTaskReceipt(t *testing.T, event models.WorkspaceEvent, state *uiapp.SessionState) {
+	t.Helper()
+	for _, attempt := range state.TaskAttempts() {
+		if attempt.TaskID == event.TaskID && attempt.LibraryID == event.LibraryID && attempt.ReceiptAdopted {
+			if event.ClientAttemptID == attempt.ClientAttemptID && event.ExecutionID == attempt.ExecutionID {
+				return
+			}
+		}
+	}
+	t.Fatalf("workspace completion did not carry the accepted receipt: task %q library %q", event.TaskID, event.LibraryID)
 }
