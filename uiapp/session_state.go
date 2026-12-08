@@ -2,11 +2,8 @@ package uiapp
 
 import (
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"sort"
 	"sync"
 
 	"github.com/martes/modkeeper/backend/config"
@@ -42,28 +39,6 @@ type SessionState struct {
 	pinnedSettingsEpoch    string
 	pinnedSettingsRevision uint64
 	registryQuery          string
-}
-
-type TaskAttempt struct {
-	TaskID              string
-	LibraryID           string
-	Operation           models.TaskOperation
-	ClientAttemptID     string
-	CreatedSequence     uint64
-	WorkspaceGeneration uint64
-	ExecutionID         string
-	ReceiptAdopted      bool
-	// CancellationKnown means the backend explicitly supplied this capability in
-	// a receipt or progress event. Older backends omit it, so their tasks remain
-	// non-cancellable, including when they were admitted by another client.
-	CancellationKnown bool
-	Cancellable       bool
-	Unknown           bool
-	Completed         bool
-	Sequence          uint32
-	Stage             models.TaskProgressStage
-	Percent           *float64
-	Logs              []models.TaskProgressLog
 }
 
 func NewSessionState() *SessionState {
@@ -276,29 +251,6 @@ func (s *SessionState) ApplyRecoveryWorkspaceSnapshot(generation uint64, snapsho
 	return result
 }
 
-// TaskAttempts returns a stable, immutable view of task state owned by the
-// session. Mutable pointer and slice fields are copied for each caller.
-func (s *SessionState) TaskAttempts() []TaskAttempt {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ids := make([]string, 0, len(s.tasks))
-	for id := range s.tasks {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	attempts := make([]TaskAttempt, 0, len(ids))
-	for _, id := range ids {
-		attempt := s.tasks[id]
-		if attempt.Percent != nil {
-			percent := *attempt.Percent
-			attempt.Percent = &percent
-		}
-		attempt.Logs = append([]models.TaskProgressLog(nil), attempt.Logs...)
-		attempts = append(attempts, attempt)
-	}
-	return attempts
-}
-
 // SetRegistryQuery and RegistryQuery synchronize palette updates with registry
 // rendering and search scheduling.
 func (s *SessionState) SetRegistryQuery(query string) {
@@ -311,19 +263,6 @@ func (s *SessionState) RegistryQuery() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.registryQuery
-}
-
-// BusyLibraries returns the current set of libraries with unresolved attempts.
-func (s *SessionState) BusyLibraries() map[string]bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	busy := make(map[string]bool)
-	for _, attempt := range s.tasks {
-		if !attempt.Completed {
-			busy[attempt.LibraryID] = true
-		}
-	}
-	return busy
 }
 
 func (s *SessionState) SetCursors(serverEpoch string, serverCursor, localCursor uint64) {
@@ -341,132 +280,6 @@ func (s *SessionState) Cursors() (epoch string, server, local uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.serverEpoch, s.serverCursor, s.localCursor
-}
-
-// BeginTask is the single admission boundary for new attempts and retries.
-func (s *SessionState) BeginTask(taskID, libraryID string, operation models.TaskOperation) (TaskAttempt, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.beginTaskLocked(taskID, libraryID, operation)
-}
-
-// BeginTaskForWorkspace atomically admits a command only if the workspace
-// generation and active library still match the view's captured state.
-func (s *SessionState) BeginTaskForWorkspace(generation uint64, taskID, libraryID string, operation models.TaskOperation) (TaskAttempt, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if generation != s.generation || s.workspace == nil || s.workspace.ActiveLibraryID == nil || *s.workspace.ActiveLibraryID != libraryID {
-		return TaskAttempt{}, errors.New("library state changed before task admission")
-	}
-	attempt, err := s.beginTaskLocked(taskID, libraryID, operation)
-	if err != nil {
-		return TaskAttempt{}, err
-	}
-	attempt.WorkspaceGeneration = generation
-	s.tasks[attempt.ClientAttemptID] = attempt
-	return attempt, err
-}
-
-func (s *SessionState) beginTaskLocked(taskID, libraryID string, operation models.TaskOperation) (TaskAttempt, error) {
-	if s.recoveryGeneration != 0 {
-		return TaskAttempt{}, errors.New("task admission is paused during session recovery")
-	}
-	if taskID == "" || libraryID == "" || operation == "" {
-		return TaskAttempt{}, errors.New("task ID, library ID, and operation are required")
-	}
-	var token [16]byte
-	if _, err := rand.Read(token[:]); err != nil {
-		return TaskAttempt{}, err
-	}
-	s.taskSequence++
-	attempt := TaskAttempt{TaskID: taskID, LibraryID: libraryID, Operation: operation, ClientAttemptID: hex.EncodeToString(token[:]), CreatedSequence: s.taskSequence, WorkspaceGeneration: s.generation}
-	s.tasks[attempt.ClientAttemptID] = attempt
-	return attempt, nil
-}
-
-func (s *SessionState) AdoptReceipt(attemptID string, receipt models.OperationAccepted) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if receipt.ClientAttemptID != "" {
-		attemptID = receipt.ClientAttemptID
-	}
-	attempt, ok := s.tasks[attemptID]
-	if !ok || !receipt.Accepted || receipt.ExecutionID == "" || (receipt.ServerEpoch != "" && s.serverEpoch != "" && receipt.ServerEpoch != s.serverEpoch) {
-		return false
-	}
-	attempt.ExecutionID = receipt.ExecutionID
-	attempt.ReceiptAdopted = true
-	if receipt.Cancellable != nil {
-		attempt.CancellationKnown = true
-		attempt.Cancellable = *receipt.Cancellable
-	}
-	attempt.Unknown = false
-	s.tasks[attemptID] = attempt
-	return true
-}
-
-// AdoptLegacyProgress reconciles task events from older command adapters that
-// did not return the client attempt token. New adapters must use AdoptReceipt.
-func (s *SessionState) AdoptLegacyProgress(progress models.TaskProgressEvent) bool {
-	if progress.ClientAttemptID != "" || progress.TaskID == "" || progress.ExecutionID == "" {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var matchedID string
-	var matched TaskAttempt
-	for id, attempt := range s.tasks {
-		if attempt.TaskID != progress.TaskID || attempt.LibraryID != progress.LibraryID || attempt.Operation != progress.Operation || attempt.ExecutionID != "" && attempt.ExecutionID != progress.ExecutionID {
-			continue
-		}
-		if matchedID != "" {
-			return false
-		}
-		matchedID, matched = id, attempt
-	}
-	if matchedID == "" {
-		return false
-	}
-	matched.ExecutionID = progress.ExecutionID
-	s.tasks[matchedID] = matched
-	s.applyProgressLocked(progress)
-	return true
-}
-
-// ForgetTaskAttempt removes an attempt only when a command was not accepted.
-func (s *SessionState) ForgetTaskAttempt(attemptID string) {
-	s.mu.Lock()
-	delete(s.tasks, attemptID)
-	s.mu.Unlock()
-}
-
-// ApplyRetainedCompletions applies completions before marking remaining
-// attempts unknown after a recovery reset.
-func (s *SessionState) ApplyRetainedCompletions(events []Event, markUnknown bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, event := range events {
-		if event.Kind != EventProgress {
-			continue
-		}
-		var progress models.TaskProgressEvent
-		if json.Unmarshal(event.Data, &progress) != nil || !isTerminalProgress(progress.Stage) {
-			continue
-		}
-		s.applyCompletionLocked(progress)
-	}
-	if markUnknown {
-		boundary := s.recoveryTaskBoundary
-		if !s.recoveryBoundarySet {
-			boundary = s.taskSequence
-		}
-		for id, attempt := range s.tasks {
-			if !attempt.Completed && attempt.CreatedSequence <= boundary {
-				attempt.Unknown = true
-				s.tasks[id] = attempt
-			}
-		}
-	}
 }
 
 func (s *SessionState) applyLiveEvent(event Event) {
@@ -527,92 +340,4 @@ func (s *SessionState) applyLiveEvent(event Event) {
 		}
 	}
 	s.SetCursors(serverEpoch, event.Cursor, event.Sequence)
-}
-
-func (s *SessionState) applyCompletionLocked(progress models.TaskProgressEvent) {
-	s.applyProgressLocked(progress)
-}
-
-func (s *SessionState) applyProgressLocked(progress models.TaskProgressEvent) {
-	if progress.ClientAttemptID == "" && progress.ExecutionID != "" {
-		var legacyID string
-		var legacy TaskAttempt
-		for id, attempt := range s.tasks {
-			if attempt.TaskID != progress.TaskID || attempt.LibraryID != progress.LibraryID || attempt.Operation != progress.Operation || attempt.ExecutionID != "" {
-				continue
-			}
-			if legacyID != "" {
-				legacyID = ""
-				break
-			}
-			legacyID, legacy = id, attempt
-		}
-		if legacyID != "" {
-			legacy.ExecutionID = progress.ExecutionID
-			s.tasks[legacyID] = legacy
-		}
-	}
-	matched := false
-	for id, attempt := range s.tasks {
-		attemptMatches := progress.ClientAttemptID != "" && attempt.ClientAttemptID == progress.ClientAttemptID
-		if !attemptMatches {
-			attemptMatches = progress.ExecutionID != "" && attempt.ExecutionID == progress.ExecutionID
-		}
-		if !attemptMatches && progress.ClientAttemptID == "" && progress.ExecutionID == "" {
-			attemptMatches = true
-		}
-		if attempt.TaskID != progress.TaskID || !attemptMatches || progress.Sequence < attempt.Sequence || progress.Sequence == attempt.Sequence && attempt.Completed {
-			continue
-		}
-		matched = true
-		attempt.Sequence = progress.Sequence
-		attempt.Unknown = false
-		if progress.Cancellable != nil {
-			attempt.CancellationKnown = true
-			attempt.Cancellable = *progress.Cancellable
-		}
-		if progress.Stage != "" {
-			attempt.Stage = progress.Stage
-		}
-		if progress.Percent != nil {
-			percent := *progress.Percent
-			attempt.Percent = &percent
-		}
-		if progress.Log != nil {
-			attempt.Logs = append(attempt.Logs, *progress.Log)
-		}
-		if isTerminalProgress(progress.Stage) {
-			attempt.Completed = true
-		}
-		s.tasks[id] = attempt
-	}
-	if matched || progress.TaskID == "" {
-		return
-	}
-	attemptID := progress.ClientAttemptID
-	if attemptID == "" {
-		attemptID = progress.ExecutionID
-	}
-	if attemptID == "" {
-		attemptID = "task:" + progress.TaskID + ":" + string(progress.Operation)
-	}
-	if _, exists := s.tasks[attemptID]; exists {
-		return
-	}
-	s.taskSequence++
-	attempt := TaskAttempt{TaskID: progress.TaskID, LibraryID: progress.LibraryID, Operation: progress.Operation, ClientAttemptID: progress.ClientAttemptID, ExecutionID: progress.ExecutionID, CreatedSequence: s.taskSequence}
-	if progress.Sequence > 0 {
-		attempt.Sequence = progress.Sequence - 1
-	}
-	s.tasks[attemptID] = attempt
-	s.applyProgressLocked(progress)
-}
-
-func isTerminalProgress(stage models.TaskProgressStage) bool {
-	switch stage {
-	case models.TaskStageTaskCompleted, models.TaskStageTaskPartialFailure, models.TaskStageTaskFailed, models.TaskStageTaskCancelled:
-		return true
-	default:
-		return false
-	}
 }
