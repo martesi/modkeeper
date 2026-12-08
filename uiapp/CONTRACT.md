@@ -33,6 +33,11 @@ authority generation is rejected with `registry_scope_changed` and the
 authoritative workspace snapshot. Clients that omit `scope` keep the legacy
 unscoped `ForgeSearch` behavior.
 
+After a category page returns HTTP 404, `RefreshForgeSearch` accepts `query`,
+`perPage`, and the same `scope` object with a matching pagination token. It
+fetches page one of both categories from Forge without a cached fallback.
+Use the refreshed bounds to confirm a shrink before retrying a lower page.
+
 Mutating requests require `Content-Type: application/json`, the
 `X-Modkeeper-Request: 1` header, and a same-host `Origin`. This rejects simple
 cross-origin form requests before command dispatch. Archive uploads use the

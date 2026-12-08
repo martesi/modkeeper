@@ -103,6 +103,14 @@ func (r *registryPaginationSearchRecorder) ForgeSearchForScope(query string, mod
 	return response, bound, err
 }
 
+func (r *registryPaginationSearchRecorder) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	refresher, ok := r.Backend.(uiapp.RegistryScopeRefresher)
+	if !ok {
+		return nil, false, nil
+	}
+	return refresher.RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token)
+}
+
 func (r *registryPaginationSearchRecorder) snapshot() []registryPaginationSearchCall {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -155,6 +163,19 @@ func (f *registryPaginationForgeFixture) failNext(kind string, page, status int)
 	f.failures[key] = append(f.failures[key], status)
 }
 
+func (f *registryPaginationForgeFixture) replaceItems(items []registryPaginationItem) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.items = items
+}
+
+// The fixture replaces item slices rather than modifying them in place.
+func (f *registryPaginationForgeFixture) currentItems() []registryPaginationItem {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.items
+}
+
 func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/mod/") {
 		f.serveModResource(w, r)
@@ -169,7 +190,7 @@ func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *htt
 	switch r.URL.Path {
 	case "/mods":
 		kind = "mod"
-		for _, item := range f.items {
+		for _, item := range f.currentItems() {
 			if item.Kind == models.ForgeKindMod {
 				items = append(items, item)
 			}
@@ -179,7 +200,7 @@ func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *htt
 		}
 	case "/addons":
 		kind = "addon"
-		for _, item := range f.items {
+		for _, item := range f.currentItems() {
 			if item.Kind == models.ForgeKindAddon {
 				items = append(items, item)
 			}
@@ -246,9 +267,10 @@ func (f *registryPaginationForgeFixture) serveModResource(w http.ResponseWriter,
 	}
 	kind, status, body := "mod-detail", http.StatusOK, ""
 	var item *registryPaginationItem
-	for i := range f.items {
-		if f.items[i].Kind == models.ForgeKindMod && uint64(f.items[i].ID) == id {
-			item = &f.items[i]
+	items := f.currentItems()
+	for i := range items {
+		if items[i].Kind == models.ForgeKindMod && uint64(items[i].ID) == id {
+			item = &items[i]
 			break
 		}
 	}

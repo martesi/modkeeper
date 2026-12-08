@@ -52,10 +52,10 @@ func (s *Service) active() (string, error) {
 	return s.ActiveVersion()
 }
 func (s *Service) get(path string, params map[string]string) (json.RawMessage, bool, error) {
-	return s.getAt(s.endpoint(), path, params)
+	return s.getAt(s.endpoint(), path, params, false)
 }
 
-func (s *Service) getAt(endpoint, path string, params map[string]string) (json.RawMessage, bool, error) {
+func (s *Service) getAt(endpoint, path string, params map[string]string, refresh bool) (json.RawMessage, bool, error) {
 	u, err := url.Parse(strings.TrimRight(endpoint, "/") + "/" + path)
 	if err != nil {
 		return nil, false, fail("ParseError", "Invalid Forge API URL: "+err.Error())
@@ -65,6 +65,10 @@ func (s *Service) getAt(endpoint, path string, params map[string]string) (json.R
 		q.Set(k, v)
 	}
 	u.RawQuery = q.Encode()
+	if refresh {
+		body, err := s.Client.refreshJSON(u.String())
+		return body, false, err
+	}
 	return s.Client.CachedJSON(u.String())
 }
 func searchParams(kind, query string, page, perPage int, version string) map[string]string {
@@ -83,6 +87,15 @@ func searchParams(kind, query string, page, perPage int, version string) map[str
 // Search returns the ForgeSearchResponse wire object. Each page carries its own
 // stale flag in the single response value.
 func (s *Service) Search(query string, modPage, addonPage, perPage int) (json.RawMessage, error) {
+	return s.search(query, modPage, addonPage, perPage, false)
+}
+
+// RefreshSearchFirstPage revalidates both category bounds without a cache fallback.
+func (s *Service) RefreshSearchFirstPage(query string, perPage int) (json.RawMessage, error) {
+	return s.search(query, 1, 1, perPage, true)
+}
+
+func (s *Service) search(query string, modPage, addonPage, perPage int, refresh bool) (json.RawMessage, error) {
 	version, err := s.active()
 	if err != nil {
 		return nil, err
@@ -95,7 +108,7 @@ func (s *Service) Search(query string, modPage, addonPage, perPage int) (json.Ra
 		kind string
 		page int
 	}{{"mod", modPage}, {"addon", addonPage}} {
-		body, old, err := s.getAt(endpoint, item.kind+"s", searchParams(item.kind, query, item.page, perPage, version))
+		body, old, err := s.getAt(endpoint, item.kind+"s", searchParams(item.kind, query, item.page, perPage, version), refresh)
 		if err != nil {
 			return nil, err
 		}

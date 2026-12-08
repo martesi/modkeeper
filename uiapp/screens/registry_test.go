@@ -40,6 +40,10 @@ func (b *registryBackend) ForgeSearchForScope(q string, mod, addon, per uint32, 
 	}
 	return response, true, err
 }
+func (b *registryBackend) RefreshForgeSearchForScope(q string, per uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	return b.ForgeSearchForScope(q, 1, 1, per, libraryID, sptVersion, endpoint, token)
+}
+
 func (b *registryBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
 	return b.workspace, nil
 }

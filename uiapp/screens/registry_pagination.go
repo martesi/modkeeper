@@ -284,29 +284,21 @@ func (s *RegistryState) search(c *ui.Context) {
 		} else {
 			err = errRegistryScopeBindingUnavailable
 		}
-		if err != nil && scopeBound && page > 1 && registryPageNotFound(err) {
-			probe, probeBound, probeErr := searchScoped(1, 1, scopeToken)
+		if refresher, ok := backend.(uiapp.RegistryScopeRefresher); ok && err != nil && scopeBound && page > 1 && registryPageNotFound(err) {
+			probe, probeBound, probeErr := refresher.RefreshForgeSearchForScope(
+				query, 20, scope.libraryID, scope.sptVersion, scope.endpoint, scopeToken,
+			)
 			if probeErr != nil {
-				// Preserve the diagnostic from the refresh request. A failed probe
-				// cannot confirm a page shrink, and its real Forge error is more
-				// useful than the original out-of-range 404.
+				// A failed refresh cannot confirm a shrink. Keep its real error.
 				err = probeErr
-			}
-			if probeBound && probeErr == nil {
-				if probe.ScopeToken == "" {
-					probeErr = errRegistryScopeBindingUnavailable
-				} else {
-					scopeToken = probe.ScopeToken
-				}
-			}
-			if probeBound && probeErr == nil {
+			} else if probeBound && probe != nil && probe.ScopeToken != "" {
 				if recoveredPage, recoveredModPage, recoveredAddonPage, recovered := registryPagesAfterPageShrink(page, modPage, addonPage, probe); recovered {
 					resultPage = recoveredPage
 					modPage, addonPage = recoveredModPage, recoveredAddonPage
 					if modPage == 1 && addonPage == 1 {
 						response, err = probe, nil
 					} else {
-						response, scopeBound, err = searchScoped(modPage, addonPage, scopeToken)
+						response, scopeBound, err = searchScoped(modPage, addonPage, probe.ScopeToken)
 						if !scopeBound && err == nil {
 							err = errRegistryScopeBindingUnavailable
 						}

@@ -71,6 +71,18 @@ func (b *rootScreenBackend) ForgeSearchForScope(query string, modPage, addonPage
 	return nil, false, nil
 }
 
+func (b *rootScreenBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	scoped, ok := b.Backend.(RegistryScopeRefresher)
+	if !ok {
+		return nil, false, nil
+	}
+	response, bound, err := scoped.RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token)
+	if err != nil {
+		applyRegistryScopeChangedWorkspace(b.state, err)
+	}
+	return response, bound, err
+}
+
 func applyRegistryScopeChangedWorkspace(state *SessionState, err error) bool {
 	var coded *models.Error
 	if state == nil || !errors.As(err, &coded) || coded.Code != registrySearchScopeChangedErrorCode || coded.Data == nil {

@@ -63,17 +63,24 @@ func (c *Client) CachedJSON(rawURL string) (json.RawMessage, bool, error) {
 	if found && time.Since(cached.StoredAt) < cacheTTL {
 		return cached.Body, false, nil
 	}
+	body, err := c.refreshJSON(rawURL)
+	if err != nil && found {
+		return cached.Body, true, nil
+	}
+	return body, false, err
+}
+
+// Refreshing pagination must observe the server or fail. A prior cached
+// response remains available for ordinary reads but cannot prove new bounds.
+func (c *Client) refreshJSON(rawURL string) (json.RawMessage, error) {
 	body, err := c.Get(rawURL)
 	if err != nil {
-		if found {
-			return cached.Body, true, nil
-		}
-		return nil, false, err
+		return nil, err
 	}
 	c.mu.Lock()
 	c.cache[rawURL] = CachedResponse{time.Now(), body}
 	c.mu.Unlock()
-	return body, false, nil
+	return body, nil
 }
 
 func (c *Client) Get(rawURL string) (json.RawMessage, error) {

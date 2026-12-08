@@ -54,6 +54,14 @@ func (b *desktopBackend) ForgeSearch(query string, modPage, addonPage, perPage u
 // The bool is true when this implementation enforced the scope, including
 // requests rejected because the scope had changed.
 func (b *desktopBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	return b.forgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, false)
+}
+
+func (b *desktopBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	return b.forgeSearchForScope(query, 1, 1, perPage, libraryID, sptVersion, endpoint, token, true)
+}
+
+func (b *desktopBackend) forgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, refreshFirstPage bool) (*models.ForgeSearchResponse, bool, error) {
 	if b.app.Forge == nil {
 		return nil, true, errors.New("Forge service is not available")
 	}
@@ -99,7 +107,8 @@ func (b *desktopBackend) ForgeSearchForScope(query string, modPage, addonPage, p
 		b.registryScopeMu.RUnlock()
 		return nil, true, scopeErr
 	}
-	if !claims.matchesScope(actualScope, generation) {
+	if !claims.matchesScope(actualScope, generation) ||
+		refreshFirstPage && (claims.AdmissionOnly || claims.Query != query || claims.PerPage != perPage) {
 		scopeErr := b.registryScopeChangedErrorLocked(workspace)
 		b.registryScopeMu.RUnlock()
 		return nil, true, scopeErr
@@ -118,7 +127,12 @@ func (b *desktopBackend) ForgeSearchForScope(query string, modPage, addonPage, p
 	scoped := forge.NewService(b.app.Forge.Client, func() (string, error) { return activeVersion, nil })
 	scoped.BaseURL = b.app.Forge.BaseURL
 	scoped.Endpoint = func() string { return endpointSnapshot }
-	body, err := scoped.Search(query, int(modPage), int(addonPage), int(perPage))
+	var body json.RawMessage
+	if refreshFirstPage {
+		body, err = scoped.RefreshSearchFirstPage(query, int(perPage))
+	} else {
+		body, err = scoped.Search(query, int(modPage), int(addonPage), int(perPage))
+	}
 	if err != nil {
 		return nil, true, err
 	}

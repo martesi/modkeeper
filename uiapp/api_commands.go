@@ -72,6 +72,21 @@ func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMes
 			return marshal(response, nil)
 		}
 		return marshal(b.ForgeSearch(arg.Query, arg.ModPage, arg.AddonPage, arg.PerPage))
+	case commandRefreshForgeSearch:
+		var arg registryRefreshSearchCommand
+		if err := decode(&arg); err != nil {
+			return nil, err
+		}
+		scoped, ok := b.(RegistryScopeRefresher)
+		if !ok {
+			return nil, errors.New("Registry scope refresh is not available")
+		}
+		scope := arg.Scope
+		response, bound, err := scoped.RefreshForgeSearchForScope(arg.Query, arg.PerPage, scope.LibraryID, scope.SPTVersion, scope.Endpoint, scope.Token)
+		if err == nil && !bound {
+			return nil, errors.New("Registry scope binding was not enforced")
+		}
+		return marshal(response, err)
 	case CommandForgeModDetail:
 		var arg struct {
 			Kind string `json:"kind"`

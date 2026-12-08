@@ -39,18 +39,30 @@ const (
 // real desktop backend and a synthetic Forge fixture. It complements the
 // duplicate-item fixture test in uiapp/screens/registry_test.go.
 func TestHeadlessProductionDesktopRootRegistryUnevenPaginationAndNameSort(t *testing.T) {
-	runRegistryPaginationScenario(t, registryPaginationThreePageModCount, false)
+	runRegistryPaginationScenario(t, registryPaginationThreePageModCount, paginationStandard)
 }
 
 func TestHeadlessProductionDesktopRootRegistryTwoPageCategoryClamping(t *testing.T) {
-	runRegistryPaginationScenario(t, registryPaginationTwoPageModCount, false)
+	runRegistryPaginationScenario(t, registryPaginationTwoPageModCount, paginationStandard)
 }
 
 func TestHeadlessProductionDesktopRootRegistryStalePaginationTokenRecovers(t *testing.T) {
-	runRegistryPaginationScenario(t, registryPaginationThreePageModCount, true)
+	runRegistryPaginationScenario(t, registryPaginationThreePageModCount, paginationStaleToken)
 }
 
-func runRegistryPaginationScenario(t *testing.T, modCount int, testStaleToken bool) {
+func TestHeadlessProductionDesktopRootRegistryRefreshesWarmCacheAfterPageShrink(t *testing.T) {
+	runRegistryPaginationScenario(t, registryPaginationThreePageModCount, paginationWarmShrink)
+}
+
+type registryPaginationScenario uint8
+
+const (
+	paginationStandard registryPaginationScenario = iota
+	paginationStaleToken
+	paginationWarmShrink
+)
+
+func runRegistryPaginationScenario(t *testing.T, modCount int, scenario registryPaginationScenario) {
 	t.Helper()
 	root := os.Getenv(registryPaginationRootEnv)
 	if root == "" {
@@ -78,7 +90,7 @@ func runRegistryPaginationScenario(t *testing.T, modCount int, testStaleToken bo
 	if err := validateRegistryPaginationSandbox(root, os.Getenv(registryPaginationNonceEnv)); err != nil {
 		t.Fatal(err)
 	}
-	registryPaginationJourneyChild(t, root, modCount, testStaleToken)
+	registryPaginationJourneyChild(t, root, modCount, scenario)
 }
 
 func runRegistryPaginationChild(t *testing.T, root, nonce, testName string) {
@@ -113,7 +125,7 @@ func runRegistryPaginationChild(t *testing.T, root, nonce, testName string) {
 	}
 }
 
-func registryPaginationJourneyChild(t *testing.T, root string, modCount int, testStaleToken bool) {
+func registryPaginationJourneyChild(t *testing.T, root string, modCount int, scenario registryPaginationScenario) {
 	t.Helper()
 	items := registryPaginationItems(modCount)
 	fixtureRoot := filepath.Join(root, "fixture")
@@ -121,7 +133,7 @@ func registryPaginationJourneyChild(t *testing.T, root string, modCount int, tes
 	bus := uiapp.NewEventBus()
 	backendBus := bus
 	var eventRelay *registryPaginationEventRelay
-	if testStaleToken {
+	if scenario == paginationStaleToken {
 		backendBus = uiapp.NewEventBus()
 		eventRelay = &registryPaginationEventRelay{target: bus}
 		backendBus.Observe(eventRelay.forward)
@@ -193,8 +205,12 @@ func registryPaginationJourneyChild(t *testing.T, root string, modCount int, tes
 		t.Fatalf("Registry sort state = %q after choosing Name (A–Z)", registryState.Sort)
 	}
 	assertRegistryPaginationPage(t, tester, registryState, 1, true, items)
-	if testStaleToken {
+	switch scenario {
+	case paginationStaleToken:
 		assertRegistryPaginationStaleABAPaginationAdmissionChange(t, tester, registryState, searchRecorder, appBackend, eventRelay, fixture, forgeServer.URL, forgeFixture, items)
+		return
+	case paginationWarmShrink:
+		assertRegistryPaginationWarmCacheShrink(t, tester, registryState, searchRecorder, forgeFixture)
 		return
 	}
 
