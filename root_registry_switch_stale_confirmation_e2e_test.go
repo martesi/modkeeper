@@ -330,65 +330,61 @@ func registrySwitchStaleJourneyChild(t *testing.T, root, nonce string) {
 		t.Fatalf("Manage did not return to the Library route after closing: %v; UI=%q", err, tester.Texts())
 	}
 	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Registry")
-	if !waitForDesktopRootText(t, tester, registrySwitchStaleAddonDetail) {
-		t.Fatalf("return to Registry inspector after Beta activation: UI=%q", tester.Texts())
+	if !waitForDesktopRootText(t, tester, registrySwitchStaleAddonName) {
+		t.Fatalf("return to Registry results after Beta activation: UI=%q", tester.Texts())
 	}
-	if !tester.HasText(registrySwitchStaleWarning) || !tester.HasText("Install anyway") {
+	if tester.HasText(registrySwitchStaleWarning) || tester.HasText("Install anyway") {
 		t.Fatalf("stale warning is absent after returning to Registry on Beta; confirm guard was not verified: UI=%q", tester.Texts())
 	}
-	if err := registrySwitchStaleAssertAddonState(registryState, true); err != nil {
-		t.Fatalf("Beta Registry view no longer shows the exact fresh add-on/version inspector; confirm guard was not verified: %v", err)
+	if err := registrySwitchStaleDrainRegistry(registryState); err != nil {
+		t.Fatalf("drain Registry refresh after returning to Beta: %v", err)
 	}
-	if err := registrySwitchStaleAssertAddonInspector(tester.AccessAll()); err != nil {
-		t.Fatalf("exact add-on inspector/version is not visibly retained on Beta; confirm guard was not verified: %v", err)
+	if err := registrySwitchStaleAssertAddonState(registryState, false); err != nil {
+		t.Fatalf("Beta Registry view did not retain only its fresh unselected result: %v", err)
 	}
-	if err := registrySwitchStaleAssertWarningState(registryState, alphaID); err != nil {
-		t.Fatalf("Beta Registry view no longer retains Alpha's exact warning action; confirm guard was not verified: %v", err)
+	if registryState.ConfirmIncompatible || registryState.SelectedVersion != nil || registryState.PendingLibraryID != "" || registryState.SelectedItem != nil || registryState.Detail != nil || registryState.Versions != nil {
+		t.Fatalf("Alpha inspector or confirmation state crossed into Beta: selected=%+v detail=%+v versions=%+v version=%+v pendingLibrary=%q confirm=%t", registryState.SelectedItem, registryState.Detail, registryState.Versions, registryState.SelectedVersion, registryState.PendingLibraryID, registryState.ConfirmIncompatible)
 	}
-	if err := registrySwitchStaleAssertWarningAccess(tester.AccessAll()); err != nil {
-		t.Fatalf("Beta warning and associated confirmation control are not visible: %v", err)
+	if tester.HasText(registrySwitchStaleWarning) || tester.HasText("Install anyway") {
+		t.Fatalf("Alpha warning remained actionable after switching to Beta: UI=%q", tester.Texts())
 	}
-	betaWorkspaceBeforeConfirm := fixture.Workspace()
-	registrySwitchStaleAssertWorkspace(t, betaWorkspaceBeforeConfirm, betaID, alphaID, betaID, alphaGameRoot, betaGameRoot, alphaLibraryRoot, betaLibraryRoot)
-	if !reflect.DeepEqual(registrySwitchStaleComparableWorkspace(bus.SessionState().Workspace()), registrySwitchStaleComparableWorkspace(betaWorkspaceBeforeConfirm)) {
-		t.Fatalf("root session after returning to Registry differs from exact active Beta backend workspace: session=%+v backend=%+v", bus.SessionState().Workspace(), betaWorkspaceBeforeConfirm)
+	if _, visible := tester.AccessByRole(ui.RoleButton, "Install anyway"); visible {
+		t.Fatal("stale Alpha Install anyway action remained available on Beta")
 	}
-	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Install anyway")
-	if !waitForRegistrySwitchStaleWarningDismissal(tester) {
-		t.Fatalf("Beta confirmation click did not dismiss the stale warning: UI=%q", tester.Texts())
-	}
-	if registryState.ConfirmIncompatible || registryState.SelectedVersion != nil {
-		t.Fatalf("stale warning state after confirmation: confirm=%t selected=%+v; want closed and cleared", registryState.ConfirmIncompatible, registryState.SelectedVersion)
+	betaWorkspaceAfterSwitch := fixture.Workspace()
+	registrySwitchStaleAssertWorkspace(t, betaWorkspaceAfterSwitch, betaID, alphaID, betaID, alphaGameRoot, betaGameRoot, alphaLibraryRoot, betaLibraryRoot)
+	if !reflect.DeepEqual(registrySwitchStaleComparableWorkspace(bus.SessionState().Workspace()), registrySwitchStaleComparableWorkspace(betaWorkspaceAfterSwitch)) {
+		t.Fatalf("root session after returning to Registry differs from exact active Beta backend workspace: session=%+v backend=%+v", bus.SessionState().Workspace(), betaWorkspaceAfterSwitch)
 	}
 	if err := registrySwitchStaleDrainRegistry(registryState); err != nil {
-		t.Fatalf("drain Registry async work after stale confirmation: %v", err)
+		t.Fatalf("drain Registry async work after scope invalidation: %v", err)
 	}
 	fixture.App.Library.Wait()
 	if err := registrySwitchStaleDrainRegistry(registryState); err != nil {
 		t.Fatalf("drain Registry async work after backend tasks settle: %v", err)
 	}
 	if err := validateRegistrySwitchStaleForgeRequests(forgeFixture.snapshot()); err != nil {
-		t.Fatalf("local Forge request ledger after confirmation: %v", err)
+		t.Fatalf("local Forge request ledger after scope invalidation: %v", err)
 	}
 	archiveRequests := registrySwitchStaleArchiveRequestCount(forgeFixture.snapshot())
 	if archiveRequests != 0 {
-		t.Fatalf("stale confirmation triggered %d local Forge archive requests", archiveRequests)
+		t.Fatalf("stale inspector invalidation triggered %d local Forge archive requests", archiveRequests)
 	}
 	activationCount, forgeDownloads, archiveInstalls := backend.counts()
 	if activationCount != 1 || forgeDownloads != 0 || archiveInstalls != 0 {
 		t.Fatalf("forwarded backend submissions: ActivateLibrary=%d ForgeDownloadVersion=%d InstallModArchives=%d; want exactly one Beta activation and zero install submissions", activationCount, forgeDownloads, archiveInstalls)
 	}
 	if attempts := bus.SessionState().TaskAttempts(); len(attempts) != 0 {
-		t.Fatalf("stale confirmation admitted root task attempts after async work drained: %+v", attempts)
+		t.Fatalf("stale inspector invalidation admitted root task attempts after async work drained: %+v", attempts)
 	}
 	finalWorkspace := fixture.Workspace()
 	registrySwitchStaleAssertWorkspace(t, finalWorkspace, betaID, alphaID, betaID, alphaGameRoot, betaGameRoot, alphaLibraryRoot, betaLibraryRoot)
-	if !reflect.DeepEqual(registrySwitchStaleComparableWorkspace(finalWorkspace), registrySwitchStaleComparableWorkspace(betaWorkspaceBeforeConfirm)) ||
-		!reflect.DeepEqual(registrySwitchStaleComparableWorkspace(bus.SessionState().Workspace()), registrySwitchStaleComparableWorkspace(betaWorkspaceBeforeConfirm)) {
-		t.Fatalf("stale confirmation changed the exact Beta workspace: before=%+v backend=%+v session=%+v", betaWorkspaceBeforeConfirm, finalWorkspace, bus.SessionState().Workspace())
+	if !reflect.DeepEqual(registrySwitchStaleComparableWorkspace(finalWorkspace), registrySwitchStaleComparableWorkspace(betaWorkspaceAfterSwitch)) ||
+		!reflect.DeepEqual(registrySwitchStaleComparableWorkspace(bus.SessionState().Workspace()), registrySwitchStaleComparableWorkspace(betaWorkspaceAfterSwitch)) {
+		t.Fatalf("stale inspector invalidation changed the exact Beta workspace: before=%+v backend=%+v session=%+v", betaWorkspaceAfterSwitch, finalWorkspace, bus.SessionState().Workspace())
 	}
 	if err := assertRegistrySwitchStaleRecoveryCleanError(activationPaths); err != nil {
-		t.Fatalf("recovery artifacts after the read-only confirmation: %v", err)
+		t.Fatalf("recovery artifacts after stale inspector invalidation: %v", err)
 	}
 	if err := validateRegistrySwitchStaleForgeRequests(forgeFixture.snapshot()); err != nil {
 		t.Fatalf("final local Forge request proof: %v", err)
@@ -398,8 +394,8 @@ func registrySwitchStaleJourneyChild(t *testing.T, root, nonce string) {
 		AlphaLibraryID: alphaID, BetaLibraryID: betaID, FinalActiveLibraryID: betaID,
 		AddonID: registrySwitchStaleAddonID, AddonGUID: registrySwitchStaleAddonGUID,
 		VersionID: registrySwitchStaleVersionID, VersionName: registrySwitchStaleVersion,
-		WarningVisibleOnAlpha: true, WarningRetainedOnBeta: true, ConfirmClickedOnBeta: true,
-		WarningDismissed: true, RootSessionBetaAfterReturn: true, LocalForgeConfigured: true,
+		WarningVisibleOnAlpha: true, InspectorClearedOnBeta: true, InstallUnavailableOnBeta: true,
+		RootSessionBetaAfterReturn: true, LocalForgeConfigured: true,
 		SPTFilteredVersionObserved: true, ManageActivationCount: activationCount,
 		ManageActivationLibraryID: betaID, ForgeDownloadSubmissions: forgeDownloads,
 		InstallModArchivesSubmissions: archiveInstalls, ArchiveRequests: archiveRequests,

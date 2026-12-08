@@ -122,7 +122,12 @@ type blockingRegistryOpenBackend struct {
 
 func (b *blockingRegistryOpenBackend) ForgeSearch(string, uint32, uint32, uint32) (*models.ForgeSearchResponse, error) {
 	item := models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 17, Name: "Responsive Registry item"}
-	return &models.ForgeSearchResponse{Mods: models.ForgeSearchPage{Items: []models.ForgeSearchItem{item}}, Addons: models.ForgeSearchPage{}}, nil
+	return &models.ForgeSearchResponse{Mods: models.ForgeSearchPage{Items: []models.ForgeSearchItem{item}}, Addons: models.ForgeSearchPage{}, ScopeToken: "root-test-scope-token"}, nil
+}
+
+func (b *blockingRegistryOpenBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, _, _, _, _ string) (*models.ForgeSearchResponse, bool, error) {
+	response, err := b.ForgeSearch(query, modPage, addonPage, perPage)
+	return response, true, err
 }
 
 func (b *blockingRegistryOpenBackend) ForgeModDetail(string, uint32) (*models.ForgeDetail, error) {

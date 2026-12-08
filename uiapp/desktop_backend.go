@@ -3,6 +3,13 @@
 package uiapp
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"sync"
+
 	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/forge"
@@ -10,8 +17,10 @@ import (
 )
 
 type desktopBackend struct {
-	app *backend.App
-	bus *EventBus
+	app                *backend.App
+	bus                *EventBus
+	registryScopeMu    sync.RWMutex
+	registryScopeToken registrySearchScopeTokenAuthority
 }
 
 // NewDesktopBackend connects the shared UI contract to the Wails-bound app.
@@ -38,6 +47,208 @@ func (b *desktopBackend) ApplyWindowEffect(isDark *bool) error {
 func (b *desktopBackend) ForgeSearch(query string, modPage, addonPage, perPage uint32) (*models.ForgeSearchResponse, error) {
 	return b.app.ForgeSearch(query, modPage, addonPage, perPage)
 }
+
+// ForgeSearchForScope admits a Registry request only when the UI's planned
+// scope still matches one coherent authoritative workspace snapshot. It then
+// runs both category requests against that captured endpoint and SPT version.
+// The bool is true when this implementation enforced the scope, including
+// requests rejected because the scope had changed.
+func (b *desktopBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	if b.app.Forge == nil {
+		return nil, true, errors.New("Forge service is not available")
+	}
+	if b.app.Library == nil {
+		if b.app.InitErr != nil {
+			return nil, true, b.app.InitErr
+		}
+		return nil, true, errors.New("library service is not available")
+	}
+	if b.app.Forge.ActiveVersion == nil {
+		return nil, true, errors.New("Forge active-version resolver is not available")
+	}
+	query = strings.TrimSpace(query)
+	requestedScope := forgeSearchScope{
+		libraryID: libraryID, sptVersion: strings.TrimSpace(sptVersion), endpoint: strings.TrimSpace(endpoint),
+	}
+	b.registryScopeMu.RLock()
+	key, generation, err := b.registryScopeToken.snapshot()
+	if err != nil {
+		b.registryScopeMu.RUnlock()
+		return nil, true, fmt.Errorf("initialize Registry scope token: %w", err)
+	}
+	workspace := b.app.Library.Workspace()
+	actualScope := forgeSearchScopeForWorkspace(workspace)
+	authoritativeVersion, err := b.app.Forge.ActiveVersion()
+	if err != nil {
+		b.registryScopeMu.RUnlock()
+		return nil, true, err
+	}
+	if actualScope.libraryID != requestedScope.libraryID || actualScope.sptVersion != requestedScope.sptVersion || actualScope.endpoint != requestedScope.endpoint || actualScope.sptVersion != strings.TrimSpace(authoritativeVersion) {
+		scopeErr := b.registryScopeChangedErrorLocked(workspace)
+		b.registryScopeMu.RUnlock()
+		return nil, true, scopeErr
+	}
+	if b.registryScopeToken.currentGeneration() != generation {
+		scopeErr := b.registryScopeChangedErrorLocked(workspace)
+		b.registryScopeMu.RUnlock()
+		return nil, true, scopeErr
+	}
+	claims, tokenValid := decodeRegistrySearchScopeToken(key, token)
+	if !tokenValid {
+		scopeErr := b.registryScopeChangedErrorLocked(workspace)
+		b.registryScopeMu.RUnlock()
+		return nil, true, scopeErr
+	}
+	if !claims.matchesScope(actualScope, generation) {
+		scopeErr := b.registryScopeChangedErrorLocked(workspace)
+		b.registryScopeMu.RUnlock()
+		return nil, true, scopeErr
+	}
+	tokenStale := !claims.AdmissionOnly && (claims.Query != query || claims.PerPage != perPage || !claims.acceptsPages(modPage, addonPage))
+	if claims.AdmissionOnly && !claims.acceptsPages(modPage, addonPage) {
+		tokenStale = true
+	}
+	b.registryScopeMu.RUnlock()
+	if tokenStale {
+		modPage, addonPage = 1, 1
+	}
+
+	activeVersion := actualScope.sptVersion
+	endpointSnapshot := actualScope.endpoint
+	scoped := forge.NewService(b.app.Forge.Client, func() (string, error) { return activeVersion, nil })
+	scoped.BaseURL = b.app.Forge.BaseURL
+	scoped.Endpoint = func() string { return endpointSnapshot }
+	body, err := scoped.Search(query, int(modPage), int(addonPage), int(perPage))
+	if err != nil {
+		return nil, true, err
+	}
+	var response models.ForgeSearchResponse
+	if err := json.Unmarshal(body, &response); err != nil {
+		return nil, true, models.Fail(models.ParseError, "Malformed Forge response: "+err.Error())
+	}
+	b.registryScopeMu.RLock()
+	currentWorkspace := b.app.Library.Workspace()
+	currentScope := forgeSearchScopeForWorkspace(currentWorkspace)
+	currentVersion, versionErr := b.app.Forge.ActiveVersion()
+	currentGeneration := b.registryScopeToken.currentGeneration()
+	if currentGeneration != generation || currentScope != actualScope || versionErr == nil && strings.TrimSpace(currentVersion) != activeVersion {
+		if err := b.registryScopeTokenForWorkspaceLocked(currentWorkspace); err != nil {
+			b.registryScopeMu.RUnlock()
+			return nil, true, fmt.Errorf("refresh Registry scope admission token: %w", err)
+		}
+	}
+	b.registryScopeMu.RUnlock()
+	if versionErr != nil {
+		return nil, true, versionErr
+	}
+	if currentGeneration != generation || currentScope != actualScope || strings.TrimSpace(currentVersion) != activeVersion {
+		return nil, true, models.Fail(registrySearchScopeChangedErrorCode, currentWorkspace)
+	}
+	response.ScopeTokenStale = tokenStale
+	tokenClaims := registrySearchScopeTokenClaimsFor(actualScope, query, perPage, generation, &response)
+	response.ScopeToken, err = encodeRegistrySearchScopeToken(key, tokenClaims)
+	if err != nil {
+		return nil, true, fmt.Errorf("encode Registry scope token: %w", err)
+	}
+	return &response, true, nil
+}
+
+func (b *desktopBackend) registryWorkspaceSnapshot() *models.LibraryWorkspace {
+	if b.app == nil || b.app.Library == nil {
+		return nil
+	}
+	return b.app.Library.Workspace()
+}
+
+// registryScopeTokenForWorkspaceLocked attaches a short-lived admission proof
+// to an authoritative workspace snapshot. Callers hold registryScopeMu so the
+// proof and the snapshot describe the same scope generation.
+func (b *desktopBackend) registryScopeTokenForWorkspaceLocked(workspace *models.LibraryWorkspace) error {
+	if workspace == nil {
+		return errors.New("Registry workspace is unavailable")
+	}
+	key, generation, err := b.registryScopeToken.snapshot()
+	if err != nil {
+		return err
+	}
+	claims := registrySearchScopeAdmissionClaimsFor(forgeSearchScopeForWorkspace(workspace), generation)
+	workspace.RegistryScopeToken, err = encodeRegistrySearchScopeToken(key, claims)
+	return err
+}
+
+func (b *desktopBackend) registryScopeChangedErrorLocked(workspace *models.LibraryWorkspace) error {
+	if err := b.registryScopeTokenForWorkspaceLocked(workspace); err != nil {
+		return fmt.Errorf("refresh Registry scope admission token: %w", err)
+	}
+	return models.Fail(registrySearchScopeChangedErrorCode, workspace)
+}
+
+func (b *desktopBackend) registryScopeCheckpointLocked() (*models.LibraryWorkspace, error) {
+	checkpoint, err := b.app.GetCheckpointAtCursor(0)
+	if err != nil {
+		return nil, err
+	}
+	if checkpoint == nil {
+		return nil, errors.New("backend returned no Registry scope checkpoint")
+	}
+	workspace := checkpoint.VersionedWorkspace
+	if err := b.registryScopeTokenForWorkspaceLocked(&workspace); err != nil {
+		return nil, err
+	}
+	return &workspace, nil
+}
+
+func (b *desktopBackend) publishRegistryScopeChanged(workspace *models.LibraryWorkspace) {
+	if b.bus == nil || workspace == nil {
+		return
+	}
+	if err := b.bus.PublishWorkspace(models.WorkspaceEvent{
+		Type: models.WorkspaceEventRegistryScopeChanged, Workspace: *workspace,
+	}); err != nil {
+		log.Printf("modkeeper: publish Registry scope update: %v", err)
+	}
+}
+
+func (b *desktopBackend) mutateRegistryScope(call func() (*models.LibraryWorkspace, error)) (*models.LibraryWorkspace, error) {
+	var workspace, changedWorkspace *models.LibraryWorkspace
+	var callErr, tokenErr error
+	b.registryScopeMu.Lock()
+	before := forgeSearchScopeForWorkspace(b.registryWorkspaceSnapshot())
+	workspace, callErr = call()
+	afterWorkspace := workspace
+	if afterWorkspace == nil {
+		afterWorkspace = b.registryWorkspaceSnapshot()
+	}
+	changed := forgeSearchScopeForWorkspace(afterWorkspace) != before
+	if changed {
+		b.registryScopeToken.invalidate()
+	}
+	if workspace != nil {
+		tokenErr = b.registryScopeTokenForWorkspaceLocked(workspace)
+	}
+	if changed {
+		var checkpointErr error
+		changedWorkspace, checkpointErr = b.registryScopeCheckpointLocked()
+		if tokenErr == nil {
+			tokenErr = checkpointErr
+		}
+		if changedWorkspace == nil && afterWorkspace != nil {
+			changedWorkspace = afterWorkspace
+			if err := b.registryScopeTokenForWorkspaceLocked(changedWorkspace); err != nil && tokenErr == nil {
+				tokenErr = err
+			}
+		}
+	}
+	b.registryScopeMu.Unlock()
+	if changedWorkspace != nil {
+		b.publishRegistryScopeChanged(changedWorkspace)
+	}
+	if callErr == nil && tokenErr != nil {
+		callErr = fmt.Errorf("update Registry scope admission: %w", tokenErr)
+	}
+	return workspace, callErr
+}
+
 func (b *desktopBackend) ForgeModDetail(kind string, id uint32) (*models.ForgeDetail, error) {
 	return b.app.ForgeModDetail(kind, id)
 }
@@ -54,29 +265,44 @@ func (b *desktopBackend) ForgeMatchInstalledMod(input models.ForgeMatchInstalled
 	return b.app.ForgeMatchInstalledMod(forge.ForgeMatchInstalledModInput(input))
 }
 func (b *desktopBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
-	return b.app.GetLibraryWorkspace()
+	b.registryScopeMu.RLock()
+	defer b.registryScopeMu.RUnlock()
+	workspace, err := b.app.GetLibraryWorkspace()
+	if err == nil {
+		err = b.registryScopeTokenForWorkspaceLocked(workspace)
+	}
+	return workspace, err
 }
 func (b *desktopBackend) GetCheckpoint() (*models.LibraryCheckpoint, error) {
 	var cursor uint64
 	if b.bus != nil {
 		cursor = b.bus.Cursor()
 	}
-	return b.app.GetCheckpointAtCursor(cursor)
+	return b.GetCheckpointAtCursor(cursor)
 }
 func (b *desktopBackend) GetCheckpointAtCursor(cursor uint64) (*models.LibraryCheckpoint, error) {
-	return b.app.GetCheckpointAtCursor(cursor)
+	b.registryScopeMu.RLock()
+	defer b.registryScopeMu.RUnlock()
+	checkpoint, err := b.app.GetCheckpointAtCursor(cursor)
+	if err != nil || checkpoint == nil {
+		return checkpoint, err
+	}
+	if err := b.registryScopeTokenForWorkspaceLocked(&checkpoint.VersionedWorkspace); err != nil {
+		return nil, fmt.Errorf("issue Registry scope admission token: %w", err)
+	}
+	return checkpoint, nil
 }
 func (b *desktopBackend) CreateLibrary(input models.CreateLibraryInput) (*models.LibraryWorkspace, error) {
-	return b.app.CreateLibrary(input)
+	return b.mutateRegistryScope(func() (*models.LibraryWorkspace, error) { return b.app.CreateLibrary(input) })
 }
 func (b *desktopBackend) ActivateLibrary(input models.ActivateLibraryInput) (*models.LibraryWorkspace, error) {
-	return b.app.ActivateLibrary(input)
+	return b.mutateRegistryScope(func() (*models.LibraryWorkspace, error) { return b.app.ActivateLibrary(input) })
 }
 func (b *desktopBackend) RenameLibrary(input models.RenameLibraryInput) (*models.LibraryWorkspace, error) {
 	return b.app.RenameLibrary(input)
 }
 func (b *desktopBackend) DeleteLibrary(input models.DeleteLibraryInput) (*models.LibraryWorkspace, error) {
-	return b.app.DeleteLibrary(input)
+	return b.mutateRegistryScope(func() (*models.LibraryWorkspace, error) { return b.app.DeleteLibrary(input) })
 }
 func (b *desktopBackend) BulkUpdateMods(input models.BulkUpdateModsInput) (*models.LibraryWorkspace, error) {
 	return b.app.BulkUpdateMods(input)
@@ -98,7 +324,24 @@ func (b *desktopBackend) RebuildLibraryCache(input models.RebuildLibraryCacheInp
 }
 func (b *desktopBackend) GetSettings() (config.AppSettings, error) { return b.app.GetSettings() }
 func (b *desktopBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
-	return b.app.SaveSettings(settings)
+	var changedWorkspace *models.LibraryWorkspace
+	var callErr, tokenErr error
+	b.registryScopeMu.Lock()
+	before := forgeSearchScopeForWorkspace(b.registryWorkspaceSnapshot())
+	saved, err := b.app.SaveSettings(settings)
+	callErr = err
+	if forgeSearchScopeForWorkspace(b.registryWorkspaceSnapshot()) != before {
+		b.registryScopeToken.invalidate()
+		changedWorkspace, tokenErr = b.registryScopeCheckpointLocked()
+	}
+	b.registryScopeMu.Unlock()
+	if changedWorkspace != nil {
+		b.publishRegistryScopeChanged(changedWorkspace)
+	}
+	if callErr == nil && tokenErr != nil {
+		callErr = fmt.Errorf("update Registry scope admission: %w", tokenErr)
+	}
+	return saved, callErr
 }
 func (b *desktopBackend) ListDirectory(path string) ([]DirectoryEntry, error) {
 	entries, err := b.app.ListDirectory(path)

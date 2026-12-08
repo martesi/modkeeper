@@ -3,8 +3,8 @@ package screens
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,22 +13,32 @@ import (
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/logic"
-	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
 type registryBackend struct {
 	uiapp.Backend
 	workspace   *models.LibraryWorkspace
 	search      func(string, uint32, uint32, uint32) (*models.ForgeSearchResponse, error)
-	searchCalls int
+	searchCalls atomic.Int32
 }
 
 func (b *registryBackend) ForgeSearch(q string, mod, addon, per uint32) (*models.ForgeSearchResponse, error) {
-	b.searchCalls++
+	b.searchCalls.Add(1)
 	if b.search != nil {
 		return b.search(q, mod, addon, per)
 	}
 	return emptyResponse("3.8.3"), nil
+}
+func (b *registryBackend) ForgeSearchForScope(q string, mod, addon, per uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	scope, known := registrySearchScopeFor(q, b.workspace)
+	if !known || scope.libraryID != libraryID || scope.sptVersion != sptVersion || scope.endpoint != endpoint {
+		return nil, true, errors.New("Registry test backend received a mismatched scope")
+	}
+	response, err := b.ForgeSearch(q, mod, addon, per)
+	if err == nil && response != nil && response.ScopeToken == "" {
+		response.ScopeToken = "registry-test-scope-token"
+	}
+	return response, true, err
 }
 func (b *registryBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
 	return b.workspace, nil
@@ -70,6 +80,7 @@ func TestRegistryActiveLibraryGatesEmptyState(t *testing.T) {
 	state := registryState(&registryBackend{})
 	state.Backend.(*registryBackend).workspace = &models.LibraryWorkspace{ActiveLibraryID: stringPointer("active"), Libraries: nil}
 	state.Results = emptyResponse("3.8.3")
+	bindRegistryTestResultsScope(state)
 	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
 	if tester.HasText("No Active SPT Library") || !tester.HasText("No Registry results") {
 		t.Fatalf("active library should show Registry even when library list is empty, got %q", tester.Texts())
@@ -80,8 +91,8 @@ func TestRegistryStartsBrowseWithEmptyQuery(t *testing.T) {
 	backend := &registryBackend{}
 	state := registryState(backend)
 	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
-	if backend.searchCalls != 1 {
-		t.Fatalf("initial empty-query browse calls=%d; want 1", backend.searchCalls)
+	if calls := backend.searchCalls.Load(); calls != 1 {
+		t.Fatalf("initial empty-query browse calls=%d; want 1", calls)
 	}
 	waitForText(t, tester, "No Registry results")
 }
@@ -90,6 +101,7 @@ func TestRegistryDetailUsesSideInspector(t *testing.T) {
 	state := registryState(&registryBackend{})
 	item := searchItem(models.ForgeKindMod, 7, "Result item")
 	state.Results = &models.ForgeSearchResponse{Mods: models.ForgeSearchPage{Items: []models.ForgeSearchItem{item}, Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}, Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}}
+	bindRegistryTestResultsScope(state)
 	state.SelectedItem = &item
 	state.Detail = &models.ForgeDetail{Name: "Inspector detail", Kind: models.ForgeKindMod, ID: 7}
 	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
@@ -110,6 +122,7 @@ func TestRegistryDetailUsesSideInspector(t *testing.T) {
 func TestRegistryToolbarAndInspectorParity(t *testing.T) {
 	state := registryState(&registryBackend{})
 	state.Results = responseWithMod("Demo result")
+	bindRegistryTestResultsScope(state)
 	state.Detail = &models.ForgeDetail{Name: "Demo details"}
 	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 600, 650)
 	for _, label := range []string{"Search Forge", "Sort Registry results", "Grid view", "List view", "Icons view", "Previous page", "Next page", "Close details"} {
@@ -236,14 +249,14 @@ func TestRegistryTesterDebouncesSearch(t *testing.T) {
 	state := registryState(backend)
 	state.Query = "query"
 	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
-	if backend.searchCalls != 0 {
-		t.Fatalf("search ran before debounce: %d", backend.searchCalls)
+	if calls := backend.searchCalls.Load(); calls != 0 {
+		t.Fatalf("search ran before debounce: %d", calls)
 	}
 	time.Sleep(301 * time.Millisecond)
 	tester.Frame()
 	waitForText(t, tester, "No Registry results")
-	if backend.searchCalls != 1 {
-		t.Fatalf("debounced search calls=%d", backend.searchCalls)
+	if calls := backend.searchCalls.Load(); calls != 1 {
+		t.Fatalf("debounced search calls=%d", calls)
 	}
 }
 
@@ -276,6 +289,7 @@ func TestRegistryTesterFlows(t *testing.T) {
 			state := registryState(backend)
 			if tc.name != "retry" {
 				state.Results = tc.response
+				bindRegistryTestResultsScope(state)
 			}
 			tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1100, 800)
 			if tc.err != nil {
@@ -295,6 +309,7 @@ func TestRegistryVersionFilteringAndWarningConfirmation(t *testing.T) {
 	state.Detail = &models.ForgeDetail{Name: "Sample", Kind: models.ForgeKindMod, ID: 5}
 	state.SelectedItem = ptr(searchItem(models.ForgeKindMod, 5, "Sample"))
 	state.Results = emptyResponse("3.8.3")
+	bindRegistryTestResultsScope(state)
 	goodConstraint, badConstraint := "^3.0.0", ">=9.0.0"
 	state.Versions = &models.ForgeVersionsPage{Kind: models.ForgeKindMod, ItemID: 5, Versions: []models.ForgeVersion{{Kind: models.ForgeKindMod, ItemID: 5, ID: 7, Version: "1.0.0", SPTVersionConstraint: &goodConstraint}, {Kind: models.ForgeKindMod, ItemID: 5, ID: 8, Version: "2.0.0", SPTVersionConstraint: &badConstraint}}}
 	state.CompatibleOnly = true
@@ -332,41 +347,6 @@ func TestRegistryVersionFilteringAndWarningConfirmation(t *testing.T) {
 	}
 	if call.version.ID != 8 || call.version.Version != "2.0.0" {
 		t.Fatalf("confirmation installed version=%+v; want ID=8, version=2.0.0", call.version)
-	}
-}
-
-func countResultButtons(tester *ui.Tester, name string) int {
-	count := 0
-	for _, node := range tester.AccessAll() {
-		if node.Role == ui.RoleButton && node.Name == name {
-			count++
-		}
-	}
-	return count
-}
-
-func TestRegistryUnevenAllPagesDoNotDuplicateItems(t *testing.T) {
-	a := searchItem(models.ForgeKindMod, 1, "Shared")
-	b := searchItem(models.ForgeKindAddon, 2, "Addon")
-	backend := &registryBackend{}
-	state := registryState(backend)
-	state.Results = &models.ForgeSearchResponse{Mods: models.ForgeSearchPage{Items: []models.ForgeSearchItem{a}, Pagination: models.ForgePageInfo{LastPage: uint32Pointer(3)}}, Addons: models.ForgeSearchPage{Items: []models.ForgeSearchItem{b, a}, Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}}
-	state.Page = 1
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
-	if countResultButtons(tester, "Shared") != 1 {
-		t.Fatalf("duplicate combined result buttons: %+v", tester.AccessAll())
-	}
-	backend.search = func(_ string, mod, addon, _ uint32) (*models.ForgeSearchResponse, error) {
-		if mod == 2 {
-			return &models.ForgeSearchResponse{Mods: models.ForgeSearchPage{Items: []models.ForgeSearchItem{a}, Pagination: models.ForgePageInfo{LastPage: uint32Pointer(3)}}, Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}}, nil
-		}
-		return state.Results, nil
-	}
-	if err := tester.Click("Next page"); err != nil {
-		t.Fatal(err)
-	}
-	if countResultButtons(tester, "Shared") != 1 || countResultButtons(tester, "Addon") != 0 {
-		t.Fatalf("uneven page produced incorrect result buttons: %+v", tester.AccessAll())
 	}
 }
 
@@ -440,41 +420,6 @@ func TestRegistryParentRequirementMustBeVerifiedAndSatisfied(t *testing.T) {
 	}
 }
 
-func TestRegistryActiveLibraryAndArchiveInstallUseRealBackend(t *testing.T) {
-	f := testkit.NewFixture(t)
-	backend := uiapp.NewDesktopBackend(f.App, nil)
-	workspace, err := backend.GetLibraryWorkspace()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if workspace.ActiveLibraryID == nil {
-		t.Fatal("fixture has no active library")
-	}
-	archive := f.WriteArchive("registry-real-install", "package.json")
-	accepted, err := backend.InstallModArchives(models.InstallModArchivesInput{TaskID: "registry-test", LibraryID: *workspace.ActiveLibraryID, ArchivePaths: []string{archive}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !accepted.Accepted {
-		t.Fatal("backend rejected archive install")
-	}
-	f.App.Library.Wait()
-	workspace, err = backend.GetLibraryWorkspace()
-	if err != nil {
-		t.Fatal(err)
-	}
-	mods := workspace.ModsByLibraryID[*workspace.ActiveLibraryID]
-	if len(mods) != 1 {
-		t.Fatalf("workspace mods=%d", len(mods))
-	}
-	if mods[0].InstalledPath == nil {
-		t.Fatal("installed path missing from workspace")
-	}
-	if _, err := os.Stat(filepath.Join(*mods[0].InstalledPath, "SPT", "user", "mods", "registry-real-install", "package.json")); err != nil {
-		t.Fatalf("installed file missing on disk: %v", err)
-	}
-}
-
 func TestRegistryKeyboardActivationRejectsNestedButton(t *testing.T) {
 	for _, tc := range []struct {
 		key    string
@@ -513,144 +458,28 @@ func registryState(backend *registryBackend) *RegistryState {
 	backend.workspace = workspace
 	return &RegistryState{Backend: backend, Theme: uiapp.Light(), Kind: "All", Sort: "Relevance", View: "list", Page: 1}
 }
+
+func bindRegistryTestResultsScope(state *RegistryState) {
+	if state == nil || state.Results == nil {
+		return
+	}
+	if !state.resultsScopeKnown {
+		workspace, generation, generationKnown, err := registryWorkspaceSnapshot(state.Backend)
+		if err == nil {
+			state.resultsScope, state.resultsScopeKnown = registrySearchScopeFor(state.Query, workspace)
+			state.resultsScopeGeneration, state.resultsScopeGenerationKnown = generation, generationKnown
+		}
+	}
+	state.Results.ScopeToken = "registry-test-scope-token"
+	state.resultsScopeToken = state.Results.ScopeToken
+	state.observedSearchScope = state.resultsScope
+	state.observedSearchScopeKnown = state.resultsScopeKnown
+	state.observedScopeGeneration = state.resultsScopeGeneration
+	state.observedScopeGenerationKnown = state.resultsScopeGenerationKnown
+	state.searchScopeInitialized = true
+}
+
 func emptyResponse(spt string) *models.ForgeSearchResponse {
 	return &models.ForgeSearchResponse{SPTVersion: spt, Mods: models.ForgeSearchPage{Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}, Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}}
 }
 func uint32Pointer(v uint32) *uint32 { return &v }
-func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
-	teaser := "Synthetic record"
-	cases := []struct {
-		name   string
-		item   models.ForgeSearchItem
-		filter string
-		want   string
-		compat string
-		absent string
-	}{
-		{
-			name:   "mod with active library and no item compatibility data",
-			item:   models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 1, Name: "Alpha", Teaser: &teaser},
-			filter: "4.0.11",
-			want:   "Synthetic record",
-			compat: "Untested",
-			absent: "SPT 4.0.11",
-		},
-		{
-			name:   "addon with parent name",
-			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 2, Name: "Beta", ParentModName: ptr("Alpha")},
-			filter: "4.0.11",
-			want:   "Extends Alpha",
-			compat: "Untested",
-			absent: "Cannot verify",
-		},
-		{
-			name:   "addon without parent name",
-			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 3, Name: "Gamma", Teaser: &teaser},
-			filter: "4.0.11",
-			want:   "Synthetic record",
-			compat: "Untested",
-			absent: "Extends",
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			state := registryState(&registryBackend{})
-			state.Backend.(*registryBackend).workspace.Libraries[0].Summary.SPTVersion = &tc.filter
-			state.Results = &models.ForgeSearchResponse{SPTVersion: tc.filter}
-			tester := ui.NewTester(func(c *ui.Context) {
-				renderRegistryItems(c, state, []models.ForgeSearchItem{tc.item})
-			}, 1000, 800)
-			if !tester.HasText(tc.want) {
-				t.Fatalf("missing %q in %q", tc.want, tester.Texts())
-			}
-			if !tester.HasText(tc.compat) {
-				t.Fatalf("missing compatibility %q in %q", tc.compat, tester.Texts())
-			}
-			if tester.HasText(tc.absent) {
-				t.Fatalf("unexpected %q in %q", tc.absent, tester.Texts())
-			}
-		})
-	}
-}
-
-func searchItem(kind models.ForgeKind, id uint32, name string) models.ForgeSearchItem {
-	return models.ForgeSearchItem{Kind: kind, ID: id, Name: name}
-}
-func ptr[T any](v T) *T { return &v }
-func countText(texts []string, want string) int {
-	n := 0
-	for _, s := range texts {
-		if s == want {
-			n++
-		}
-	}
-	return n
-}
-
-func waitForText(t *testing.T, tester *ui.Tester, want string) {
-	t.Helper()
-	for i := 0; i < 200; i++ {
-		if tester.HasText(want) {
-			return
-		}
-		time.Sleep(time.Millisecond)
-		tester.Frame()
-	}
-	t.Fatalf("%q did not appear; texts=%q", want, tester.Texts())
-}
-
-func stringPointer(value string) *string { return &value }
-
-func TestRegistryAddonInspectorParityDetails(t *testing.T) {
-	parentGUID := "com.example.visual.alpha"
-	constraint := "*"
-	detailURL := "http://127.0.0.1:9099/api/v0/addon/201"
-	parentURL := "http://127.0.0.1:9099/api/v0/mod/101"
-	workspace := &models.LibraryWorkspace{
-		ActiveLibraryID: stringPointer("lib"),
-		Libraries:       []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: "lib", Name: "Demo Library", SPTVersion: stringPointer("4.0.11")})},
-		ModsByLibraryID: map[string][]models.ModSummary{"lib": {{ID: "local-1", LibraryID: "lib", Name: "ExampleServerMod", Version: stringPointer("1.0.0"), Source: ptr(models.ModSourceLocal)}}},
-		Settings:        config.DefaultSettings(),
-	}
-	backend := &registryBackend{workspace: workspace}
-	state := registryState(backend)
-	state.Backend.(*registryBackend).workspace = workspace
-	item := models.ForgeSearchItem{
-		Kind: models.ForgeKindAddon, ID: 201, Name: "Beta Visual Addon",
-		ParentModID: uint32Pointer(101), ParentModGUID: &parentGUID, ParentModName: stringPointer("Alpha Visual Mod"),
-		ModVersionConstraint: &constraint, IsDetached: ptr(false),
-	}
-	state.SelectedItem = &item
-	state.Detail = &models.ForgeDetail{
-		Kind: models.ForgeKindAddon, ID: 201, Name: "Beta Visual Addon", DetailURL: &detailURL,
-		Parent:               &models.ForgeAddonParent{ID: 101, GUID: parentGUID, Name: "Alpha Visual Mod", DetailURL: &parentURL},
-		ModVersionConstraint: &constraint, IsDetached: ptr(false),
-	}
-	state.Versions = &models.ForgeVersionsPage{
-		Kind: models.ForgeKindAddon, ItemID: 201,
-		Versions:   []models.ForgeVersion{{Kind: models.ForgeKindAddon, ItemID: 201, ID: 501, Version: "1.0.0", Description: stringPointer("Synthetic version"), SPTVersionConstraint: stringPointer("4.0.11"), ContentLength: 1024}},
-		Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)},
-	}
-	state.Results = emptyResponse("4.0.11")
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
-	for _, label := range []string{
-		"registry.parent.panel", "registry.parent.heading", "registry.parent.require", "registry.parent.status",
-		"registry.match.panel", "registry.match.heading", "registry.match.description", "registry.match.select",
-		"registry.archive.note", "registry.versions.heading", "registry.version.count", "registry.version.row.0",
-		"registry.version.constraint.0", "registry.version.description.0", "Install 1.0.0",
-	} {
-		if _, ok := tester.Find(label); !ok {
-			t.Errorf("inspector detail %q missing: %q", label, tester.Texts())
-		}
-	}
-	for _, text := range []string{
-		"Parent Mod Requirement", "Required parent is not installed", "Requires: Alpha Visual Mod (*)",
-		"Extends Alpha Visual Mod", "MATCH EXISTING INSTALL", "Choose a local mod to record its Forge identity and version.",
-		"Archive structure and safety are verified locally upon download.", "VERSIONS & COMPATIBILITY", "1 version(s)",
-		"v1.0.0", "Latest", "1 KB", "SPT 4.0.11", "Synthetic version",
-	} {
-		if !tester.HasText(text) {
-			t.Errorf("inspector text %q missing: %q", text, tester.Texts())
-		}
-	}
-}

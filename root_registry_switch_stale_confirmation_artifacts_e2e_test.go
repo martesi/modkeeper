@@ -31,9 +31,8 @@ type registrySwitchStaleChildResult struct {
 	VersionID                     uint32 `json:"versionId"`
 	VersionName                   string `json:"versionName"`
 	WarningVisibleOnAlpha         bool   `json:"warningVisibleOnAlpha"`
-	WarningRetainedOnBeta         bool   `json:"warningRetainedOnBeta"`
-	ConfirmClickedOnBeta          bool   `json:"confirmClickedOnBeta"`
-	WarningDismissed              bool   `json:"warningDismissed"`
+	InspectorClearedOnBeta        bool   `json:"inspectorClearedOnBeta"`
+	InstallUnavailableOnBeta      bool   `json:"installUnavailableOnBeta"`
 	RootSessionBetaAfterReturn    bool   `json:"rootSessionBetaAfterReturn"`
 	LocalForgeConfigured          bool   `json:"localForgeConfigured"`
 	SPTFilteredVersionObserved    bool   `json:"sptFilteredVersionObserved"`
@@ -105,8 +104,8 @@ func validateRegistrySwitchStaleChildResult(result registrySwitchStaleChildResul
 	if result.AddonID != registrySwitchStaleAddonID || result.AddonGUID != registrySwitchStaleAddonGUID || result.VersionID != registrySwitchStaleVersionID || result.VersionName != registrySwitchStaleVersion {
 		return fmt.Errorf("captured add-on/version identity=%d/%q/%d/%q; want exact injected identity", result.AddonID, result.AddonGUID, result.VersionID, result.VersionName)
 	}
-	if !result.WarningVisibleOnAlpha || !result.WarningRetainedOnBeta || !result.ConfirmClickedOnBeta || !result.WarningDismissed || !result.RootSessionBetaAfterReturn {
-		return fmt.Errorf("child did not prove the complete Alpha-warning/Beta-confirmation route: %+v", result)
+	if !result.WarningVisibleOnAlpha || !result.InspectorClearedOnBeta || !result.InstallUnavailableOnBeta || !result.RootSessionBetaAfterReturn {
+		return fmt.Errorf("child did not prove that the Alpha warning and inspector clear on Beta: %+v", result)
 	}
 	if !result.LocalForgeConfigured || !result.SPTFilteredVersionObserved {
 		return fmt.Errorf("child did not prove the local Forge fixture and real SPT-filtered incompatible version: %+v", result)

@@ -1,0 +1,151 @@
+package screens
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/config"
+	"github.com/martes/modkeeper/backend/models"
+)
+
+func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
+	teaser := "Synthetic record"
+	cases := []struct {
+		name   string
+		item   models.ForgeSearchItem
+		filter string
+		want   string
+		compat string
+		absent string
+	}{
+		{
+			name:   "mod with active library and no item compatibility data",
+			item:   models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 1, Name: "Alpha", Teaser: &teaser},
+			filter: "4.0.11",
+			want:   "Synthetic record",
+			compat: "Untested",
+			absent: "SPT 4.0.11",
+		},
+		{
+			name:   "addon with parent name",
+			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 2, Name: "Beta", ParentModName: ptr("Alpha")},
+			filter: "4.0.11",
+			want:   "Extends Alpha",
+			compat: "Untested",
+			absent: "Cannot verify",
+		},
+		{
+			name:   "addon without parent name",
+			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 3, Name: "Gamma", Teaser: &teaser},
+			filter: "4.0.11",
+			want:   "Synthetic record",
+			compat: "Untested",
+			absent: "Extends",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			state := registryState(&registryBackend{})
+			state.Backend.(*registryBackend).workspace.Libraries[0].Summary.SPTVersion = &tc.filter
+			state.Results = &models.ForgeSearchResponse{SPTVersion: tc.filter}
+			tester := ui.NewTester(func(c *ui.Context) {
+				renderRegistryItems(c, state, []models.ForgeSearchItem{tc.item})
+			}, 1000, 800)
+			if !tester.HasText(tc.want) {
+				t.Fatalf("missing %q in %q", tc.want, tester.Texts())
+			}
+			if !tester.HasText(tc.compat) {
+				t.Fatalf("missing compatibility %q in %q", tc.compat, tester.Texts())
+			}
+			if tester.HasText(tc.absent) {
+				t.Fatalf("unexpected %q in %q", tc.absent, tester.Texts())
+			}
+		})
+	}
+}
+
+func searchItem(kind models.ForgeKind, id uint32, name string) models.ForgeSearchItem {
+	return models.ForgeSearchItem{Kind: kind, ID: id, Name: name}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func countText(texts []string, want string) int {
+	n := 0
+	for _, s := range texts {
+		if s == want {
+			n++
+		}
+	}
+	return n
+}
+
+func waitForText(t *testing.T, tester *ui.Tester, want string) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if tester.HasText(want) {
+			return
+		}
+		time.Sleep(time.Millisecond)
+		tester.Frame()
+	}
+	t.Fatalf("%q did not appear; texts=%q", want, tester.Texts())
+}
+
+func stringPointer(value string) *string { return &value }
+
+func TestRegistryAddonInspectorParityDetails(t *testing.T) {
+	parentGUID := "com.example.visual.alpha"
+	constraint := "*"
+	detailURL := "http://127.0.0.1:9099/api/v0/addon/201"
+	parentURL := "http://127.0.0.1:9099/api/v0/mod/101"
+	workspace := &models.LibraryWorkspace{
+		ActiveLibraryID: stringPointer("lib"),
+		Libraries:       []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: "lib", Name: "Demo Library", SPTVersion: stringPointer("4.0.11")})},
+		ModsByLibraryID: map[string][]models.ModSummary{"lib": {{ID: "local-1", LibraryID: "lib", Name: "ExampleServerMod", Version: stringPointer("1.0.0"), Source: ptr(models.ModSourceLocal)}}},
+		Settings:        config.DefaultSettings(),
+	}
+	backend := &registryBackend{workspace: workspace}
+	state := registryState(backend)
+	state.Backend.(*registryBackend).workspace = workspace
+	item := models.ForgeSearchItem{
+		Kind: models.ForgeKindAddon, ID: 201, Name: "Beta Visual Addon",
+		ParentModID: uint32Pointer(101), ParentModGUID: &parentGUID, ParentModName: stringPointer("Alpha Visual Mod"),
+		ModVersionConstraint: &constraint, IsDetached: ptr(false),
+	}
+	state.SelectedItem = &item
+	state.Detail = &models.ForgeDetail{
+		Kind: models.ForgeKindAddon, ID: 201, Name: "Beta Visual Addon", DetailURL: &detailURL,
+		Parent:               &models.ForgeAddonParent{ID: 101, GUID: parentGUID, Name: "Alpha Visual Mod", DetailURL: &parentURL},
+		ModVersionConstraint: &constraint, IsDetached: ptr(false),
+	}
+	state.Versions = &models.ForgeVersionsPage{
+		Kind: models.ForgeKindAddon, ItemID: 201,
+		Versions:   []models.ForgeVersion{{Kind: models.ForgeKindAddon, ItemID: 201, ID: 501, Version: "1.0.0", Description: stringPointer("Synthetic version"), SPTVersionConstraint: stringPointer("4.0.11"), ContentLength: 1024}},
+		Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)},
+	}
+	state.Results = emptyResponse("4.0.11")
+	bindRegistryTestResultsScope(state)
+	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	for _, label := range []string{
+		"registry.parent.panel", "registry.parent.heading", "registry.parent.require", "registry.parent.status",
+		"registry.match.panel", "registry.match.heading", "registry.match.description", "registry.match.select",
+		"registry.archive.note", "registry.versions.heading", "registry.version.count", "registry.version.row.0",
+		"registry.version.constraint.0", "registry.version.description.0", "Install 1.0.0",
+	} {
+		if _, ok := tester.Find(label); !ok {
+			t.Errorf("inspector detail %q missing: %q", label, tester.Texts())
+		}
+	}
+	for _, text := range []string{
+		"Parent Mod Requirement", "Required parent is not installed", "Requires: Alpha Visual Mod (*)",
+		"Extends Alpha Visual Mod", "MATCH EXISTING INSTALL", "Choose a local mod to record its Forge identity and version.",
+		"Archive structure and safety are verified locally upon download.", "VERSIONS & COMPATIBILITY", "1 version(s)",
+		"v1.0.0", "Latest", "1 KB", "SPT 4.0.11", "Synthetic version",
+	} {
+		if !tester.HasText(text) {
+			t.Errorf("inspector text %q missing: %q", text, tester.Texts())
+		}
+	}
+}

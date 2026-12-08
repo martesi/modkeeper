@@ -175,15 +175,12 @@ func registryRetryJourneyChild(t *testing.T, root string) {
 		t.Fatalf("focus Registry search: %v; UI=%q", err, tester.Texts())
 	}
 	tester.Type(searchQuery)
-	if !waitForDesktopRootText(t, tester, "Retry") {
+	if !waitForDesktopRootText(t, tester, "Retry Search") {
 		t.Fatalf("expected transient Forge error for query %q; UI=%q requests=%v", searchQuery, tester.Texts(), registryRetryRequests(&requestMu, &requests))
 	}
-	retryButton, hasRetryButton := tester.AccessByRole(ui.RoleButton, "Retry")
-	if !tester.HasText("IOError: Forge returned HTTP 503") || tester.HasText("Retry Search") || !hasRetryButton || retryButton.Disabled {
-		t.Fatalf("Registry did not show the retained-results HTTP 503 error and Retry control: UI=%q", tester.Texts())
-	}
-	if !tester.HasText("No Registry results") {
-		t.Fatalf("Registry did not retain the successful initial results after the target-query failure: UI=%q", tester.Texts())
+	retryButton, hasRetryButton := tester.AccessByRole(ui.RoleButton, "Retry Search")
+	if !tester.HasText("Search error") || !tester.HasText("Forge search failed") || !tester.HasText("Forge returned HTTP 503. Retry the search in a moment.") || !hasRetryButton || retryButton.Disabled {
+		t.Fatalf("Registry did not show the fresh-search HTTP 503 error and enabled Retry Search control: UI=%q", tester.Texts())
 	}
 	if !containsString(registryRetryQueries(&requestMu, &failedQueries), searchQuery) {
 		t.Fatalf("the target query did not receive the fixture's 503 response: failed queries=%v", registryRetryQueries(&requestMu, &failedQueries))
@@ -191,7 +188,10 @@ func registryRetryJourneyChild(t *testing.T, root string) {
 	if tester.HasText("Retry Recovery Fixture") {
 		t.Fatalf("the target result appeared before clicking Retry: UI=%q", tester.Texts())
 	}
-	if err := tester.Click("Retry"); err != nil {
+	if tester.HasText("No Registry results") {
+		t.Fatalf("fresh-search failure showed stale empty results: UI=%q", tester.Texts())
+	}
+	if err := tester.Click("Retry Search"); err != nil {
 		t.Fatalf("retry transient Registry search: %v; UI=%q", err, tester.Texts())
 	}
 	if !waitForDesktopRootText(t, tester, "Retry Recovery Fixture") {

@@ -52,7 +52,11 @@ func (s *Service) active() (string, error) {
 	return s.ActiveVersion()
 }
 func (s *Service) get(path string, params map[string]string) (json.RawMessage, bool, error) {
-	u, err := url.Parse(strings.TrimRight(s.endpoint(), "/") + "/" + path)
+	return s.getAt(s.endpoint(), path, params)
+}
+
+func (s *Service) getAt(endpoint, path string, params map[string]string) (json.RawMessage, bool, error) {
+	u, err := url.Parse(strings.TrimRight(endpoint, "/") + "/" + path)
 	if err != nil {
 		return nil, false, fail("ParseError", "Invalid Forge API URL: "+err.Error())
 	}
@@ -83,12 +87,15 @@ func (s *Service) Search(query string, modPage, addonPage, perPage int) (json.Ra
 	if err != nil {
 		return nil, err
 	}
+	// Mod and add-on pages form one response. Resolve the dynamic endpoint once
+	// so a settings change cannot combine results from different Forge origins.
+	endpoint := s.endpoint()
 	result := object{"sptVersion": version}
 	for _, item := range []struct {
 		kind string
 		page int
 	}{{"mod", modPage}, {"addon", addonPage}} {
-		body, old, err := s.get(item.kind+"s", searchParams(item.kind, query, item.page, perPage, version))
+		body, old, err := s.getAt(endpoint, item.kind+"s", searchParams(item.kind, query, item.page, perPage, version))
 		if err != nil {
 			return nil, err
 		}

@@ -37,9 +37,11 @@ type ForgeSearchPage struct {
 }
 
 type ForgeSearchResponse struct {
-	SPTVersion string          `json:"sptVersion"`
-	Mods       ForgeSearchPage `json:"mods"`
-	Addons     ForgeSearchPage `json:"addons"`
+	SPTVersion      string          `json:"sptVersion"`
+	Mods            ForgeSearchPage `json:"mods"`
+	Addons          ForgeSearchPage `json:"addons"`
+	ScopeToken      string          `json:"scopeToken,omitempty"`
+	ScopeTokenStale bool            `json:"scopeTokenStale,omitempty"`
 }
 
 type ForgeAddonParent struct {

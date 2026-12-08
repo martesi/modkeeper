@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,20 +24,34 @@ import (
 )
 
 const (
-	registryPaginationRootEnv    = "MODKEEPER_E2E_REGISTRY_PAGINATION_ROOT"
-	registryPaginationNonceEnv   = "MODKEEPER_E2E_REGISTRY_PAGINATION_NONCE"
-	registryPaginationQuery      = "modkeeper registry pagination 936"
-	registryPaginationSPT        = "4.0.11"
-	registryPaginationPrefix     = "Registry Pagination Fixture"
-	registryPaginationPerPage    = 20
-	registryPaginationModCount   = 41
-	registryPaginationAddonCount = 1
+	registryPaginationRootEnv           = "MODKEEPER_E2E_REGISTRY_PAGINATION_ROOT"
+	registryPaginationNonceEnv          = "MODKEEPER_E2E_REGISTRY_PAGINATION_NONCE"
+	registryPaginationQuery             = "modkeeper registry pagination 936"
+	registryPaginationSPT               = "4.0.11"
+	registryPaginationPrefix            = "Registry Pagination Fixture"
+	registryPaginationPerPage           = 20
+	registryPaginationAddonCount        = 1
+	registryPaginationTwoPageModCount   = 21
+	registryPaginationThreePageModCount = 41
 )
 
 // This production-root journey provides unique-identity coverage through the
 // real desktop backend and a synthetic Forge fixture. It complements the
 // duplicate-item fixture test in uiapp/screens/registry_test.go.
 func TestHeadlessProductionDesktopRootRegistryUnevenPaginationAndNameSort(t *testing.T) {
+	runRegistryPaginationScenario(t, registryPaginationThreePageModCount, false)
+}
+
+func TestHeadlessProductionDesktopRootRegistryTwoPageCategoryClamping(t *testing.T) {
+	runRegistryPaginationScenario(t, registryPaginationTwoPageModCount, false)
+}
+
+func TestHeadlessProductionDesktopRootRegistryStalePaginationTokenRecovers(t *testing.T) {
+	runRegistryPaginationScenario(t, registryPaginationThreePageModCount, true)
+}
+
+func runRegistryPaginationScenario(t *testing.T, modCount int, testStaleToken bool) {
+	t.Helper()
 	root := os.Getenv(registryPaginationRootEnv)
 	if root == "" {
 		root = newPrivateE2ERoot(t, "modkeeper-registry-pagination-")
@@ -54,7 +69,7 @@ func TestHeadlessProductionDesktopRootRegistryUnevenPaginationAndNameSort(t *tes
 		if err := createRegistryMissingParentEnvironment(root); err != nil {
 			t.Fatalf("create isolated Registry pagination child environment: %v", err)
 		}
-		runRegistryPaginationChild(t, root, nonce)
+		runRegistryPaginationChild(t, root, nonce, t.Name())
 		if err := validateRegistryPaginationMarker(root, nonce); err != nil {
 			t.Errorf("parent nonce marker after bounded child: %v", err)
 		}
@@ -63,10 +78,10 @@ func TestHeadlessProductionDesktopRootRegistryUnevenPaginationAndNameSort(t *tes
 	if err := validateRegistryPaginationSandbox(root, os.Getenv(registryPaginationNonceEnv)); err != nil {
 		t.Fatal(err)
 	}
-	registryPaginationJourneyChild(t, root)
+	registryPaginationJourneyChild(t, root, modCount, testStaleToken)
 }
 
-func runRegistryPaginationChild(t *testing.T, root, nonce string) {
+func runRegistryPaginationChild(t *testing.T, root, nonce, testName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -74,7 +89,7 @@ func runRegistryPaginationChild(t *testing.T, root, nonce string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^TestHeadlessProductionDesktopRootRegistryUnevenPaginationAndNameSort$", "-test.count=1")
+	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^"+testName+"$", "-test.count=1")
 	cmd.Dir = root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -98,17 +113,25 @@ func runRegistryPaginationChild(t *testing.T, root, nonce string) {
 	}
 }
 
-func registryPaginationJourneyChild(t *testing.T, root string) {
+func registryPaginationJourneyChild(t *testing.T, root string, modCount int, testStaleToken bool) {
 	t.Helper()
+	items := registryPaginationItems(modCount)
 	fixtureRoot := filepath.Join(root, "fixture")
 	desktopTaskStateDir = filepath.Join(root, "task-state")
 	bus := uiapp.NewEventBus()
+	backendBus := bus
+	var eventRelay *registryPaginationEventRelay
+	if testStaleToken {
+		backendBus = uiapp.NewEventBus()
+		eventRelay = &registryPaginationEventRelay{target: bus}
+		backendBus.Observe(eventRelay.forward)
+	}
 	var appBackend uiapp.Backend
 	fixture := testkit.NewFixtureAtWithAppSetup(t, fixtureRoot, func(fixture *testkit.Fixture) func() {
-		appBackend = uiapp.NewDesktopBackend(fixture.App, bus)
+		appBackend = uiapp.NewDesktopBackend(fixture.App, backendBus)
 		return nil
 	})
-	forgeServer, forgeFixture := newRegistryPaginationForgeServer()
+	forgeServer, forgeFixture := newRegistryPaginationForgeServer(items)
 	var registryState *screens.RegistryState
 	defer func() {
 		if registryState != nil {
@@ -155,11 +178,11 @@ func registryPaginationJourneyChild(t *testing.T, root string) {
 		t.Fatalf("focus production Registry search: %v; UI=%q", err, tester.Texts())
 	}
 	tester.Type(registryPaginationQuery)
-	if !waitForDesktopRootText(t, tester, registryPaginationPrefix+" Mod 41") {
+	if !waitForDesktopRootText(t, tester, items[0].Name) {
 		t.Fatalf("first real Forge page did not appear: UI=%q requests=%v", tester.Texts(), forgeFixture.snapshot())
 	}
 	waitForRegistryPaginationAsync(t, registryState)
-	assertRegistryPaginationPage(t, tester, registryState, 1, false)
+	assertRegistryPaginationPage(t, tester, registryState, 1, false, items)
 	if err := tester.Click("Sort Registry results"); err != nil {
 		t.Fatalf("open production Registry sort menu: %v; UI=%q", err, tester.Texts())
 	}
@@ -169,13 +192,19 @@ func registryPaginationJourneyChild(t *testing.T, root string) {
 	if registryState.Sort != "Name" {
 		t.Fatalf("Registry sort state = %q after choosing Name (A–Z)", registryState.Sort)
 	}
-	assertRegistryPaginationPage(t, tester, registryState, 1, true)
+	assertRegistryPaginationPage(t, tester, registryState, 1, true, items)
+	if testStaleToken {
+		assertRegistryPaginationStaleABAPaginationAdmissionChange(t, tester, registryState, searchRecorder, appBackend, eventRelay, fixture, forgeServer.URL, forgeFixture, items)
+		return
+	}
 
 	seen := make(map[string]bool)
-	addRegistryPaginationObservedIdentities(t, seen, registryPaginationResponseItems(registryState.Results))
-	// Name sort applies to each merged page, not to the full result set: page 2
-	// sorts before page 1's mod names, but neither page changes its Forge cursor.
-	for page := 2; page <= 3; page++ {
+	addRegistryPaginationObservedIdentities(t, seen, registryPaginationVisibleResponseItems(registryState.Results, 1))
+	// Name sort applies to each merged page, not to the full result set. Page 2
+	// sorts before page 1, while the exhausted add-on request stays on page 1.
+	forgeFixture.failNext("mod", 2, http.StatusServiceUnavailable)
+	lastModPage := max(1, (modCount+registryPaginationPerPage-1)/registryPaginationPerPage)
+	for page := 2; page <= lastModPage; page++ {
 		button, ok := tester.AccessByRole(ui.RoleButton, "Next page")
 		if !ok || button.Disabled {
 			t.Fatalf("Next page must be enabled before moving to page %d: %+v (present=%v)", page, button, ok)
@@ -183,20 +212,32 @@ func registryPaginationJourneyChild(t *testing.T, root string) {
 		if err := tester.Click("Next page"); err != nil {
 			t.Fatalf("advance production All results to page %d: %v; UI=%q", page, err, tester.Texts())
 		}
-		expected := registryPaginationItemsForPage(registryPaginationItems(), page)
+		expected := registryPaginationItemsForPage(items, page)
+		waitForRegistryPaginationAsync(t, registryState)
+		tester.Frame()
+		if page == 2 {
+			if registryState.Error == "" || registryState.Results == nil || !tester.HasText("Retry") {
+				t.Fatalf("real Forge error did not retain results and retry on page %d: error=%q UI=%q requests=%v", page, registryState.Error, tester.Texts(), forgeFixture.snapshot())
+			}
+			if err := tester.Click("Retry"); err != nil {
+				t.Fatalf("retry production Registry page %d after real Forge error: %v; UI=%q", page, err, tester.Texts())
+			}
+		} else if registryState.Error != "" || tester.HasText("Retry") {
+			t.Fatalf("successful production page %d retained an error: error=%q UI=%q", page, registryState.Error, tester.Texts())
+		}
 		if !waitForDesktopRootText(t, tester, expected[0].Name) {
 			t.Fatalf("Registry page %d did not load its first distinct result: UI=%q requests=%v", page, tester.Texts(), forgeFixture.snapshot())
 		}
 		waitForRegistryPaginationAsync(t, registryState)
-		assertRegistryPaginationPage(t, tester, registryState, page, true)
-		addRegistryPaginationObservedIdentities(t, seen, registryPaginationResponseItems(registryState.Results))
+		assertRegistryPaginationPage(t, tester, registryState, page, true, items)
+		addRegistryPaginationObservedIdentities(t, seen, registryPaginationVisibleResponseItems(registryState.Results, page))
 	}
 	finalNext, ok := tester.AccessByRole(ui.RoleButton, "Next page")
 	if !ok || !finalNext.Disabled {
-		t.Fatalf("final Next page must be disabled at page 3 of 3: %+v (present=%v); UI=%q", finalNext, ok, tester.Texts())
+		t.Fatalf("final Next page must be disabled at page %d of %d: %+v (present=%v); UI=%q", lastModPage, lastModPage, finalNext, ok, tester.Texts())
 	}
-	assertRegistryPaginationIdentitySet(t, seen, registryPaginationItems())
-	for page := 2; page >= 1; page-- {
+	assertRegistryPaginationIdentitySet(t, seen, items)
+	for page := lastModPage - 1; page >= 1; page-- {
 		previous, ok := tester.AccessByRole(ui.RoleButton, "Previous page")
 		if !ok || previous.Disabled {
 			t.Fatalf("Previous page must be enabled before returning to page %d: %+v (present=%v)", page, previous, ok)
@@ -204,12 +245,12 @@ func registryPaginationJourneyChild(t *testing.T, root string) {
 		if err := tester.Click("Previous page"); err != nil {
 			t.Fatalf("return production All results to page %d: %v; UI=%q", page, err, tester.Texts())
 		}
-		expected := registryPaginationItemsForPage(registryPaginationItems(), page)
+		expected := registryPaginationItemsForPage(items, page)
 		if !waitForDesktopRootText(t, tester, expected[0].Name) {
 			t.Fatalf("Registry backward page %d did not load its expected result: UI=%q requests=%v", page, tester.Texts(), forgeFixture.snapshot())
 		}
 		waitForRegistryPaginationAsync(t, registryState)
-		assertRegistryPaginationPage(t, tester, registryState, page, true)
+		assertRegistryPaginationPage(t, tester, registryState, page, true, items)
 	}
 	previous, ok := tester.AccessByRole(ui.RoleButton, "Previous page")
 	if !ok || !previous.Disabled {
@@ -217,33 +258,28 @@ func registryPaginationJourneyChild(t *testing.T, root string) {
 	}
 	searchCalls := searchRecorder.snapshot()
 	requests := forgeFixture.snapshot()
-	assertRegistryPaginationSearchCalls(t, searchCalls)
-	assertRegistryPaginationRequests(t, requests)
-	assertRegistryPaginationCacheHits(t, searchCalls, requests)
+	assertRegistryPaginationSearchCalls(t, searchCalls, modCount)
+	assertRegistryPaginationRequests(t, requests, modCount)
+	assertRegistryPaginationCacheHits(t, searchCalls, requests, modCount)
+	assertRegistryPaginationScopeAdmissionChange(t, tester, registryState, searchRecorder, fixture, forgeServer.URL, items)
 }
 
-func waitForRegistryPaginationAsync(t *testing.T, state *screens.RegistryState) {
-	t.Helper()
-	if state == nil {
-		t.Fatal("production Registry state was not captured")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := state.WaitForAsyncWorkForTesting(ctx); err != nil {
-		t.Fatalf("wait for production Registry requests: %v", err)
-	}
-}
-
-func assertRegistryPaginationPage(t *testing.T, tester *ui.Tester, state *screens.RegistryState, page int, sortedByName bool) {
+func assertRegistryPaginationPage(t *testing.T, tester *ui.Tester, state *screens.RegistryState, page int, sortedByName bool, items []registryPaginationItem) {
 	t.Helper()
 	if state.Page != page || state.Results == nil || state.Results.SPTVersion != registryPaginationSPT {
 		t.Fatalf("production Registry state = page %d results=%+v; want page %d for SPT %s", state.Page, state.Results, page, registryPaginationSPT)
 	}
-	if !tester.HasText(fmt.Sprintf("Page %d of 3", page)) {
-		t.Fatalf("production All pager did not show page %d of 3: UI=%q", page, tester.Texts())
+	modCount := registryPaginationItemCount(items, models.ForgeKindMod)
+	addonCount := registryPaginationItemCount(items, models.ForgeKindAddon)
+	wantModLastPage := max(1, (modCount+registryPaginationPerPage-1)/registryPaginationPerPage)
+	if !tester.HasText(fmt.Sprintf("Page %d of %d", page, wantModLastPage)) {
+		t.Fatalf("production All pager did not show page %d of %d: UI=%q", page, wantModLastPage, tester.Texts())
 	}
-	expected := registryPaginationItemsForPage(registryPaginationItems(), page)
-	gotItems := registryPaginationResponseItems(state.Results)
+	if state.Error != "" || tester.HasText("Retry") || tester.HasText("Forge search failed") {
+		t.Fatalf("production Registry retained a search error on successful shared page %d: error=%q UI=%q", page, state.Error, tester.Texts())
+	}
+	expected := registryPaginationItemsForPage(items, page)
+	gotItems := registryPaginationVisibleResponseItems(state.Results, page)
 	gotIDs := make([]string, 0, len(gotItems))
 	for _, item := range gotItems {
 		gotIDs = append(gotIDs, registryPaginationModelIdentity(item))
@@ -257,19 +293,19 @@ func assertRegistryPaginationPage(t *testing.T, tester *ui.Tester, state *screen
 	if strings.Join(gotIDs, "\n") != strings.Join(wantIDs, "\n") {
 		t.Fatalf("page %d response identities = %v, want exact fixture identities %v", page, gotIDs, wantIDs)
 	}
-	if lastPage(state.Results.Mods.Pagination.LastPage) != 3 || lastPage(state.Results.Addons.Pagination.LastPage) != 1 {
-		t.Fatalf("page %d per-kind last pages = mod %d, add-on %d; want mod 3, add-on 1", page, lastPage(state.Results.Mods.Pagination.LastPage), lastPage(state.Results.Addons.Pagination.LastPage))
+	if int(lastPage(state.Results.Mods.Pagination.LastPage)) != wantModLastPage || lastPage(state.Results.Addons.Pagination.LastPage) != 1 {
+		t.Fatalf("page %d per-kind last pages = mod %d, add-on %d; want mod %d, add-on 1", page, lastPage(state.Results.Mods.Pagination.LastPage), lastPage(state.Results.Addons.Pagination.LastPage), wantModLastPage)
 	}
-	if lastPage(state.Results.Mods.Pagination.CurrentPage) != uint32(page) || lastPage(state.Results.Addons.Pagination.CurrentPage) != uint32(page) {
-		t.Fatalf("page %d current pages = mod %d, add-on %d; want both endpoints to echo requested page %d", page, lastPage(state.Results.Mods.Pagination.CurrentPage), lastPage(state.Results.Addons.Pagination.CurrentPage), page)
+	wantModPage := min(page, max(1, int(lastPage(state.Results.Mods.Pagination.LastPage))))
+	wantAddonPage := min(page, max(1, int(lastPage(state.Results.Addons.Pagination.LastPage))))
+	if lastPage(state.Results.Mods.Pagination.CurrentPage) != uint32(wantModPage) || lastPage(state.Results.Addons.Pagination.CurrentPage) != uint32(wantAddonPage) {
+		t.Fatalf("shared page %d category response pages = mod %d, add-on %d; want mod %d, add-on %d", page, lastPage(state.Results.Mods.Pagination.CurrentPage), lastPage(state.Results.Addons.Pagination.CurrentPage), wantModPage, wantAddonPage)
 	}
-	if lastPage(state.Results.Mods.Pagination.PerPage) != registryPaginationPerPage || lastPage(state.Results.Addons.Pagination.PerPage) != registryPaginationPerPage || lastPage(state.Results.Mods.Pagination.Total) != registryPaginationModCount || lastPage(state.Results.Addons.Pagination.Total) != registryPaginationAddonCount {
-		t.Fatalf("page %d per-kind pagination metadata = mods %+v, add-ons %+v; want per_page=20 and totals %d/%d", page, state.Results.Mods.Pagination, state.Results.Addons.Pagination, registryPaginationModCount, registryPaginationAddonCount)
+	if lastPage(state.Results.Mods.Pagination.PerPage) != registryPaginationPerPage || lastPage(state.Results.Addons.Pagination.PerPage) != registryPaginationPerPage || lastPage(state.Results.Mods.Pagination.Total) != uint32(modCount) || lastPage(state.Results.Addons.Pagination.Total) != uint32(addonCount) {
+		t.Fatalf("page %d per-kind pagination metadata = mods %+v, add-ons %+v; want per_page=20 and totals %d/%d", page, state.Results.Mods.Pagination, state.Results.Addons.Pagination, modCount, addonCount)
 	}
-	// The local fixture's synthetic out-of-range contract returns no repeated
-	// add-on data while preserving its actual last_page and requested page.
-	if page > int(lastPage(state.Results.Addons.Pagination.LastPage)) && len(state.Results.Addons.Items) != 0 {
-		t.Fatalf("exhausted add-on category repeated %d items on shared page %d", len(state.Results.Addons.Items), page)
+	if page > int(lastPage(state.Results.Addons.Pagination.LastPage)) && len(gotItems) != len(state.Results.Mods.Items) {
+		t.Fatalf("exhausted add-on results were not omitted on shared page %d: visible=%d mods=%d", page, len(gotItems), len(state.Results.Mods.Items))
 	}
 	gotNames := registryPaginationRenderedNames(tester)
 	wantNames := registryPaginationExpectedNames(expected, sortedByName)

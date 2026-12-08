@@ -1,0 +1,86 @@
+package screens
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
+)
+
+func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
+	base := &registryBackend{}
+	var searchCalls, detailCalls atomic.Int32
+	base.search = func(string, uint32, uint32, uint32) (*models.ForgeSearchResponse, error) {
+		if searchCalls.Add(1) == 1 {
+			return nil, errors.New("page search fixture failure")
+		}
+		response := responseWithMod("Retried page result")
+		response.Mods.Pagination = models.ForgePageInfo{CurrentPage: uint32Pointer(2), LastPage: uint32Pointer(2)}
+		response.Addons.Pagination = models.ForgePageInfo{CurrentPage: uint32Pointer(1), LastPage: uint32Pointer(1)}
+		return response, nil
+	}
+	backend := &registryInspectorBackend{
+		registryBackend: base,
+		detail: func(string, uint32) (*models.ForgeDetail, error) {
+			detailCalls.Add(1)
+			return nil, errors.New("detail fixture failure")
+		},
+	}
+	state := registryState(base)
+	state.Backend = backend
+	state.Query, state.debounceQuery = "retry operation query", "retry operation query"
+	item := searchItem(models.ForgeKindMod, 7, "Retry target")
+	state.Results = &models.ForgeSearchResponse{
+		Mods: models.ForgeSearchPage{
+			Items:      []models.ForgeSearchItem{item},
+			Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(1), LastPage: uint32Pointer(2)},
+		},
+		Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(1), LastPage: uint32Pointer(2)}},
+	}
+	state.resultsScope, state.resultsScopeKnown = registrySearchScopeFor(state.Query, base.workspace)
+	bindRegistryTestResultsScope(state)
+	state.resultsPage, state.resultsModPage, state.resultsAddonPage = 1, 1, 1
+	state.resultsPageKnown = true
+	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+
+	if err := tester.Click("Retry target"); err != nil {
+		t.Fatal(err)
+	}
+	waitForRegistryAsync(t, state)
+	tester.Frame()
+	if state.Error != "detail fixture failure" || !tester.HasText("Retry") {
+		t.Fatalf("detail failure did not expose its retry: error=%q UI=%q", state.Error, tester.Texts())
+	}
+	if err := tester.Click("Next page"); err != nil {
+		t.Fatal(err)
+	}
+	waitForRegistryAsync(t, state)
+	tester.Frame()
+	if state.Error != "page search fixture failure" || !tester.HasText("Retry") {
+		t.Fatalf("page failure did not replace the detail error: error=%q UI=%q", state.Error, tester.Texts())
+	}
+	if err := tester.Click("Retry"); err != nil {
+		t.Fatal(err)
+	}
+	waitForRegistryAsync(t, state)
+	tester.Frame()
+	if searchCalls.Load() != 2 || detailCalls.Load() != 1 {
+		t.Fatalf("retry repeated the wrong operation: searches=%d detail calls=%d", searchCalls.Load(), detailCalls.Load())
+	}
+	if state.Page != 2 || state.Results == nil || state.Results.Mods.Items[0].Name != "Retried page result" || state.Error != "" {
+		t.Fatalf("search retry did not load the requested page: page=%d results=%+v error=%q", state.Page, state.Results, state.Error)
+	}
+}
+
+func waitForRegistryAsync(t *testing.T, state *RegistryState) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := state.WaitForAsyncWorkForTesting(ctx); err != nil {
+		t.Fatalf("wait for Registry operation: %v", err)
+	}
+}
