@@ -166,7 +166,7 @@ func manageRouteAppEnvironment(parent []string, root, socket string) []string {
 		"TMPDIR": filepath.Join(root, "tmp"), "TMP": filepath.Join(root, "tmp"), "TEMP": filepath.Join(root, "tmp"),
 		"MYGO_AUTOMATION": socket, "MYGO_AUTOMATION_SESSION": "native-shell", "GDK_BACKEND": "x11",
 		testnetwork.PolicyEnv: testnetwork.PolicyLoopback,
-		"GTK_USE_PORTAL": "0", "GIO_USE_VFS": "local", "MODKEEPER_DEBUG": "0",
+		"GTK_USE_PORTAL":      "0", "GIO_USE_VFS": "local", "MODKEEPER_DEBUG": "0",
 	})
 }
 
