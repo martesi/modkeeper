@@ -1,9 +1,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const http = require("node:http");
 const {
   assertGuardedE2EServerInfo,
   isLoopbackRequest,
   parseGoBuildMetadata,
+  startLoopbackBrowserProxy,
 } = require("./network-guard.cjs");
 
 const guardedServerInfo = [
@@ -55,4 +57,24 @@ test("browser network guard accepts only numeric loopback destinations", () => {
   ]) {
     assert.equal(isLoopbackRequest(url), false, url);
   }
+});
+
+
+test("browser proxy refuses HTTPS tunnels at the local proxy socket", async (t) => {
+  const attempts = [];
+  const proxy = await startLoopbackBrowserProxy((method, url) => attempts.push([method, url]));
+  t.after(() => proxy.close());
+  const proxyURL = new URL(proxy.args[0].replace("--proxy-server=", ""));
+  const target = "forge-image-fixture.invalid:443";
+  const status = await new Promise((resolve, reject) => {
+    const request = http.request(proxyURL, { method: "CONNECT", path: target });
+    request.once("connect", (response, socket) => {
+      socket.destroy();
+      resolve(response.statusCode);
+    });
+    request.once("error", reject);
+    request.end();
+  });
+  assert.equal(status, 403);
+  assert.deepEqual(attempts, [["CONNECT", target]]);
 });

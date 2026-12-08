@@ -72,7 +72,10 @@ async function startLoopbackBrowserProxy(onBlock = () => {}) {
   });
   function denyTunnel(request, socket) {
     onBlock(request.method, request.url);
-    socket.destroy();
+    socket.end(
+      "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+      () => socket.destroy(),
+    );
   }
   server.on("connect", denyTunnel);
   server.on("upgrade", denyTunnel);
@@ -87,9 +90,10 @@ async function startLoopbackBrowserProxy(onBlock = () => {}) {
       "--disable-quic",
       "--disable-background-networking",
     ],
-    close: () => new Promise((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    ),
+    close: () => new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+      server.closeAllConnections();
+    }),
   };
 }
 
