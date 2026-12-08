@@ -27,6 +27,7 @@ type RootScreens struct {
 	Settings           func(*ui.Context, Theme)
 	ManageLibrary      func(*ui.Context, Theme)
 	OnManageOpen       func()
+	OnManageClose      func()
 	TaskCenter         func(*ui.Context)
 	SetSearchQuery     func(string)
 	LibrarySearchQuery func() string
@@ -429,6 +430,9 @@ func (m *rootModel) manageDialog(c *ui.Context) {
 			}
 		})
 	})
+	if !m.showManage && m.screens.OnManageClose != nil {
+		m.screens.OnManageClose()
+	}
 }
 
 func (m *rootModel) commandBackend() Backend {

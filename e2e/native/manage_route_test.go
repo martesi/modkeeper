@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -24,6 +25,14 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
+	}
+	config := filepath.Join(root, "config", "Modkeeper")
+	if err := os.Mkdir(config, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// This journey must never use the default live Forge endpoint.
+	if err := os.WriteFile(filepath.Join(config, "config.toml"), []byte("[settings]\nforgeEndpoint = \"http://127.0.0.1:1/api/v0\"\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	socket := filepath.Join(root, "automation.sock")
 	if len(socket) >= 108 {
@@ -85,6 +94,16 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 		return strings.Contains(tree, `"Create a library"`) && strings.Contains(tree, `[button] "Browse game path"`)
 	})
 
+	// The GTK modal belongs to the app window and can cancel without ending
+	// the app or opening another chooser.
+	chooser := openNativeDirectoryChooser(t, xserver, app.Process.Pid, windowID, tree)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "windowfocus", "--sync", chooser)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "Escape")
+	waitNativeDirectoryChooserClosed(t)
+	tree = waitManageRouteTree(t, cli, root, "cancel native directory chooser", func(tree string) bool {
+		return strings.Contains(tree, `[button] "Browse game path"`) && !strings.Contains(tree, "Loading directory…")
+	})
+
 	closeManage := `[button] "Close manage library"`
 	closeClick := prepareCloseClick(t, xserver, app.Process.Pid, windowID, tree, closeManage, "library")
 	clickPreparedClose(t, closeClick)
@@ -113,6 +132,36 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 		closeClick.captureTimeoutScreenshot()
 		t.Fatal(closeClickWaitFailure(closeErr, closeClick.summary()))
 	}
+	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Manage Libraries"`)
+	tree = waitManageRouteTree(t, cli, root, "reopen Manage before closing the window", func(tree string) bool {
+		return strings.Contains(tree, `[button] "Add library"`)
+	})
+	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Add library"`)
+	tree = waitManageRouteTree(t, cli, root, "reopen Add before closing the window", func(tree string) bool {
+		return strings.Contains(tree, `[button] "Browse game path"`)
+	})
+	openNativeDirectoryChooser(t, xserver, app.Process.Pid, windowID, tree)
+	// GTK ignores delete requests to the owner of a modal chooser. The
+	// desktop's graceful quit signal goes through MyGo's App.Quit, which
+	// closes the owner and dismisses its running native dialog.
+	if err := xserver.verify(); err != nil {
+		t.Fatal(err)
+	}
+	verifyWindowPID(t, windowID, app.Process.Pid)
+	if err := app.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatalf("request graceful desktop quit during native Browse: %v", err)
+	}
+	select {
+	case err := <-appDone:
+		appDone <- err
+		if err != nil {
+			t.Fatalf("desktop app failed to close during native Browse: %v\n%s", err, appOutput.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("desktop app did not close while the native chooser was open\n%s", appOutput.String())
+	}
+	waitNativeDirectoryChooserClosed(t)
+
 	if err := xserver.verify(); err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +176,7 @@ func manageRouteAppEnvironment(parent []string, root, socket string) []string {
 		"TMPDIR": filepath.Join(root, "tmp"), "TMP": filepath.Join(root, "tmp"), "TEMP": filepath.Join(root, "tmp"),
 		"MYGO_AUTOMATION": socket, "MYGO_AUTOMATION_SESSION": "native-shell", "GDK_BACKEND": "x11",
 		testnetwork.PolicyEnv: testnetwork.PolicyLoopback,
+		"GTK_USE_PORTAL":      "0", "GIO_USE_VFS": "local", "MODKEEPER_DEBUG": "0",
 	})
 }
 
