@@ -11,6 +11,7 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,10 +21,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/martes/modkeeper/backend"
+	"github.com/martes/modkeeper/backend/forge"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/internal/testnetwork"
 	"github.com/martes/modkeeper/uiapp"
 )
 
@@ -223,6 +227,14 @@ func copyResponse(w http.ResponseWriter, response *httptest.ResponseRecorder) {
 }
 
 func main() {
+	if os.Getenv("MODKEEPER_WASM_CONTRACT_NETWORK_PROBE_ONLY") == "1" {
+		if err := runHostNetworkPolicyProbe(); err != nil {
+			fmt.Fprintln(os.Stderr, "WASM contract host network policy proof failed:", err)
+			os.Exit(1)
+		}
+		fmt.Println("WASM contract host backend network policy proof passed")
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "WASM contract proof failed:", err)
 		os.Exit(1)
@@ -230,7 +242,22 @@ func main() {
 	fmt.Println("WASM contract proofs passed in Chromium: loopback network policy, restart failure recovery, future_cursor, replay_expired, typed wrapped error, browser archive picker")
 }
 
+func runHostNetworkPolicyProbe() error {
+	if !wasmContractHostNetworkPolicyTagged {
+		return fmt.Errorf("WASM contract host requires the modkeeper_test_network build tag")
+	}
+	temp, err := os.MkdirTemp("", "modkeeper-wasm-host-network-policy-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(temp)
+	return verifyBackendForgeNetworkPolicy(filepath.Join(temp, "config.toml"))
+}
+
 func run() error {
+	if !wasmContractHostNetworkPolicyTagged {
+		return fmt.Errorf("WASM contract host requires the modkeeper_test_network build tag")
+	}
 	root, err := filepath.Abs(filepath.Join("uiapp", "wasmcontract"))
 	if err != nil {
 		return err
@@ -240,6 +267,9 @@ func run() error {
 		return err
 	}
 	defer os.RemoveAll(temp)
+	if err := verifyBackendForgeNetworkPolicy(filepath.Join(temp, "host-network-policy.toml")); err != nil {
+		return fmt.Errorf("verify WASM contract host backend network policy: %w", err)
+	}
 	wasmPath := filepath.Join(temp, "contract.wasm")
 	build := exec.Command("go", "build", "-tags", "modkeeper_test_network", "-trimpath", "-o", wasmPath, "./uiapp/wasmcontract")
 	build.Dir = filepath.Dir(filepath.Dir(root))
@@ -263,6 +293,77 @@ func run() error {
 		if err := runCase(temp, mode, wasm, wasmExec); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func verifyBackendForgeNetworkPolicy(configPath string) error {
+	if !testnetwork.Enabled() {
+		return fmt.Errorf("test network policy is disabled; run the WASM contract host with modkeeper_test_network")
+	}
+	app := backend.NewAppAt(configPath)
+	if app.InitErr != nil {
+		return fmt.Errorf("create fixture backend: %w", app.InitErr)
+	}
+	if app.Forge == nil || app.Forge.Client == nil || app.Forge.Client.HTTP == nil {
+		return fmt.Errorf("fixture backend has no Forge HTTP client")
+	}
+	app.Forge.Endpoint = nil
+	app.Forge.BaseURL = forge.APIBase
+	app.Forge.ActiveVersion = func() (string, error) { return "4.0.11", nil }
+	probe := &hostForgeTransportProbe{}
+	app.Forge.Client.HTTP.Transport = probe.transport()
+	if _, err := app.Forge.Search("inert WASM host policy proof", 1, 1, 20); err == nil || !strings.Contains(err.Error(), "test network policy") {
+		return fmt.Errorf("default Forge endpoint error = %v, want loopback-only rejection", err)
+	}
+	if err := probe.assertUnused(); err != nil {
+		return err
+	}
+
+	var fixtureRequests atomic.Int32
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/mods" && r.URL.Path != "/addons" {
+			http.NotFound(w, r)
+			return
+		}
+		fixtureRequests.Add(1)
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer fixture.Close()
+	app.Forge.BaseURL = fixture.URL
+	if _, err := app.Forge.Search("inert local fixture proof", 1, 1, 20); err != nil {
+		return fmt.Errorf("loopback Forge fixture request failed: %w", err)
+	}
+	if got := fixtureRequests.Load(); got != 2 {
+		return fmt.Errorf("loopback Forge fixture received %d requests, want mods and addons", got)
+	}
+	return probe.assertUnused()
+}
+
+type hostForgeTransportProbe struct {
+	proxyCalls atomic.Int32
+	dialCalls  atomic.Int32
+}
+
+func (p *hostForgeTransportProbe) transport() *http.Transport {
+	return &http.Transport{
+		Proxy: func(*http.Request) (*url.URL, error) {
+			p.proxyCalls.Add(1)
+			return nil, nil
+		},
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			p.dialCalls.Add(1)
+			return nil, fmt.Errorf("inert WASM host Forge dial hook reached")
+		},
+	}
+}
+
+func (p *hostForgeTransportProbe) assertUnused() error {
+	if calls := p.proxyCalls.Load(); calls != 0 {
+		return fmt.Errorf("Forge proxy hook ran %d times, want zero", calls)
+	}
+	if calls := p.dialCalls.Load(); calls != 0 {
+		return fmt.Errorf("Forge dial hook ran %d times, want zero", calls)
 	}
 	return nil
 }
