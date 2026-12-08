@@ -1,13 +1,14 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
-const { mkdtemp, rm } = require("node:fs/promises");
+const { mkdir, mkdtemp, rm } = require("node:fs/promises");
 const net = require("node:net");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { PNG } = require("pngjs");
 const {
   installLoopbackRequestGuard,
+  startLoopbackBrowserProxy,
   requireGuardedE2EServer,
 } = require("./network-guard.cjs");
 
@@ -51,6 +52,7 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
   });
   const closed = new Promise((resolve) => server.once("close", resolve));
   let browser;
+  let network;
   let page;
   let blockedNetworkRequests = [];
   await (async () => {
@@ -59,9 +61,11 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
         .then((r) => r.ok)
         .catch(() => false),
     );
+    network = await startLoopbackBrowserProxy();
     browser = await chromium.launch({
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
       chromiumSandbox: true,
+      args: network.args,
       env: {
         ...process.env,
         HOME: root,
@@ -117,6 +121,7 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     })
     .finally(async () => {
       if (browser) await browser.close();
+      if (network) await network.close();
       server.kill("SIGTERM");
       await closed;
       await rm(root, { recursive: true, force: true });

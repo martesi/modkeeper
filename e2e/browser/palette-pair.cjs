@@ -3,6 +3,7 @@ const { spawn } = require("node:child_process");
 const { mkdir, readFile, readdir } = require("node:fs/promises");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const { startLoopbackBrowserProxy } = require("./network-guard.cjs");
 const { PNG } = require("pngjs");
 const {
   command,
@@ -106,13 +107,14 @@ async function launchBrowser(profile) {
   await mkdir(profile);
   // Launch directly: Playwright's default Chromium arguments include sandbox
   // overrides. CDP is bound to loopback and uses this disposable profile.
+  const network = await startLoopbackBrowserProxy();
   const child = spawn(
     executable,
     [
       "--headless",
       "--disable-gpu",
       "--no-first-run",
-      "--disable-background-networking",
+      ...network.args,
       `--user-data-dir=${profile}`,
       "--remote-debugging-address=127.0.0.1",
       "--remote-debugging-port=0",
@@ -145,7 +147,7 @@ async function launchBrowser(profile) {
       resolve();
     });
   });
-  const result = { child, closed, connection: null };
+  const result = { child, closed, connection: null, network };
   let port;
   await waitFor(async () => {
     if (ended) throw new Error(`Chromium exited before CDP was ready: ${log}`);
@@ -180,6 +182,7 @@ async function stopBrowser(browser) {
     await browser.closed;
     clearTimeout(timer);
   }
+  await browser.network.close();
 }
 
 async function compare(browser, state, fixture) {

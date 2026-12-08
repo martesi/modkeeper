@@ -1,6 +1,7 @@
 const { execFileSync } = require("node:child_process");
 const { statSync } = require("node:fs");
 const net = require("node:net");
+const http = require("node:http");
 const path = require("node:path");
 
 const modulePath = "github.com/martes/modkeeper";
@@ -62,6 +63,35 @@ function isLoopbackRequest(rawURL) {
   return version === 6 && hostname.toLowerCase() === "::1";
 }
 
+// Playwright only routes the first request in a redirect chain. Chromium's
+// proxy applies to each hop, including images, service workers and WebSockets.
+async function startLoopbackBrowserProxy(onBlock = () => {}) {
+  const server = http.createServer((request, response) => {
+    onBlock(request.method, request.url);
+    response.writeHead(403, { connection: "close" }).end();
+  });
+  function denyTunnel(request, socket) {
+    onBlock(request.method, request.url);
+    socket.destroy();
+  }
+  server.on("connect", denyTunnel);
+  server.on("upgrade", denyTunnel);
+  await new Promise((resolve, reject) =>
+    server.once("error", reject).listen(0, "127.0.0.1", resolve),
+  );
+  return {
+    args: [
+      `--proxy-server=http://127.0.0.1:${server.address().port}`,
+      "--proxy-bypass-list=127.0.0.0/8;[::1]",
+      "--disable-quic",
+      "--disable-background-networking",
+    ],
+    close: () => new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    ),
+  };
+}
+
 async function installLoopbackRequestGuard(context) {
   const blockedRequests = [];
   await context.route("**/*", (route) => {
@@ -84,6 +114,7 @@ async function installLoopbackRequestGuard(context) {
 
 module.exports = {
   installLoopbackRequestGuard,
+  startLoopbackBrowserProxy,
   assertGuardedE2EServerInfo,
   isLoopbackRequest,
   parseGoBuildMetadata,

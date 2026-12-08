@@ -584,7 +584,21 @@ window.fetch = (input, options) => {
 	}
 	caseCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	command := exec.CommandContext(caseCtx, chromium, "--headless", "--disable-dev-shm-usage", "--disable-gpu", "--timeout=15000", "--dump-dom", url)
+	// Reject each non-loopback browser hop even if an image or a redirected
+	// request bypasses the in-page Fetch check.
+	browserDenyProxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Connection", "close")
+		http.Error(w, "test browser proxy does not forward requests", http.StatusForbidden)
+	}))
+	defer browserDenyProxy.Close()
+	profile, err := os.MkdirTemp(temp, "browser-")
+	if err != nil {
+		return err
+	}
+	command := exec.CommandContext(caseCtx, chromium, "--headless", "--disable-dev-shm-usage", "--disable-gpu",
+		"--disable-background-networking", "--disable-quic", "--user-data-dir="+profile,
+		"--proxy-server="+browserDenyProxy.URL, "--proxy-bypass-list=127.0.0.0/8;[::1]",
+		"--timeout=15000", "--dump-dom", url)
 	command.WaitDelay = 2 * time.Second
 	output, err := command.CombinedOutput()
 	if err != nil {

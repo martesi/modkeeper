@@ -17,8 +17,10 @@ bun run --cwd e2e/browser test:shell
 
 The repository's `e2e` Nix shell provides Chromium. CI builds the guarded server
 E2E artifact; this browser journey remains an optional manual check. The test
-checks the server's Go build metadata before launch and blocks browser HTTP and
-WebSocket requests that do not target a loopback IP. The guarded WASM and its
+checks the server's Go build metadata before launch. Chromium uses a reject-only
+local proxy for non-loopback HTTP and WebSocket traffic, including redirects.
+Run `bun run --cwd e2e/browser test:network-guard` in the e2e shell to verify the
+policy with real Chromium and a local image fixture. The guarded WASM and its
 server are built under `build/e2e-web`; production `web/` assets remain
 separate. Do not add
 `--no-sandbox` to make a local container pass: use an environment that supports
