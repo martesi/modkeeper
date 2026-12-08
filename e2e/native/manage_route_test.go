@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -140,7 +141,16 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 		return strings.Contains(tree, `[button] "Browse game path"`)
 	})
 	openNativeDirectoryChooser(t, xserver, app.Process.Pid, windowID, tree)
-	xdotoolInput(t, xserver, app.Process.Pid, windowID, "windowquit", windowID)
+	// GTK ignores delete requests to the owner of a modal chooser. The
+	// desktop's graceful quit signal goes through MyGo's App.Quit, which
+	// closes the owner and dismisses its running native dialog.
+	if err := xserver.verify(); err != nil {
+		t.Fatal(err)
+	}
+	verifyWindowPID(t, windowID, app.Process.Pid)
+	if err := app.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatalf("request graceful desktop quit during native Browse: %v", err)
+	}
 	select {
 	case err := <-appDone:
 		appDone <- err

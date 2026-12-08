@@ -4,6 +4,7 @@ package native
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -16,7 +17,7 @@ func openNativeDirectoryChooser(t *testing.T, xserver xvfbProcess, pid int, wind
 	clickSemantic(t, xserver, pid, windowID, tree, `[button] "Browse game path"`)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "xdotool", "search", "--sync", "--onlyvisible", "--pid", strconv.Itoa(pid), "--name", "^Select directory$")
+	cmd := exec.CommandContext(ctx, "xdotool", "search", "--sync", "--onlyvisible", "--all", "--pid", strconv.Itoa(pid), "--name", "^Select directory$")
 	result, err := cmd.CombinedOutput()
 	windows := strings.Fields(string(result))
 	if err != nil || len(windows) != 1 {
@@ -37,8 +38,12 @@ func waitNativeDirectoryChooserClosed(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		output, err := runNativeDiagnosticCommand("xdotool", "search", "--onlyvisible", "--name", "^Select directory$")
-		if err != nil && strings.TrimSpace(output) == "" {
+		var exited *exec.ExitError
+		if errors.As(err, &exited) && exited.ExitCode() == 1 && strings.TrimSpace(output) == "" {
 			return // xdotool exits 1 when there are no matching windows.
+		}
+		if err != nil {
+			t.Fatalf("search for dismissed chooser: %v (%s)", err, output)
 		}
 		time.Sleep(25 * time.Millisecond)
 	}

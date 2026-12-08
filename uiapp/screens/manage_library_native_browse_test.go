@@ -54,3 +54,20 @@ func TestManageLibraryNativeBrowseRejectsCanceledAndDuplicateResults(t *testing.
 		t.Fatalf("selection was not applied exactly once: %q, loading=%t", s.GameRoot, s.BrowseLoading)
 	}
 }
+
+func TestManageLibraryNativeBrowseOwnerCloseDiscardsResultWithoutRedraw(t *testing.T) {
+	s := NewManageLibraryState()
+	original := t.TempDir()
+	s.GameRoot = original
+	var complete func(string, error)
+	s.SelectDirectory = func(_ context.Context, done func(string, error)) {
+		complete = done
+	}
+	redraws := 0
+	s.browseNativeDirectory(func() { redraws++ })
+	complete("", context.Canceled)
+	complete(t.TempDir(), nil)
+	if s.GameRoot != original || s.BrowseLoading || redraws != 0 {
+		t.Fatal("owner close or late completion changed the path, kept the chooser busy, or redrew the closed window")
+	}
+}
