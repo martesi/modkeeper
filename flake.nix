@@ -63,6 +63,7 @@
             xvfb
           ]) ++ [ chromiumRuntimeSandbox ];
           e2eHook = commonHook + ''
+            export LD_LIBRARY_PATH="${pkgs.libx11}/lib:$LD_LIBRARY_PATH"
             export PATH="${chromiumRuntimeSandbox}/bin:$PATH"
             export PLAYWRIGHT_FIREFOX_EXECUTABLE="''${PLAYWRIGHT_FIREFOX_EXECUTABLE:-${pkgs.firefox}/bin/firefox}"
             export PLAYWRIGHT_CHROMIUM_EXECUTABLE="''${PLAYWRIGHT_CHROMIUM_EXECUTABLE:-${chromiumRuntimeSandbox}/bin/chromium}"
