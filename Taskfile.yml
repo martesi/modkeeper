@@ -14,10 +14,12 @@ tasks:
       - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 
   build:web:journey:
-    desc: Builds the browser journey app with traces and loopback-only network access
+    desc: Builds guarded browser journey assets without replacing production web assets
     cmds:
-      - GOOS=js GOARCH=wasm go build -tags journey_trace,modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
-      - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+      - mkdir -p build/e2e-web
+      - cp web/index.html build/e2e-web/index.html
+      - GOOS=js GOARCH=wasm go build -tags journey_trace,modkeeper_test_network -trimpath -o build/e2e-web/modkeeper.wasm ./cmd/modkeeper-web
+      - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" build/e2e-web/wasm_exec.js
 
   build:
     desc: Builds the desktop application

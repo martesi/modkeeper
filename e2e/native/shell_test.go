@@ -20,7 +20,7 @@ import (
 )
 
 func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
-	binary := requiredEnv(t, "MODKEEPER_NATIVE_E2E_BINARY")
+	binary := requireGuardedNativeBinary(t, requiredEnv(t, "MODKEEPER_NATIVE_E2E_BINARY"))
 	cli := requiredEnv(t, "MYGO_AUTOMATION_BINARY")
 	xserver := requireIsolatedXvfb(t)
 	root := t.TempDir()

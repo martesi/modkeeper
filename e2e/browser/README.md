@@ -5,7 +5,7 @@ on an available loopback port. It launches its own sandboxed Chromium process. T
 reads the selected rail indicator from the rendered canvas and exercises the
 toggle with pointer and keyboard input across a resize.
 
-Build the loopback-guarded server and browser assets with
+Build the loopback-guarded server and its separate browser assets with
 `task build:server-e2e`, install the test dependencies with
 `bun install --cwd e2e/browser`, then run:
 
@@ -15,10 +15,15 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)" \
 bun run --cwd e2e/browser test:shell
 ```
 
-The repository's `e2e` Nix shell provides Chromium. Linux CI runs this gate on
-the real server binary, outside WSL. Do not add `--no-sandbox` to make a local
-container pass: use an environment that supports Chromium's sandbox. This test
-does not verify native window behavior or screen-reader access to the canvas.
+The repository's `e2e` Nix shell provides Chromium. CI builds the guarded server
+E2E artifact; this browser journey remains an optional manual check. The test
+checks the server's Go build metadata before launch and blocks browser HTTP and
+WebSocket requests that do not target a loopback IP. The guarded WASM and its
+server are built under `build/e2e-web`; production `web/` assets remain
+separate. Do not add
+`--no-sandbox` to make a local container pass: use an environment that supports
+Chromium's sandbox. This test does not verify native window behavior or
+screen-reader access to the canvas.
 
 ## Paired palette browser comparison
 

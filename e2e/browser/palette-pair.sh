@@ -60,8 +60,10 @@ fi
 } > "$output/revisions.txt"
 (
   cd "$scratch/current"
-  GOOS=js GOARCH=wasm go build -tags palette_trace,modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
-  install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+  mkdir -p build/e2e-web
+  cp web/index.html build/e2e-web/index.html
+  GOOS=js GOARCH=wasm go build -tags palette_trace,modkeeper_test_network -trimpath -o build/e2e-web/modkeeper.wasm ./cmd/modkeeper-web
+  install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" build/e2e-web/wasm_exec.js
   mkdir -p build/bin
   CGO_ENABLED=0 go build -trimpath -tags server,modkeeper_test_network -o build/bin/modkeeper-server .
 )
