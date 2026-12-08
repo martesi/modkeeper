@@ -94,6 +94,10 @@ func assertRegistryPaginationScopeAdmissionChange(t *testing.T, tester *ui.Teste
 	if state.Page != 1 {
 		t.Fatalf("observed authoritative scope change did not reset and refresh the Registry page: page=%d results=%+v UI=%q", state.Page, state.Results, tester.Texts())
 	}
+	pageItems := registryPaginationItemsForPage(alternateItems, 1)
+	if len(pageItems) == 0 || !waitForDesktopRootText(t, tester, pageItems[0].Name) {
+		t.Fatalf("production Registry did not render the alternate scope while the old search was held: UI=%q", tester.Texts())
+	}
 	scopeCalls := recorder.scopeSnapshot()
 	if len(scopeCalls) == 0 || scopeCalls[len(scopeCalls)-1].LibraryID != secondLibraryID {
 		t.Fatalf("replacement search was not planned for the authoritative alternate library %q: %+v", secondLibraryID, scopeCalls)
@@ -101,11 +105,6 @@ func assertRegistryPaginationScopeAdmissionChange(t *testing.T, tester *ui.Teste
 	close(releaseScope)
 	released = true
 	recorder.setBeforeScope(nil)
-
-	pageItems := registryPaginationItemsForPage(alternateItems, 1)
-	if len(pageItems) == 0 || !waitForDesktopRootText(t, tester, pageItems[0].Name) {
-		t.Fatalf("production Registry did not complete a fresh page-1 request for the alternate library and Forge endpoint: UI=%q", tester.Texts())
-	}
 	waitForRegistryPaginationAsync(t, state)
 	tester.Frame()
 	assertRegistryPaginationScopePage(t, tester, state, 1, alternateItems)
