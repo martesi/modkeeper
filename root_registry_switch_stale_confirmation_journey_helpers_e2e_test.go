@@ -86,8 +86,10 @@ func registrySwitchStaleComparableWorkspace(workspace *models.LibraryWorkspace) 
 		return nil
 	}
 	copy := *workspace
-	// WorkspaceRevision advances on each observation; all durable fields remain compared.
+	// WorkspaceRevision and RegistryScopeToken change across observations; all
+	// durable workspace fields remain compared.
 	copy.WorkspaceRevision = 0
+	copy.RegistryScopeToken = ""
 	return &copy
 }
 
@@ -154,18 +156,6 @@ func registrySwitchStaleClickAccess(t *testing.T, tester *ui.Tester, role ui.Rol
 	if err := tester.Click(name); err != nil {
 		t.Fatalf("click production control %v %q: %v; UI=%q", role, name, err, tester.Texts())
 	}
-}
-
-func waitForRegistrySwitchStaleWarningDismissal(tester *ui.Tester) bool {
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		tester.Frame()
-		if !tester.HasText(registrySwitchStaleWarning) && !tester.HasText("Install anyway") {
-			return true
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	return !tester.HasText(registrySwitchStaleWarning) && !tester.HasText("Install anyway")
 }
 
 func assertRegistrySwitchStaleRecoveryClean(t *testing.T, paths registrySwitchStalePathSet) {

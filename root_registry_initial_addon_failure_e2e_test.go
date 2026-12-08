@@ -120,6 +120,23 @@ type initialRegistryFailureBackend struct {
 
 func (b *initialRegistryFailureBackend) ForgeSearch(query string, modPage, addonPage, perPage uint32) (*models.ForgeSearchResponse, error) {
 	response, err := b.Backend.ForgeSearch(query, modPage, addonPage, perPage)
+	b.recordSearch(query, response, err)
+	return response, err
+}
+
+func (b *initialRegistryFailureBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	scoped, ok := b.Backend.(interface {
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+	})
+	if !ok {
+		return nil, false, nil
+	}
+	response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token)
+	b.recordSearch(query, response, err)
+	return response, bound, err
+}
+
+func (b *initialRegistryFailureBackend) recordSearch(query string, response *models.ForgeSearchResponse, err error) {
 	call := initialRegistrySearchCall{Query: query, ResponseNil: response == nil}
 	if err != nil {
 		call.Error = err.Error()
@@ -137,7 +154,6 @@ func (b *initialRegistryFailureBackend) ForgeSearch(query string, modPage, addon
 	b.mu.Lock()
 	b.calls = append(b.calls, call)
 	b.mu.Unlock()
-	return response, err
 }
 
 func (b *initialRegistryFailureBackend) callSnapshot() []initialRegistrySearchCall {

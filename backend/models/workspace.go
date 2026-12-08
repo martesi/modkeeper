@@ -7,14 +7,15 @@ import (
 )
 
 type LibraryWorkspace struct {
-	ServerEpoch       string                   `json:"serverEpoch"`
-	WorkspaceRevision uint64                   `json:"workspaceRevision"`
-	ActiveLibraryID   *string                  `json:"activeLibraryId,omitempty"`
-	Libraries         []LibraryEntry           `json:"libraries"`
-	ModsByLibraryID   map[string][]ModSummary  `json:"modsByLibraryId"`
-	ToolsByLibraryID  map[string][]ToolSummary `json:"toolsByLibraryId"`
-	Settings          config.AppSettings       `json:"settings"`
-	ConfigWarning     *string                  `json:"configWarning,omitempty"`
+	ServerEpoch        string                   `json:"serverEpoch"`
+	WorkspaceRevision  uint64                   `json:"workspaceRevision"`
+	RegistryScopeToken string                   `json:"registryScopeToken,omitempty"`
+	ActiveLibraryID    *string                  `json:"activeLibraryId,omitempty"`
+	Libraries          []LibraryEntry           `json:"libraries"`
+	ModsByLibraryID    map[string][]ModSummary  `json:"modsByLibraryId"`
+	ToolsByLibraryID   map[string][]ToolSummary `json:"toolsByLibraryId"`
+	Settings           config.AppSettings       `json:"settings"`
+	ConfigWarning      *string                  `json:"configWarning,omitempty"`
 }
 type OperationAccepted struct {
 	Accepted        bool   `json:"accepted"`
@@ -121,6 +122,7 @@ const (
 	WorkspaceEventCacheRebuildCompleted = "cache_rebuild_completed"
 	WorkspaceEventModInstallCompleted   = "mod_install_completed"
 	WorkspaceEventSyncCompleted         = "sync_completed"
+	WorkspaceEventRegistryScopeChanged  = "registry_scope_changed"
 )
 
 type WorkspaceEvent struct {
@@ -135,6 +137,12 @@ type WorkspaceEvent struct {
 }
 
 func (e WorkspaceEvent) MarshalJSON() ([]byte, error) {
+	if e.Type == WorkspaceEventRegistryScopeChanged {
+		return json.Marshal(struct {
+			Type      string           `json:"type"`
+			Workspace LibraryWorkspace `json:"workspace"`
+		}{e.Type, e.Workspace})
+	}
 	if e.Type == WorkspaceEventCacheRebuildCompleted {
 		if e.CacheStatus == nil {
 			return nil, fmt.Errorf("cache completion requires cache status")
@@ -197,6 +205,7 @@ func (e *WorkspaceEvent) UnmarshalJSON(data []byte) error {
 	}
 	result := WorkspaceEvent{Type: v.Type, TaskID: v.TaskID, LibraryID: v.LibraryID, ExecutionID: v.ExecutionID, ClientAttemptID: v.ClientAttemptID, CacheStatus: v.CacheStatus, Workspace: v.Workspace, Status: v.Status, Cause: v.Cause}
 	switch v.Type {
+	case WorkspaceEventRegistryScopeChanged:
 	case WorkspaceEventCacheRebuildCompleted:
 		if v.CacheStatus == nil {
 			return fmt.Errorf("cache completion requires cache status")

@@ -55,7 +55,62 @@ func (b *rootScreenBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, err
 	return b.state.Workspace(), nil
 }
 
+// ForgeSearchForScope only accepts backends that bind the request to the
+// captured scope. A browser command with no scope fields cannot prove that the
+// server used this session's active library.
+func (b *rootScreenBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	if scoped, ok := b.Backend.(interface {
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+	}); ok {
+		response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token)
+		if err != nil && b.state != nil {
+			applyRegistryScopeChangedWorkspace(b.state, err)
+		}
+		return response, bound, err
+	}
+	return nil, false, nil
+}
+
+func (b *rootScreenBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	scoped, ok := b.Backend.(RegistryScopeRefresher)
+	if !ok {
+		return nil, false, nil
+	}
+	response, bound, err := scoped.RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token)
+	if err != nil {
+		applyRegistryScopeChangedWorkspace(b.state, err)
+	}
+	return response, bound, err
+}
+
+func applyRegistryScopeChangedWorkspace(state *SessionState, err error) bool {
+	var coded *models.Error
+	if state == nil || !errors.As(err, &coded) || coded.Code != registrySearchScopeChangedErrorCode || coded.Data == nil {
+		return false
+	}
+	data, err := json.Marshal(coded.Data)
+	if err != nil {
+		return false
+	}
+	var workspace models.LibraryWorkspace
+	if err := json.Unmarshal(data, &workspace); err != nil || workspace.ServerEpoch == "" || workspace.WorkspaceRevision == 0 {
+		return false
+	}
+	generation := state.Generation()
+	result := state.ApplyWorkspaceSnapshot(generation, workspace)
+	return result == SnapshotApplied || result == SnapshotDuplicate
+}
+
 func (b *rootScreenBackend) SessionState() *SessionState { return b.state }
+
+// RegistrySearchSnapshot returns the workspace and observed scope generation
+// together so Registry plans and completions compare one session snapshot.
+func (b *rootScreenBackend) RegistrySearchSnapshot() (*models.LibraryWorkspace, uint64) {
+	if b.state == nil {
+		return nil, 0
+	}
+	return b.state.registryScopeSnapshot()
+}
 
 func (b *rootScreenBackend) SetRegistryQuery(query string) {
 	b.state.SetRegistryQuery(query)

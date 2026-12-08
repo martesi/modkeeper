@@ -17,6 +17,27 @@ command names are the `Backend` method names:
 `InstallModArchives`, `CancelTask`, `RebuildLibraryCache`, `GetSettings`,
 `SaveSettings`, `ListDirectory`, `HomeDirectory`, `Log`, and `OpenPath`.
 
+`ForgeSearch` clients may include an optional `scope` object with `libraryId`,
+`sptVersion`, `endpoint`, and `token`. A scoped client gets its initial
+page-one admission token from `versionedWorkspace.registryScopeToken` in the
+authoritative checkpoint. The proof is server-issued for that exact scope
+generation; it cannot authorize later pages. The server validates scoped requests
+against its current Registry scope and returns a `scopeToken` bound to that
+scope, query, page size, server epoch, and pagination bounds. A missing or stale
+admission proof is rejected with `registry_scope_changed` and an authoritative
+workspace snapshot. A pagination token for the current scope and authority
+generation with a different query, page size, or pagination bounds causes a
+fresh page-1 search and returns `scopeTokenStale: true`; clients should replace
+both the token and page bounds. A pagination token from another scope or
+authority generation is rejected with `registry_scope_changed` and the
+authoritative workspace snapshot. Clients that omit `scope` keep the legacy
+unscoped `ForgeSearch` behavior.
+
+After a category page returns HTTP 404, `RefreshForgeSearch` accepts `query`,
+`perPage`, and the same `scope` object with a matching pagination token. It
+fetches page one of both categories from Forge without a cached fallback.
+Use the refreshed bounds to confirm a shrink before retrying a lower page.
+
 Mutating requests require `Content-Type: application/json`, the
 `X-Modkeeper-Request: 1` header, and a same-host `Origin`. This rejects simple
 cross-origin form requests before command dispatch. Archive uploads use the
@@ -39,6 +60,13 @@ journal, resume at the response's `next` cursor after applying the workspace.
 The task-state consumer clears active tasks when it receives a reset and applies
 the workspace in the reset payload. Live subscribers disconnect after a reset
 signal rather than silently losing completion events.
+
+Scope mutations and Forge endpoint changes publish a `workspace` event with
+type `registry_scope_changed` and an authoritative workspace snapshot. Each
+browser session applies that snapshot independently, including its renewed
+page-one admission proof. This lets the Registry discard stale bounds and
+inspector requests even when the visible scope changes away and back between
+polls.
 
 `POST /api/archive` accepts multipart field `file` and returns an opaque
 server-owned upload handle in `path`. Uploads are limited to 512 MiB per file

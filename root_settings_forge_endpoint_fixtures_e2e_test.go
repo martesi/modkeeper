@@ -125,6 +125,25 @@ type recordingForgeBackend struct {
 
 func (b *recordingForgeBackend) ForgeSearch(query string, modPage, addonPage, perPage uint32) (*models.ForgeSearchResponse, error) {
 	response, err := b.Backend.ForgeSearch(query, modPage, addonPage, perPage)
+	b.recordSearch(query, modPage, addonPage, perPage, response, err)
+	return response, err
+}
+
+func (b *recordingForgeBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	scoped, ok := b.Backend.(interface {
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+	})
+	if !ok {
+		return nil, false, nil
+	}
+	response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token)
+	if bound {
+		b.recordSearch(query, modPage, addonPage, perPage, response, err)
+	}
+	return response, bound, err
+}
+
+func (b *recordingForgeBackend) recordSearch(query string, modPage, addonPage, perPage uint32, response *models.ForgeSearchResponse, err error) {
 	var snapshot *models.ForgeSearchResponse
 	if response != nil {
 		copy := *response
@@ -138,7 +157,6 @@ func (b *recordingForgeBackend) ForgeSearch(query string, modPage, addonPage, pe
 		response: snapshot, err: err,
 	})
 	b.mu.Unlock()
-	return response, err
 }
 
 func (b *recordingForgeBackend) searchCalls() []forgeSearchCall {

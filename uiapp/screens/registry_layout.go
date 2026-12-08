@@ -85,19 +85,30 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 }
 
 func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
-	last, total := 1, 0
+	last, lastKnown := uint32(1), true
+	if s.Results != nil {
+		if s.hasCurrentPaginationBounds() {
+			last, lastKnown = registryResultsLastPage(s.Results)
+		} else {
+			last, lastKnown = 0, false
+		}
+	}
+	total := uint32(0)
 	if s.Results != nil {
 		mods, addons := s.Results.Mods, s.Results.Addons
-		last = max(int(value(mods.Pagination.LastPage, 1)), int(value(addons.Pagination.LastPage, 1)))
-		total = int(value(mods.Pagination.Total, 0) + value(addons.Pagination.Total, 0))
+		total = value(mods.Pagination.Total, 0) + value(addons.Pagination.Total, 0)
 	}
 	page := max(s.Page, 1)
 	if libraryControl(c, "Previous page", registryPreviousIcon, false, false, s.Loading || page <= 1).Clicked() {
 		s.Page = page - 1
 		s.search(c)
 	}
-	ui.Text(c, fmt.Sprintf("Page %d of %d", page, last)).FontSize(t.FontSmall).SingleLine()
-	if libraryControl(c, "Next page", registryNextIcon, false, false, s.Loading || page >= last).Clicked() {
+	pageLabel := fmt.Sprintf("Page %d of %d", page, last)
+	if s.Results != nil && !lastKnown {
+		pageLabel = fmt.Sprintf("Page %d of ?", page)
+	}
+	ui.Text(c, pageLabel).FontSize(t.FontSmall).SingleLine()
+	if libraryControl(c, "Next page", registryNextIcon, false, false, s.Loading || s.Results == nil || lastKnown && uint32(page) >= last).Clicked() {
 		s.Page = page + 1
 		s.search(c)
 	}
@@ -336,9 +347,7 @@ func renderRegistryInspector(c *ui.Context, s *RegistryState, workspace *models.
 		close := libraryControl(c, "Close details", registryCloseIcon, false, false, false)
 		uiapp.JourneyTraceElementReady(c, "registry.detail-close", close)
 		if close.Clicked() {
-			s.Detail, s.Versions, s.SelectedItem = nil, nil, nil
-			s.ConfirmIncompatible, s.SelectedVersion, s.PendingLibraryID = false, nil, ""
-			s.openGeneration++
+			s.clearInspector()
 			return
 		}
 	})

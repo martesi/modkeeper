@@ -4,13 +4,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strconv"
+	"strings"
 	"sync"
-	"testing"
 
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -23,22 +23,34 @@ type registryPaginationRequest struct {
 }
 
 type registryPaginationForgeFixture struct {
-	mu       sync.Mutex
-	requests []registryPaginationRequest
+	mu                 sync.Mutex
+	items              []registryPaginationItem
+	requests           []registryPaginationRequest
+	failures           map[string][]int
+	allowEmptyPastLast bool
 }
 
 type registryPaginationSearchCall struct {
 	Query              string
 	ModPage, AddonPage uint32
 	PerPage            uint32
+	ScopeToken         string
+	ScopeBound         bool
+	ScopeError         string
+}
+
+type registryPaginationScopeCall struct {
+	Query, LibraryID, SPTVersion, Endpoint string
 }
 
 // This decorator records the production UI's page arguments, then forwards
 // every command to the real DesktopBackend without changing its result.
 type registryPaginationSearchRecorder struct {
 	uiapp.Backend
-	mu    sync.Mutex
-	calls []registryPaginationSearchCall
+	mu          sync.Mutex
+	calls       []registryPaginationSearchCall
+	scopes      []registryPaginationScopeCall
+	beforeScope func(registryPaginationSearchCall)
 }
 
 func (r *registryPaginationSearchRecorder) ForgeSearch(query string, modPage, addonPage, perPage uint32) (*models.ForgeSearchResponse, error) {
@@ -48,10 +60,73 @@ func (r *registryPaginationSearchRecorder) ForgeSearch(query string, modPage, ad
 	return r.Backend.ForgeSearch(query, modPage, addonPage, perPage)
 }
 
+func (r *registryPaginationSearchRecorder) RegistrySearchSnapshot() (*models.LibraryWorkspace, uint64) {
+	provider, ok := r.Backend.(interface {
+		RegistrySearchSnapshot() (*models.LibraryWorkspace, uint64)
+	})
+	if !ok {
+		workspace, _ := r.Backend.GetLibraryWorkspace()
+		return workspace, 0
+	}
+	return provider.RegistrySearchSnapshot()
+}
+
+func (r *registryPaginationSearchRecorder) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	r.mu.Lock()
+	index := len(r.calls)
+	call := registryPaginationSearchCall{Query: query, ModPage: modPage, AddonPage: addonPage, PerPage: perPage, ScopeToken: token}
+	r.calls = append(r.calls, call)
+	r.scopes = append(r.scopes, registryPaginationScopeCall{Query: query, LibraryID: libraryID, SPTVersion: sptVersion, Endpoint: endpoint})
+	beforeScope := r.beforeScope
+	r.mu.Unlock()
+	if beforeScope != nil {
+		beforeScope(call)
+	}
+	scoped, ok := r.Backend.(interface {
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+	})
+	if !ok {
+		return nil, false, nil
+	}
+	response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token)
+	r.mu.Lock()
+	r.calls[index].ScopeBound = bound
+	if err != nil {
+		var coded *models.Error
+		if errors.As(err, &coded) && coded.Code == "RegistrySearchScopeChanged" {
+			r.calls[index].ScopeError = coded.Code
+		} else {
+			r.calls[index].ScopeError = err.Error()
+		}
+	}
+	r.mu.Unlock()
+	return response, bound, err
+}
+
+func (r *registryPaginationSearchRecorder) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+	refresher, ok := r.Backend.(uiapp.RegistryScopeRefresher)
+	if !ok {
+		return nil, false, nil
+	}
+	return refresher.RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token)
+}
+
 func (r *registryPaginationSearchRecorder) snapshot() []registryPaginationSearchCall {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]registryPaginationSearchCall(nil), r.calls...)
+}
+
+func (r *registryPaginationSearchRecorder) scopeSnapshot() []registryPaginationScopeCall {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]registryPaginationScopeCall(nil), r.scopes...)
+}
+
+func (r *registryPaginationSearchRecorder) setBeforeScope(hook func(registryPaginationSearchCall)) {
+	r.mu.Lock()
+	r.beforeScope = hook
+	r.mu.Unlock()
 }
 
 type registryPaginationWireRecord struct {
@@ -73,12 +148,39 @@ type registryPaginationWirePage struct {
 	Meta registryPaginationWireMeta     `json:"meta"`
 }
 
-func newRegistryPaginationForgeServer() (*httptest.Server, *registryPaginationForgeFixture) {
-	fixture := &registryPaginationForgeFixture{}
+func newRegistryPaginationForgeServer(items []registryPaginationItem) (*httptest.Server, *registryPaginationForgeFixture) {
+	fixture := &registryPaginationForgeFixture{items: items}
 	return httptest.NewServer(http.HandlerFunc(fixture.serveHTTP)), fixture
 }
 
+func (f *registryPaginationForgeFixture) failNext(kind string, page, status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failures == nil {
+		f.failures = make(map[string][]int)
+	}
+	key := fmt.Sprintf("%s:%d", kind, page)
+	f.failures[key] = append(f.failures[key], status)
+}
+
+func (f *registryPaginationForgeFixture) replaceItems(items []registryPaginationItem) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.items = items
+}
+
+// The fixture replaces item slices rather than modifying them in place.
+func (f *registryPaginationForgeFixture) currentItems() []registryPaginationItem {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.items
+}
+
 func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/mod/") {
+		f.serveModResource(w, r)
+		return
+	}
 	query := r.URL.Query()
 	page, _ := strconv.Atoi(query.Get("page"))
 	perPage, _ := strconv.Atoi(query.Get("per_page"))
@@ -88,7 +190,7 @@ func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *htt
 	switch r.URL.Path {
 	case "/mods":
 		kind = "mod"
-		for _, item := range registryPaginationItems() {
+		for _, item := range f.currentItems() {
 			if item.Kind == models.ForgeKindMod {
 				items = append(items, item)
 			}
@@ -98,7 +200,7 @@ func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *htt
 		}
 	case "/addons":
 		kind = "addon"
-		for _, item := range registryPaginationItems() {
+		for _, item := range f.currentItems() {
 			if item.Kind == models.ForgeKindAddon {
 				items = append(items, item)
 			}
@@ -120,9 +222,9 @@ func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *htt
 		items = nil
 	}
 	last := max(1, (len(items)+registryPaginationPerPage-1)/registryPaginationPerPage)
-	// Synthetic-only fixture assumption: a positive out-of-range page returns
-	// HTTP 200 with empty data, the real category last_page, and the requested
-	// current_page. This is not a claim about Forge's production contract.
+	if status == http.StatusOK && page > last && !f.allowEmptyPastLast {
+		status = http.StatusNotFound
+	}
 	pageItems := []registryPaginationWireRecord{}
 	start := (page - 1) * registryPaginationPerPage
 	if status == http.StatusOK && start < len(items) {
@@ -133,6 +235,12 @@ func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *htt
 	}
 	request := registryPaginationRequest{Method: r.Method, Kind: kind, Query: searchQuery, Page: page, PerPage: perPage, Status: status}
 	f.mu.Lock()
+	key := fmt.Sprintf("%s:%d", kind, page)
+	if status == http.StatusOK && len(f.failures[key]) > 0 {
+		status = f.failures[key][0]
+		f.failures[key] = f.failures[key][1:]
+		request.Status = status
+	}
 	f.requests = append(f.requests, request)
 	f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -148,86 +256,59 @@ func (f *registryPaginationForgeFixture) serveHTTP(w http.ResponseWriter, r *htt
 	_ = json.NewEncoder(w).Encode(response)
 }
 
+func (f *registryPaginationForgeFixture) serveModResource(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	var id uint64
+	var parseErr error
+	if len(parts) < 2 {
+		parseErr = fmt.Errorf("missing mod ID")
+	} else {
+		id, parseErr = strconv.ParseUint(parts[1], 10, 32)
+	}
+	kind, status, body := "mod-detail", http.StatusOK, ""
+	var item *registryPaginationItem
+	items := f.currentItems()
+	for i := range items {
+		if items[i].Kind == models.ForgeKindMod && uint64(items[i].ID) == id {
+			item = &items[i]
+			break
+		}
+	}
+	switch {
+	case parseErr != nil || item == nil || r.Method != http.MethodGet:
+		status = http.StatusNotFound
+	case len(parts) == 2:
+		body = fmt.Sprintf(`{"data":{"id":%d,"guid":%q,"name":%q,"slug":%q,"description":%q}}`, item.ID, item.GUID, item.Name, item.Slug, "Registry pagination detail fixture")
+	case len(parts) == 3 && parts[2] == "versions":
+		kind = "mod-versions"
+		if r.URL.Query().Get("filter[spt_version]") != registryPaginationSPT || r.URL.Query().Get("include") != "dependencies" {
+			status = http.StatusBadRequest
+		} else {
+			body = `{"data":[],"meta":{"current_page":1,"last_page":1}}`
+		}
+	default:
+		status = http.StatusNotFound
+	}
+	perPage, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+	f.mu.Lock()
+	f.requests = append(f.requests, registryPaginationRequest{
+		Method: r.Method, Kind: kind, Query: r.URL.Query().Get("query"),
+		Page: 1, PerPage: perPage, Status: status,
+	})
+	f.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if status != http.StatusOK {
+		_, _ = fmt.Fprint(w, `{"error":"unexpected Registry pagination detail request"}`)
+		return
+	}
+	_, _ = fmt.Fprint(w, body)
+}
+
 func (f *registryPaginationForgeFixture) snapshot() []registryPaginationRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]registryPaginationRequest(nil), f.requests...)
-}
-
-func TestRegistryPaginationForgeFixtureSyntheticOutOfRangePagesAreEmpty(t *testing.T) {
-	for _, tc := range []struct {
-		name, path, page string
-		last, total      int
-	}{
-		{name: "mods past last page", path: "/mods", page: "4", last: 3, total: registryPaginationModCount},
-		{name: "add-ons page 2 past last page", path: "/addons", page: "2", last: 1, total: registryPaginationAddonCount},
-		{name: "add-ons page 3 past last page", path: "/addons", page: "3", last: 1, total: registryPaginationAddonCount},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fixture := &registryPaginationForgeFixture{}
-			query := url.Values{}
-			query.Set("page", tc.page)
-			query.Set("per_page", fmt.Sprint(registryPaginationPerPage))
-			query.Set("query", registryPaginationQuery)
-			if tc.path == "/mods" {
-				query.Set("filter[spt_version]", registryPaginationSPT)
-			} else {
-				query.Set("include", "mod")
-			}
-			request := httptest.NewRequest(http.MethodGet, tc.path+"?"+query.Encode(), nil)
-			response := httptest.NewRecorder()
-			fixture.serveHTTP(response, request)
-			if response.Code != http.StatusOK {
-				t.Fatalf("synthetic out-of-range %s page %s returned HTTP %d; want %d", tc.path, tc.page, response.Code, http.StatusOK)
-			}
-			var got registryPaginationWirePage
-			if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
-				t.Fatalf("decode synthetic empty response: %v", err)
-			}
-			page, _ := strconv.Atoi(tc.page)
-			if len(got.Data) != 0 || got.Meta.CurrentPage != page || got.Meta.LastPage != tc.last || got.Meta.PerPage != registryPaginationPerPage || got.Meta.Total != tc.total {
-				t.Fatalf("synthetic out-of-range response = %+v with %d records; want empty data and current/last/per_page/total=%d/%d/%d/%d", got.Meta, len(got.Data), page, tc.last, registryPaginationPerPage, tc.total)
-			}
-			requests := fixture.snapshot()
-			if len(requests) != 1 || requests[0].Status != http.StatusOK || requests[0].Page != page {
-				t.Fatalf("fixture recorded synthetic out-of-range request as %+v", requests)
-			}
-		})
-	}
-}
-
-func TestRegistryPaginationForgeFixtureRejectsMalformedRequests(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		path   string
-		mutate func(url.Values)
-	}{
-		{name: "page below one", path: "/mods", mutate: func(query url.Values) { query.Set("page", "0") }},
-		{name: "wrong page size", path: "/mods", mutate: func(query url.Values) { query.Set("per_page", "19") }},
-		{name: "unknown query", path: "/mods", mutate: func(query url.Values) { query.Set("query", "not the fixture query") }},
-		{name: "missing SPT filter", path: "/mods", mutate: func(query url.Values) { query.Del("filter[spt_version]") }},
-		{name: "unsupported endpoint", path: "/unknown", mutate: func(url.Values) {}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fixture := &registryPaginationForgeFixture{}
-			query := url.Values{}
-			query.Set("page", "1")
-			query.Set("per_page", fmt.Sprint(registryPaginationPerPage))
-			query.Set("query", registryPaginationQuery)
-			query.Set("filter[spt_version]", registryPaginationSPT)
-			tc.mutate(query)
-			request := httptest.NewRequest(http.MethodGet, tc.path+"?"+query.Encode(), nil)
-			response := httptest.NewRecorder()
-			fixture.serveHTTP(response, request)
-			if response.Code < http.StatusBadRequest {
-				t.Fatalf("malformed fixture request returned HTTP %d; want an error status", response.Code)
-			}
-			requests := fixture.snapshot()
-			if len(requests) != 1 || requests[0].Status != response.Code {
-				t.Fatalf("fixture recorded malformed request as %+v; response status=%d", requests, response.Code)
-			}
-		})
-	}
 }
 
 type registryPaginationItem struct {
@@ -238,10 +319,10 @@ type registryPaginationItem struct {
 	Slug string
 }
 
-func registryPaginationItems() []registryPaginationItem {
-	items := make([]registryPaginationItem, 0, registryPaginationModCount+registryPaginationAddonCount)
-	for i := 1; i <= registryPaginationModCount; i++ {
-		nameNumber := registryPaginationModCount + 1 - i
+func registryPaginationItems(modCount int) []registryPaginationItem {
+	items := make([]registryPaginationItem, 0, modCount+registryPaginationAddonCount)
+	for i := 1; i <= modCount; i++ {
+		nameNumber := modCount + 1 - i
 		items = append(items, registryPaginationItem{
 			Kind: models.ForgeKindMod, ID: 936000 + uint32(i),
 			Name: fmt.Sprintf("%s Mod %02d", registryPaginationPrefix, nameNumber),
@@ -254,6 +335,37 @@ func registryPaginationItems() []registryPaginationItem {
 		Name: registryPaginationPrefix + " Add-on 01", GUID: "registry-pagination-addon-01-guid", Slug: "registry-pagination-addon-01",
 	})
 	return items
+}
+
+func registryPaginationAlternateItems() []registryPaginationItem {
+	items := make([]registryPaginationItem, 0, 43)
+	for i := 1; i <= 2; i++ {
+		items = append(items, registryPaginationItem{
+			Kind: models.ForgeKindMod, ID: 938000 + uint32(i),
+			Name: fmt.Sprintf("%s Alternate Mod %02d", registryPaginationPrefix, i),
+			GUID: fmt.Sprintf("registry-pagination-alternate-mod-%02d-guid", i),
+			Slug: fmt.Sprintf("registry-pagination-alternate-mod-%02d", i),
+		})
+	}
+	for i := 1; i <= 41; i++ {
+		items = append(items, registryPaginationItem{
+			Kind: models.ForgeKindAddon, ID: 939000 + uint32(i),
+			Name: fmt.Sprintf("%s Alternate Add-on %02d", registryPaginationPrefix, i),
+			GUID: fmt.Sprintf("registry-pagination-alternate-addon-%02d-guid", i),
+			Slug: fmt.Sprintf("registry-pagination-alternate-addon-%02d", i),
+		})
+	}
+	return items
+}
+
+func registryPaginationItemCount(items []registryPaginationItem, kind models.ForgeKind) int {
+	count := 0
+	for _, item := range items {
+		if item.Kind == kind {
+			count++
+		}
+	}
+	return count
 }
 
 func registryPaginationItemsForPage(items []registryPaginationItem, page int) []registryPaginationItem {
@@ -277,13 +389,17 @@ func registryPaginationItemsForKindPage(items []registryPaginationItem, kind mod
 	return kindItems[start:end]
 }
 
-func registryPaginationResponseItems(response *models.ForgeSearchResponse) []models.ForgeSearchItem {
+func registryPaginationVisibleResponseItems(response *models.ForgeSearchResponse, page int) []models.ForgeSearchItem {
 	if response == nil {
 		return nil
 	}
 	items := make([]models.ForgeSearchItem, 0, len(response.Mods.Items)+len(response.Addons.Items))
-	items = append(items, response.Mods.Items...)
-	items = append(items, response.Addons.Items...)
+	if page <= int(lastPage(response.Mods.Pagination.LastPage)) {
+		items = append(items, response.Mods.Items...)
+	}
+	if page <= int(lastPage(response.Addons.Pagination.LastPage)) {
+		items = append(items, response.Addons.Items...)
+	}
 	return items
 }
 

@@ -32,6 +32,21 @@ func (s *Service) Workspace() *models.LibraryWorkspace {
 	return s.workspaceLocked()
 }
 
+// TryWorkspace captures a coherent workspace unless a library transition or
+// mod operation already owns the locks. Callers that must preserve the
+// nonblocking transition path can treat nil as an unknown earlier state.
+func (s *Service) TryWorkspace() *models.LibraryWorkspace {
+	if !s.libraryMu.TryRLock() {
+		return nil
+	}
+	defer s.libraryMu.RUnlock()
+	if !s.modWrites.TryLock() {
+		return nil
+	}
+	defer s.modWrites.Unlock()
+	return s.workspaceLocked()
+}
+
 // workspaceLocked captures state while libraryMu and modWrites are already held.
 func (s *Service) workspaceLocked() *models.LibraryWorkspace {
 	s.configMu.RLock()
