@@ -75,7 +75,7 @@ func (s *Service) releaseForgeTask(taskID string) {
 	s.endTask()
 }
 
-func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, installErr error) {
+func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, receipt models.OperationAccepted, installErr error) {
 	failures := []models.ArchiveFailure{}
 	if installErr != nil {
 		failures = append(failures, models.ArchiveFailure{
@@ -84,10 +84,12 @@ func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, in
 		})
 	}
 	s.sendWorkspaceSnapshot(models.WorkspaceEvent{
-		Type:      models.WorkspaceEventModInstallCompleted,
-		TaskID:    input.TaskID,
-		LibraryID: input.LibraryID,
-		Failures:  failures,
+		Type:            models.WorkspaceEventModInstallCompleted,
+		TaskID:          input.TaskID,
+		LibraryID:       input.LibraryID,
+		ExecutionID:     receipt.ExecutionID,
+		ClientAttemptID: receipt.ClientAttemptID,
+		Failures:        failures,
 	})
 }
 

@@ -21,13 +21,14 @@ type TaskProgressLog struct {
 
 // TaskHistoryEntry is the sanitized presentation summary for one completed task.
 type TaskHistoryEntry struct {
-	TaskID    string            `json:"taskId"`
-	Timestamp string            `json:"timestamp"`
-	Operation TaskOperation     `json:"operation"`
-	LibraryID string            `json:"libraryId"`
-	Status    string            `json:"status"`
-	LogTail   []TaskProgressLog `json:"logTail"`
-	Cause     string            `json:"cause,omitempty"`
+	TaskID          string            `json:"taskId"`
+	ClientAttemptID string            `json:"clientAttemptId,omitempty"`
+	Timestamp       string            `json:"timestamp"`
+	Operation       TaskOperation     `json:"operation"`
+	LibraryID       string            `json:"libraryId"`
+	Status          string            `json:"status"`
+	LogTail         []TaskProgressLog `json:"logTail"`
+	Cause           string            `json:"cause,omitempty"`
 }
 
 var safeHistoryLogs = map[string]TaskProgressLog{
@@ -54,6 +55,9 @@ func SanitizeTaskLogs(logs []TaskProgressLog) []TaskProgressLog {
 func NormalizeTaskHistoryEntry(entry TaskHistoryEntry) (TaskHistoryEntry, bool) {
 	if !safeIdentifier(entry.TaskID) || !safeIdentifier(entry.LibraryID) {
 		return TaskHistoryEntry{}, false
+	}
+	if entry.ClientAttemptID != "" && !safeIdentifier(entry.ClientAttemptID) {
+		entry.ClientAttemptID = ""
 	}
 	t, ok := parseDateTimestamp(entry.Timestamp)
 	if !ok {
@@ -111,7 +115,7 @@ func NormalizeHistory(entries []TaskHistoryEntry) []TaskHistoryEntry {
 	return out
 }
 
-// AppendTaskHistory prepends a normalized entry, replacing any prior entry with its task ID.
+// AppendTaskHistory prepends a normalized entry, replacing only its own attempt.
 func AppendTaskHistory(entry TaskHistoryEntry, existing []TaskHistoryEntry) []TaskHistoryEntry {
 	n, ok := NormalizeTaskHistoryEntry(entry)
 	if !ok {
@@ -122,7 +126,7 @@ func AppendTaskHistory(entry TaskHistoryEntry, existing []TaskHistoryEntry) []Ta
 	}
 	items := []TaskHistoryEntry{n}
 	for _, e := range existing {
-		if e.TaskID != n.TaskID {
+		if e.TaskID != n.TaskID || e.LibraryID != n.LibraryID || e.ClientAttemptID != n.ClientAttemptID {
 			items = append(items, e)
 		}
 	}

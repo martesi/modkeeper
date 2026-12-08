@@ -123,7 +123,7 @@ func TestDownloadVersionBlocksMetadataDerivedArchiveURLBeforeTransport(t *testin
 			return nil
 		},
 		SendProgress: func(models.TaskProgressEvent) error { return nil },
-		Complete:     func(_ ForgeDownloadVersionInput, err error) { completed <- err },
+		Complete:     func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, err error) { completed <- err },
 		Release:      func(taskID string) { released <- taskID },
 	}
 	if _, err := service.DownloadVersion(ForgeDownloadVersionInput{

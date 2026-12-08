@@ -106,7 +106,7 @@ func TestExistingCompletionEventPayloadsKeepTheirWireShapes(t *testing.T) {
 }
 
 func TestSyncFailureCompletionRoundTripsCauseAndModFailures(t *testing.T) {
-	event := WorkspaceEvent{Type: WorkspaceEventSyncCompleted, TaskID: "task", LibraryID: "library", Status: SyncFailure, Cause: SyncCauseFinalPersistence, Failures: []ModFailure{{ModID: "mod", Error: Error{Code: "Unexpected"}}}}
+	event := WorkspaceEvent{Type: WorkspaceEventSyncCompleted, TaskID: "task", LibraryID: "library", ExecutionID: "execution", ClientAttemptID: "attempt", Status: SyncFailure, Cause: SyncCauseFinalPersistence, Failures: []ModFailure{{ModID: "mod", Error: Error{Code: "Unexpected"}}}}
 	data, err := json.Marshal(event)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestSyncFailureCompletionRoundTripsCauseAndModFailures(t *testing.T) {
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if decoded.Status != event.Status || decoded.Cause != event.Cause || len(decoded.Failures.([]ModFailure)) != 1 {
+	if decoded.ExecutionID != event.ExecutionID || decoded.ClientAttemptID != event.ClientAttemptID || decoded.Status != event.Status || decoded.Cause != event.Cause || len(decoded.Failures.([]ModFailure)) != 1 {
 		t.Fatalf("completion round trip: %+v", decoded)
 	}
 }

@@ -277,7 +277,7 @@ func TestCommandsMapMalformedJSONAndHTTPFailures(t *testing.T) {
 					done := make(chan error, 1)
 					s.Hooks = InstallHooks{Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
 						return "4.0.11", t.TempDir(), models.OperationAccepted{Accepted: true, ExecutionID: "execution", AdmissionCursor: 1, ServerEpoch: "epoch"}, nil
-					}, Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error { return nil }, Complete: func(_ ForgeDownloadVersionInput, e error) { done <- e }, Release: func(string) {}}
+					}, Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error { return nil }, Complete: func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, e error) { done <- e }, Release: func(string) {}}
 					_, err = s.DownloadVersion(ForgeDownloadVersionInput{Kind: "mod", ItemID: 1, VersionID: 2})
 					if err == nil {
 						select {
@@ -390,7 +390,7 @@ func TestDownloadWritesBytesAndReportsProgressWithoutTouchingSourceArchive(t *te
 			}
 			return nil
 		},
-		SendProgress: func(e models.TaskProgressEvent) error { stages = append(stages, e.Stage); return nil }, Complete: func(_ ForgeDownloadVersionInput, err error) { done <- err }, Release: func(string) { close(released) },
+		SendProgress: func(e models.TaskProgressEvent) error { stages = append(stages, e.Stage); return nil }, Complete: func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, err error) { done <- err }, Release: func(string) { close(released) },
 	}
 	accepted, err := s.DownloadVersion(ForgeDownloadVersionInput{TaskID: "t", LibraryID: "l", Kind: "mod", ItemID: 1, VersionID: 2})
 	var receipt models.OperationAccepted

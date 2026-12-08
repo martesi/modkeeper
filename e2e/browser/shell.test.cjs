@@ -81,7 +81,7 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     });
     blockedNetworkRequests = await installLoopbackRequestGuard(context);
     page = await context.newPage();
-    await page.goto(url);
+    await page.goto(url, { waitUntil: "domcontentloaded" });
     await waitFor(async () => (await indicatorX(page)) === 176);
     await page.mouse.click(24, 22);
     await waitFor(async () => (await indicatorX(page)) === 40);

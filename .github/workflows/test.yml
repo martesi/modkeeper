@@ -115,6 +115,27 @@ jobs:
             CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/ci/modkeeper-server-e2e .
           '
 
+      - name: Built browser shell journey (Linux)
+        run: |
+          nix develop .#e2e -c bash -s <<'BASH'
+            set -euo pipefail
+            short_tmp="$(mktemp -d /tmp/mks.XXXXXX)"
+            trap 'rm -rf -- "$short_tmp"' EXIT
+            export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
+            export MODKEEPER_E2E_ARTIFACTS="$PWD/build/e2e-artifacts/browser"
+            export PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)"
+            export MODKEEPER_E2E_BINARY="$PWD/build/ci/modkeeper-server-e2e"
+            bash scripts/with-ci-chromium-sandbox.sh bun run --cwd e2e/browser test:shell
+          BASH
+
+      - name: Upload browser failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-e2e-diagnostics
+          path: build/e2e-artifacts/browser/
+          if-no-files-found: ignore
+
       - name: Native-window shell journey (Linux/Xvfb)
         run: |
           mkdir -p build/e2e-artifacts/native

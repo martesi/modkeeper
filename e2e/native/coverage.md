@@ -55,6 +55,22 @@ automatic selection.
 | Registry shared pagination with uneven categories | Search 41 mods and one add-on. Verify the shared All cursor sends category pages `(1,1)`, `(2,1)`, and `(3,1)`, exact result identities, page-local name sorting, retry after fixture HTTP 503, and cached backward navigation. | `TestHeadlessProductionDesktopRootRegistryUnevenPaginationAndNameSort` and `TestHeadlessProductionDesktopRootRegistryTwoPageCategoryClamping` run the production root and real desktop backend against a loopback Forge fixture. | The fixture rejects out-of-range pages. No live Forge or native-window evidence. |
 | Registry stale pagination after reordered scope events | Open page two and its inspector. Deliver a newer real A workspace event before older A→B→A scope events. Reject the old page-three token without a Forge request, clear the inspector, and restore page one with the new authority. | `TestHeadlessProductionDesktopRootRegistryStalePaginationTokenRecovers` checks the production root, session state, and rendered Registry against loopback fixtures. | Replacement page one may use Forge client cache. |
 
+### Native Sync boundary
+
+`TestNativeWindowCancelsAndCompletesContainedSync` drives the built Linux
+desktop on private Xvfb. It verifies cancellation of an exact real Sync,
+no publish before the deployment boundary, successful retry, persisted
+outcomes, and process exit after window close.
+
+The journey registers only a disposable game and library. It uses a private
+Unix automation socket and a loopback Forge fixture that must receive zero
+requests. The desktop binary uses the same fixture-only network policy as
+the other native journeys. This does not prove general network isolation or
+establish Windows native-window behavior,
+WSL-to-Windows path consumption, or behavior with a real game or server
+process. The hosted Windows link-consumer proof and headless Tester journeys
+remain separate.
+
 ### Native Browse lifecycle boundary
 
 The existing headless picker journey covers the in-app directory listing, not the native chooser. The desktop `Dialog.Open` path queues `ShowOpenDialog` without guarding admission against the parent/root closing first. If the queued call runs after close, the parent may already be nil and the chooser can still be created; app quit only hides GTK dialogs that are already registered. The separate #31 follow-up fix is not included in this revision; it moves the blocking GTK selector off the render loop and uses request generations to reject stale results, but does not cancel a queued `Dialog.Open`. This is a lifecycle-control limit in the current app/dependency path, not a claim that a provider or window server universally cannot create windows. Safe native Browse evidence needs guarded main-loop admission, explicit dialog ownership, dismissal, and reap/close handling. The hosted-Windows Go-consumer proof row is separate from Browse; WSL-to-Windows, real game/server-process, and native-window link consumption remain unverified.
