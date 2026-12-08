@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -25,27 +26,28 @@ type libraryManager interface {
 	OpenPath(string) error
 }
 type ManageLibraryState struct {
-	GameRoot, Name   string
-	DeleteFiles      bool
-	ConfirmDelete    bool
-	Selected         string
-	Profile          string
-	Adding           bool
-	Busy             bool
-	Idle             bool // Set by the host only after it confirms that no task is running.
-	SupportsOpenPath bool // Set by desktop hosts; browser/server hosts leave this false.
-	NameDrafts       map[string]*string
-	RuntimeDrafts    map[string]string
-	MethodDrafts     map[string]string
-	SelectDirectory  func() string
-	BrowsePath       string
-	BrowseEntries    []uiapp.DirectoryEntry
-	BrowseError      string
-	BrowseLoading    bool
-	browseRequest    uint64
-	Error            string
-	completionHook   func(string, error)
-	mu               sync.Mutex
+	GameRoot, Name     string
+	DeleteFiles        bool
+	ConfirmDelete      bool
+	Selected           string
+	Profile            string
+	Adding             bool
+	Busy               bool
+	Idle               bool // Set by the host only after it confirms that no task is running.
+	SupportsOpenPath   bool // Set by desktop hosts; browser/server hosts leave this false.
+	NameDrafts         map[string]*string
+	RuntimeDrafts      map[string]string
+	MethodDrafts       map[string]string
+	SelectDirectory    func(context.Context, func(string, error))
+	BrowsePath         string
+	BrowseEntries      []uiapp.DirectoryEntry
+	BrowseError        string
+	BrowseLoading      bool
+	browseRequest      uint64
+	cancelNativeBrowse context.CancelFunc
+	Error              string
+	completionHook     func(string, error)
+	mu                 sync.Mutex
 }
 
 func NewManageLibraryState() *ManageLibraryState { return &ManageLibraryState{} }
@@ -289,13 +291,11 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 		ui.Row(c).FillWidth().Gap(theme.SpaceUnit * 2).Children(func() {
 			input := ui.TextInput(c, &s.GameRoot).Grow(1).MinWidth(0)
 			uiapp.JourneyTraceElement("manage.game-path", input)
-			browse := ui.Button(c, "Browse game path")
+			browse := ui.Button(c, "Browse game path").Disabled(s.SelectDirectory != nil && s.BrowseLoading)
 			uiapp.JourneyTraceElement("manage.browse", browse)
 			if browse.Clicked() {
 				if s.SelectDirectory != nil {
-					if selected := s.SelectDirectory(); selected != "" {
-						s.GameRoot = selected
-					}
+					s.browseNativeDirectory(c.Invalidate)
 				} else if browser, ok := b.(interface {
 					ListDirectory(string) ([]uiapp.DirectoryEntry, error)
 				}); ok {

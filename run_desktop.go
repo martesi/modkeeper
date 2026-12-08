@@ -70,16 +70,6 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 	if manageHook != nil {
 		manageHook(manageState)
 	}
-	manageState.SelectDirectory = func() string {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Select directory", Directory: true})
-		if err != nil || len(paths) == 0 {
-			if err != nil {
-				log.Printf("modkeeper: select directory: %v", err)
-			}
-			return ""
-		}
-		return paths[0]
-	}
 	libraryState.ManageState = manageState
 	settings, settingsErr := screens.NewSettings(b)
 	if settingsErr == nil && settingsHook != nil {
@@ -178,6 +168,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 			}
 		},
 		OnManageOpen:  manageState.Open,
+		OnManageClose: manageState.CancelNativeBrowse,
 		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {
@@ -265,7 +256,14 @@ func runDesktop(appBackend *backend.App) {
 
 	mygo.App.SetName("Modkeeper")
 	mygo.App.WhenReady(func() {
-		window := mygo.NewWindow(mygo.WindowOptions{
+		var window *mygo.Window
+		selectDirectory := nativeDirectoryPicker(func() *mygo.Window { return window })
+		uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+			return desktopRootScreensWithHooks(b, bus, manage, nil, nil, nil, func(state *screens.ManageLibraryState) {
+				state.SelectDirectory = selectDirectory
+			})
+		})
+		window = mygo.NewWindow(mygo.WindowOptions{
 			Title:   "Modkeeper",
 			Width:   1200,
 			Height:  800,
