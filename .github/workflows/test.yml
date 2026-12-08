@@ -91,6 +91,13 @@ jobs:
             MODKEEPER_TEST_NETWORK_POLICY=allow-external \
             go test -tags modkeeper_test_network -count=1 ./internal/testnetwork
 
+      - name: Local test-network opt-in policy tests (offline)
+        run: |
+          nix develop .#default -c env -u CI \
+            MODKEEPER_TEST_NETWORK_POLICY=allow-external \
+            go test -count=1 ./internal/testnetwork \
+              -run '^(TestExplicitLocalOptInAllowsExternalTestRequests|TestLocalOptInIsAppliedBeforeTestBinaryStartup)$'
+
       - name: Browser E2E network guard tests
         run: nix develop .#e2e -c bun run --cwd e2e/browser test:network-guard
 

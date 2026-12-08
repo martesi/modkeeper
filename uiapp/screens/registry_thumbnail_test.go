@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -111,8 +112,13 @@ func TestRegistryThumbnailBlocksExternalHostWithDefaultTestPolicy(t *testing.T) 
 	}
 
 	var dialCalls atomic.Int32
+	var proxyCalls atomic.Int32
 	previous := http.DefaultTransport
 	http.DefaultTransport = &http.Transport{
+		Proxy: func(*http.Request) (*url.URL, error) {
+			proxyCalls.Add(1)
+			return nil, nil
+		},
 		DialContext: func(context.Context, string, string) (net.Conn, error) {
 			dialCalls.Add(1)
 			return nil, errors.New("test dial reached")
@@ -120,7 +126,11 @@ func TestRegistryThumbnailBlocksExternalHostWithDefaultTestPolicy(t *testing.T) 
 	}
 	defer func() { http.DefaultTransport = previous }()
 
-	response, err := registryImageClient().Get("https://192.0.2.8/mods/image.png")
+	thumbnail := "https://files.sp-mod.com/mods/metadata/thumbnail.png"
+	if !allowedRegistryThumbnail(thumbnail, "") {
+		t.Fatal("Forge metadata image URL was not accepted by the Registry origin policy")
+	}
+	response, err := registryImageClient().Get(thumbnail)
 	if response != nil {
 		response.Body.Close()
 	}
@@ -129,6 +139,9 @@ func TestRegistryThumbnailBlocksExternalHostWithDefaultTestPolicy(t *testing.T) 
 	}
 	if dialCalls.Load() != 0 {
 		t.Fatalf("external thumbnail reached the configured dialer %d times", dialCalls.Load())
+	}
+	if proxyCalls.Load() != 0 {
+		t.Fatalf("external thumbnail reached the configured proxy hook %d times", proxyCalls.Load())
 	}
 }
 
