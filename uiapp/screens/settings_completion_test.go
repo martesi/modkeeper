@@ -185,13 +185,13 @@ func TestSettingsEndpointWrapperReportsBackendAndAppearanceErrors(t *testing.T) 
 		{
 			name:           "read error",
 			getErr:         errors.New("settings read failed"),
-			wantErrorText:  "Could not save settings: settings read failed",
+			wantErrorText:  "Could not save Forge endpoint: settings read failed",
 			wantCompletion: errors.New("settings read failed"),
 		},
 		{
 			name:           "save error",
 			saveErr:        errors.New("settings write failed"),
-			wantErrorText:  "Could not save settings: settings write failed",
+			wantErrorText:  "Could not save Forge endpoint: settings write failed",
 			wantCompletion: errors.New("settings write failed"),
 		},
 		{

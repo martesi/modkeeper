@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 
@@ -21,6 +22,7 @@ type Settings struct {
 	endpointSaving    bool
 	endpointRevision  uint64
 	err               string
+	endpointErr       string
 	OnSettingsChanged func(config.AppSettings)
 	completionHook    func(error)
 }
@@ -55,7 +57,7 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 		"theme": string(s.settings.Theme), "accentColor": s.settings.AccentColor,
 		"enableModsOnInstall":          s.settings.EnableModsOnInstall,
 		"warnIncompatibleForgeInstall": s.settings.WarnIncompatibleForgeInstall,
-		"forgeEndpoint":                s.settings.ForgeEndpoint, "error": s.err,
+		"forgeEndpoint":                s.settings.ForgeEndpoint, "error": s.err, "endpointError": s.endpointErr,
 	})
 	mkTheme := uiapp.MKResolveTheme(string(s.settings.Theme), theme.Dark, s.settings.AccentColor)
 	viewportWidth, _ := c.Size()
@@ -113,13 +115,20 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 						ui.TextInput(c, &s.endpoint).Label("Forge endpoint").Placeholder("Default Forge endpoint").Width(288).Height(38)
 						if s.endpoint != before {
 							s.endpointRevision++
+							if s.endpoint == s.settings.ForgeEndpoint {
+								s.endpointErr = ""
+							}
 						}
 						if ui.Button(c, "Save").Height(32).Disabled(s.endpointSaving || s.endpoint == s.settings.ForgeEndpoint).Clicked() {
 							s.endpointSaving = true
+							s.endpointErr = ""
 							s.saveEndpoint(c.Invalidate, s.endpoint, s.endpointRevision)
 						}
 					})
 				})
+				if s.endpointErr != "" {
+					ui.Text(c, s.endpointErr).FillWidth().Padding(0, 16, 8).TextColor(asColor(mkTheme.Danger))
+				}
 				row("App Theme", "Light, dark, or system preference", func() {
 					selected := map[config.ThemeMode]string{config.ThemeSystem: "System", config.ThemeLight: "Light", config.ThemeDark: "Dark"}[s.settings.Theme]
 					control := uiapp.MKSegmented(c, mkTheme, []string{"System", "Light", "Dark"}, selected, func(value string) {
@@ -158,60 +167,12 @@ func (s *Settings) save(invalidate func(), patch func(*config.AppSettings)) {
 }
 
 func (s *Settings) saveAsync(patch func(*config.AppSettings)) error {
-	// Serialize read-modify-write transactions, but never hold the frame-state
-	// mutex while a backend call can block.
-	s.saveMu.Lock()
-	defer s.saveMu.Unlock()
-	latest, err := s.backend.GetSettings()
-	if err == nil {
-		patch(&latest)
-		latest, err = s.backend.SaveSettings(latest)
-	}
-	if err != nil {
-		s.mu.Lock()
-		s.err = fmt.Sprintf("Could not save settings: %v", err)
-		s.mu.Unlock()
-		return err
-	}
-	s.mu.Lock()
-	if s.endpoint == s.settings.ForgeEndpoint && !s.endpointSaving {
-		s.endpoint = latest.ForgeEndpoint
-	}
-	s.settings = latest
-	s.err = ""
-	callback := s.OnSettingsChanged
-	s.mu.Unlock()
-	// The root wrapper exposes the session owner. Reconcile the newly saved
-	// preference into its current workspace, not a Settings screen's snapshot.
-	if session, ok := s.backend.(interface{ SessionState() *uiapp.SessionState }); ok {
-		if state := session.SessionState(); state != nil {
-			state.ReconcileSettings(latest)
-		}
-	}
-	if latest.Theme == config.ThemeSystem {
-		err = s.backend.ApplyWindowEffect(nil)
-	} else {
-		dark := latest.Theme == config.ThemeDark
-		err = s.backend.ApplyWindowEffect(&dark)
-	}
-	if err != nil {
-		s.mu.Lock()
-		s.err = fmt.Sprintf("Settings saved, but applying appearance failed: %v", err)
-		s.mu.Unlock()
-		if callback != nil {
-			callback(latest)
-		}
-		return err
-	}
-	if callback != nil {
-		callback(latest)
-	}
-	return nil
+	return s.writeSettings(patch, nil)
 }
 
 func (s *Settings) saveEndpoint(invalidate func(), draft string, revision uint64) {
 	go func() {
-		err := s.saveEndpointAsync(draft, revision)
+		err := s.writeSettings(func(settings *config.AppSettings) { settings.ForgeEndpoint = draft }, &revision)
 		s.mu.Lock()
 		s.endpointSaving = false
 		s.mu.Unlock()
@@ -220,46 +181,72 @@ func (s *Settings) saveEndpoint(invalidate func(), draft string, revision uint64
 	}()
 }
 
-func (s *Settings) saveEndpointAsync(draft string, revision uint64) error {
+func (s *Settings) writeSettings(patch func(*config.AppSettings), endpointRevision *uint64) error {
+	// Serialize read-modify-write transactions without holding the frame lock
+	// across backend work.
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
-	latest, err := s.backend.GetSettings()
-	if err == nil {
-		latest.ForgeEndpoint = draft
-		latest, err = s.backend.SaveSettings(latest)
+	label := "settings"
+	if endpointRevision != nil {
+		label = "Forge endpoint"
 	}
-	if err != nil {
-		s.mu.Lock()
-		s.err = fmt.Sprintf("Could not save settings: %v", err)
-		s.mu.Unlock()
+	latest, err := s.backend.GetSettings()
+	var saved config.AppSettings
+	if err == nil {
+		patch(&latest)
+		saved, err = s.backend.SaveSettings(latest)
+	}
+	// A failed write returns no settings. The desktop admission refresh or
+	// root checkpoint can fail after the write and return the committed value.
+	if err != nil && saved == (config.AppSettings{}) {
+		s.setSaveMessage(endpointRevision != nil, fmt.Sprintf("Could not save %s: %v", label, err))
 		return err
 	}
+
 	s.mu.Lock()
-	s.settings = latest
-	if s.endpointRevision == revision {
-		s.endpoint = latest.ForgeEndpoint
+	if endpointRevision != nil {
+		if s.endpointRevision == *endpointRevision {
+			s.endpoint = saved.ForgeEndpoint
+		}
+	} else if !s.endpointSaving && s.endpoint == s.settings.ForgeEndpoint {
+		s.endpoint = saved.ForgeEndpoint
 	}
-	s.err = ""
+	s.settings = saved
 	callback := s.OnSettingsChanged
 	s.mu.Unlock()
+
+	// Reconcile the saved preferences without replacing current workspace state.
 	if session, ok := s.backend.(interface{ SessionState() *uiapp.SessionState }); ok {
 		if state := session.SessionState(); state != nil {
-			state.ReconcileSettings(latest)
+			state.ReconcileSettings(saved)
 		}
 	}
-	if latest.Theme == config.ThemeSystem {
-		err = s.backend.ApplyWindowEffect(nil)
-	} else {
-		dark := latest.Theme == config.ThemeDark
-		err = s.backend.ApplyWindowEffect(&dark)
+	var dark *bool
+	if saved.Theme != config.ThemeSystem {
+		value := saved.Theme == config.ThemeDark
+		dark = &value
 	}
-	if err != nil {
-		s.mu.Lock()
-		s.err = fmt.Sprintf("Settings saved, but applying appearance failed: %v", err)
-		s.mu.Unlock()
+	effectErr := s.backend.ApplyWindowEffect(dark)
+	message := ""
+	switch {
+	case err != nil:
+		message = fmt.Sprintf("Saved %s, but refreshing settings failed: %v", label, err)
+	case effectErr != nil:
+		message = fmt.Sprintf("Settings saved, but applying appearance failed: %v", effectErr)
 	}
+	s.setSaveMessage(endpointRevision != nil, message)
 	if callback != nil {
-		callback(latest)
+		callback(saved)
 	}
-	return err
+	return errors.Join(err, effectErr)
+}
+
+func (s *Settings) setSaveMessage(endpoint bool, message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if endpoint {
+		s.endpointErr = message
+	} else {
+		s.err = message
+	}
 }
