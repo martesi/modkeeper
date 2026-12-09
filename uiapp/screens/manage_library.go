@@ -356,9 +356,6 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 				}
 				current := i == len(crumbs)-1
 				button := ui.ButtonBase(c).Label("Browse path "+crumb.path).Tooltip(crumb.path).Height(28).MaxWidth(220).Padding(4, 6).Radius(4).Selected(current)
-				if current {
-					button.Background(c.Theme().SurfaceHover)
-				}
 				button.Children(func() { ui.Text(c, crumb.label).SingleLine().Ellipsis("…") })
 				if button.Clicked() && !current && !s.BrowseLoading {
 					if browser, ok := b.(interface {

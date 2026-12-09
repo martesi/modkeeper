@@ -142,3 +142,48 @@ func TestManageLibraryConfirmsOnlyTheLoadedDirectory(t *testing.T) {
 		t.Fatalf("selected directory did not appear in Game path: %+v, found=%t, want %q", field, ok, destination)
 	}
 }
+
+func TestManageLibraryCurrentBreadcrumbUsesSelectedTheme(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Current folder")
+	for _, tc := range []struct {
+		name  string
+		theme uiapp.Theme
+	}{{"light", uiapp.Light()}, {"dark", uiapp.Dark()}} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := NewManageLibraryState()
+			state.Adding = true
+			state.BrowsePath, state.browsePathDraft = path, path
+			backend := &libraryBackend{}
+			open := true
+			theme := uiapp.MKMyGoTheme(tc.theme)
+			tester := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme)
+				ManageLibraryDialog(c, backend, tc.theme, &open, state)
+			}, 900, 700)
+
+			label := "Browse path " + path
+			crumb, ok := tester.AccessByRole(ui.RoleButton, label)
+			if !ok || !crumb.Focusable || crumb.Bounds.W < 8 {
+				t.Fatalf("current breadcrumb is not keyboard accessible: %+v, found=%t", crumb, ok)
+			}
+			bounds := crumb.Bounds
+			pixel := tester.Image().RGBAAt(int(bounds.X)+3, int(bounds.Y+bounds.H/2))
+			if pixel.R != theme.Accent.R || pixel.G != theme.Accent.G || pixel.B != theme.Accent.B {
+				t.Fatalf("selected background = %v, want theme accent %v", pixel, theme.Accent)
+			}
+			for range 24 {
+				if tester.Focused(label) {
+					break
+				}
+				tester.Key(0, ui.KeyTab)
+			}
+			if !tester.Focused(label) {
+				t.Fatal("Tab did not reach the current breadcrumb")
+			}
+			tester.Key(0, ui.KeyEnter)
+			if !tester.Focused(label) || state.BrowsePath != path || state.GameRoot != "" || state.BrowseLoading {
+				t.Fatal("activating the current breadcrumb must keep focus and leave the folder unconfirmed")
+			}
+		})
+	}
+}
