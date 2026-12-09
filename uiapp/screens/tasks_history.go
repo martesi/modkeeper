@@ -67,7 +67,7 @@ func (t *TaskCenter) recordWorkspaceOutcome(outcome models.WorkspaceEvent) {
 	for i, entry := range t.history {
 		if entry.ClientAttemptID == attemptID && entry.TaskID == outcome.TaskID && entry.LibraryID == outcome.LibraryID {
 			t.history[i].Cause = cause
-			t.saveHistoryLocked()
+			t.queueHistorySaveLocked()
 			break
 		}
 	}

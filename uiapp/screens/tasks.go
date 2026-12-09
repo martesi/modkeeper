@@ -24,7 +24,8 @@ type TaskCenter struct {
 	latest              string
 	store               TaskHistoryStore
 	backend             uiapp.Backend
-	storageError        string
+	persistence         taskHistoryPersistence
+	stopEvents          func()
 	retryError          string
 	outcomes            map[string]taskWorkspaceOutcome
 	recorded            map[string]bool
@@ -53,7 +54,7 @@ func NewTaskCenter(bus *uiapp.EventBus, store TaskHistoryStore, backend uiapp.Ba
 		t.history = safeHistory(entries)
 	}
 	if bus != nil {
-		bus.Observe(t.processEvent)
+		t.stopEvents = bus.Observe(t.processEvent)
 		events, _ := bus.EventsAfter(0)
 		for _, event := range events {
 			if event.Kind == uiapp.EventWorkspace {
@@ -152,7 +153,7 @@ func (t *TaskCenter) recordAttempt(attempt uiapp.TaskAttempt) {
 	if attempt.Completed {
 		t.latest = attempt.TaskID
 	}
-	t.saveHistoryLocked()
+	t.queueHistorySaveLocked()
 }
 
 func (t *TaskCenter) refreshWorkspace() {
@@ -201,7 +202,7 @@ func (t *TaskCenter) dismissHistoryRow(key taskHistoryKey) {
 	}
 	t.history = out
 	delete(t.logOpen, key)
-	t.saveHistoryLocked()
+	t.queueHistorySaveLocked()
 }
 
 func (t *TaskCenter) ClearHistory() {
@@ -209,19 +210,7 @@ func (t *TaskCenter) ClearHistory() {
 	defer t.mu.Unlock()
 	t.history = nil
 	clear(t.logOpen)
-	t.saveHistoryLocked()
-}
-
-func (t *TaskCenter) saveHistoryLocked() {
-	t.history = safeHistory(t.history)
-	if t.store == nil {
-		return
-	}
-	if err := t.store.Save(t.history); err != nil {
-		t.storageError = "Could not save task history: " + err.Error()
-	} else {
-		t.storageError = ""
-	}
+	t.queueHistorySaveLocked()
 }
 
 func (t *TaskCenter) canRetryLocked(entry logic.TaskHistoryEntry) bool {

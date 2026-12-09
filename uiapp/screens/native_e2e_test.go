@@ -238,6 +238,9 @@ func TestNativeHeadlessTaskCenterRendersSimulatedEventsAndPersistsHistory(t *tes
 	if center.ActiveCount() != 0 {
 		t.Fatalf("active tasks after simulated completion = %d, want 0", center.ActiveCount())
 	}
+	if err := center.waitHistorySaved(); err != nil {
+		t.Fatal(err)
+	}
 	reloaded, err := NewTaskCenter(uiapp.NewEventBus(), store, b)
 	if err != nil {
 		t.Fatal(err)

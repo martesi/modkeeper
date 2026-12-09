@@ -214,6 +214,9 @@ func TestFailedArchiveInstallCannotRetryWithoutReselection(t *testing.T) {
 	if center.CanRetry("failed-install") {
 		t.Fatalf("failed archive exposed retry without a new file selection: history=%+v", center.History())
 	}
+	if err := center.waitHistorySaved(); err != nil {
+		t.Fatal(err)
+	}
 	data, err := os.ReadFile(store.path)
 	if err != nil {
 		t.Fatal(err)

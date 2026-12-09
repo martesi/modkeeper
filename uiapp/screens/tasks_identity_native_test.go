@@ -168,6 +168,9 @@ func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 			t.Fatalf("dismissed attempt returned: %+v", remaining)
 		}
 	}
+	if err := center.waitHistorySaved(); err != nil {
+		t.Fatal(err)
+	}
 	reopened, err := NewTaskCenter(nil, store, nil)
 	if err != nil || len(reopened.History()) != 3 {
 		t.Fatalf("history did not survive restart: %v", err)
