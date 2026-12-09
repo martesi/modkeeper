@@ -343,19 +343,12 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 			}).Width(320)
 		})
 	}
+	columns := libraryListColumns{kind: 110, status: 70}
+	if compactToolbar {
+		columns = libraryListColumns{kind: 64, status: 60}
+	}
 	if state.View == "list" {
-		header := ui.Row(c).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center).Label("mod-list-header")
-		header.Children(func() {
-			ui.Box(c).Width(16).Shrink(0)
-			ui.Box(c).Width(24).Shrink(0)
-			name := ui.Text(c, "Name").FontSize(theme.FontSmall).Grow(1).MinWidth(0).TextColor(c.Theme().TextMuted)
-			libraryPairTrace(c, "header.name", name)
-			typeHeader := ui.Text(c, "Type").FontSize(theme.FontSmall).Width(110).Shrink(0).TextColor(c.Theme().TextMuted)
-			libraryPairTrace(c, "header.type", typeHeader)
-			statusHeader := ui.Text(c, "Enabled").FontSize(theme.FontSmall).Width(70).Shrink(0).TextColor(c.Theme().TextMuted)
-			libraryPairTrace(c, "header.status", statusHeader)
-		})
-		libraryPairTrace(c, "list.header", header)
+		libraryListHeader(c, theme, columns)
 	}
 	list := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("Mod list")
 	list.Children(func() {
@@ -404,19 +397,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 				return
 			}
 			if state.View == "list" {
-				row := ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Label("mod." + m.ID)
-				row.Children(func() {
-					selectMod()
-					avatar := libraryAvatar(c, m.Name, 24)
-					libraryPairTrace(c, "avatar."+m.Name, avatar)
-					name := ui.Text(c, m.Name).FontSize(theme.FontBody).SingleLine().Grow(1).MinWidth(0)
-					libraryPairTrace(c, "name."+m.Name, name)
-					typeLabel := ui.Text(c, string(m.Type)).FontSize(theme.FontSmall).Width(110).Shrink(0).TextColor(c.Theme().TextMuted)
-					libraryPairTrace(c, "type."+m.Name, typeLabel)
-					ui.Box(c).Width(70).Shrink(0).Padding(0, 0, 0, 8).Children(enableMod)
-				})
-				libraryPairTrace(c, "row."+m.Name, row)
-				focusLocate(row)
+				focusLocate(libraryListMod(c, theme, columns, m, selectMod, enableMod))
 				return
 			}
 			row := ui.Row(c).FillWidth().Gap(theme.SpaceUnit * 2).AlignItems(ui.Center)
@@ -430,9 +411,11 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		}
 		switch state.View {
 		case "list":
-			for _, m := range visible {
-				renderMod(m)
-			}
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				for _, m := range visible {
+					renderMod(m)
+				}
+			})
 		case "icons":
 			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 				for _, m := range visible {
