@@ -263,7 +263,7 @@ func rootSettingsEndpointSaveChild(t *testing.T, root string) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("root Settings endpoint error wrapper did not signal completion")
 	}
-	waitForRootText(t, tester, "Could not save settings: simulated settings write failure")
+	waitForRootText(t, tester, "Could not save Forge endpoint: simulated settings write failure")
 	unchanged, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)
