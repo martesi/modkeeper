@@ -54,6 +54,11 @@ jobs:
       - name: Vet
         run: nix develop .#default -c go vet ./...
 
+      - name: Vet WASM packages
+        run: >-
+          nix develop .#default -c env GOOS=js GOARCH=wasm CGO_ENABLED=0
+          go vet ./cmd/modkeeper-web ./uiapp ./uiapp/screens ./uiapp/wasmcontract
+
       - name: Go tests
         # Screen geometry tests use MyGo Tester's stable fallback metrics.
         # Other CI journeys keep the e2e shell's normal runtime library path.
