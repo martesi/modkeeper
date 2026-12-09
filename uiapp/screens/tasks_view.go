@@ -79,7 +79,10 @@ func (t *TaskCenter) View(c *ui.Context) {
 	t.mu.Lock()
 	history := append([]logic.TaskHistoryEntry(nil), t.history...)
 	latest := t.latest
-	storageError := t.storageError
+	if !t.persistence.closed {
+		t.persistence.invalidate = c.Invalidate
+	}
+	storageError := t.persistence.err
 	retryError := t.retryError
 	outcomes := maps.Clone(t.outcomes)
 	logOpen := maps.Clone(t.logOpen)
@@ -255,8 +258,13 @@ func (t *TaskCenter) View(c *ui.Context) {
 				})
 			}
 		})
-		if storageError != "" {
-			ui.Text(c, storageError)
+		if storageError != nil {
+			ui.Text(c, "Could not save task history: "+storageError.Error()).TextColor(theme.Danger)
+			if ui.Button(c, "Retry saving task history").Clicked() {
+				t.mu.Lock()
+				t.queueHistorySaveLocked()
+				t.mu.Unlock()
+			}
 		}
 		if retryError != "" {
 			ui.Text(c, retryError)

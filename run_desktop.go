@@ -51,8 +51,11 @@ func desktopRootScreensWithManageCompletionHook(b uiapp.Backend, bus *uiapp.Even
 	})
 }
 
-func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings), libraryHook func(*screens.LibraryState), manageHook func(*screens.ManageLibraryState)) uiapp.RootScreens {
+func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings), libraryHook func(*screens.LibraryState), manageHook func(*screens.ManageLibraryState), taskCenterReady ...func(*screens.TaskCenter)) uiapp.RootScreens {
 	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewDesktopTaskHistoryStore(desktopTaskStateDir), b)
+	if len(taskCenterReady) > 0 {
+		taskCenterReady[0](tasks)
+	}
 	registry := &screens.RegistryState{Backend: b, ShellLayout: true}
 	if registryHook != nil {
 		registryHook(registry)
@@ -254,6 +257,19 @@ func runDesktop(appBackend *backend.App) {
 		}
 	}
 
+	var taskCenterMu sync.Mutex
+	var taskCenter *screens.TaskCenter
+	var stopped bool
+	defer func() {
+		taskCenterMu.Lock()
+		stopped = true
+		center := taskCenter
+		taskCenterMu.Unlock()
+		if err := center.Close(); err != nil {
+			log.Printf("modkeeper: could not save task history: %v", err)
+		}
+	}()
+
 	mygo.App.SetName("Modkeeper")
 	mygo.App.WhenReady(func() {
 		var window *mygo.Window
@@ -261,6 +277,17 @@ func runDesktop(appBackend *backend.App) {
 		uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 			return desktopRootScreensWithHooks(b, bus, manage, nil, nil, nil, func(state *screens.ManageLibraryState) {
 				state.SelectDirectory = selectDirectory
+			}, func(center *screens.TaskCenter) {
+				taskCenterMu.Lock()
+				if stopped {
+					taskCenterMu.Unlock()
+					if err := center.Close(); err != nil {
+						log.Printf("modkeeper: could not save task history: %v", err)
+					}
+					return
+				}
+				taskCenter = center
+				taskCenterMu.Unlock()
 			})
 		})
 		window = mygo.NewWindow(mygo.WindowOptions{

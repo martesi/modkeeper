@@ -245,6 +245,9 @@ func TestTaskCenterRendersLiveWorkspaceFailureDetailsButPersistsSanitizedHistory
 	if history := center.History(); len(history) != 1 || history[0].Status != "partial_failure" {
 		t.Fatalf("partial outcome missing from history: %+v", history)
 	}
+	if err := center.waitHistorySaved(); err != nil {
+		t.Fatal(err)
+	}
 	data, err := os.ReadFile(store.path)
 	if err != nil {
 		t.Fatal(err)
@@ -282,6 +285,9 @@ func TestTaskCenterRendersAndPersistsAllowlistedSyncCause(t *testing.T) {
 	if history := center.History(); len(history) != 1 || history[0].Cause != string(models.SyncCauseFinalPersistence) {
 		t.Fatalf("allowlisted sync cause missing from history: %+v", history)
 	}
+	if err := center.waitHistorySaved(); err != nil {
+		t.Fatal(err)
+	}
 	data, err := os.ReadFile(store.path)
 	if err != nil {
 		t.Fatal(err)
@@ -303,6 +309,9 @@ func TestTaskHistoryReloadsFromStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	center.ProcessPending()
+	if err := center.Close(); err != nil {
+		t.Fatal(err)
+	}
 	restarted, err := NewTaskCenter(uiapp.NewEventBus(), store, nil)
 	if err != nil {
 		t.Fatal(err)
