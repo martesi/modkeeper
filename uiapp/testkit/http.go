@@ -22,6 +22,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
 const (
@@ -195,12 +197,13 @@ func startBinaryWithTimeout(t testing.TB, binary string, listener net.Listener, 
 		return nil, fmt.Errorf("start %q: %w", binary, err)
 	}
 	parsedURL := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
-	childEnv := make(map[string]string, len(paths)+2)
+	childEnv := make(map[string]string, len(paths)+3)
 	for key, value := range paths {
 		childEnv[key] = value
 	}
 	childEnv["MODKEEPER_SERVER_HOST"] = host
 	childEnv["MODKEEPER_SERVER_PORT"] = strconv.Itoa(port)
+	childEnv[testnetwork.PolicyEnv] = testnetwork.PolicyLoopback
 	process := &BinaryProcess{URL: parsedURL.String(), Logs: logs, ConfigHome: configHome, TempRoot: root, WorkDir: root, Environment: childEnv, cmd: cmd, done: make(chan struct{})}
 	go func() {
 		err := cmd.Wait()
@@ -252,6 +255,7 @@ var protectedEnvironment = map[string]bool{
 	"HOME": true, "USERPROFILE": true, "XDG_CONFIG_HOME": true, "XDG_DATA_HOME": true,
 	"XDG_CACHE_HOME": true, "TMPDIR": true, "TMP": true, "TEMP": true,
 	"APPDATA": true, "LOCALAPPDATA": true, "MODKEEPER_SERVER_HOST": true, "MODKEEPER_SERVER_PORT": true,
+	testnetwork.PolicyEnv: true,
 }
 
 func validateExtraEnv(extra []string) error {
@@ -268,7 +272,7 @@ func validateExtraEnv(extra []string) error {
 }
 
 func isolatedEnvironment(parent []string, paths map[string]string, host string, port int, extra []string) []string {
-	env := make(map[string]string, len(parent)+len(paths)+len(extra)+2)
+	env := make(map[string]string, len(parent)+len(paths)+len(extra)+3)
 	for _, entry := range parent {
 		key, value, ok := strings.Cut(entry, "=")
 		if ok && !protectedEnvironment[strings.ToUpper(key)] {
@@ -280,6 +284,7 @@ func isolatedEnvironment(parent []string, paths map[string]string, host string, 
 	}
 	env["MODKEEPER_SERVER_HOST"] = host
 	env["MODKEEPER_SERVER_PORT"] = strconv.Itoa(port)
+	env[testnetwork.PolicyEnv] = testnetwork.PolicyLoopback
 	for _, entry := range extra {
 		key, value, _ := strings.Cut(entry, "=")
 		env[key] = value

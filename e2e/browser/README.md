@@ -5,19 +5,27 @@ on an available loopback port. It launches its own sandboxed Chromium process. T
 reads the selected rail indicator from the rendered canvas and exercises the
 toggle with pointer and keyboard input across a resize.
 
-Build the server with `task build:server`, install the test dependencies with
+Build the loopback-guarded server and its separate browser assets with
+`task build:server-e2e`, install the test dependencies with
 `bun install --cwd e2e/browser`, then run:
 
 ```sh
-MODKEEPER_E2E_BINARY="$(pwd)/build/bin/modkeeper-server" \
+MODKEEPER_E2E_BINARY="$(pwd)/build/bin/modkeeper-server-e2e" \
 PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)" \
 bun run --cwd e2e/browser test:shell
 ```
 
-The repository's `e2e` Nix shell provides Chromium. Linux CI runs this gate on
-the real server binary, outside WSL. Do not add `--no-sandbox` to make a local
-container pass: use an environment that supports Chromium's sandbox. This test
-does not verify native window behavior or screen-reader access to the canvas.
+The repository's `e2e` Nix shell provides Chromium. CI builds the guarded server
+E2E artifact; this browser journey remains an optional manual check. The test
+checks the server's Go build metadata before launch. Chromium uses a reject-only
+local proxy for non-loopback HTTP and WebSocket traffic, including redirects.
+Run `bun run --cwd e2e/browser test:network-guard` in the e2e shell to verify the
+policy with real Chromium and a local image fixture. The guarded WASM and its
+server are built under `build/e2e-web`; production `web/` assets remain
+separate. Do not add
+`--no-sandbox` to make a local container pass: use an environment that supports
+Chromium's sandbox. This test does not verify native window behavior or
+screen-reader access to the canvas.
 
 ## Paired palette browser comparison
 
@@ -65,10 +73,12 @@ narrow views in light and dark themes. It checks the Wails result through the
 DOM and exercises the canvas with pointer and keyboard input. Canvas text and
 layout cannot be asserted from its DOM: **inspect the matching screenshot
 triplets** and check the reported failures before concluding parity. The MyGo
-baseline is intentionally pre-fix, so a failure there is baseline evidence, not
-a reason to claim the current build passed. The test does not establish native
-window or screen-reader behavior. Screenshots remain in the selected output
-directory; the runner deletes its disposable builds, browser profile and data.
+baseline is the published issue #40 migration snapshot; it is compared with the
+current issue #41 tree and the Wails reference. A baseline failure is reported
+separately and is not evidence that the current build passed. The test does not
+establish native window or screen-reader behavior. Screenshots remain in the
+selected output directory; the runner deletes its disposable builds, browser
+profile and data.
 
 The current MyGo build enables a browser-runner-only trace. For the pointer
 result check, it waits for search focus and one matching mod, refreshes the

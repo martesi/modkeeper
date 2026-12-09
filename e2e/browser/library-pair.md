@@ -1,23 +1,18 @@
 # Library parity comparison
 
 Run from the issue worktree after committing the revision under test. The
-runner checks that `HEAD` and Wails reference `afe5897` exist as commit objects,
-then builds archived source in a disposable scratch tree. It does not build in
-the caller checkout or install browser packages there. Worktree edits and
-untracked files are not included. It creates 75 distinct archives, including
-one with a long name, installs them through the real MyGo server, and checks
-that all three servers read the same library. It also creates a separate active
-empty library. No user library or checkout is used.
-
-The `before` build uses the same archived `HEAD` sources and dependencies as
-`after`, with only `uiapp/screens/library.go` restored to the exact pre-fix
-source blob `af173b1983fe9da7328d5256caa5b28527e5c5fe` from
-`de0bef4:uiapp/screens/library.go`. The tracked reverse patch records that
-screen-only change; the runner verifies its Git blob hash before building. This
-is a controlled pre-fix-screen comparison, not a claim that it reproduces the
-entire historical `de0bef4` tree. It does not require or publish that commit or
-its ancestors. The Wails reference and real server/library checks remain
-separate and unchanged.
+runner compares the current revision with the published issue #40 migration
+snapshot `e58ae641d0fdf1417c87747313f1e8f27a97b407` and the Wails reference
+`afe5897`. Its pre-fix comparison restores only the exact pre-fix Library
+source blob in the archived snapshot; the tracked reverse patch and blob check
+pin that source. It does not require the historical commit or its ancestry.
+The runner verifies required commit objects, then builds archived source in a
+disposable scratch tree. It does not build in the caller checkout or install
+browser packages there. Worktree edits and untracked files are not included. It creates
+75 distinct archives, including one with a
+long name, installs them through the real MyGo server, and checks that all
+three servers read the same library. It also creates a separate active empty
+library. No user library or checkout is used.
 
 The shell needs Go, Bun, Wails CLI, Task, Node, Git, tar, and sandbox-capable
 Chromium. Bun installs use the committed lockfiles. Run as

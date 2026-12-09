@@ -63,3 +63,14 @@ func TestClickWhenVisibleWaitsForExactDelayedControl(t *testing.T) {
 		t.Fatal("delayed sample control was not clicked")
 	}
 }
+
+func TestViewTypesIntoFocusedInput(t *testing.T) {
+	value := ""
+	view := NewView(t, func(c *ui.Context) {
+		ui.TextInput(c, &value).Label("Fixture input")
+	}, 320, 180)
+	view.Type(t, "Fixture input", "headless text")
+	if value != "headless text" {
+		t.Fatalf("typed value = %q, want %q", value, "headless text")
+	}
+}

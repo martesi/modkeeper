@@ -81,14 +81,15 @@ func (s *Service) admitOnce(taskID, libraryID string, op models.TaskOperation, r
 		return nil, nil, models.Fail(models.LibraryBusy)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	cursor, err := s.Registry.AdmitTask(taskID, libraryID, cancel, op != models.TaskOperationCacheRebuild)
+	cancellable := op != models.TaskOperationCacheRebuild
+	cursor, err := s.Registry.AdmitTask(taskID, libraryID, cancel, cancellable)
 	if err != nil {
 		s.modWrites.Unlock()
 		s.libraryMu.RUnlock()
 		cancel()
 		return nil, nil, err
 	}
-	receipt := models.OperationAccepted{Accepted: true, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: clientAttemptID}
+	receipt := models.OperationAccepted{Accepted: true, Cancellable: &cancellable, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: clientAttemptID}
 	e := task_progress.NewWithReceipt(taskID, libraryID, op, s.sendProgress, receipt)
 	if err := e.StartAfterAdmission(nil); err != nil {
 		s.Registry.FinishTaskID(taskID)
@@ -222,7 +223,7 @@ func (s *Service) RebuildLibraryCache(in models.RebuildLibraryCacheInput, progre
 		rebuilt := time.Now().UTC().Format(time.RFC3339)
 		status := &models.CacheStatus{State: models.CacheStateReady, LastRebuiltAt: &rebuilt}
 		if s.sendWorkspace != nil {
-			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventCacheRebuildCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, CacheStatus: status})
+			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventCacheRebuildCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, ExecutionID: receipt.ExecutionID, ClientAttemptID: receipt.ClientAttemptID, CacheStatus: status})
 		}
 		return nil
 	}), nil
@@ -256,7 +257,7 @@ func (s *Service) SyncMods(in models.SyncModsInput, progress func(models.TaskPro
 		failures := []models.ModFailure{}
 		status, cause := models.SyncFailure, models.SyncCauseDiscovery
 		defer func() {
-			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventSyncCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, Failures: failures, Status: status, Cause: cause})
+			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventSyncCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, ExecutionID: receipt.ExecutionID, ClientAttemptID: receipt.ClientAttemptID, Failures: failures, Status: status, Cause: cause})
 		}()
 		if err := ctx.Err(); err != nil {
 			status, cause = models.SyncCancelled, ""

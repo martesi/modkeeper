@@ -4,6 +4,7 @@ const fs = require("node:fs/promises");
 const net = require("node:net");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const { startLoopbackBrowserProxy } = require("./network-guard.cjs");
 const {
   seed,
   seedEmpty,
@@ -345,13 +346,14 @@ async function startBrowser() {
   const profile = await fs.mkdtemp(
     path.join(process.env.TMPDIR || "/tmp", "mk32b."),
   );
+  const network = await startLoopbackBrowserProxy();
   const proc = launch(
     executable,
     [
       "--headless",
       "--disable-gpu",
       "--no-first-run",
-      "--disable-background-networking",
+      ...network.args,
       `--user-data-dir=${profile}`,
       "--remote-debugging-address=127.0.0.1",
       "--remote-debugging-port=0",
@@ -365,6 +367,7 @@ async function startBrowser() {
     },
   );
   proc.profile = profile;
+  proc.network = network;
   let port;
   await waitFor(async () => {
     if (proc.ended) throw new Error(`Chromium exited: ${proc.log}`);
@@ -380,7 +383,10 @@ async function startBrowser() {
     await stop(proc);
     throw error;
   });
-  proc.connection = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  proc.connection = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(async (error) => {
+    await stop(proc);
+    throw error;
+  });
   return proc;
 }
 
@@ -397,6 +403,7 @@ async function startServer(binary, state) {
     XDG_CACHE_HOME: path.join(state, "cache"),
     XDG_RUNTIME_DIR: state,
     TMPDIR: state,
+    MODKEEPER_TEST_NETWORK_POLICY: "loopback",
     MODKEEPER_SERVER_HOST: "127.0.0.1",
     MODKEEPER_SERVER_PORT: String(port),
   };
@@ -447,6 +454,7 @@ async function stop(proc) {
     await proc.closed;
     clearTimeout(timer);
   }
+  if (proc.network) await proc.network.close();
   if (proc.profile) await fs.rm(proc.profile, { recursive: true, force: true });
 }
 

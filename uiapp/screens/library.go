@@ -1,7 +1,6 @@
 package screens
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -33,47 +32,6 @@ type libraryMutator interface {
 	SyncMods(models.SyncModsInput) (*models.OperationAccepted, error)
 }
 
-type archiveInstaller interface {
-	InstallModArchives(models.InstallModArchivesInput) (*models.OperationAccepted, error)
-}
-
-// InstallArchivesWithAdmission registers an archive task before dispatch and
-// adopts the server receipt so progress belongs to this UI session.
-func InstallArchivesWithAdmission(state *uiapp.SessionState, backend archiveInstaller, input models.InstallModArchivesInput) error {
-	attempt, err := state.BeginTask(input.TaskID, input.LibraryID, models.TaskOperationInstall)
-	if err != nil {
-		return err
-	}
-	input.ClientAttemptID = attempt.ClientAttemptID
-	receipt, err := backend.InstallModArchives(input)
-	if err != nil {
-		var coded *models.Error
-		if errors.As(err, &coded) {
-			if coded.Code == models.ClientAttemptConflict {
-				state.MarkTaskAttemptUnknown(attempt.ClientAttemptID)
-			} else {
-				state.ForgetTaskAttempt(attempt.ClientAttemptID)
-			}
-		} else {
-			state.MarkTaskAttemptUnknown(attempt.ClientAttemptID)
-		}
-		return err
-	}
-	if receipt == nil || !receipt.Accepted {
-		state.ForgetTaskAttempt(attempt.ClientAttemptID)
-		return fmt.Errorf("backend did not accept archive install")
-	}
-	if !state.AdoptReceipt(attempt.ClientAttemptID, *receipt) {
-		state.MarkTaskAttemptUnknown(attempt.ClientAttemptID)
-		return fmt.Errorf("backend returned an invalid archive install receipt")
-	}
-	return nil
-}
-
-func libraryEmptyTitleStyle(theme uiapp.Theme) (float32, ui.Color) {
-	return theme.FontBody, ui.Color{R: uint8(theme.MutedForeground >> 24), G: uint8(theme.MutedForeground >> 16), B: uint8(theme.MutedForeground >> 8), A: uint8(theme.MutedForeground)}
-}
-
 type LibraryState struct {
 	Search, Status, Type, Sort, View string
 	Selection                        map[string]bool
@@ -85,6 +43,7 @@ type LibraryState struct {
 	openMenus                        [5]bool
 	ManageState                      *ManageLibraryState
 	Error                            string
+	completionHook                   func(string, error)
 	mu                               sync.Mutex
 }
 
@@ -167,6 +126,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		ui.Text(c, message)
 	}
 	if w == nil || w.ActiveLibraryID == nil {
+		state.prepareLocateMod(nil)
 		empty := ui.Column(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 3)
 		empty.Children(func() {
 			fontSize, textColor := libraryEmptyTitleStyle(theme)
@@ -192,6 +152,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		"modCount": len(mods), "hostRuntime": activeHostRuntime(w, lid),
 	})
 	state.prune(lid, mods)
+	state.prepareLocateMod(mods)
 	ui.Row(c).FillWidth().Margin(0, 0, 12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, fmt.Sprintf("%d mods installed", len(mods))).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -206,7 +167,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 				if onSync != nil {
 					onSync()
 				} else {
-					asyncLibraryMutation(c, state, func() error {
+					asyncLibraryMutation(c, state, "sync", func() error {
 						_, err := backend.SyncMods(models.SyncModsInput{LibraryID: lid, TaskID: fmt.Sprintf("sync-%d", time.Now().UnixNano())})
 						return err
 					})
@@ -421,7 +382,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 						action = models.BulkActionEnable
 					}
 					id := m.ID
-					asyncLibraryMutation(c, state, func() error {
+					asyncLibraryMutation(c, state, "toggle", func() error {
 						_, err := backend.BulkUpdateMods(models.BulkUpdateModsInput{LibraryID: lid, ModIDs: []string{id}, Action: action})
 						return err
 					})
@@ -520,120 +481,19 @@ func activeHostRuntime(workspace *models.LibraryWorkspace, id string) string {
 
 func runLibraryBulk(c *ui.Context, state *LibraryState, backend libraryMutator, lid string, action models.BulkAction, selected []string) {
 	ids := append([]string(nil), selected...)
-	asyncLibraryMutation(c, state, func() error {
+	asyncLibraryMutation(c, state, "bulk", func() error {
 		_, err := backend.BulkUpdateMods(models.BulkUpdateModsInput{LibraryID: lid, ModIDs: ids, Action: action})
 		return err
 	})
 }
 
-func asyncLibraryMutation(c *ui.Context, state *LibraryState, action func() error) {
+func asyncLibraryMutation(c *ui.Context, state *LibraryState, operation string, action func() error) {
 	go func() {
 		err := action()
 		state.SetError(err)
 		if c != nil {
 			c.Invalidate()
 		}
+		state.notifyAsyncCompletionForTesting(operation, err)
 	}()
-}
-func lessMod(a, b models.ModSummary, sortMode string) bool {
-	switch sortMode {
-	case "name-desc":
-		return naturalCmp(a.Name, b.Name) > 0
-	case "updated-desc":
-		cmp := compareDates(a.UpdatedAt, b.UpdatedAt)
-		if cmp == 0 {
-			return naturalCmp(a.Name, b.Name) < 0
-		}
-		return cmp > 0
-	case "installed-desc", "installed-asc":
-		av, bv := "", ""
-		if a.InstalledAt != nil {
-			av = *a.InstalledAt
-		}
-		if b.InstalledAt != nil {
-			bv = *b.InstalledAt
-		}
-		cmp := compareDates(av, bv)
-		if cmp == 0 {
-			return naturalCmp(a.Name, b.Name) < 0
-		}
-		if sortMode == "installed-desc" {
-			return cmp > 0
-		}
-		return cmp < 0
-	default:
-		return naturalCmp(a.Name, b.Name) < 0
-	}
-}
-func compareDates(a, b string) int {
-	ta, ea := time.Parse(time.RFC3339Nano, a)
-	tb, eb := time.Parse(time.RFC3339Nano, b)
-	if ea != nil && eb == nil {
-		return 1
-	}
-	if ea == nil && eb != nil {
-		return -1
-	}
-	if ea != nil && eb != nil {
-		if a < b {
-			return -1
-		}
-		if a > b {
-			return 1
-		}
-		return 0
-	}
-	if ta.Before(tb) {
-		return -1
-	}
-	if ta.After(tb) {
-		return 1
-	}
-	return 0
-}
-
-func naturalCmp(a, b string) int {
-	aa, bb := strings.ToLower(a), strings.ToLower(b)
-	i, j := 0, 0
-	for i < len(aa) && j < len(bb) {
-		if aa[i] >= '0' && aa[i] <= '9' && bb[j] >= '0' && bb[j] <= '9' {
-			x, y := i, j
-			for x < len(aa) && aa[x] >= '0' && aa[x] <= '9' {
-				x++
-			}
-			for y < len(bb) && bb[y] >= '0' && bb[y] <= '9' {
-				y++
-			}
-			an, bn := strings.TrimLeft(aa[i:x], "0"), strings.TrimLeft(bb[j:y], "0")
-			if len(an) != len(bn) {
-				if len(an) < len(bn) {
-					return -1
-				}
-				return 1
-			}
-			if an < bn {
-				return -1
-			}
-			if an > bn {
-				return 1
-			}
-			i, j = x, y
-			continue
-		}
-		if aa[i] < bb[j] {
-			return -1
-		}
-		if aa[i] > bb[j] {
-			return 1
-		}
-		i++
-		j++
-	}
-	if i < len(aa) {
-		return 1
-	}
-	if j < len(bb) {
-		return -1
-	}
-	return 0
 }

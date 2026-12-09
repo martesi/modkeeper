@@ -1,11 +1,16 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
-const { mkdtemp, rm } = require("node:fs/promises");
+const { mkdir, mkdtemp, rm } = require("node:fs/promises");
 const net = require("node:net");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { PNG } = require("pngjs");
+const {
+  installLoopbackRequestGuard,
+  startLoopbackBrowserProxy,
+  requireGuardedE2EServer,
+} = require("./network-guard.cjs");
 
 // The MyGo browser renderer is a canvas. Measure the selected navigation
 // indicator in its pixels, not DOM bounds from an unrelated overlay.
@@ -18,12 +23,14 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
     "Set PLAYWRIGHT_CHROMIUM_EXECUTABLE",
   );
+  const serverBinary = path.resolve(process.env.MODKEEPER_E2E_BINARY);
+  requireGuardedE2EServer(serverBinary);
   const root = await mkdtemp(
     path.join(process.env.TMPDIR || "/tmp", "modkeeper-shell-"),
   );
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
-  const server = spawn(process.env.MODKEEPER_E2E_BINARY, [], {
+  const server = spawn(serverBinary, [], {
     env: {
       ...process.env,
       HOME: root,
@@ -37,6 +44,7 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
       TMPDIR: root,
       TMP: root,
       TEMP: root,
+      MODKEEPER_TEST_NETWORK_POLICY: "loopback",
       MODKEEPER_SERVER_HOST: "127.0.0.1",
       MODKEEPER_SERVER_PORT: String(port),
     },
@@ -44,16 +52,20 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
   });
   const closed = new Promise((resolve) => server.once("close", resolve));
   let browser;
+  let network;
   let page;
+  let blockedNetworkRequests = [];
   await (async () => {
     await waitFor(async () =>
       fetch(`${url}/health`)
         .then((r) => r.ok)
         .catch(() => false),
     );
+    network = await startLoopbackBrowserProxy();
     browser = await chromium.launch({
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
       chromiumSandbox: true,
+      args: network.args,
       env: {
         ...process.env,
         HOME: root,
@@ -62,11 +74,14 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
         TMPDIR: root,
       },
     });
-    page = await browser.newPage({
+    const context = await browser.newContext({
       viewport: { width: 1200, height: 800 },
       deviceScaleFactor: 1,
+      serviceWorkers: "block",
     });
-    await page.goto(url);
+    blockedNetworkRequests = await installLoopbackRequestGuard(context);
+    page = await context.newPage();
+    await page.goto(url, { waitUntil: "domcontentloaded" });
     await waitFor(async () => (await indicatorX(page)) === 176);
     await page.mouse.click(24, 22);
     await waitFor(async () => (await indicatorX(page)) === 40);
@@ -88,6 +103,11 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     await page.waitForTimeout(500);
     await page.keyboard.press("Enter");
     await waitFor(async () => (await indicatorX(page)) === 176);
+    assert.deepEqual(
+      blockedNetworkRequests,
+      [],
+      "browser attempted requests outside numeric loopback",
+    );
   })()
     .catch(async (error) => {
       const artifacts = process.env.MODKEEPER_E2E_ARTIFACTS;
@@ -101,6 +121,7 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     })
     .finally(async () => {
       if (browser) await browser.close();
+      if (network) await network.close();
       server.kill("SIGTERM");
       await closed;
       await rm(root, { recursive: true, force: true });

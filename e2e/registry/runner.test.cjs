@@ -11,11 +11,13 @@ const {
   captureMyGo,
   captureWails,
   clickBounds,
-  observeSearch,
+  libraryByGameRoot,
+  activeLibrary,
   pickerTarget,
+  observeSearch,
+  waitForInitialSearchError,
   activeLibrarySummary,
   installSearchObserver,
-  waitForInitialSearchError,
   installPolicyKeyDiagnostics,
   validateSandbox,
   waitFor,
@@ -137,7 +139,7 @@ test("initial error boundary rejects loading, wrong query, wrong error and absen
       assert.equal(await predicate(), false);
       throw new Error("not settled");
     }), /not settled/);
-  }
+    }
 });
 
 test("fetch observer clones only same-origin ForgeSearch responses", async () => {
@@ -189,6 +191,15 @@ function searchRequest(json) {
     response: async () => ({ json }),
   };
 }
+
+test("workspace lookups use flattened summaries and ignore path-only stubs", () => {
+  const summary = { id: "library-1", gameRoot: "/game", targetRuntime: "linux", deploymentMethod: "copy" };
+  const workspace = { activeLibraryId: "library-1", libraries: [{ path: "/missing" }, summary] };
+  assert.equal(libraryByGameRoot(workspace, "/game"), summary);
+  assert.equal(libraryByGameRoot(workspace, "/missing"), undefined);
+  assert.equal(activeLibrary(workspace), summary);
+  assert.equal(activeLibrary({ ...workspace, activeLibraryId: "missing" }), undefined);
+});
 
 function response(url, body, status = 200) {
   return {
@@ -277,9 +288,7 @@ function makeBrowser(state, errorMessage = "503", traceGate, bodyGate) {
     evaluate: async (fn, key) => {
       if (fn.toString().includes("__registrySearchObserver")) {
         if (!key) return records.length;
-        return Promise.all(records.slice(key.start)
-          .filter((request) => request.postData() === key.request)
-          .map(async (request) => ({ request: key.request, body: await (await request.response()).json() })));
+        return Promise.all(records.slice(key.start).filter((request) => request.postData() === key.request).map(async (request) => ({ request: key.request, body: await (await request.response()).json() })));
       }
       if (key === "registry.state") {
         if (traceGate && clickCount === 1) await traceGate;
@@ -307,11 +316,7 @@ function makeBrowser(state, errorMessage = "503", traceGate, bodyGate) {
     keyboard: {
       press: async (key) => {
         events.push(`key:${key}`);
-        if (
-          key === "Enter" &&
-          (focused === '[role="row"]' || focused === '[role="button"][tabindex="0"]')
-        )
-          detailsOpen = true;
+        if (key === "Enter" && (focused === '[role="row"]' || focused === '[role="button"][tabindex="0"]')) detailsOpen = true;
       },
     },
     screenshot: async (options) =>
@@ -328,6 +333,26 @@ function makeBrowser(state, errorMessage = "503", traceGate, bodyGate) {
     texts,
   };
 }
+
+test("retry waits for the delayed initial response to be applied", async () => {
+  require("node:fs").writeFileSync(path.join(root, "mode"), "error");
+  let settle;
+  let deliver;
+  const gate = new Promise((resolve) => { settle = resolve; });
+  const bodyGate = new Promise((resolve) => { deliver = resolve; });
+  const fake = makeBrowser("error", "503", gate, bodyGate);
+  const capture = captureMyGo(fake.browser, "http://127.0.0.1", 1200, "error", async () => {});
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.clicks.length, 1, "retry must not click before the initial response");
+  assert.equal(readFileSync(path.join(root, "mode"), "utf8"), "error");
+  deliver();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.clicks.length, 1, "retry must not click before the initial UI error is applied");
+  assert.equal(readFileSync(path.join(root, "mode"), "utf8"), "error");
+  settle();
+  await capture;
+  assert.equal(fake.clicks.length, 2);
+});
 
 test("MyGo capture handles all states and retry at both widths", async () => {
   for (const width of [600, 1200])
@@ -355,27 +380,7 @@ test("MyGo capture handles all states and retry at both widths", async () => {
           width < 700 ? 371 : 289,
         ]);
       }
-  }
-});
-
-test("retry waits for the delayed initial response to be applied", async () => {
-  require("node:fs").writeFileSync(path.join(root, "mode"), "error");
-  let settle;
-  let deliver;
-  const gate = new Promise((resolve) => { settle = resolve; });
-  const bodyGate = new Promise((resolve) => { deliver = resolve; });
-  const fake = makeBrowser("error", "503", gate, bodyGate);
-  const capture = captureMyGo(fake.browser, "http://127.0.0.1", 1200, "error", async () => {});
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(fake.clicks.length, 1, "retry must not click before the initial response");
-  assert.equal(readFileSync(path.join(root, "mode"), "utf8"), "error");
-  deliver();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(fake.clicks.length, 1, "retry must not click before the initial UI error");
-  assert.equal(readFileSync(path.join(root, "mode"), "utf8"), "error");
-  settle();
-  await capture;
-  assert.equal(fake.clicks.length, 2);
+    }
 });
 
 test("Wails capture waits for each state and forwards search arguments", async () => {
@@ -528,6 +533,7 @@ test("policy key diagnostics capture distinct targets and final prevention", asy
   const event = {
     key: "Home",
     code: "Home",
+    timeStamp: 12.5,
     isTrusted: true,
     target,
     defaultPrevented: false,
@@ -541,6 +547,8 @@ test("policy key diagnostics capture distinct targets and final prevention", asy
   assert.equal(recorded.target.id, "mygo-surface-input");
   assert.equal(recorded.active.id, "another-input");
   assert.equal(recorded.defaultPrevented, true);
+  assert.match(recorded.timestamp, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(recorded.timeStamp, 12.5);
   assert.equal(recorded.target.tag, second.target.tag);
   assert.equal(recorded.target.id, second.target.id);
   assert.notEqual(recorded.target.nodeId, second.target.nodeId);

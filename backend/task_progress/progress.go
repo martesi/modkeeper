@@ -84,7 +84,12 @@ func (e *Emitter) Cancelled() {
 func (e *Emitter) emit(kind models.TaskProgressKind, stage models.TaskProgressStage, percent *float64, log *models.TaskProgressLog) {
 	e.mu.Lock()
 	e.sequence++
-	event := models.TaskProgressEvent{TaskID: e.taskID, LibraryID: e.libraryID, ExecutionID: e.receipt.ExecutionID, AdmissionCursor: e.receipt.AdmissionCursor, ServerEpoch: e.receipt.ServerEpoch, ClientAttemptID: e.receipt.ClientAttemptID, Operation: e.operation, Sequence: e.sequence, Kind: kind, Stage: stage, Percent: percent, Log: log}
+	var cancellable *bool
+	if e.receipt.Accepted && e.receipt.Cancellable != nil {
+		value := *e.receipt.Cancellable
+		cancellable = &value
+	}
+	event := models.TaskProgressEvent{TaskID: e.taskID, LibraryID: e.libraryID, ExecutionID: e.receipt.ExecutionID, AdmissionCursor: e.receipt.AdmissionCursor, ServerEpoch: e.receipt.ServerEpoch, ClientAttemptID: e.receipt.ClientAttemptID, Cancellable: cancellable, Operation: e.operation, Sequence: e.sequence, Kind: kind, Stage: stage, Percent: percent, Log: log}
 	if e.send != nil {
 		_ = e.send(event)
 	}

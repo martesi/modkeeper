@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/netimage"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/internal/testnetwork"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
@@ -84,19 +85,30 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 }
 
 func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
-	last, total := 1, 0
+	last, lastKnown := uint32(1), true
+	if s.Results != nil {
+		if s.hasCurrentPaginationBounds() {
+			last, lastKnown = registryResultsLastPage(s.Results)
+		} else {
+			last, lastKnown = 0, false
+		}
+	}
+	total := uint32(0)
 	if s.Results != nil {
 		mods, addons := s.Results.Mods, s.Results.Addons
-		last = max(int(value(mods.Pagination.LastPage, 1)), int(value(addons.Pagination.LastPage, 1)))
-		total = int(value(mods.Pagination.Total, 0) + value(addons.Pagination.Total, 0))
+		total = value(mods.Pagination.Total, 0) + value(addons.Pagination.Total, 0)
 	}
 	page := max(s.Page, 1)
 	if libraryControl(c, "Previous page", registryPreviousIcon, false, false, s.Loading || page <= 1).Clicked() {
 		s.Page = page - 1
 		s.search(c)
 	}
-	ui.Text(c, fmt.Sprintf("Page %d of %d", page, last)).FontSize(t.FontSmall).SingleLine()
-	if libraryControl(c, "Next page", registryNextIcon, false, false, s.Loading || page >= last).Clicked() {
+	pageLabel := fmt.Sprintf("Page %d of %d", page, last)
+	if s.Results != nil && !lastKnown {
+		pageLabel = fmt.Sprintf("Page %d of ?", page)
+	}
+	ui.Text(c, pageLabel).FontSize(t.FontSmall).SingleLine()
+	if libraryControl(c, "Next page", registryNextIcon, false, false, s.Loading || s.Results == nil || lastKnown && uint32(page) >= last).Clicked() {
 		s.Page = page + 1
 		s.search(c)
 	}
@@ -280,7 +292,11 @@ func (registryImageTransport) RoundTrip(req *http.Request) (*http.Response, erro
 		req = req.Clone(req.Context())
 		req.Header.Set("js.fetch:redirect", "error")
 	}
-	return http.DefaultTransport.RoundTrip(req)
+	transport := http.DefaultTransport
+	if testnetwork.Enabled() {
+		transport = testnetwork.LoopbackOnlyTransport(transport)
+	}
+	return transport.RoundTrip(req)
 }
 
 func registryAvatar(c *ui.Context, name string, kind models.ForgeKind, thumbnail *string, endpoint string, size float32) {
@@ -331,9 +347,7 @@ func renderRegistryInspector(c *ui.Context, s *RegistryState, workspace *models.
 		close := libraryControl(c, "Close details", registryCloseIcon, false, false, false)
 		uiapp.JourneyTraceElementReady(c, "registry.detail-close", close)
 		if close.Clicked() {
-			s.Detail, s.Versions, s.SelectedItem = nil, nil, nil
-			s.ConfirmIncompatible, s.SelectedVersion, s.PendingLibraryID = false, nil, ""
-			s.openGeneration++
+			s.clearInspector()
 			return
 		}
 	})
@@ -347,7 +361,7 @@ func renderRegistryInspector(c *ui.Context, s *RegistryState, workspace *models.
 		if width, _ := c.Size(); width >= 640 {
 			pad = theme.Space(4)
 		}
-		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Padding(pad).Children(func() {
+		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Padding(pad).Label("Registry detail content").Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space(5)).Children(func() { renderDetail(c, s, workspace) })
 		})
 	}

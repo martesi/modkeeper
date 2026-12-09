@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
 func TestAddonDetailResolvesIncompleteParent(t *testing.T) {
@@ -82,6 +85,81 @@ func TestDownloadSizeMismatchRemovesGeneratedArchive(t *testing.T) {
 		t.Fatal(files, err)
 	}
 }
+
+func TestDownloadVersionBlocksMetadataDerivedArchiveURLBeforeTransport(t *testing.T) {
+	t.Setenv(testnetwork.PolicyEnv, "")
+	if !testnetwork.Enabled() {
+		t.Fatal("Go test binary did not enable the default loopback-only policy")
+	}
+
+	metadataLink := "https://files.sp-mod.com/mods/metadata/archive.zip"
+	var apiRequests atomic.Int32
+	service := testService(t, func(w http.ResponseWriter, r *http.Request) {
+		apiRequests.Add(1)
+		switch r.URL.Path {
+		case "/mod/1":
+			fmt.Fprint(w, `{"data":{"id":1,"guid":"g","name":"Example"}}`)
+		case "/mod/1/versions":
+			fmt.Fprintf(w, `{"data":[{"id":2,"version":"1.0.0","link":%q,"content_length":3}]}`, metadataLink)
+		default:
+			t.Errorf("unexpected Forge fixture path %q", r.URL.Path)
+		}
+	})
+	probe := &forgeTransportProbe{}
+	service.Client.HTTP.Transport = probe.transport()
+
+	stageRoot := filepath.Join(t.TempDir(), "archive-stage")
+	completed := make(chan error, 1)
+	released := make(chan string, 1)
+	var installCalls atomic.Int32
+	service.Hooks = InstallHooks{
+		Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+			return "4.0.11", stageRoot, models.OperationAccepted{
+				Accepted: true, ExecutionID: "inert-forge-download", AdmissionCursor: 1, ServerEpoch: "fixture",
+			}, nil
+		},
+		Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error {
+			installCalls.Add(1)
+			return nil
+		},
+		SendProgress: func(models.TaskProgressEvent) error { return nil },
+		Complete:     func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, err error) { completed <- err },
+		Release:      func(taskID string) { released <- taskID },
+	}
+	if _, err := service.DownloadVersion(ForgeDownloadVersionInput{
+		TaskID: "inert-task", LibraryID: "fixture-library", Kind: "mod", ItemID: 1, VersionID: 2,
+	}); err != nil {
+		t.Fatalf("metadata download was not admitted: %v", err)
+	}
+	select {
+	case err := <-completed:
+		assertCode(t, err, "IOError")
+		if !strings.Contains(err.Error(), "test network policy") {
+			t.Fatalf("metadata archive error = %v, want policy rejection", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("metadata archive request did not complete")
+	}
+	select {
+	case taskID := <-released:
+		if taskID != "inert-task" {
+			t.Fatalf("released task = %q, want inert-task", taskID)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("metadata archive task was not released")
+	}
+	if apiRequests.Load() != 2 {
+		t.Fatalf("loopback Forge fixture received %d metadata requests, want detail and versions", apiRequests.Load())
+	}
+	if installCalls.Load() != 0 {
+		t.Fatalf("install hook ran %d times after the metadata URL was rejected", installCalls.Load())
+	}
+	probe.assertUnused(t)
+	if _, err := os.Stat(stageRoot); !os.IsNotExist(err) {
+		t.Fatalf("rejected metadata URL created archive staging root: %v", err)
+	}
+}
+
 func TestMatchInstalledModPassesSelectedIdentityAndAddonConstraint(t *testing.T) {
 	s := testService(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "versions") {

@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,6 +108,113 @@ func TestSearchUsesEndpointForEachRequestAndEmptyUsesDefault(t *testing.T) {
 		t.Fatalf("empty endpoint fallback: %q", got)
 	}
 }
+
+func TestSearchPinsScopeAcrossHeldEndpointABA(t *testing.T) {
+	type request struct {
+		server, path, sptVersion string
+	}
+	requests := make(chan request, 2)
+	releaseMod, releaseAddon := make(chan struct{}), make(chan struct{})
+	var releaseModOnce, releaseAddonOnce sync.Once
+	unblockMod := func() { releaseModOnce.Do(func() { close(releaseMod) }) }
+	unblockAddon := func() { releaseAddonOnce.Do(func() { close(releaseAddon) }) }
+
+	handler := func(server string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			requests <- request{server: server, path: r.URL.Path, sptVersion: r.URL.Query().Get("filter[spt_version]")}
+			switch r.URL.Path {
+			case "/mods":
+				<-releaseMod
+			case "/addons":
+				<-releaseAddon
+			default:
+				t.Errorf("unexpected Forge request path %q", r.URL.Path)
+			}
+			fmt.Fprint(w, `{"data":[],"meta":{"current_page":1,"last_page":1}}`)
+		}
+	}
+	first := httptest.NewServer(handler("A"))
+	defer first.Close()
+	second := httptest.NewServer(handler("B"))
+	defer second.Close()
+	defer unblockMod()
+	defer unblockAddon()
+
+	var scopeMu sync.Mutex
+	endpoint, version := first.URL, "4.0.11"
+	setScope := func(nextEndpoint, nextVersion string) {
+		scopeMu.Lock()
+		endpoint, version = nextEndpoint, nextVersion
+		scopeMu.Unlock()
+	}
+	var endpointReads, versionReads atomic.Int32
+	s := NewService(NewClient(), func() (string, error) {
+		versionReads.Add(1)
+		scopeMu.Lock()
+		defer scopeMu.Unlock()
+		return version, nil
+	})
+	s.Endpoint = func() string {
+		endpointReads.Add(1)
+		scopeMu.Lock()
+		defer scopeMu.Unlock()
+		return endpoint
+	}
+	type searchResult struct {
+		body json.RawMessage
+		err  error
+	}
+	done := make(chan searchResult, 1)
+	go func() {
+		body, err := s.Search("held ABA query", 2, 1, 20)
+		done <- searchResult{body: body, err: err}
+	}()
+
+	var modRequest request
+	select {
+	case modRequest = <-requests:
+	case <-time.After(time.Second):
+		t.Fatal("held mod request did not reach the loopback Forge")
+	}
+	if modRequest.server != "A" || modRequest.path != "/mods" || modRequest.sptVersion != "4.0.11" {
+		t.Fatalf("first scoped request = %+v; want Forge A mods filtered to SPT 4.0.11", modRequest)
+	}
+
+	setScope(second.URL, "4.0.12")
+	unblockMod()
+	var addonRequest request
+	select {
+	case addonRequest = <-requests:
+	case <-time.After(time.Second):
+		t.Fatal("add-on request did not follow the held mod request")
+	}
+	if addonRequest.path != "/addons" {
+		t.Fatalf("second scoped request = %+v; want the add-on category", addonRequest)
+	}
+	// Restore the original visible scope before the held request completes. A
+	// caller that re-reads the endpoint per category would accept mixed A/B data.
+	setScope(first.URL, "4.0.11")
+	unblockAddon()
+
+	var result searchResult
+	select {
+	case result = <-done:
+	case <-time.After(time.Second):
+		t.Fatal("scoped search did not finish after releasing both categories")
+	}
+	if result.err != nil {
+		t.Fatal(result.err)
+	}
+	if addonRequest.server != "A" {
+		t.Fatalf("held ABA search mixed endpoints: mods=%s add-ons=%s", modRequest.server, addonRequest.server)
+	}
+	if endpointReads.Load() != 1 || versionReads.Load() != 1 {
+		t.Fatalf("search resolved dynamic scope endpoint/version %d/%d times; want once each", endpointReads.Load(), versionReads.Load())
+	}
+	if !strings.Contains(string(result.body), `"sptVersion":"4.0.11"`) {
+		t.Fatalf("search response did not retain its captured SPT version: %s", result.body)
+	}
+}
 func TestSupportedDownloadExtensionsAreExplicit(t *testing.T) {
 	for name, want := range map[string]string{"mod.zip": "zip", "mod.7z": "7z", "mod.rar": "", "MOD.ZIP": "zip"} {
 		if got := supportedArchiveExtension(name); got != want {
@@ -168,7 +277,7 @@ func TestCommandsMapMalformedJSONAndHTTPFailures(t *testing.T) {
 					done := make(chan error, 1)
 					s.Hooks = InstallHooks{Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
 						return "4.0.11", t.TempDir(), models.OperationAccepted{Accepted: true, ExecutionID: "execution", AdmissionCursor: 1, ServerEpoch: "epoch"}, nil
-					}, Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error { return nil }, Complete: func(_ ForgeDownloadVersionInput, e error) { done <- e }, Release: func(string) {}}
+					}, Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error { return nil }, Complete: func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, e error) { done <- e }, Release: func(string) {}}
 					_, err = s.DownloadVersion(ForgeDownloadVersionInput{Kind: "mod", ItemID: 1, VersionID: 2})
 					if err == nil {
 						select {
@@ -281,7 +390,7 @@ func TestDownloadWritesBytesAndReportsProgressWithoutTouchingSourceArchive(t *te
 			}
 			return nil
 		},
-		SendProgress: func(e models.TaskProgressEvent) error { stages = append(stages, e.Stage); return nil }, Complete: func(_ ForgeDownloadVersionInput, err error) { done <- err }, Release: func(string) { close(released) },
+		SendProgress: func(e models.TaskProgressEvent) error { stages = append(stages, e.Stage); return nil }, Complete: func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, err error) { done <- err }, Release: func(string) { close(released) },
 	}
 	accepted, err := s.DownloadVersion(ForgeDownloadVersionInput{TaskID: "t", LibraryID: "l", Kind: "mod", ItemID: 1, VersionID: 2})
 	var receipt models.OperationAccepted

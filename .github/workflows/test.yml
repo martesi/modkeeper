@@ -9,7 +9,32 @@ on:
 permissions:
   contents: read
 
+env:
+  MODKEEPER_TEST_NETWORK_POLICY: loopback
+
 jobs:
+  windows-native-links:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go from go.mod
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Verify Go formatting
+        shell: pwsh
+        run: |
+          $files = gofmt -l (git ls-files '*.go')
+          if ($files) { $files; exit 1 }
+
+      - name: Native Windows link, policy, Sync, and independent consumer proof
+        run: go test ./backend -run '^TestWindowsLinkConsumerProof$' -count=1 -timeout=5m
+
   linux:
     runs-on: ubuntu-24.04
     steps:
@@ -34,8 +59,43 @@ jobs:
         # Other CI journeys keep the e2e shell's normal runtime library path.
         run: nix develop .#e2e -c bash -c 'LD_LIBRARY_PATH="$MYGO_HEADLESS_TEST_LD_LIBRARY_PATH" go test ./...'
 
+      - name: Headless real-service Sync, archive-drop, and Forge journeys (Linux)
+        run: nix develop .#e2e -c task test:headless-sync-e2e
+      - name: Headless production desktop mixed-success archive-drop journey (Linux)
+        run: nix develop .#e2e -c task test:headless-archive-drop-e2e
+      - name: Headless production-root Library hidden-selection journey (Linux)
+        run: nix develop .#e2e -c task test:headless-library-selection-e2e
+      - name: Headless production-root Library hidden-selection bulk-disable journey (Linux)
+        run: nix develop .#e2e -c task test:headless-library-hidden-bulk-disable-e2e
+      - name: Headless production-root Library active-filter single-toggle journey (Linux)
+        run: nix develop .#e2e -c task test:headless-library-active-filter-single-toggle-e2e
+      - name: Headless production-root Library offscreen and filtered palette locate journeys (Linux)
+        run: nix develop .#e2e -c task test:headless-library-palette-locate-e2e
+      - name: Headless production-root Library activation selection journey (Linux)
+        run: nix develop .#e2e -c task test:headless-library-activation-selection-e2e
+      - name: Headless production-root Library natural-sort and route-retention journey (Linux)
+        run: nix develop .#e2e -c task test:headless-library-sort-route-e2e
+      - name: Headless production-root Registry warning and preflight journeys (Linux)
+        run: nix develop .#e2e -c task test:headless-registry-warning-cancel-e2e
+      - name: Headless production-root Registry stale-confirmation after library switch (Linux)
+        run: nix develop .#e2e -c task test:headless-registry-switch-stale-confirmation-e2e
+      - name: Headless production-root Registry initial-failure retry journey (Linux)
+        run: nix develop .#e2e -c task test:headless-registry-initial-failure-e2e
+      - name: Headless production-root Settings saved Forge endpoint handoff (Linux)
+        run: nix develop .#e2e -c task test:headless-settings-forge-endpoint-e2e
+      - name: Headless production-root Registry missing-parent journey (Linux)
+        run: nix develop .#e2e -c task test:headless-registry-missing-parent-e2e
       - name: Server-tagged backend tests
         run: nix develop .#default -c env CGO_ENABLED=0 go test -tags server ./backend/...
+
+      - name: Tagged test-network policy tests
+        run: nix develop .#default -c go test -tags modkeeper_test_network -count=1 ./internal/testnetwork
+
+      - name: Browser E2E network guard tests
+        run: |
+          nix develop .#e2e -c bun install --cwd e2e/browser --frozen-lockfile --ignore-scripts
+          nix develop .#e2e -c bash scripts/with-ci-chromium-sandbox.sh \
+            bun run --cwd e2e/browser test:network-guard
 
       - name: Real Linux deployment policy save and reopen
         # ubuntu-24.04 is a real non-WSL Linux host. The test uses a disposable
@@ -50,15 +110,53 @@ jobs:
             mkdir -p build/ci
             go build -trimpath -o build/ci/modkeeper .
             CGO_ENABLED=0 go build -trimpath -tags server -o build/ci/modkeeper-server .
-            CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/ci/modkeeper-server-e2e .
             GOOS=js GOARCH=wasm go build -trimpath -o build/ci/modkeeper.wasm ./cmd/modkeeper-web
+            task build:web:journey
+            CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/ci/modkeeper-server-e2e .
           '
 
+      - name: Built browser shell journey (Linux)
+        run: |
+          nix develop .#e2e -c bash -s <<'BASH'
+            set -euo pipefail
+            short_tmp="$(mktemp -d /tmp/mks.XXXXXX)"
+            trap 'rm -rf -- "$short_tmp"' EXIT
+            export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
+            export MODKEEPER_E2E_ARTIFACTS="$PWD/build/e2e-artifacts/browser"
+            export PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)"
+            export MODKEEPER_E2E_BINARY="$PWD/build/ci/modkeeper-server-e2e"
+            bash scripts/with-ci-chromium-sandbox.sh bun run --cwd e2e/browser test:shell
+          BASH
+
+      - name: Upload browser failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-e2e-diagnostics
+          path: build/e2e-artifacts/browser/
+          if-no-files-found: ignore
+
+      - name: Native-window shell journey (Linux/Xvfb)
+        run: |
+          mkdir -p build/e2e-artifacts/native
+          MODKEEPER_E2E_ARTIFACTS="$PWD/build/e2e-artifacts/native" \
+            nix develop .#e2e -c task test:native-e2e
+
+      - name: Upload native-window diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-e2e-diagnostics
+          path: build/e2e-artifacts/native/
+          if-no-files-found: warn
       - name: Smoke-test HTTP server and static site
         run: |
           nix develop .#default -c bash -c '
             set -euo pipefail
-            MODKEEPER_SERVER_PORT=18080 XDG_CONFIG_HOME="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" build/ci/modkeeper-server > /tmp/server.log 2>&1 &
+            # Constrain the smoke-test process without adding test tags to the production binary.
+            MODKEEPER_TEST_NETWORK_POLICY=loopback \
+              MODKEEPER_SERVER_PORT=18080 XDG_CONFIG_HOME="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" \
+              build/ci/modkeeper-server > /tmp/server.log 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
             ready=0

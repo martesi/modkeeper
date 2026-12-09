@@ -165,8 +165,8 @@ func TestPaletteDismissalReturnsFocus(t *testing.T) {
 			if err := tester.Click("Open search"); err != nil {
 				t.Fatal(err)
 			}
-			if !tester.Focused("Search destinations") {
-				t.Fatal("search did not take focus")
+			if !paletteHasExactFocus(tester, "Search destinations") {
+				t.Fatalf("search input did not receive exact keyboard focus: %+v", tester.AccessAll())
 			}
 			switch dismiss {
 			case "escape":
@@ -179,11 +179,26 @@ func TestPaletteDismissalReturnsFocus(t *testing.T) {
 				}
 			}
 			tester.Frame()
-			if p.IsOpen() || !tester.Focused("Open search") {
-				t.Fatalf("dismissal left open=%v, trigger focused=%v", p.IsOpen(), tester.Focused("Open search"))
+			_, dialogOpen := tester.AccessByRole(ui.RoleDialog, "")
+			openerFocused := paletteHasExactFocus(tester, "Open search")
+			if p.IsOpen() || dialogOpen || !openerFocused {
+				t.Fatalf("dismissal left palette open=%v dialog present=%v exact opener focus=%v tree=%+v", p.IsOpen(), dialogOpen, openerFocused, tester.AccessAll())
 			}
 		})
 	}
+}
+
+func paletteHasExactFocus(tester *ui.Tester, name string) bool {
+	matches := 0
+	focused := false
+	for _, node := range tester.AccessAll() {
+		if node.Name != name {
+			continue
+		}
+		matches++
+		focused = node.Focused
+	}
+	return matches == 1 && focused
 }
 
 func TestPalettePointerChoosesResult(t *testing.T) {

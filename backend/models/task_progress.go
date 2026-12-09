@@ -59,7 +59,8 @@ type TaskProgressLog struct {
 	Message string            `json:"message"`
 }
 
-// Pointer fields intentionally serialize as explicit null when absent.
+// Percent and Log intentionally serialize as null when absent. Cancellable is
+// omitted when unknown for compatibility with older backends.
 type TaskProgressEvent struct {
 	TaskID          string            `json:"taskId"`
 	LibraryID       string            `json:"libraryId"`
@@ -67,6 +68,7 @@ type TaskProgressEvent struct {
 	AdmissionCursor uint64            `json:"admissionCursor"`
 	ServerEpoch     string            `json:"serverEpoch"`
 	ClientAttemptID string            `json:"clientAttemptId,omitempty"`
+	Cancellable     *bool             `json:"cancellable,omitempty"`
 	Operation       TaskOperation     `json:"operation"`
 	Sequence        uint32            `json:"sequence"`
 	Kind            TaskProgressKind  `json:"kind"`

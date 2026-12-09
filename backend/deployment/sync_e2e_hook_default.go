@@ -2,4 +2,6 @@
 
 package deployment
 
-func e2eSyncBoundary() func(string) error { return nil }
+import "context"
+
+func e2eSyncBoundary(context.Context) func(string) error { return nil }

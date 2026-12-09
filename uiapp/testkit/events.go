@@ -13,12 +13,14 @@ import (
 )
 
 type RecordedEvent struct {
+	Sequence  uint64
 	Kind      string
 	Progress  models.TaskProgressEvent
 	Workspace models.WorkspaceEvent
 }
 
-// Recorder stores backend events in arrival order and wakes subscribers.
+// Recorder stores backend events in arrival order, keeps source sequence
+// metadata when available, and wakes subscribers.
 type Recorder struct {
 	mu      sync.Mutex
 	events  []RecordedEvent
@@ -27,12 +29,40 @@ type Recorder struct {
 
 func NewRecorder() *Recorder { return &Recorder{changed: make(chan struct{})} }
 
+// RecordBusEvent decodes and records an event without depending on the uiapp
+// package, so testkit can also be used by uiapp's own tests.
+func RecordBusEvent(recorder *Recorder, kind string, sequence uint64, data []byte, onError func(error)) {
+	var err error
+	switch kind {
+	case "progress":
+		var progress models.TaskProgressEvent
+		if err = json.Unmarshal(data, &progress); err == nil {
+			err = recorder.ProgressAt(sequence, progress)
+		}
+	case "workspace":
+		var workspace models.WorkspaceEvent
+		if err = json.Unmarshal(data, &workspace); err == nil {
+			err = recorder.WorkspaceAt(sequence, workspace)
+		}
+	default:
+		return
+	}
+	if err != nil && onError != nil {
+		onError(fmt.Errorf("record event %q sequence %d: %w", kind, sequence, err))
+	}
+}
+
 func (r *Recorder) append(event RecordedEvent) error {
+	return r.appendAt(0, event)
+}
+
+func (r *Recorder) appendAt(sequence uint64, event RecordedEvent) error {
 	var err error
 	event, err = cloneRecordedEvent(event)
 	if err != nil {
 		return err
 	}
+	event.Sequence = sequence
 	r.mu.Lock()
 	r.events = append(r.events, event)
 	close(r.changed)
@@ -45,8 +75,16 @@ func (r *Recorder) Progress(event models.TaskProgressEvent) error {
 	return r.append(RecordedEvent{Kind: "progress", Progress: event})
 }
 
+func (r *Recorder) ProgressAt(sequence uint64, event models.TaskProgressEvent) error {
+	return r.appendAt(sequence, RecordedEvent{Kind: "progress", Progress: event})
+}
+
 func (r *Recorder) Workspace(event models.WorkspaceEvent) error {
 	return r.append(RecordedEvent{Kind: "workspace", Workspace: event})
+}
+
+func (r *Recorder) WorkspaceAt(sequence uint64, event models.WorkspaceEvent) error {
+	return r.appendAt(sequence, RecordedEvent{Kind: "workspace", Workspace: event})
 }
 
 func (r *Recorder) Events() []RecordedEvent {
@@ -60,7 +98,7 @@ func (r *Recorder) Events() []RecordedEvent {
 }
 
 func cloneRecordedEvent(event RecordedEvent) (RecordedEvent, error) {
-	cloned := RecordedEvent{Kind: event.Kind}
+	cloned := RecordedEvent{Sequence: event.Sequence, Kind: event.Kind}
 	switch event.Kind {
 	case "progress":
 		data, err := json.Marshal(event.Progress)
@@ -97,7 +135,11 @@ func cloneRecordedEvent(event RecordedEvent) (RecordedEvent, error) {
 		if err := json.Unmarshal(data, &copy); err != nil {
 			return RecordedEvent{}, fmt.Errorf("clone recorded workspace: %w", err)
 		}
-		cloned.Workspace = models.WorkspaceEvent{Type: copy.Type, TaskID: copy.TaskID, LibraryID: copy.LibraryID, Failures: copy.Failures, Status: copy.Status, Cause: copy.Cause, Workspace: copy.Workspace, CacheStatus: copy.CacheStatus}
+		cloned.Workspace = models.WorkspaceEvent{
+			Type: copy.Type, TaskID: copy.TaskID, LibraryID: copy.LibraryID,
+			ExecutionID: event.Workspace.ExecutionID, ClientAttemptID: event.Workspace.ClientAttemptID,
+			Failures: copy.Failures, Status: copy.Status, Cause: copy.Cause, Workspace: copy.Workspace, CacheStatus: copy.CacheStatus,
+		}
 	}
 	return cloned, nil
 }

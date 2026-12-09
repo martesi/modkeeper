@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MODKEEPER_TEST_NETWORK_POLICY: loopback
+
 concurrency:
   group: ui-screenshots-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -56,7 +59,11 @@ jobs:
         env:
           REVIEW_ATTEMPT: ${{ github.run_attempt }}
         run: |
-          # Use the same fixture, Go toolchain, and fonts for both revisions.
+          # Use the same fixture, Go toolchain, fonts, and test network guard.
+          # The base revision predates the guard, so copy its source before
+          # compiling the copied screenshot test in that checkout.
+          mkdir -p ../base/internal/testnetwork
+          cp internal/testnetwork/loopback.go internal/testnetwork/force_default.go ../base/internal/testnetwork/
           cp uiapp/review_screenshots_test.go ../base/uiapp/review_screenshots_test.go
           nix develop .#ui-review -c bash -euo pipefail <<'CAPTURE'
           root="$RUNNER_TEMP/modkeeper-ui-review"

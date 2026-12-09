@@ -369,6 +369,9 @@ func TestSessionStateAdmitsAndAdoptsReceipt(t *testing.T) {
 	if got := state.tasks[attempt.ClientAttemptID].ExecutionID; got != "server-execution" {
 		t.Fatalf("execution ID = %q", got)
 	}
+	if !state.tasks[attempt.ClientAttemptID].ReceiptAdopted || state.tasks[attempt.ClientAttemptID].CancellationKnown {
+		t.Fatalf("legacy receipt capability state = %+v, want adopted with capability unknown", state.tasks[attempt.ClientAttemptID])
+	}
 }
 
 func TestRetainedCompletionIsAppliedBeforeUnknownMark(t *testing.T) {

@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
 type harness struct {
@@ -147,6 +149,7 @@ func (h *harness) start(t *testing.T) error {
 		"TMPDIR":          h.tempDir, "TMP": h.tempDir, "TEMP": h.tempDir,
 		"MODKEEPER_SERVER_HOST": "127.0.0.1",
 		"MODKEEPER_SERVER_PORT": strconv.Itoa(port),
+		testnetwork.PolicyEnv:   testnetwork.PolicyLoopback,
 	})
 	h.cmd.Stdout, h.cmd.Stderr = h.output, h.output
 	if err := h.cmd.Start(); err != nil {

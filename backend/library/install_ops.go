@@ -76,7 +76,7 @@ func (s *Service) InstallModArchives(in models.InstallModArchivesInput, progress
 		}
 		e.Completed(task_progress.ArchiveOutcome(len(failures), len(in.ArchivePaths)))
 		if s.sendWorkspace != nil {
-			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventModInstallCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, Failures: failures})
+			s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventModInstallCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, ExecutionID: receipt.ExecutionID, ClientAttemptID: receipt.ClientAttemptID, Failures: failures})
 		}
 		return nil
 	}), nil
@@ -193,7 +193,7 @@ func (s *Service) finishCancelled(e *task_progress.Emitter, in models.InstallMod
 	s.active.manifest.Mods = mods
 	e.Cancelled()
 	if s.sendWorkspace != nil {
-		s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventModInstallCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, Failures: []models.ArchiveFailure{}})
+		s.sendWorkspaceSnapshotLocked(models.WorkspaceEvent{Type: models.WorkspaceEventModInstallCompleted, TaskID: in.TaskID, LibraryID: in.LibraryID, ExecutionID: e.Receipt().ExecutionID, ClientAttemptID: e.Receipt().ClientAttemptID, Failures: []models.ArchiveFailure{}})
 	}
 }
 func archiveError(err error) models.Error {

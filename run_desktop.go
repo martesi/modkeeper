@@ -28,27 +28,53 @@ var RootView = uiapp.NewRootView
 var desktopTaskStateDir string
 
 func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+	return desktopRootScreensWithRegistryHook(b, bus, manage, nil)
+}
+
+func desktopRootScreensWithRegistryHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, registryHook, nil, nil, nil)
+}
+
+func desktopRootScreensWithSettingsCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), settingsCompletionHook func(error)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, func(settings *screens.Settings) {
+		settings.SetAsyncCompletionHookForTesting(settingsCompletionHook)
+	}, nil, nil)
+}
+
+func desktopRootScreensWithLibraryCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), libraryHook func(*screens.LibraryState)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, nil, libraryHook, nil)
+}
+
+func desktopRootScreensWithManageCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), manageHook func(string, error)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, nil, nil, func(state *screens.ManageLibraryState) {
+		state.SetAsyncCompletionHookForTesting(manageHook)
+	})
+}
+
+func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings), libraryHook func(*screens.LibraryState), manageHook func(*screens.ManageLibraryState)) uiapp.RootScreens {
 	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewDesktopTaskHistoryStore(desktopTaskStateDir), b)
 	registry := &screens.RegistryState{Backend: b, ShellLayout: true}
+	if registryHook != nil {
+		registryHook(registry)
+	}
 	registry.OnManageLibraries = manage
 	var registryMu sync.Mutex
 	libraryState := screens.NewLibraryState()
 	libraryState.TitlebarSearch = true
+	if libraryHook != nil {
+		libraryHook(libraryState)
+	}
 	var invalidate func()
 	manageState := screens.NewManageLibraryState()
 	manageState.SupportsOpenPath = true
-	manageState.SelectDirectory = func() string {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Select directory", Directory: true})
-		if err != nil || len(paths) == 0 {
-			if err != nil {
-				log.Printf("modkeeper: select directory: %v", err)
-			}
-			return ""
-		}
-		return paths[0]
+	if manageHook != nil {
+		manageHook(manageState)
 	}
 	libraryState.ManageState = manageState
 	settings, settingsErr := screens.NewSettings(b)
+	if settingsErr == nil && settingsHook != nil {
+		settingsHook(settings)
+	}
 	return uiapp.RootScreens{
 		Library: func(c *ui.Context, theme uiapp.Theme) {
 			invalidate = c.Invalidate
@@ -125,6 +151,7 @@ func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uia
 				invalidate()
 			}
 		},
+		LibrarySearchQuery: func() string { return libraryState.Search },
 		LocateMod: func(id string) {
 			libraryState.LocateModID = id
 		},
@@ -141,6 +168,7 @@ func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uia
 			}
 		},
 		OnManageOpen:  manageState.Open,
+		OnManageClose: manageState.CancelNativeBrowse,
 		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {
@@ -228,7 +256,14 @@ func runDesktop(appBackend *backend.App) {
 
 	mygo.App.SetName("Modkeeper")
 	mygo.App.WhenReady(func() {
-		window := mygo.NewWindow(mygo.WindowOptions{
+		var window *mygo.Window
+		selectDirectory := nativeDirectoryPicker(func() *mygo.Window { return window })
+		uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+			return desktopRootScreensWithHooks(b, bus, manage, nil, nil, nil, func(state *screens.ManageLibraryState) {
+				state.SelectDirectory = selectDirectory
+			})
+		})
+		window = mygo.NewWindow(mygo.WindowOptions{
 			Title:   "Modkeeper",
 			Width:   1200,
 			Height:  800,

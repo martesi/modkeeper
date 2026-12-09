@@ -13,12 +13,12 @@
 ### Development Guidelines
 - **Testing**: Add tests for new features, refactor existing tests after changes
 - **Code Duplication**: Check for existing logic before adding new code, prefer extraction
-- **Gates**: `.github/workflows/test.yml` is the source of truth for automatic CI gates. Browser E2E journeys and browser-only WASM contract proofs are optional checks; their scripts and task commands remain available for manual use. Web/WASM build outputs remain part of CI. Native-window Linux/Xvfb smoke tests are separate from browser tests and must remain when present, because they verify native desktop behavior.
+- **Gates**: `.github/workflows/test.yml` is the source of truth for automatic CI gates. CI runs the built Chromium shell journey. Broader browser journeys and browser-only WASM contract proofs remain manual. Web/WASM build outputs remain part of CI. The headless real-service Sync journeys and native-window Linux/Xvfb journey are automatic Linux CI gates; native diagnostics upload even when the journey fails.
 
 ### Local gates and CI
 - Local changes run only the gates the change touches: `gofmt` for Go files plus focused tests for the packages you changed. Use the browser-test scripts defined in `e2e/browser/package.json` for browser code. Do not run the full suite locally.
 - Push the branch to run the full suite. `.github/workflows/test.yml` triggers on every branch push and on pull requests into `main`; CI is the source of truth for full tests.
-- CI runs one job, `linux`. It checks Go formatting, vet, Go tests, server-tagged backend tests, and the eligible Linux policy save/reopen journey. It builds web, desktop, server, server-E2E, and WASM artifacts, then smoke-tests server HTTP and static-site responses. Browser journeys and browser-only WASM proofs are not automatic CI gates.
+- CI jobs and gates are defined by `.github/workflows/test.yml`; do not assume a fixed job count or omit platform-specific jobs when updating this summary. The workflow is the source of truth for formatting, tests, platform journeys, builds, and smoke checks. CI runs the built Chromium shell journey; broader browser and WASM checks remain manual.
 - CI builds both artifacts from one source: `modkeeper` (desktop) and `modkeeper-server` (headless, `-tags server`). Server mode is a build tag, not a runtime switch, so one binary cannot serve both roles. CI stores build outputs in `build/ci/` for the job.
 - Keep a green CI run as the merge condition. A local pass is not evidence for gates you did not run.
 

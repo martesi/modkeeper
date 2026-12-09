@@ -60,12 +60,13 @@ func (s *Service) admitForgeDownload(input forge.ForgeDownloadVersionInput) (str
 	}
 	spt, root := s.active.manifest.SPTVersion, s.active.StagingDir
 	s.libraryMu.RUnlock()
-	cursor, err := s.Registry.AdmitTask(input.TaskID, input.LibraryID, func() {}, false)
+	cancellable := false
+	cursor, err := s.Registry.AdmitTask(input.TaskID, input.LibraryID, func() {}, cancellable)
 	if err != nil {
 		return "", "", models.OperationAccepted{}, err
 	}
 	s.beginTask()
-	receipt := models.OperationAccepted{Accepted: true, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: input.ClientAttemptID}
+	receipt := models.OperationAccepted{Accepted: true, Cancellable: &cancellable, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: input.ClientAttemptID}
 	return spt, root, receipt, nil
 }
 
@@ -74,7 +75,7 @@ func (s *Service) releaseForgeTask(taskID string) {
 	s.endTask()
 }
 
-func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, installErr error) {
+func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, receipt models.OperationAccepted, installErr error) {
 	failures := []models.ArchiveFailure{}
 	if installErr != nil {
 		failures = append(failures, models.ArchiveFailure{
@@ -83,10 +84,12 @@ func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, in
 		})
 	}
 	s.sendWorkspaceSnapshot(models.WorkspaceEvent{
-		Type:      models.WorkspaceEventModInstallCompleted,
-		TaskID:    input.TaskID,
-		LibraryID: input.LibraryID,
-		Failures:  failures,
+		Type:            models.WorkspaceEventModInstallCompleted,
+		TaskID:          input.TaskID,
+		LibraryID:       input.LibraryID,
+		ExecutionID:     receipt.ExecutionID,
+		ClientAttemptID: receipt.ClientAttemptID,
+		Failures:        failures,
 	})
 }
 

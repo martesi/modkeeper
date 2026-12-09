@@ -216,6 +216,30 @@ func TestManageLibraryPolicyRequiresKnownIdleActiveLibrary(t *testing.T) {
 	}
 }
 
+func TestManageLibraryPolicyRemainsDisabledWhenUncertain(t *testing.T) {
+	id := "lib"
+	b := &libraryBackend{workspace: &models.LibraryWorkspace{
+		ActiveLibraryID: &id,
+		Libraries: []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{
+			ID: id, Name: "Main", HostRuntime: "linux", TargetRuntime: models.TargetLinux,
+			DeploymentMethod: models.DeploymentMethodCopy, PolicyUncertain: true,
+		})},
+	}}
+	s := NewManageLibraryState()
+	s.Idle = true
+	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
+	for _, label := range []string{"Target runtime", "Deployment method", "Save deployment policy"} {
+		role := ui.RolePopUpButton
+		if label == "Save deployment policy" {
+			role = ui.RoleButton
+		}
+		control, ok := tester.AccessByRole(role, label)
+		if !ok || !control.Disabled {
+			t.Errorf("uncertain policy control %q = %+v, found=%t; want disabled", label, control, ok)
+		}
+	}
+}
+
 func TestManageLibraryPolicyUsesAuthoritativeSessionIdleState(t *testing.T) {
 	id := "lib"
 	workspace := &models.LibraryWorkspace{ActiveLibraryID: &id, Libraries: []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: id, Name: "Main", HostRuntime: "linux", TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy})}}

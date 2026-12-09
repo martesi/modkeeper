@@ -14,10 +14,12 @@ tasks:
       - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 
   build:web:journey:
-    desc: Builds the MyGo browser app with read-only journey traces
+    desc: Builds guarded browser journey assets without replacing production web assets
     cmds:
-      - GOOS=js GOARCH=wasm go build -tags journey_trace -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
-      - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
+      - mkdir -p build/e2e-web
+      - cp web/index.html build/e2e-web/index.html
+      - GOOS=js GOARCH=wasm go build -tags journey_trace,modkeeper_test_network -trimpath -o build/e2e-web/modkeeper.wasm ./cmd/modkeeper-web
+      - install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" build/e2e-web/wasm_exec.js
 
   build:
     desc: Builds the desktop application
@@ -36,21 +38,107 @@ tasks:
       - CGO_ENABLED=0 go build -trimpath -tags server -o build/bin/modkeeper-server .
 
   build:server-e2e:
-    desc: Builds the headless server with E2E test hooks
+    desc: Builds loopback-guarded headless server and browser assets for E2E tests
     deps:
-      - build:web
+      - build:web:journey
     cmds:
       - mkdir -p build/bin
-      - CGO_ENABLED=0 go build -trimpath -tags server,e2e -o build/bin/modkeeper-server-e2e .
+      - CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/bin/modkeeper-server-e2e .
+
+  build:native-e2e:
+    desc: Builds the MyGo automation CLI; the native app is built from source by the E2E harness
+    cmds:
+      - mkdir -p build/bin
+      - go build -trimpath -o build/bin/mygo-automation github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
+
+  test:native-e2e:
+    desc: Runs the built desktop shell journey on a private Xvfb display
+    deps:
+      - build:native-e2e
+    env:
+      MODKEEPER_NATIVE_E2E_SOURCE_BUILD: '1'
+      MYGO_AUTOMATION_BINARY: '{{.ROOT_DIR}}/build/bin/mygo-automation'
+    cmds:
+      - |
+        set -eu
+        short_tmp="$(mktemp -d /tmp/mkn.XXXXXX)"
+        trap 'rm -rf -- "$short_tmp"' EXIT
+        export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
+        xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp -noreset' env -u WAYLAND_DISPLAY GDK_BACKEND=x11 MODKEEPER_NATIVE_E2E_ISOLATED_XVFB=1 go test -count=1 -v ./e2e/native
 
   test:
     cmds:
       - go test ./...
 
+  test:headless-sync-e2e:
+    desc: Runs headless real-service Settings/install, Sync, archive-drop, Registry pagination with a synthetic Forge fixture, retry, navigation, and palette journeys
+    cmds:
+       - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|RetriesTransientForgeFailure|UnevenPaginationAndNameSort|TwoPageCategoryClamping|StalePaginationTokenRecovers|RefreshesWarmCacheAfterPageShrink)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootPaletteLocatesInstalledMods|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestTaskHistoryAccessibilityAssociationPredicates|TestProductionRootSync(PathWithin|JournalFixtures)|TestRegistryPagination(ForgeFixtureRejectsOutOfRangePages|ForgeFixtureSyntheticOutOfRangePagesAreEmpty|ForgeFixtureRejectsMalformedRequests|FixturePreflightRejectsExistingAndSymlinkRoots|SandboxRejectsInvalidProofBoundaries)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
+
+  test:headless-archive-drop-e2e:
+    desc: Runs mixed-success desktop archive-drop and sandbox/result/history safety regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootArchiveDropMixedSuccessRealArchives|TestDesktopArchiveDrop(PreflightRejectsExistingAndSymlinkPaths|ParentValidationRejectsChangedProofFiles|ParentResultRejectsMalformedOrUnsafeFiles|PersistedHistoryRejectsPrivateValues|PersistedHistoryRejectsUnknownFields|PersistedHistoryRejectsPrivateLogMessages|PersistedHistoryAllowsSanitizedSummary|FailedChildPreservesSentinelAndLeavesFixtureAbsent))$'
+
+  test:headless-library-selection-e2e:
+    desc: Runs focused fixture-safety checks and the production-root hidden-selection journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
+
+  test:headless-library-hidden-bulk-disable-e2e:
+    desc: Runs production-root hidden-selection bulk actions and disable/enable roundtrip journeys, sandbox contract checks, and ID-associated regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibrary(DisablesHiddenSelectedMods|SelectAllVisiblePreservesHiddenSelection|BulkDisableThenEnable)|TestHiddenBulk(EnvironmentSetupContract|EnabledSwitchAccessAssociation|SelectAllAccessAssociation|RoundTripCallSequenceRejectsInvalidEvidence)|TestHiddenSelectionCardAccessAssociation)$'
+
+  test:headless-library-active-filter-single-toggle-e2e:
+    desc: Runs the production-root Enabled-only single-toggle journey and focused ID-associated access regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibrarySingleToggleSurvivesActiveStatusFilters|TestLibraryActiveFilterSingleToggle(Access|Warning)Evidence)$'
+
+  test:headless-library-palette-locate-e2e:
+    desc: Runs production desktop offscreen/filtered palette locate, sandbox snapshot/focus, archive artifact, and focused Library locate regressions
+    cmds:
+      - go test -tags e2e -count=1 . ./uiapp ./uiapp/screens -run '^(TestDesktopPalette(ExactFocusDoesNotInheritAncestorFocus|FilterArtifactCheckerAccepts(ArchiveInstalledServer|OffscreenArchiveIdentities)|FilterChildResultRequiresParentExpectedOffscreenIdentities|OffscreenGeometry(RejectsInvalidEvidence|FitsShortViewport))|TestDesktopPaletteSandboxSnapshot(SkipsOnlyFontconfigContents|IgnoresRuntimeDirectoryPresenceTransitions|RejectsSymlinksOutsideFontconfig|RejectsCacheOrFontconfigSymlinks|RejectsRootSymlink|RejectsNonDirectoryCachePaths)|TestHeadlessProductionDesktopRootPaletteLocates(HiddenInstalledModWithSelectiveFilters|OffscreenInstalledMods)|TestLibraryLocate(FocusesExactModRow|ResetsOnlyFiltersThatHideTarget|IgnoresMissingModID|ClearsMissingIDWhenNoLibraryIsActive|PreservesMatchingFilters|ClearsOnlySearchThatHidesTarget)|TestPaletteDismissalReturnsFocus)$'
+
+  test:headless-library-activation-selection-e2e:
+    desc: Runs activation preflight regressions and the production-root selection-reset journey, including real busy-Sync activation
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestActivationSelection(BusySyncPreflightRejectsUnsafeAndUnexpectedState|RootPreflightRejectsUnsafeRoots|IntermediateSymlinkRootRejectedByParentAndChild|CompleteParentAndChildPreflight)|TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation)$'
+
+  test:headless-library-sort-route-e2e:
+    desc: Runs production-root Library responsive geometry and natural-sort route journeys
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention|TestLibraryResponsiveGeometryPredicates|TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames)$'
+
+  test:headless-registry-warning-cancel-e2e:
+    desc: Runs Registry warning journeys and their sandbox/preflight regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootRegistry(CancelsIncompatibleVersionWarning|SettingsWarningPreferenceInstallsLocalArchive)|TestRegistryWarningPreference(ChildPreflightRejectsInvalidNonceAndRoots|IsolationPreflightRejectsUnsafePaths|SentinelRejectsMissingOrChangedFiles|CleanupFailsClosedWhenSecondRootInitializationIsPending|CleanupWaitsForBackendTasksBeforeClosingForgeServer|CleanupLeavesForgeOpenWhenRegistryDrainFails|CleanupBeforeRootInitializationAllowsFixtureCleanup|CleanupWhileRootInitializationIsPendingDoesNotAdvance|CleanupControlledChildDrainBoundary)|TestHiddenSelectionPreflightRejectsSymlinkDescendants|TestRegistrySwitchStaleRootPreflightRejectsUnsafeRoots|TestRegistrySwitchStaleCompleteParentAndChildPreflight)$'
+
+  test:headless-registry-switch-stale-confirmation-e2e:
+    desc: Runs production-root Registry scope invalidation after real Manage library activation
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootRegistryConfirmStaleIncompatibleVersionAfterLibrarySwitch|TestRegistrySwitchStaleRootPreflightRejectsUnsafeRoots|TestRegistrySwitchStaleCompleteParentAndChildPreflight|TestRegistrySwitchStaleAddonInspectorAccessEvidence|TestRegistrySwitchStaleWarningAccessEvidence)$'
+
+  test:headless-registry-initial-failure-e2e:
+    desc: Runs the production-root Registry initial add-on failure and retry journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryRetriesInitialAddonEndpointFailure$'
+
+  test:headless-settings-forge-endpoint-e2e:
+    desc: Runs the production-root saved Forge endpoint handoff and sandbox preflight regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopSettingsForgeEndpointChangesNextRegistrySearch|TestForgeEndpointHandoffCleanupFailsClosedWhenRootReadinessIsUnobserved|TestForgeEndpointHandoffPreflightRejectsExistingTargetsAndSymlinkDescendants)$'
+
+  test:headless-registry-missing-parent-e2e:
+    desc: Runs the production-root Registry missing-parent journey and access-predicate regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootRegistryBlocksAddonWithoutParent|TestRegistryMissingParentAccessPredicatesRejectInvalidEvidence|TestRegistryMissingParentSandboxRootValidation)$'
+
   test:wasm-contract:
     desc: Runs browser WebBackend contract proofs in Chromium
     cmds:
-      - go run ./uiapp/wasmcontract
+      - go run -tags modkeeper_test_network ./uiapp/wasmcontract
 
   vet:
     cmds:
