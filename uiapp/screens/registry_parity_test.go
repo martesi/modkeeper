@@ -80,6 +80,9 @@ func TestRegistryRetryBoundsInShell(t *testing.T) {
 			bounds := accessible.Bounds
 			tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
 			waitForText(t, tester, "No Registry results")
+			if !tester.HasText("No mods or add-ons match your filters.") {
+				t.Fatalf("blank search displayed query-specific empty-state copy: %q", tester.Texts())
+			}
 		})
 	}
 }
@@ -91,6 +94,54 @@ func TestRegistrySearchErrorDescriptionKeepsActionableDetails(t *testing.T) {
 	} {
 		if got := registrySearchErrorDescription(tc.input); got != tc.want {
 			t.Errorf("registrySearchErrorDescription(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}
+
+func TestRegistryKindFilterReturnsToFirstSharedPage(t *testing.T) {
+	requested := make(chan [2]uint32, 4)
+	backend := &registryBackend{search: func(_ string, mods, addons, _ uint32) (*models.ForgeSearchResponse, error) {
+		requested <- [2]uint32{mods, addons}
+		name := "First mod"
+		if mods == 2 {
+			name = "Second page mod"
+		}
+		return &models.ForgeSearchResponse{
+			Mods: models.ForgeSearchPage{
+				Items:      []models.ForgeSearchItem{searchItem(models.ForgeKindMod, mods, name)},
+				Pagination: models.ForgePageInfo{CurrentPage: &mods, LastPage: uint32Pointer(2)},
+			},
+			Addons: models.ForgeSearchPage{
+				Items:      []models.ForgeSearchItem{searchItem(models.ForgeKindAddon, 1, "First add-on")},
+				Pagination: models.ForgePageInfo{CurrentPage: &addons, LastPage: uint32Pointer(1)},
+			},
+		}, nil
+	}}
+	state := registryState(backend)
+	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 900, 700)
+	waitForText(t, tester, "First mod")
+	if err := tester.Click("Next page"); err != nil {
+		t.Fatal(err)
+	}
+	waitForText(t, tester, "Second page mod")
+	if tester.HasText("First add-on") {
+		t.Fatal("the exhausted add-on category appeared on page two")
+	}
+	if err := tester.Click("Add-ons"); err != nil {
+		t.Fatal(err)
+	}
+	waitForText(t, tester, "First add-on")
+	if !tester.HasText("Page 1 of 2") || tester.HasText("Second page mod") || tester.HasText("First mod") {
+		t.Fatalf("category change kept the old page or category: %q", tester.Texts())
+	}
+	for _, want := range [][2]uint32{{1, 1}, {2, 1}, {1, 1}} {
+		select {
+		case got := <-requested:
+			if got != want {
+				t.Fatalf("category pages = %v, want %v", got, want)
+			}
+		default:
+			t.Fatalf("missing category request %v", want)
 		}
 	}
 }
