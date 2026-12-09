@@ -30,11 +30,11 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 	if viewportWidth < 700 {
 		searchWidth = 338
 	}
-	uiapp.MKPanel(c, t, func() {
+	panel := uiapp.MKPanel(c, t, func() {
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Label("Registry controls").Children(func() {
 			query := s.Query
 			search := ui.SearchField(c, &query).MinWidth(192).Width(searchWidth).MaxWidth(searchWidth).Height(32).Grow(1).Label("Search Forge").Placeholder("Search mods and add-ons…")
-			uiapp.JourneyTraceElement("registry.search", search)
+			uiapp.JourneyTraceElementReady(c, "registry.search", search)
 			if query != s.Query {
 				s.setQueryLocked(query)
 			}
@@ -47,25 +47,34 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 						choice = i
 					}
 				}
+				busy := s.Loading || time.Now().Before(s.RateLimitedUntil)
 				parts := ui.SegmentedBase(c, &choice, len(values))
 				parts.Track.Padding(2).Gap(2).Border(1, theme.Border).Radius(6).Label("Registry result type").Children(func() {
 					for i, label := range labels {
-						button := parts.Segment(i).Height(28).Padding(4, 9).Radius(4).Label(label).Disabled(s.Loading)
+						button := parts.Segment(i).Height(28).Padding(4, 9).Radius(4).Label(label).Disabled(busy)
 						if i == choice {
 							button.Background(theme.SurfaceHover)
 						}
 						button.Children(func() { ui.Text(c, label).FontSize(t.FontSmall).SingleLine() })
+						uiapp.JourneyTraceElementReady(c, "registry.filter."+label, button)
 					}
 				})
-				if parts.Track.Changed() {
+				if !busy && parts.Track.Changed() && s.Kind != values[choice] {
 					s.Kind = values[choice]
+					if s.Page > 1 {
+						s.Page = 1
+						if s.debounceDeadline.IsZero() {
+							s.search(c)
+						}
+					}
 				}
 				version := activeSPTVersion(workspace)
 				label := "SPT filter"
 				if version != "" {
 					label = "SPT " + version
 				}
-				ui.Badge(c, label).TextColor(theme.Accent).Background(theme.Accent.Alpha(.10)).Border(1, theme.Accent.Alpha(.28)).Padding(4, 8)
+				badge := ui.Badge(c, label).TextColor(theme.Accent).Background(theme.Accent.Alpha(.10)).Border(1, theme.Accent.Alpha(.28)).Padding(4, 8)
+				uiapp.JourneyTraceElementReady(c, "registry.spt-filter", badge)
 			})
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
 				libraryOptions(c, "Sort Registry results", librarySortIcon, &s.sortOpen, &s.Sort, registrySortOptions)
@@ -82,6 +91,7 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 			})
 		})
 	}).Padding(8).Label("registry.toolbar.panel")
+	uiapp.JourneyTraceElementReady(c, "registry.toolbar", panel)
 }
 
 func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
@@ -108,7 +118,9 @@ func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
 		pageLabel = fmt.Sprintf("Page %d of ?", page)
 	}
 	ui.Text(c, pageLabel).FontSize(t.FontSmall).SingleLine()
-	if libraryControl(c, "Next page", registryNextIcon, false, false, s.Loading || s.Results == nil || lastKnown && uint32(page) >= last).Clicked() {
+	next := libraryControl(c, "Next page", registryNextIcon, false, false, s.Loading || s.Results == nil || lastKnown && uint32(page) >= last)
+	uiapp.JourneyTraceElementReady(c, "registry.next-page", next)
+	if next.Clicked() {
 		s.Page = page + 1
 		s.search(c)
 	}
@@ -302,7 +314,8 @@ func (registryImageTransport) RoundTrip(req *http.Request) (*http.Response, erro
 func registryAvatar(c *ui.Context, name string, kind models.ForgeKind, thumbnail *string, endpoint string, size float32) {
 	if thumbnail != nil && allowedRegistryThumbnail(*thumbnail, endpoint) {
 		if src, _ := netimage.Load(c, *thumbnail, netimage.Options{MaxSide: int(size * 3)}); src != nil {
-			ui.Image(c, src).Size(size, size).Shrink(0).Radius(4).Fit(ui.Cover).Label("registry.thumbnail.image")
+			image := ui.Image(c, src).Size(size, size).Shrink(0).Radius(4).Fit(ui.Cover).Label("registry.thumbnail.image")
+			uiapp.JourneyTraceElementReady(c, "registry.thumbnail."+name, image)
 			return
 		}
 	}
@@ -315,9 +328,10 @@ func registryAvatar(c *ui.Context, name string, kind models.ForgeKind, thumbnail
 	if kind == models.ForgeKindAddon {
 		background, foreground = theme.Accent.Alpha(.12), theme.Accent
 	}
-	ui.Box(c).Size(size, size).Shrink(0).Radius(4).Background(background).Center().Label("registry.thumbnail.fallback").Children(func() {
+	avatar := ui.Box(c).Size(size, size).Shrink(0).Radius(4).Background(background).Center().Label("registry.thumbnail.fallback").Children(func() {
 		ui.Text(c, letter).FontSize(size * .58).TextColor(foreground)
 	})
+	uiapp.JourneyTraceElementReady(c, "registry.thumbnail."+name, avatar)
 }
 
 func allowedRegistryThumbnail(raw, endpoint string) bool {

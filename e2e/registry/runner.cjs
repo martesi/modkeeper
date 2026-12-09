@@ -5,7 +5,7 @@ const { mkdir, readFile, writeFile } = require("node:fs/promises");
 const net = require("node:net");
 const path = require("node:path");
 const readline = require("node:readline");
-const { startLoopbackBrowserProxy } = require("../browser/network-guard.cjs");
+const { requireGuardedE2EServer, startLoopbackBrowserProxy } = require("../browser/network-guard.cjs");
 const {
   configureWailsRegistryMock,
   prepareWailsRegistryFixture,
@@ -63,6 +63,27 @@ async function main() {
   await sandboxPage.goto("about:blank");
   await checkSandbox(path.join(root, "browser-profile"));
   await sandboxPage.close();
+  if (process.env.REGISTRY_SCREEN_ONLY === "1") {
+    assert.ok(process.env.MODKEEPER_E2E_BINARY, "Set MODKEEPER_E2E_BINARY to the guarded server");
+    const binary = path.resolve(process.env.MODKEEPER_E2E_BINARY);
+    requireGuardedE2EServer(binary);
+    const { captureRegistryScreen } = require("./screen.cjs");
+    const { PNG } = require(path.join(path.dirname(playwrightPath), "pngjs"));
+    for (const width of [1200, 600]) {
+      for (const state of ["empty", "populated", "error"]) {
+        const mygo = await startServer("mygo", binary);
+        await seed(mygo.url, fixtureURL);
+        await writeFile(modeFile, state === "populated" ? "paged" : state);
+        await captureRegistryScreen(browser, mygo.url, width, state, {
+          clickBounds, waitForTrace, traceValue, waitFor, observeSearch, installSearchObserver,
+          waitForInitialSearchError, evidence, readPNG: PNG.sync.read,
+          restoreFixture: () => writeFile(modeFile, "populated"),
+        });
+        await stop(mygo.child);
+      }
+    }
+    return;
+  }
   if (process.env.REGISTRY_POLICY_ONLY === "1") {
     const mygo = await startServer(
       "mygo",

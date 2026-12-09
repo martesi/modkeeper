@@ -64,7 +64,7 @@ func fixture(modeFile, base string) http.Handler {
 			return
 		}
 		state := strings.TrimSpace(string(mode))
-		if state != "empty" && state != "populated" && state != "error" {
+		if state != "empty" && state != "populated" && state != "error" && state != "paged" {
 			http.Error(w, "invalid fixture mode", http.StatusInternalServerError)
 			return
 		}
@@ -82,8 +82,27 @@ func fixture(modeFile, base string) http.Handler {
 		if state != "empty" && r.URL.Path == "/addons" {
 			items = append(items, map[string]any{"id": 201, "name": "Pinned Addon", "is_detached": true})
 		}
+		page, last, total := 1, 1, len(items)
+		if state == "paged" {
+			if r.URL.Path == "/mods" {
+				last, total = 2, 3
+			}
+			switch requested := r.URL.Query().Get("page"); requested {
+			case "", "1":
+			case "2":
+				if last != 2 {
+					http.NotFound(w, r)
+					return
+				}
+				page = 2
+				items = []map[string]any{{"id": 103, "guid": "fixture.second", "name": "Page Two Mod"}}
+			default:
+				http.NotFound(w, r)
+				return
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(map[string]any{"data": items, "meta": map[string]int{"last_page": 1, "total": len(items)}}); err != nil {
+		if err := json.NewEncoder(w).Encode(map[string]any{"data": items, "meta": map[string]int{"current_page": page, "last_page": last, "total": total}}); err != nil {
 			log.Printf("encode fixture response: %v", err)
 		}
 	})

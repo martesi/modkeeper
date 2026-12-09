@@ -408,11 +408,13 @@ func (s *RegistryState) search(c *ui.Context) {
 func renderResults(c *ui.Context, s *RegistryState) {
 	t := s.Theme
 	if s.Results == nil || !s.hasCurrentPaginationBounds() {
+		uiapp.JourneyTraceClear("registry.results")
 		return
 	}
 	mods, addons := s.Results.Mods, s.Results.Addons
 	page := uint32(max(s.Page, 1))
 	if s.resultsPageKnown && s.resultsPage != page {
+		uiapp.JourneyTraceClear("registry.results")
 		return
 	}
 	modRequestPage, addonRequestPage := s.resultsModPage, s.resultsAddonPage
@@ -445,9 +447,13 @@ func renderResults(c *ui.Context, s *RegistryState) {
 	if s.Sort == "Name" {
 		sort.Slice(items, func(i, j int) bool { return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name) })
 	}
+	uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
 	if len(items) == 0 {
 		copy := logic.ResolveRegistryNoResults(s.Query, s.Results.SPTVersion)
-		message := "No results for “" + copy.Query + "”."
+		message := "No mods or add-ons match your filters."
+		if strings.TrimSpace(copy.Query) != "" {
+			message = "No results for “" + copy.Query + "”."
+		}
 		if copy.Kind == "known-spt" {
 			message += " No matching mods were found for SPT " + copy.SPTVersion + "."
 		} else {

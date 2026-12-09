@@ -65,3 +65,31 @@ do not verify browser rendering or click coordinates.
 If a browser journey times out, inspect the retained failure screenshot and
 trace rather than treating the run as a pass. Native verification and live
 endpoint checks are separate from this runner.
+
+## Registry-only check
+
+Build the real guarded server and journey WASM. Run the Registry screen at
+1200×800 and 600×800 without rebuilding Wails or running unrelated journeys:
+
+```sh
+nix develop .#e2e -c bash -c '
+  set -euo pipefail
+  root=$(mktemp -d /tmp/mkr.XXXXXX)
+  trap "rm -rf -- \"$root\"" EXIT
+  evidence=$(mktemp -d /tmp/modkeeper-registry-evidence.XXXXXX)
+  bun install --cwd e2e/browser --frozen-lockfile --ignore-scripts
+  task build:server-e2e
+  go build -o "$root/fixture" ./e2e/registry/fixture
+  REGISTRY_SCREEN_ONLY=1 REGISTRY_ROOT="$root" REGISTRY_EVIDENCE="$evidence" \
+    REGISTRY_PLAYWRIGHT="$PWD/e2e/browser/node_modules/playwright" \
+    MODKEEPER_E2E_BINARY="$PWD/build/bin/modkeeper-server-e2e" \
+    CHROMIUM="$(command -v chromium)" node e2e/registry/runner.cjs
+  printf "Evidence: %s\n" "$evidence"
+'
+```
+
+Check startup, empty and populated results, HTTP 503 and Retry, and the
+filter layout. Change category on page two and verify page one opens. Check
+rendered thumbnail and fallback pixels
+after successful and failed loopback image requests. The check uses only
+fixture data. Use the paired comparison above for Wails screenshots.

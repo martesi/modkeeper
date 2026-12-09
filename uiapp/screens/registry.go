@@ -105,8 +105,14 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 	}
 	root := ui.Column(c).FillWidth().FillHeight().Grow(1).Gap(t.SpaceUnit * 2)
 	root.Children(func() {
-		inspectorRendered := false
+		inspectorRendered, retryRendered, resultsRendered := false, false, false
 		defer func() {
+			if !retryRendered {
+				uiapp.JourneyTraceClear("registry.retry-search")
+			}
+			if !resultsRendered {
+				uiapp.JourneyTraceClear("registry.results")
+			}
 			if !inspectorRendered || s.Detail == nil {
 				uiapp.JourneyTraceClear("registry.detail-close")
 			}
@@ -182,6 +188,8 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 					ui.Text(c, "Forge search failed").FontWeight(600)
 					ui.Text(c, registrySearchErrorDescription(s.Error)).FontSize(t.FontSmall).TextColor(c.Theme().TextMuted).Tooltip(s.Error)
 					retry := ui.Button(c, "Retry Search").Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
+					retryRendered = true
+					uiapp.JourneyTraceElementReady(c, "registry.retry-search", retry)
 					if retry.Clicked() {
 						s.search(c)
 					}
@@ -197,6 +205,7 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			narrow := width <= 800 && s.Detail != nil
 			ui.Row(c).FillWidth().Grow(1).MinHeight(0).Gap(8).AlignItems(ui.Stretch).Children(func() {
 				if !narrow {
+					resultsRendered = true
 					ui.Scroll(c).Grow(1).MinWidth(0).Label("Registry results").Children(func() { renderResults(c, s) })
 				}
 				if s.Detail != nil {
