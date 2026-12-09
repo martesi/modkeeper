@@ -169,17 +169,19 @@ func shellRailItem(c *ui.Context, theme MKTheme, label string, icon *ui.SVG, sel
 	} else {
 		e.Padding(8, 0, 8, 12)
 	}
-	if selected {
+	foreground := color(theme.MutedForeground)
+	if selected || e.Hovered() {
 		e.Background(color(theme.SurfaceHover))
+		foreground = color(theme.Foreground)
 	}
 	if e.Clicked() && onClick != nil {
 		onClick()
 	}
 	e.Children(func() {
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icon).Size(20, 20).TextColor(color(theme.MutedForeground)).Label("shell.icon." + label)
+			ui.Icon(c, icon).Size(20, 20).TextColor(foreground).Label("shell.icon." + label)
 			if !collapsed {
-				ui.Text(c, label).TextColor(color(theme.Foreground))
+				ui.Text(c, label).FontWeight(600).TextColor(foreground)
 			}
 		})
 		indicator := ui.Box(c).Absolute().Right(0).Top(10).Width(3).Height(16).Radius(2).Label("shell.selected-indicator")
