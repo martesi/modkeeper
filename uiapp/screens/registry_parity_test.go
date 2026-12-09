@@ -80,7 +80,7 @@ func TestRegistryRetryBoundsInShell(t *testing.T) {
 			bounds := accessible.Bounds
 			tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
 			waitForText(t, tester, "No Registry results")
-			if !tester.HasText("No mods or add-ons match your filters.") {
+			if !tester.HasText("No mods or add-ons match your filters.") || tester.HasText("No results for “”") {
 				t.Fatalf("blank search displayed query-specific empty-state copy: %q", tester.Texts())
 			}
 		})

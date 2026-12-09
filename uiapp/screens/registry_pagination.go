@@ -449,12 +449,11 @@ func renderResults(c *ui.Context, s *RegistryState) {
 	}
 	uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
 	if len(items) == 0 {
-		if strings.TrimSpace(s.Query) == "" {
-			uiapp.MKEmptyState(c, t, "No Registry results", "No mods or add-ons match your filters.")
-			return
-		}
 		copy := logic.ResolveRegistryNoResults(s.Query, s.Results.SPTVersion)
-		message := "No results for “" + copy.Query + "”."
+		message := "No mods or add-ons match your filters."
+		if strings.TrimSpace(copy.Query) != "" {
+			message = "No results for “" + copy.Query + "”."
+		}
 		if copy.Kind == "known-spt" {
 			message += " No matching mods were found for SPT " + copy.SPTVersion + "."
 		} else {
