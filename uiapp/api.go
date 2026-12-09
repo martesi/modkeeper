@@ -116,12 +116,13 @@ func (l *ServerLifecycle) Stop() {
 		l.requests.Wait()
 		if l.waitTasks != nil {
 			l.waitTasks()
+		} else {
+			l.mu.Lock()
+			for len(l.pending) != 0 {
+				l.cond.Wait()
+			}
+			l.mu.Unlock()
 		}
-		l.mu.Lock()
-		for len(l.pending) != 0 {
-			l.cond.Wait()
-		}
-		l.mu.Unlock()
 		if l.stopEvent != nil {
 			l.stopEvent()
 		}
@@ -134,9 +135,9 @@ func RegisterHandlers(mux *http.ServeMux, b Backend, bus *EventBus) *ServerLifec
 	return RegisterHandlersWithTaskWait(mux, b, bus, nil)
 }
 
-// RegisterHandlersWithTaskWait also waits for backend task cleanup after HTTP
-// intake drains. Terminal progress is not a task-lifetime signal: backend work
-// may still publish its final workspace and release its registry entry.
+// RegisterHandlersWithTaskWait uses the backend drain after HTTP intake closes
+// when available. Terminal events alone do not prove task lifetime: an accepted
+// receipt can be replayed after completion, and a live task may still be cleaning up.
 func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, waitTasks func()) *ServerLifecycle {
 	if checkpoint, err := checkpointAtCursor(b, bus.Cursor()); err == nil && checkpoint != nil && checkpoint.Epoch != "" && checkpoint.VersionedWorkspace.ServerEpoch == checkpoint.Epoch {
 		bus.setEpoch(checkpoint.Epoch)
@@ -149,7 +150,7 @@ func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, 
 	var startupWarning *string
 	deliveredWarning := make(map[string]bool)
 	lifecycle.stopEvent = bus.Observe(func(event Event) {
-		if event.Kind == EventProgress {
+		if waitTasks == nil && event.Kind == EventProgress {
 			var progress models.TaskProgressEvent
 			if json.Unmarshal(event.Data, &progress) == nil && (progress.Stage == models.TaskStageTaskCompleted || progress.Stage == models.TaskStageTaskPartialFailure || progress.Stage == models.TaskStageTaskFailed || progress.Stage == models.TaskStageTaskCancelled) {
 				lifecycle.executionTerminal(progress.ExecutionID)
@@ -214,7 +215,7 @@ func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, 
 		if request.Name == CommandGetLibraryWorkspace {
 			warningMu.Lock()
 		}
-		if archiveAdmission != nil {
+		if waitTasks == nil && archiveAdmission != nil {
 			lifecycle.trackExecution(archiveAdmission.ExecutionID)
 		}
 		// Capture the replay-journal boundary before dispatch. The admission
@@ -246,7 +247,7 @@ func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, 
 			warningMu.Unlock()
 		}
 		admissionExecutionID := ""
-		if archiveAdmission == nil && err == nil && isLongRunningCommand(request.Name) {
+		if waitTasks == nil && archiveAdmission == nil && err == nil && isLongRunningCommand(request.Name) {
 			var receipt models.OperationAccepted
 			if json.Unmarshal(result, &receipt) == nil && receipt.Accepted {
 				lifecycle.trackAcceptedExecution(receipt, bus, eventCursor)
@@ -257,7 +258,9 @@ func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, 
 			if json.Unmarshal(result, &receipt) == nil && receipt.Accepted && receipt.ExecutionID != "" {
 				admissionExecutionID = receipt.ExecutionID
 				owners.Adopt(archiveAdmission.ExecutionID, receipt, bus, eventCursor)
-				lifecycle.adoptExecution(archiveAdmission.ExecutionID, receipt, bus, eventCursor)
+				if waitTasks == nil {
+					lifecycle.adoptExecution(archiveAdmission.ExecutionID, receipt, bus, eventCursor)
+				}
 			}
 		}
 		response := apiResponse{Result: result}
@@ -271,7 +274,9 @@ func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, 
 				accepted = json.Unmarshal(result, &value) == nil && value.Accepted
 			}
 			owners.Admission(admissionExecutionID, accepted)
-			lifecycle.executionAdmission(admissionExecutionID, accepted)
+			if waitTasks == nil {
+				lifecycle.executionAdmission(admissionExecutionID, accepted)
+			}
 		}
 		if err != nil {
 			response.Error = err.Error()
