@@ -277,21 +277,29 @@ func TestLibraryActiveEmptyHasImportAndSync(t *testing.T) {
 }
 func TestLibraryListScrollsToLaterMods(t *testing.T) {
 	id := "lib"
-	mods := make([]models.ModSummary, 0, 30)
-	for i := 0; i < 30; i++ {
+	mods := make([]models.ModSummary, 0, 75)
+	for i := 0; i < 75; i++ {
 		mods = append(mods, models.ModSummary{ID: fmt.Sprintf("m%02d", i), LibraryID: id, Name: fmt.Sprintf("Mod %02d", i), Type: models.ModTypeBoth})
 	}
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: mods}}}
 	state := NewLibraryState()
+	state.View = "list"
 	tester := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().FillHeight().Children(func() { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) })
 	}, 800, 700)
-	tester.Scroll(400, 500, 0, 1200)
+	header, found := tester.Find("mod-list-header")
+	if !found {
+		t.Fatal("list header missing before scroll")
+	}
+	tester.Scroll(400, 500, 0, 5000)
 	tester.Frame()
-	if err := tester.Click("Select Mod 29"); err != nil {
+	if after, found := tester.Find("mod-list-header"); !found || after != header {
+		t.Fatalf("header moved with the scrolling rows: before=%+v after=%+v", header, after)
+	}
+	if err := tester.Click("Select Mod 74"); err != nil {
 		t.Fatalf("later list row was not reachable after scrolling: %v (%q)", err, tester.Texts())
 	}
-	if !state.Selection["m29"] {
+	if !state.Selection["m74"] {
 		t.Fatal("scrolled row was not selected")
 	}
 }
