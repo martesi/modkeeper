@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/martes/modkeeper/backend/store"
 	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
@@ -136,6 +137,50 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	tree = waitManageRouteTree(t, cli, root, "reopen Manage before closing the window", func(tree string) bool {
 		return strings.Contains(tree, `[button] "Add library"`)
 	})
+	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Add library"`)
+	tree = waitManageRouteTree(t, cli, root, "reopen Add to create a library", func(tree string) bool {
+		return strings.Contains(tree, `[button] "Create library"`)
+	})
+	gameRoot := filepath.Join(root, "fixture", "game")
+	for name, contents := range map[string]string{
+		"SPT/SPT.Server.exe":                 "disposable server fixture",
+		"SPT/user/sptRegistry/registry.json": `{"SPT_Version":"SPT 4.0.11 - 278e72"}`,
+		"EscapeFromTarkov.exe":               "disposable game fixture",
+	} {
+		path := filepath.Join(gameRoot, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	typeField := func(tree, label, value string) string {
+		selector := `[textField] "` + label + `"`
+		clickSemantic(t, xserver, app.Process.Pid, windowID, tree, selector)
+		xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+a")
+		xdotoolInput(t, xserver, app.Process.Pid, windowID, "type", "--clearmodifiers", value)
+		want := fmt.Sprintf("%s value=%q", selector, value)
+		return waitManageRouteTree(t, cli, root, "enter "+label, func(tree string) bool {
+			return strings.Contains(tree, want)
+		})
+	}
+	const libraryName = "Native E2E Library"
+	tree = typeField(tree, "Game path", gameRoot)
+	tree = typeField(tree, "Library name", libraryName)
+	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Create library"`)
+	tree = waitManageRouteTree(t, cli, root, "show created library", func(tree string) bool {
+		return strings.Contains(tree, `[button] "Add library"`) && strings.Contains(tree, `"`+libraryName+`"`) && !strings.Contains(tree, `"Create a library"`)
+	})
+	cfg, err := store.LoadFrom(filepath.Join(config, "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRoot := filepath.Join(gameRoot, ".mod_keeper")
+	if len(cfg.KnownLibraries) != 1 || cfg.KnownLibraries[0].LibraryRoot != wantRoot || cfg.KnownLibraries[0].ID == "" {
+		t.Fatalf("persisted libraries = %+v, want one registration for %q", cfg.KnownLibraries, wantRoot)
+	}
+
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Add library"`)
 	tree = waitManageRouteTree(t, cli, root, "reopen Add before closing the window", func(tree string) bool {
 		return strings.Contains(tree, `[button] "Browse game path"`)
