@@ -114,9 +114,9 @@ func desktopNavigationJourneyChild(t *testing.T, root string) {
 	}
 	assertRail := func(wantWidth float32) {
 		t.Helper()
-		rail, found := tester.Find("shell.rail")
-		if !found || rail.W != wantWidth || rail.H <= 0 {
-			t.Fatalf("navigation rail bounds = %+v (found=%v), want width %g with settled height", rail, found, wantWidth)
+		rail, found := tester.AccessByRole(ui.RoleNavigation, "Main navigation")
+		if !found || rail.Bounds.W != wantWidth || rail.Bounds.H <= 0 {
+			t.Fatalf("navigation rail bounds = %+v (found=%v), want width %g with settled height", rail.Bounds, found, wantWidth)
 		}
 	}
 
