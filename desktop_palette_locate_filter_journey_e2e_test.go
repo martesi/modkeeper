@@ -290,29 +290,40 @@ func desktopPaletteFilterJourneyChild(t *testing.T, root, nonce string, journey 
 		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after second locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
 		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after second locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
 
-		// The shared Hint value matches every Locate row, but it matches no mod name.
-		// Selecting B must clear that Library filter, and reopening must use the
-		// reconciled root query rather than the stale palette query.
+		// The Locate affordance must not produce a result. Enter in the
+		// empty state must leave the palette open and the target untouched.
 		tester.Key(ui.Cmd, ui.KeyK)
 		tester.Key(ui.Cmd, ui.KeyA)
 		tester.Type("Locate")
-		locateHint, hintVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
-		if !hintVisible || locateHint.Bounds.W <= 0 || locateHint.Bounds.H <= 0 || !tester.HasText("Locate") {
-			t.Fatalf("hint-only palette query did not expose exact client B: %q; result=%+v visible=%t", tester.Texts(), locateHint, hintVisible)
+		if _, found := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod); found || !tester.HasText("No matching mods") {
+			t.Fatalf("hint-only query must not expose client B: %q", tester.Texts())
 		}
-		tester.ClickAt(locateHint.Bounds.X+locateHint.Bounds.W/2, locateHint.Bounds.Y+locateHint.Bounds.H/2)
-		waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, "", "all", "client")
+		tester.Key(0, ui.KeyEnter)
+		if !tester.Focused("Library mods") || !tester.HasText("No matching mods") || libraryState.LocateModID != "" {
+			t.Fatalf("Enter on empty results closed the palette or requested a locate: %q, target=%q", tester.Texts(), libraryState.LocateModID)
+		}
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after empty palette Enter", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after empty palette Enter", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
+
+		tester.Key(ui.Cmd, ui.KeyA)
+		tester.Type(desktopPaletteClientMod)
+		matchingResult, matchingVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
+		if !matchingVisible || matchingResult.Bounds.W <= 0 || matchingResult.Bounds.H <= 0 || !tester.HasText("Locate") {
+			t.Fatalf("mod-name query must expose the exact client B Locate action: %q; result=%+v", tester.Texts(), matchingResult)
+		}
+		tester.Key(0, ui.KeyEnter)
+		waitForDesktopPaletteLocatedRow(t, tester, libraryState, clientMod.ID, desktopPaletteClientMod, desktopPaletteClientMod, "all", "client")
 		if libraryState.Selection[serverMod.ID] != true {
-			t.Fatal("hint-only locate changed the existing server A selection")
+			t.Fatal("name-only locate changed the existing server A selection")
 		}
-		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after hint-only locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
-		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after hint-only locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "backend after name-only locate", workspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(fixture.Workspace()))
+		assertDesktopPaletteWorkspaceSnapshotsEqual(t, "root session after name-only locate", sessionWorkspaceBeforeLocate, desktopPaletteWorkspaceSnapshot(bus.SessionState().Workspace()))
 
 		tester.Key(ui.Cmd, ui.KeyK)
-		tester.Type(desktopPaletteClientMod)
+		input, inputFound := tester.AccessByRole(ui.RoleTextField, "Library mods")
 		reopenedResult, reopenedVisible := tester.AccessByRole(ui.RoleButton, desktopPaletteClientMod)
-		if !reopenedVisible || reopenedResult.Bounds.W <= 0 || reopenedResult.Bounds.H <= 0 {
-			t.Fatalf("palette reopen retained stale hint-only query instead of starting from cleared Library search: %q; result=%+v visible=%t", tester.Texts(), reopenedResult, reopenedVisible)
+		if !inputFound || !input.Focused || input.Value != desktopPaletteClientMod || !reopenedVisible || reopenedResult.Bounds.W <= 0 || reopenedResult.Bounds.H <= 0 {
+			t.Fatalf("palette reopen must use the reconciled mod name, not the previous hint-only query: input=%+v result=%+v", input, reopenedResult)
 		}
 		tester.Key(0, ui.KeyEscape)
 	}
