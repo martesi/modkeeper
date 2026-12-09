@@ -21,6 +21,10 @@ var webFallback struct {
 
 func NewWebTaskHistoryStore() *WebTaskHistoryStore { return &WebTaskHistoryStore{} }
 
+// localStorage must commit before the interaction returns: a page reload
+// does not guarantee time for a queued write to run.
+func (*WebTaskHistoryStore) saveHistoryBeforeFrameReturns() {}
+
 func (s *WebTaskHistoryStore) Load() (entries []logic.TaskHistoryEntry, err error) {
 	defer func() {
 		if recover() != nil {

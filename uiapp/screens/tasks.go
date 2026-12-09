@@ -26,6 +26,7 @@ type TaskCenter struct {
 	backend             uiapp.Backend
 	persistence         taskHistoryPersistence
 	stopEvents          func()
+	closeOnce           sync.Once
 	retryError          string
 	outcomes            map[string]taskWorkspaceOutcome
 	recorded            map[string]bool
@@ -55,12 +56,7 @@ func NewTaskCenter(bus *uiapp.EventBus, store TaskHistoryStore, backend uiapp.Ba
 	}
 	if bus != nil {
 		t.stopEvents = bus.Observe(t.processEvent)
-		events, _ := bus.EventsAfter(0)
-		for _, event := range events {
-			if event.Kind == uiapp.EventWorkspace {
-				t.processEvent(event)
-			}
-		}
+		t.replayHistoryOutcomes()
 	}
 	t.ProcessPending()
 	return t, nil
@@ -83,6 +79,17 @@ func (t *TaskCenter) ProcessPending() {
 	for _, attempt := range t.state.TaskAttempts() {
 		if attempt.ClientAttemptID != "" && (attempt.Completed || attempt.Unknown) {
 			t.recordAttempt(attempt)
+		}
+	}
+}
+
+func (t *TaskCenter) replayHistoryOutcomes() {
+	if t.bus != nil {
+		events, _ := t.bus.EventsAfter(0)
+		for _, event := range events {
+			if event.Kind == uiapp.EventWorkspace {
+				t.processEvent(event)
+			}
 		}
 	}
 }
@@ -134,6 +141,9 @@ func (t *TaskCenter) recordAttempt(attempt uiapp.TaskAttempt) {
 	id := attempt.ClientAttemptID
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.persistence.closed {
+		return
+	}
 	if completed, seen := t.recorded[id]; seen && (completed || !attempt.Completed) {
 		return
 	}

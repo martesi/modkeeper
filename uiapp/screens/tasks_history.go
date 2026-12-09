@@ -57,6 +57,9 @@ func (t *TaskCenter) recordWorkspaceOutcome(outcome models.WorkspaceEvent) {
 	cause := safeSyncCause(outcome.Cause)
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.persistence.closed {
+		return
+	}
 	if _, exists := t.outcomes[attemptID]; exists {
 		return // Retransmissions cannot rewrite a completion's details.
 	}

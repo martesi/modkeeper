@@ -24,7 +24,12 @@ func (t *TaskCenter) queueHistorySaveLocked() {
 	if t.store == nil {
 		return
 	}
-	p.pending = safeHistory(t.history)
+	entries := safeHistory(t.history)
+	if _, synchronous := t.store.(interface{ saveHistoryBeforeFrameReturns() }); synchronous {
+		p.err = t.store.Save(entries)
+		return
+	}
+	p.pending = entries
 	p.dirty = true
 	if p.done == nil {
 		p.done = make(chan struct{})
@@ -65,13 +70,20 @@ func (t *TaskCenter) Close() error {
 	if t == nil {
 		return nil
 	}
-	t.mu.Lock()
-	t.persistence.closed = true
-	t.persistence.invalidate = nil
-	t.mu.Unlock()
-	if t.stopEvents != nil {
-		t.stopEvents()
-	}
+	t.closeOnce.Do(func() {
+		if t.stopEvents != nil {
+			t.stopEvents()
+		}
+		// EventBus applies events to SessionState before copying its
+		// observers. Unsubscribe first, then recover terminal attempts
+		// even if a copied callback is still delayed outside the bus.
+		t.replayHistoryOutcomes()
+		t.ProcessPending()
+		t.mu.Lock()
+		t.persistence.closed = true
+		t.persistence.invalidate = nil
+		t.mu.Unlock()
+	})
 	return t.waitHistorySaved()
 }
 
