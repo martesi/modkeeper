@@ -81,7 +81,36 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     });
     blockedNetworkRequests = await installLoopbackRequestGuard(context);
     page = await context.newPage();
-    await page.goto(url, { waitUntil: "domcontentloaded" });
+    const commandURL = `${url}/api/command`;
+    const [settings] = await Promise.all([
+      page.waitForResponse((response) => {
+        const request = response.request();
+        return (
+          response.url() === commandURL &&
+          request.method() === "POST" &&
+          request.frame() === page.mainFrame() &&
+          request.postDataJSON()?.name === "GetSettings"
+        );
+      }, { timeout: 15_000 }),
+      page.goto(url, { waitUntil: "domcontentloaded" }),
+    ]);
+    assert.equal(
+      settings.request().redirectedFrom(),
+      null,
+      "GetSettings followed a redirect",
+    );
+    assert.deepEqual(settings.request().postDataJSON(), {
+      name: "GetSettings",
+      input: null,
+    });
+    assert.equal(settings.status(), 200, "startup GetSettings failed");
+    const { result, error } = await settings.json();
+    assert.equal(error, "", "startup GetSettings returned an API error");
+    assert.equal(
+      result?.theme,
+      "system",
+      "startup GetSettings did not return fresh fixture settings",
+    );
     await waitFor(async () => (await indicatorX(page)) === 176);
     await page.mouse.click(24, 22);
     await waitFor(async () => (await indicatorX(page)) === 40);
