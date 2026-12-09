@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -27,7 +28,7 @@ func TestAddonDetailResolvesIncompleteParent(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"data":{"id":1,"guid":"p","name":"parent"}}`)
 	})
-	o, stale, err := s.detail(s.endpoint(), "addon", 2)
+	o, stale, err := s.detail(context.Background(), s.endpoint(), "addon", 2)
 	if err != nil || stale {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func TestFindVersionReadsLaterPagesAndCapsAt100(t *testing.T) {
 			fmt.Fprint(w, `{"data":[],"meta":{"last_page":200}}`)
 		}
 	})
-	v, stale, err := s.findVersion(s.endpoint(), "mod", 1, 9, "4")
+	v, stale, err := s.findVersion(context.Background(), s.endpoint(), "mod", 1, 9, "4")
 	if err != nil || stale || v["id"] != uint64(9) || count != 2 {
 		t.Fatal(v, stale, err, count)
 	}
@@ -68,7 +69,7 @@ func TestFindVersionReadsLaterPagesAndCapsAt100(t *testing.T) {
 		u := fmt.Sprintf("%s/mod/1/versions?filter%%5Bspt_version%%5D=4&include=dependencies&page=%d&per_page=50", s.BaseURL, p)
 		s.Client.cache[u] = CachedResponse{time.Now(), json.RawMessage(`{"data":[]}`)}
 	}
-	_, _, err = s.findVersion(s.endpoint(), "mod", 1, 10, "4")
+	_, _, err = s.findVersion(context.Background(), s.endpoint(), "mod", 1, 10, "4")
 	assertCode(t, err, "ParseError")
 	if count != 2 {
 		t.Fatal("pagination cap failed", count)
@@ -221,7 +222,7 @@ func TestRateQuotaWaitsForTenSecondAndMinuteWindows(t *testing.T) {
 				c.requests = append(c.requests, stamp)
 			}
 			start := time.Now()
-			if err := c.acquire(); err != nil {
+			if err := c.acquire(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			if time.Since(start) < 10*time.Millisecond {

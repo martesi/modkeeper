@@ -3,6 +3,7 @@
 package uiapp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,14 +55,17 @@ func (b *desktopBackend) ForgeSearch(query string, modPage, addonPage, perPage u
 // The bool is true when this implementation enforced the scope, including
 // requests rejected because the scope had changed.
 func (b *desktopBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
-	return b.forgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, false)
+	return b.forgeSearchForScope(context.Background(), query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, false)
 }
 
 func (b *desktopBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
-	return b.forgeSearchForScope(query, 1, 1, perPage, libraryID, sptVersion, endpoint, token, true)
+	return b.forgeSearchForScope(context.Background(), query, 1, 1, perPage, libraryID, sptVersion, endpoint, token, true)
 }
 
-func (b *desktopBackend) forgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, refreshFirstPage bool) (*models.ForgeSearchResponse, bool, error) {
+func (b *desktopBackend) forgeSearchForScope(ctx context.Context, query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, refreshFirstPage bool) (*models.ForgeSearchResponse, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, true, err
+	}
 	if b.app.Forge == nil {
 		return nil, true, errors.New("Forge service is not available")
 	}
@@ -129,9 +133,9 @@ func (b *desktopBackend) forgeSearchForScope(query string, modPage, addonPage, p
 	scoped.Endpoint = func() string { return endpointSnapshot }
 	var body json.RawMessage
 	if refreshFirstPage {
-		body, err = scoped.RefreshSearchFirstPage(query, int(perPage))
+		body, err = scoped.RefreshSearchFirstPageContext(ctx, query, int(perPage))
 	} else {
-		body, err = scoped.Search(query, int(modPage), int(addonPage), int(perPage))
+		body, err = scoped.SearchContext(ctx, query, int(modPage), int(addonPage), int(perPage))
 	}
 	if err != nil {
 		return nil, true, err
