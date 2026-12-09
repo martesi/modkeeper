@@ -40,6 +40,7 @@ type ManageLibraryState struct {
 	MethodDrafts       map[string]string
 	SelectDirectory    func(context.Context, func(string, error))
 	BrowsePath         string
+	browsePathDraft    string
 	BrowseEntries      []uiapp.DirectoryEntry
 	BrowseError        string
 	BrowseLoading      bool
@@ -325,16 +326,16 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 		uiapp.JourneyTraceElement("manage.library-name", input)
 	}).FillWidth()
 	if s.BrowsePath != "" {
-		pathInput := ui.TextInput(c, &s.BrowsePath).Label("Directory path").FillWidth()
+		pathInput := ui.TextInput(c, &s.browsePathDraft).Label("Directory path").FillWidth().Disabled(s.BrowseLoading)
 		uiapp.JourneyTraceElement("manage.directory-path", pathInput)
 		ui.Row(c).FillWidth().Children(func() {
-			goPath := ui.Button(c, "Go to path").Disabled(s.BrowseLoading)
+			goPath := ui.Button(c, "Go to path").Disabled(s.BrowseLoading || strings.TrimSpace(s.browsePathDraft) == "")
 			uiapp.JourneyTraceElement("manage.go-path", goPath)
 			if goPath.Clicked() {
 				if browser, ok := b.(interface {
 					ListDirectory(string) ([]uiapp.DirectoryEntry, error)
 				}); ok {
-					asyncBrowseDirectory(c, s, browser, s.BrowsePath)
+					asyncBrowseDirectory(c, s, browser, s.browsePathDraft)
 				}
 			}
 			parentPath := filepath.Dir(s.BrowsePath)
@@ -355,9 +356,6 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 				}
 				current := i == len(crumbs)-1
 				button := ui.ButtonBase(c).Label("Browse path "+crumb.path).Tooltip(crumb.path).Height(28).MaxWidth(220).Padding(4, 6).Radius(4).Selected(current)
-				if current {
-					button.Background(c.Theme().SurfaceHover)
-				}
 				button.Children(func() { ui.Text(c, crumb.label).SingleLine().Ellipsis("…") })
 				if button.Clicked() && !current && !s.BrowseLoading {
 					if browser, ok := b.(interface {
@@ -369,7 +367,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 			}
 		})
 		traceName := "manage.select-directory"
-		selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Select this directory").Disabled(s.BrowseLoading || s.BrowseError != "")
+		selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Select this directory").Disabled(s.BrowseLoading || s.BrowseError != "" || s.browsePathDraft != s.BrowsePath)
 		uiapp.JourneyTraceElementLayout(c, traceName, selectDirectory, s.browseLayoutKey())
 		if selectDirectory.Clicked() {
 			s.GameRoot = s.BrowsePath
@@ -493,7 +491,7 @@ func asyncBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser interfac
 }, path string) {
 	s.browseRequest++
 	request := s.browseRequest
-	s.BrowsePath = path
+	s.BrowsePath, s.browsePathDraft = path, path
 	s.BrowseLoading = true
 	s.BrowseError = ""
 	go func() {
@@ -506,7 +504,7 @@ func asyncBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser interfac
 func setBrowseResult(c *ui.Context, s *ManageLibraryState, request uint64, path string, entries []uiapp.DirectoryEntry, err error) {
 	s.mu.Lock()
 	if request == s.browseRequest {
-		s.BrowsePath = path
+		s.BrowsePath, s.browsePathDraft = path, path
 		s.BrowseEntries = entries
 		s.BrowseLoading = false
 		if err != nil {

@@ -337,7 +337,7 @@ func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
 	}
 	s := NewManageLibraryState()
 	s.Adding = true
-	s.BrowsePath = "/absolute/entered"
+	s.BrowsePath, s.browsePathDraft = "/absolute", "/absolute/entered"
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
 	if err := tester.Click("Go to path"); err != nil {
 		t.Fatal(err)
