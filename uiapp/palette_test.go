@@ -61,6 +61,33 @@ func TestPaletteContextualDefaultsAndCommands(t *testing.T) {
 	}
 }
 
+func TestPaletteModSearchIgnoresLocateHint(t *testing.T) {
+	p := NewPalette()
+	p.contextual = true
+	chosen := ""
+	p.SetItems([]PaletteItem{
+		{ID: "orbit", Label: "Orbit Mod", Group: "Mods", Hint: "Locate", OnPick: func() { chosen = "orbit" }},
+		{ID: "seismic", Label: "Seismic Mod", Group: "Mods", Hint: "Locate"},
+	})
+	p.Open()
+	tester := ui.NewTester(func(c *ui.Context) { p.View(c, MKLight()) }, 640, 480)
+	p.SetQuery("locate")
+	tester.Frame()
+	if !tester.HasText("No matching mods") || tester.HasText("Orbit Mod") || tester.HasText("Seismic Mod") {
+		t.Fatalf("a search for only the Locate hint must show no mods: %q", tester.Texts())
+	}
+
+	p.SetQuery("  OrBiT  ")
+	tester.Frame()
+	if !tester.HasText("Orbit Mod") || !tester.HasText("Locate") || tester.HasText("Seismic Mod") {
+		t.Fatalf("trimmed name search must show the matching mod and its Locate affordance: %q", tester.Texts())
+	}
+	p.HandleKey(0, ui.KeyEnter)
+	if chosen != "orbit" || p.IsOpen() {
+		t.Fatalf("Enter chose %q, open=%t; want the named mod and closed palette", chosen, p.IsOpen())
+	}
+}
+
 func TestPaletteCompactResultPointerGeometry(t *testing.T) {
 	for _, size := range []struct{ width, height int }{{1200, 800}, {350, 800}} {
 		for _, theme := range []Theme{MKLight(), MKDark()} {
