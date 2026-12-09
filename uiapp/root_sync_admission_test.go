@@ -1,3 +1,5 @@
+//go:build !js
+
 // These tests isolate root command admission with a controlled fake executor.
 // They are component coverage, not end-to-end service coverage; real Sync and
 // cancellation behavior is exercised in root_sync_service_journey_test.go.
