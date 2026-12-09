@@ -198,6 +198,51 @@ func TestShellNavigationRowGeometry(t *testing.T) {
 	}
 }
 
+func TestShellNavigationRowHoverMatchesSelectedSurface(t *testing.T) {
+	for _, theme := range []struct {
+		name string
+		mk   MKTheme
+	}{{"light", MKLight()}, {"dark", MKDark()}} {
+		for _, layout := range []struct {
+			name      string
+			width     int
+			collapsed bool
+		}{{"expanded", 1200, false}, {"compact", 1200, true}, {"narrow", 350, false}} {
+			t.Run(theme.name+"/"+layout.name, func(t *testing.T) {
+				collapsed := layout.collapsed
+				tester := ui.NewTester(func(c *ui.Context) {
+					MKShellView(c, MKShellOptions{Theme: theme.mk, Selected: MKLibrary, NavigationCollapsed: &collapsed})
+				}, layout.width, 800)
+				rowColor := func(label string) (ui.Rect, ui.Color) {
+					t.Helper()
+					row, ok := tester.Find(label)
+					if !ok || row.W < 30 || row.H != 36 {
+						t.Fatalf("%s row missing or clipped: %+v, found=%t", label, row, ok)
+					}
+					pixel := tester.Image().RGBAAt(int(row.X+row.W)-8, int(row.Y+row.H/2))
+					return row, ui.Color{R: pixel.R, G: pixel.G, B: pixel.B, A: pixel.A}
+				}
+				if _, got := rowColor("Library"); got != color(theme.mk.SurfaceHover) {
+					t.Fatalf("selected row surface = %v; want %v", got, color(theme.mk.SurfaceHover))
+				}
+				settings, idle := rowColor("Settings")
+				if idle != color(theme.mk.Background) {
+					t.Fatalf("idle row surface = %v; want %v", idle, color(theme.mk.Background))
+				}
+				icon, ok := tester.Find("shell.icon.Settings")
+				if !ok || icon.X < settings.X || icon.X+icon.W > settings.X+settings.W ||
+					icon.Y+icon.H/2 != settings.Y+settings.H/2 {
+					t.Fatalf("Settings icon is not centered vertically inside its row: icon=%+v row=%+v found=%t", icon, settings, ok)
+				}
+				tester.Move(settings.X+8, settings.Y+settings.H/2)
+				if row, hover := rowColor("Settings"); hover != color(theme.mk.SurfaceHover) || row != settings {
+					t.Fatalf("hovered row = %+v with surface %v; want %+v and surface %v", row, hover, settings, color(theme.mk.SurfaceHover))
+				}
+			})
+		}
+	}
+}
+
 func TestShellTopAlignedContentOption(t *testing.T) {
 	tester := ui.NewTester(func(c *ui.Context) {
 		MKShellView(c, MKShellOptions{
