@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/uiapp"
 )
@@ -73,10 +74,13 @@ func TestSettingsAsyncCompletionIncludesSaveAppearanceAndCallback(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			var callbackCalled atomic.Bool
+			var callbackCalled, invalidated atomic.Bool
 			screen.OnSettingsChanged = func(config.AppSettings) { callbackCalled.Store(true) }
 			completed := make(chan error, 1)
 			screen.SetAsyncCompletionHookForTesting(func(err error) {
+				if !invalidated.Load() {
+					t.Error("completion fired before requesting a frame")
+				}
 				if callbackCalled.Load() != test.wantCallback {
 					t.Errorf("settings callback called at completion = %v, want %v", callbackCalled.Load(), test.wantCallback)
 				}
@@ -87,7 +91,7 @@ func TestSettingsAsyncCompletionIncludesSaveAppearanceAndCallback(t *testing.T) 
 				}
 				completed <- err
 			})
-			screen.save(func(settings *config.AppSettings) { settings.Theme = config.ThemeDark })
+			screen.save(func() { invalidated.Store(true) }, func(settings *config.AppSettings) { settings.Theme = config.ThemeDark })
 			select {
 			case gotErr := <-completed:
 				if !sameError(gotErr, test.wantCompletion) {
@@ -96,11 +100,9 @@ func TestSettingsAsyncCompletionIncludesSaveAppearanceAndCallback(t *testing.T) 
 			case <-time.After(5 * time.Second):
 				t.Fatal("settings save wrapper did not signal completion")
 			}
-			screen.mu.Lock()
-			gotErrorText := screen.err
-			screen.mu.Unlock()
-			if gotErrorText != test.wantErrorText {
-				t.Fatalf("settings error state = %q, want %q", gotErrorText, test.wantErrorText)
+			tester := ui.NewTester(screen.View, 900, 700)
+			if test.wantErrorText != "" && !tester.HasText(test.wantErrorText) {
+				t.Fatalf("save error absent on the next frame: want %q", test.wantErrorText)
 			}
 		})
 	}
@@ -137,18 +139,20 @@ func TestSettingsEndpointWrapperSignalsAfterAppearanceCallback(t *testing.T) {
 	}
 	const endpoint = "https://forge.example/api"
 	screen.endpointRevision = 1
-	screen.endpointDraft = endpoint
-	screen.endpointDirty = true
-	var callbackCalled atomic.Bool
+	screen.endpoint = endpoint
+	var callbackCalled, invalidated atomic.Bool
 	screen.OnSettingsChanged = func(config.AppSettings) { callbackCalled.Store(true) }
 	completed := make(chan error, 1)
 	screen.SetAsyncCompletionHookForTesting(func(err error) {
+		if !invalidated.Load() {
+			t.Error("completion fired before requesting a frame")
+		}
 		if !callbackCalled.Load() {
 			t.Error("endpoint completion fired before appearance callback")
 		}
 		completed <- err
 	})
-	screen.saveEndpoint(endpoint, 1)
+	screen.saveEndpoint(func() { invalidated.Store(true) }, endpoint, 1)
 	select {
 	case err := <-completed:
 		if err != nil {
@@ -161,10 +165,10 @@ func TestSettingsEndpointWrapperSignalsAfterAppearanceCallback(t *testing.T) {
 	savedEndpoint := backend.settings.ForgeEndpoint
 	backend.mu.Unlock()
 	screen.mu.Lock()
-	gotEndpoint, gotDraft, gotDirty := screen.endpoint, screen.endpointDraft, screen.endpointDirty
+	gotEndpoint, gotPersisted := screen.endpoint, screen.settings.ForgeEndpoint
 	screen.mu.Unlock()
-	if savedEndpoint != endpoint || gotEndpoint != endpoint || gotDraft != "" || gotDirty {
-		t.Fatalf("endpoint state at completion: backend=%q endpoint=%q draft=%q dirty=%v", savedEndpoint, gotEndpoint, gotDraft, gotDirty)
+	if savedEndpoint != endpoint || gotEndpoint != endpoint || gotPersisted != endpoint {
+		t.Fatalf("endpoint state at completion: backend=%q visible=%q persisted=%q", savedEndpoint, gotEndpoint, gotPersisted)
 	}
 }
 
@@ -181,13 +185,13 @@ func TestSettingsEndpointWrapperReportsBackendAndAppearanceErrors(t *testing.T) 
 		{
 			name:           "read error",
 			getErr:         errors.New("settings read failed"),
-			wantErrorText:  "Could not save settings: settings read failed",
+			wantErrorText:  "Could not save Forge endpoint: settings read failed",
 			wantCompletion: errors.New("settings read failed"),
 		},
 		{
 			name:           "save error",
 			saveErr:        errors.New("settings write failed"),
-			wantErrorText:  "Could not save settings: settings write failed",
+			wantErrorText:  "Could not save Forge endpoint: settings write failed",
 			wantCompletion: errors.New("settings write failed"),
 		},
 		{
@@ -212,12 +216,14 @@ func TestSettingsEndpointWrapperReportsBackendAndAppearanceErrors(t *testing.T) 
 			backend.mu.Unlock()
 			const endpoint = "https://forge.example/api"
 			screen.endpointRevision = 1
-			screen.endpointDraft = endpoint
-			screen.endpointDirty = true
-			var callbackCalled atomic.Bool
+			screen.endpoint = endpoint
+			var callbackCalled, invalidated atomic.Bool
 			screen.OnSettingsChanged = func(config.AppSettings) { callbackCalled.Store(true) }
 			completed := make(chan error, 1)
 			screen.SetAsyncCompletionHookForTesting(func(err error) {
+				if !invalidated.Load() {
+					t.Error("completion fired before requesting a frame")
+				}
 				if callbackCalled.Load() != test.wantCallback {
 					t.Errorf("endpoint callback called at completion = %v, want %v", callbackCalled.Load(), test.wantCallback)
 				}
@@ -228,7 +234,7 @@ func TestSettingsEndpointWrapperReportsBackendAndAppearanceErrors(t *testing.T) 
 				}
 				completed <- err
 			})
-			screen.saveEndpoint(endpoint, 1)
+			screen.saveEndpoint(func() { invalidated.Store(true) }, endpoint, 1)
 			select {
 			case gotErr := <-completed:
 				if !sameError(gotErr, test.wantCompletion) {
@@ -237,11 +243,9 @@ func TestSettingsEndpointWrapperReportsBackendAndAppearanceErrors(t *testing.T) 
 			case <-time.After(2 * time.Second):
 				t.Fatal("endpoint error wrapper did not signal completion")
 			}
-			screen.mu.Lock()
-			gotErrorText := screen.err
-			screen.mu.Unlock()
-			if gotErrorText != test.wantErrorText {
-				t.Fatalf("endpoint error state = %q, want %q", gotErrorText, test.wantErrorText)
+			tester := ui.NewTester(screen.View, 900, 700)
+			if test.wantErrorText != "" && !tester.HasText(test.wantErrorText) {
+				t.Fatalf("save error absent on the next frame: want %q", test.wantErrorText)
 			}
 		})
 	}
