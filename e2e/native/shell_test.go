@@ -158,8 +158,9 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	// native collapse/resize/expand action slice above.
 	clickSemantic(t, xserver, app.Process.Pid, windowID, expanded, `[button] "Registry"`)
 	registry := assert(`[button] "Manage Libraries"`, "Registry destination")
-	clickSemantic(t, xserver, app.Process.Pid, windowID, registry, `[button] "Library"`)
-	assert(`[button] "Manage libraries"`, "Library destination")
+	const libraryNav = `[button] "Library"`
+	clickSemantic(t, xserver, app.Process.Pid, windowID, registry, libraryNav)
+	library := assert(`[button] "Manage libraries"`, "Library destination")
 	peak, err := peakRSS()
 	if err != nil {
 		t.Fatalf("verify measured Xvfb process: %v", err)
@@ -167,7 +168,29 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	if err := xserver.verify(); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("startup_to_painted_shell_ready=%s native_collapse_resize_expand=%s peak_test_app_xvfb_tree_rss_full_test_kib=%d", startup, nativeCollapseResizeExpand, peak)
+	t.Logf("startup_to_painted_shell_ready=%s native_collapse_resize_expand=%s peak_test_app_xvfb_tree_rss_before_palette_kib=%d", startup, nativeCollapseResizeExpand, peak)
+
+	// In the same built window, use X11 keys; automation only observes focus.
+	const paletteInput = `[textField] "Library mods"`
+	assertFocused(t, library, libraryNav, "before opening palette")
+	waitPalette := func(stage string, ready func(string) bool) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := waitSemanticTree(ctx, stage, ready, func(ctx context.Context) (string, error) {
+			return runBoundedAutomationCommand(ctx, cli, root, "snapshot", "-i", "--full")
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+k")
+	waitPalette("Ctrl+K focuses palette input", func(tree string) bool {
+		return semanticFocused(tree, paletteInput)
+	})
+	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "Escape")
+	waitPalette("Escape closes palette and restores Library focus", func(tree string) bool {
+		return !strings.Contains(tree, paletteInput) && semanticFocused(tree, libraryNav)
+	})
 	if os.Getenv("MYGO_FRAME_STATS") == "all" {
 		t.Logf("native_app_output_with_MYGO_FRAME_STATS=all:\n%s", appOutput.String())
 	}
@@ -281,12 +304,18 @@ func automationEnv(environment []string, home string) []string {
 
 func assertFocused(t *testing.T, tree, selector, step string) {
 	t.Helper()
+	if !semanticFocused(tree, selector) {
+		t.Fatalf("%s: expected %q to retain focus:\n%s", step, selector, tree)
+	}
+}
+
+func semanticFocused(tree, selector string) bool {
 	for _, line := range strings.Split(tree, "\n") {
 		if strings.Contains(line, selector) && strings.Contains(line, " focused") {
-			return
+			return true
 		}
 	}
-	t.Fatalf("%s: expected %q to retain focus:\n%s", step, selector, tree)
+	return false
 }
 
 func clickSemantic(t *testing.T, xserver xvfbProcess, appPID int, windowID, tree, selector string) {
