@@ -309,6 +309,9 @@ func TestTaskHistoryReloadsFromStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	center.ProcessPending()
+	if err := center.Close(); err != nil {
+		t.Fatal(err)
+	}
 	restarted, err := NewTaskCenter(uiapp.NewEventBus(), store, nil)
 	if err != nil {
 		t.Fatal(err)
