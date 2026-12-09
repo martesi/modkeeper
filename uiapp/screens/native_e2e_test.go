@@ -217,7 +217,7 @@ func TestNativeHeadlessTaskCenterRendersSimulatedEventsAndPersistsHistory(t *tes
 	center.ProcessPending()
 	waitForTaskCenterText(t, view, "sync · sync_deploy")
 	progress, found := view.AccessByRole(ui.RoleProgress, "Working")
-	if !found || progress.Now != percent {
+	if !found || progress.Max != 1 || progress.Now != percent/100 {
 		t.Fatalf("visible Task Center progress = %+v, found=%v; want %g%%", progress, found, percent)
 	}
 	updated := bus.SessionState().TaskAttempts()

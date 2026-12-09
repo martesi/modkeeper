@@ -135,11 +135,11 @@ func (t *TaskCenter) View(c *ui.Context) {
 			for _, detail := range outcomes[task.ClientAttemptID].details {
 				ui.Text(c, detail)
 			}
-			if task.Percent == nil {
-				uiapp.MKProgress(c, uiapp.Light(), "Working", -1)
-			} else {
-				uiapp.MKProgress(c, uiapp.Light(), "Working", *task.Percent)
+			progress := -1.0
+			if task.Percent != nil {
+				progress = *task.Percent / 100
 			}
+			ui.Progress(c, progress).Label("Working")
 		}
 		historyMinHeight := float32(0)
 		if len(history) > 0 {

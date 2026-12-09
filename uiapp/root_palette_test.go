@@ -101,7 +101,7 @@ func TestRootPaletteReopenAndPointerLocate(t *testing.T) {
 	if len(located) != 1 || located[0] != mod.ID {
 		t.Fatalf("keyboard locate = %v, want %q", located, mod.ID)
 	}
-	if err := tester.Click("shell.search-trigger"); err != nil {
+	if err := tester.Click("Search mods"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Key(ui.Cmd, ui.KeyA)
@@ -200,7 +200,7 @@ func TestRootPalettePointerReopensExistingQuery(t *testing.T) {
 	tester.Key(ui.Cmd, ui.KeyK)
 	tester.Type("Settings")
 	tester.Key(0, ui.KeyEscape)
-	if err := tester.Click("shell.search-trigger"); err != nil {
+	if err := tester.Click("Search mods"); err != nil {
 		t.Fatal(err)
 	}
 	if !tester.HasText("Library mods") || !tester.HasText("Settings") || tester.HasText("Task Center") {
