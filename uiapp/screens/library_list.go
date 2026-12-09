@@ -21,7 +21,8 @@ func libraryListHeader(c *ui.Context, theme uiapp.Theme, columns libraryListColu
 	header := columns.row(c, "mod-list-header", true, nil, nil, label("name", "Name"), label("type", "Type"), func() {
 		label("status", "Enabled")().FillWidth()
 	})
-	libraryPairTrace(c, "list.header", header)
+	// Match the Wails header and its surrounding spacing before the first row.
+	libraryPairTrace(c, "list.header", header.MinHeight(31).Shrink(0))
 }
 
 func libraryListMod(c *ui.Context, theme uiapp.Theme, columns libraryListColumns, m models.ModSummary, selectMod, enableMod func()) ui.Element {

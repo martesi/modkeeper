@@ -135,6 +135,10 @@ func assertLibraryListGeometry(t *testing.T, width, height int, mod models.ModSu
 	}
 	row, checkbox := bounds["mod."+mod.ID], bounds["Select "+mod.Name]
 	header := bounds["mod-list-header"]
+	// The Wails first row starts about 31 px below the top of the list.
+	if delta := row.Y - header.Y; absFloat32(delta-31) > 1 || absFloat32(row.H-36) > 1 {
+		t.Errorf("%dx%d want a 31 px header band and 36 px row: header=%+v row=%+v", width, height, header, row)
+	}
 	// Wails pads the selection cell by 8 px before its checkbox.
 	if delta := absFloat32(checkbox.X - header.X - 8); delta > 1 {
 		t.Errorf("%dx%d checkbox lacks the 8 px selection inset: header=%+v checkbox=%+v", width, height, header, checkbox)
