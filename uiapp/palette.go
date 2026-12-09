@@ -140,7 +140,11 @@ func (p *Palette) filteredItems() []PaletteItem {
 		if p.contextual && query == "" && (p.registry || item.Group != "Mods") {
 			continue
 		}
-		if query == "" || strings.Contains(strings.ToLower(item.Label+" "+item.Hint), query) {
+		matchText := item.Label
+		if item.Group != "Mods" {
+			matchText += " " + item.Hint
+		}
+		if query == "" || strings.Contains(strings.ToLower(matchText), query) {
 			out = append(out, item)
 		}
 	}
