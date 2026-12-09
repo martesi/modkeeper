@@ -102,10 +102,12 @@ func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.Raw
 	if err != nil {
 		return nil, err
 	}
+	// Capture before handing the accepted operation to its background task.
+	endpoint := s.endpoint()
 	progress := task_progress.NewWithReceipt(input.TaskID, input.LibraryID, models.TaskOperationForgeInstall, s.Hooks.SendProgress, receipt)
 	_ = progress.StartAfterAdmission(nil)
 	go func() {
-		err := s.downloadAndInstall(input, spt, root, progress.Progress)
+		err := s.downloadAndInstall(input, endpoint, spt, root, progress.Progress)
 		outcome := task_progress.Success
 		if err != nil {
 			outcome = task_progress.Failure
@@ -120,9 +122,9 @@ func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.Raw
 	}
 	return json.RawMessage(accepted), nil
 }
-func (s *Service) metadata(kind string, id, versionID uint64, spt, action string, progress Progress) (object, object, error) {
+func (s *Service) metadata(endpoint, kind string, id, versionID uint64, spt, action string, progress Progress) (object, object, error) {
 	progress(models.TaskStageForgeMetadata, nil)
-	r, stale, err := s.detail(kind, id)
+	r, stale, err := s.detail(endpoint, kind, id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -133,7 +135,7 @@ func (s *Service) metadata(kind string, id, versionID uint64, spt, action string
 		return nil, nil, fail("ParseError", "Forge record is missing required guid for "+action)
 	}
 	progress(models.TaskStageForgeVersions, nil)
-	v, stale, err := s.findVersion(kind, id, versionID, spt)
+	v, stale, err := s.findVersion(endpoint, kind, id, versionID, spt)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -159,8 +161,8 @@ func installMetadata(kind string, id uint64, r, v object) (InstallMetadata, *Add
 	}
 	return m, c
 }
-func (s *Service) downloadAndInstall(input ForgeDownloadVersionInput, spt, root string, progress Progress) error {
-	r, v, err := s.metadata(string(input.Kind), input.ItemID, input.VersionID, spt, "installing", progress)
+func (s *Service) downloadAndInstall(input ForgeDownloadVersionInput, endpoint, spt, root string, progress Progress) error {
+	r, v, err := s.metadata(endpoint, string(input.Kind), input.ItemID, input.VersionID, spt, "installing", progress)
 	if err != nil {
 		return err
 	}
@@ -187,7 +189,7 @@ func (s *Service) MatchInstalledMod(input ForgeMatchInstalledModInput) (*models.
 	if err != nil {
 		return nil, err
 	}
-	r, v, err := s.metadata(string(input.Kind), input.ItemID, input.VersionID, spt, "matching", func(models.TaskProgressStage, *float64) {})
+	r, v, err := s.metadata(s.endpoint(), string(input.Kind), input.ItemID, input.VersionID, spt, "matching", func(models.TaskProgressStage, *float64) {})
 	if err != nil {
 		return nil, err
 	}

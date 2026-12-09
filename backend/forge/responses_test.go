@@ -27,7 +27,7 @@ func TestAddonDetailResolvesIncompleteParent(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"data":{"id":1,"guid":"p","name":"parent"}}`)
 	})
-	o, stale, err := s.detail("addon", 2)
+	o, stale, err := s.detail(s.endpoint(), "addon", 2)
 	if err != nil || stale {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestFindVersionReadsLaterPagesAndCapsAt100(t *testing.T) {
 			fmt.Fprint(w, `{"data":[],"meta":{"last_page":200}}`)
 		}
 	})
-	v, stale, err := s.findVersion("mod", 1, 9, "4")
+	v, stale, err := s.findVersion(s.endpoint(), "mod", 1, 9, "4")
 	if err != nil || stale || v["id"] != uint64(9) || count != 2 {
 		t.Fatal(v, stale, err, count)
 	}
@@ -68,7 +68,7 @@ func TestFindVersionReadsLaterPagesAndCapsAt100(t *testing.T) {
 		u := fmt.Sprintf("%s/mod/1/versions?filter%%5Bspt_version%%5D=4&include=dependencies&page=%d&per_page=50", s.BaseURL, p)
 		s.Client.cache[u] = CachedResponse{time.Now(), json.RawMessage(`{"data":[]}`)}
 	}
-	_, _, err = s.findVersion("mod", 1, 10, "4")
+	_, _, err = s.findVersion(s.endpoint(), "mod", 1, 10, "4")
 	assertCode(t, err, "ParseError")
 	if count != 2 {
 		t.Fatal("pagination cap failed", count)
@@ -204,7 +204,7 @@ func TestStaleMetadataCannotInstallOrMatch(t *testing.T) {
 	u := s.BaseURL + "/mod/1"
 	s.Client.cache[u] = CachedResponse{time.Now().Add(-48 * time.Hour), json.RawMessage(`{"data":{"id":1,"guid":"g","name":"n"}}`)}
 	for _, action := range []string{"installing", "matching"} {
-		_, _, err := s.metadata("mod", 1, 2, "4", action, func(models.TaskProgressStage, *float64) {})
+		_, _, err := s.metadata(s.endpoint(), "mod", 1, 2, "4", action, func(models.TaskProgressStage, *float64) {})
 		assertCode(t, err, "IOError")
 	}
 }

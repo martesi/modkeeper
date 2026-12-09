@@ -51,10 +51,6 @@ func (s *Service) active() (string, error) {
 	}
 	return s.ActiveVersion()
 }
-func (s *Service) get(path string, params map[string]string) (json.RawMessage, bool, error) {
-	return s.getAt(s.endpoint(), path, params, false)
-}
-
 func (s *Service) getAt(endpoint, path string, params map[string]string, refresh bool) (json.RawMessage, bool, error) {
 	u, err := url.Parse(strings.TrimRight(endpoint, "/") + "/" + path)
 	if err != nil {
@@ -128,12 +124,12 @@ func (s *Service) search(query string, modPage, addonPage, perPage int, refresh 
 	}
 	return json.Marshal(result)
 }
-func (s *Service) detail(kind string, id uint64) (object, bool, error) {
+func (s *Service) detail(endpoint, kind string, id uint64) (object, bool, error) {
 	params := map[string]string{}
 	if kind == "addon" {
 		params["include"] = "mod"
 	}
-	body, stale, err := s.get(fmt.Sprintf("%s/%d", kind, id), params)
+	body, stale, err := s.getAt(endpoint, fmt.Sprintf("%s/%d", kind, id), params, false)
 	if err != nil {
 		return nil, false, err
 	}
@@ -147,7 +143,7 @@ func (s *Service) detail(kind string, id uint64) (object, bool, error) {
 	}
 	p := r.parent()
 	if kind == "addon" && (r.Detached == nil || !*r.Detached) && p != nil && (p["guid"] == "" || p["name"] == "") {
-		parent, old, err := s.detail("mod", p["id"].(uint64))
+		parent, old, err := s.detail(endpoint, "mod", p["id"].(uint64))
 		if err != nil {
 			return nil, false, err
 		}
@@ -166,14 +162,14 @@ func (s *Service) Detail(kind string, id uint32) (json.RawMessage, error) {
 	if _, err := s.active(); err != nil {
 		return nil, err
 	}
-	o, _, err := s.detail(kind, uint64(id))
+	o, _, err := s.detail(s.endpoint(), kind, uint64(id))
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(o)
 }
-func (s *Service) versions(kind string, id uint64, p int, version string) (object, bool, error) {
-	body, stale, err := s.get(fmt.Sprintf("%s/%d/versions", kind, id), map[string]string{"page": fmt.Sprint(max(1, p)), "per_page": "50", "filter[spt_version]": version, "include": "dependencies"})
+func (s *Service) versions(endpoint, kind string, id uint64, p int, version string) (object, bool, error) {
+	body, stale, err := s.getAt(endpoint, fmt.Sprintf("%s/%d/versions", kind, id), map[string]string{"page": fmt.Sprint(max(1, p)), "per_page": "50", "filter[spt_version]": version, "include": "dependencies"}, false)
 	if err != nil {
 		return nil, false, err
 	}
@@ -202,16 +198,16 @@ func (s *Service) Versions(kind string, id uint32, p int) (json.RawMessage, erro
 	if err != nil {
 		return nil, err
 	}
-	o, _, err := s.versions(kind, uint64(id), p, version)
+	o, _, err := s.versions(s.endpoint(), kind, uint64(id), p, version)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(o)
 }
-func (s *Service) findVersion(kind string, id, versionID uint64, spt string) (object, bool, error) {
+func (s *Service) findVersion(endpoint, kind string, id, versionID uint64, spt string) (object, bool, error) {
 	last := 1
 	for p := 1; p <= last; p++ {
-		o, stale, err := s.versions(kind, id, p, spt)
+		o, stale, err := s.versions(endpoint, kind, id, p, spt)
 		if err != nil {
 			return nil, false, err
 		}
