@@ -1,6 +1,7 @@
 package uiapp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"mime"
@@ -228,7 +229,11 @@ func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, 
 				result, err = json.Marshal(checkpoint)
 			}
 		} else {
-			result, err = dispatchCommand(b, request.Name, request.Input)
+			dispatch := b
+			if scoped, ok := b.(interface{ forHTTPRequest(context.Context) Backend }); ok {
+				dispatch = scoped.forHTTPRequest(r.Context())
+			}
+			result, err = dispatchCommand(dispatch, request.Name, request.Input)
 		}
 		if request.Name == CommandGetLibraryWorkspace {
 			var workspace models.LibraryWorkspace

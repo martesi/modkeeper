@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -123,8 +124,10 @@ func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.Raw
 	return json.RawMessage(accepted), nil
 }
 func (s *Service) metadata(endpoint, kind string, id, versionID uint64, spt, action string, progress Progress) (object, object, error) {
+	// Install and match have their own lifetime, independent of HTTP reads.
+	ctx := context.Background()
 	progress(models.TaskStageForgeMetadata, nil)
-	r, stale, err := s.detail(endpoint, kind, id)
+	r, stale, err := s.detail(ctx, endpoint, kind, id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -135,7 +138,7 @@ func (s *Service) metadata(endpoint, kind string, id, versionID uint64, spt, act
 		return nil, nil, fail("ParseError", "Forge record is missing required guid for "+action)
 	}
 	progress(models.TaskStageForgeVersions, nil)
-	v, stale, err := s.findVersion(endpoint, kind, id, versionID, spt)
+	v, stale, err := s.findVersion(ctx, endpoint, kind, id, versionID, spt)
 	if err != nil {
 		return nil, nil, err
 	}
