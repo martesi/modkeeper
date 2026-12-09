@@ -38,7 +38,7 @@ func TestAddonWithoutGUIDCannotBeInstalledOrMatched(t *testing.T) {
 		fmt.Fprint(w, `{"data":{"id":241,"name":"Addon","is_detached":true}}`)
 	})
 	for _, action := range []string{"installing", "matching"} {
-		_, _, err := s.metadata("addon", 241, 1, "4.0.11", action, func(models.TaskProgressStage, *float64) {})
+		_, _, err := s.metadata(s.endpoint(), "addon", 241, 1, "4.0.11", action, func(models.TaskProgressStage, *float64) {})
 		assertCode(t, err, "ParseError")
 	}
 }
