@@ -18,8 +18,7 @@ type Settings struct {
 	saveMu            sync.Mutex
 	settings          config.AppSettings
 	endpoint          string
-	endpointDraft     string
-	endpointDirty     bool
+	endpointSaving    bool
 	endpointRevision  uint64
 	err               string
 	OnSettingsChanged func(config.AppSettings)
@@ -99,29 +98,25 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 				row(i18n.T("settings.install.enable.label"), i18n.T("settings.install.enable.description"), func() {
 					value := s.settings.EnableModsOnInstall
 					if ui.Switch(c, &value).Label(i18n.T("settings.install.enable.label")).Changed() {
-						s.save(func(x *config.AppSettings) { x.EnableModsOnInstall = value })
+						s.save(c.Invalidate, func(x *config.AppSettings) { x.EnableModsOnInstall = value })
 					}
 				})
 				row(i18n.T("settings.registry.warnIncompatible.label"), i18n.T("settings.registry.warnIncompatible.description"), func() {
 					value := s.settings.WarnIncompatibleForgeInstall
 					if ui.Switch(c, &value).Label(i18n.T("settings.registry.warnIncompatible.label")).Changed() {
-						s.save(func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = value })
+						s.save(c.Invalidate, func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = value })
 					}
 				})
 				row("Forge endpoint", "Leave empty to use the default Forge endpoint.", func() {
 					ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+						before := s.endpoint
 						ui.TextInput(c, &s.endpoint).Label("Forge endpoint").Placeholder("Default Forge endpoint").Width(288).Height(38)
-						if s.endpoint != s.settings.ForgeEndpoint {
-							if s.endpoint != s.endpointDraft {
-								s.endpointRevision++
-								s.endpointDraft = s.endpoint
-							}
-							s.endpointDirty = true
+						if s.endpoint != before {
+							s.endpointRevision++
 						}
-						if ui.Button(c, "Save").Height(32).Disabled(!s.endpointDirty).Clicked() {
-							draft := s.endpointDraft
-							revision := s.endpointRevision
-							s.saveEndpoint(draft, revision)
+						if ui.Button(c, "Save").Height(32).Disabled(s.endpointSaving || s.endpoint == s.settings.ForgeEndpoint).Clicked() {
+							s.endpointSaving = true
+							s.saveEndpoint(c.Invalidate, s.endpoint, s.endpointRevision)
 						}
 					})
 				})
@@ -129,13 +124,13 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 					selected := map[config.ThemeMode]string{config.ThemeSystem: "System", config.ThemeLight: "Light", config.ThemeDark: "Dark"}[s.settings.Theme]
 					control := uiapp.MKSegmented(c, mkTheme, []string{"System", "Light", "Dark"}, selected, func(value string) {
 						mode := map[string]config.ThemeMode{"System": config.ThemeSystem, "Light": config.ThemeLight, "Dark": config.ThemeDark}[value]
-						s.save(func(x *config.AppSettings) { x.Theme = mode })
+						s.save(c.Invalidate, func(x *config.AppSettings) { x.Theme = mode })
 					})
 					uiapp.JourneyTraceElement("settings.theme", control)
 				})
 				row("Accent Color", "Custom branding color", func() {
 					uiapp.MKAccentSwatches(c, mkTheme, s.settings.AccentColor, func(value string) {
-						s.save(func(x *config.AppSettings) { x.AccentColor = value })
+						s.save(c.Invalidate, func(x *config.AppSettings) { x.AccentColor = value })
 					})
 				})
 				row("Interface Language", "App display language", func() {
@@ -154,9 +149,10 @@ func asColor(v uiapp.MKColor) ui.Color {
 	return ui.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}
 }
 
-func (s *Settings) save(patch func(*config.AppSettings)) {
+func (s *Settings) save(invalidate func(), patch func(*config.AppSettings)) {
 	go func() {
 		err := s.saveAsync(patch)
+		invalidate()
 		s.notifyAsyncCompletionForTesting(err)
 	}()
 }
@@ -178,10 +174,10 @@ func (s *Settings) saveAsync(patch func(*config.AppSettings)) error {
 		return err
 	}
 	s.mu.Lock()
-	s.settings = latest
-	if !s.endpointDirty {
+	if s.endpoint == s.settings.ForgeEndpoint && !s.endpointSaving {
 		s.endpoint = latest.ForgeEndpoint
 	}
+	s.settings = latest
 	s.err = ""
 	callback := s.OnSettingsChanged
 	s.mu.Unlock()
@@ -213,9 +209,13 @@ func (s *Settings) saveAsync(patch func(*config.AppSettings)) error {
 	return nil
 }
 
-func (s *Settings) saveEndpoint(draft string, revision uint64) {
+func (s *Settings) saveEndpoint(invalidate func(), draft string, revision uint64) {
 	go func() {
 		err := s.saveEndpointAsync(draft, revision)
+		s.mu.Lock()
+		s.endpointSaving = false
+		s.mu.Unlock()
+		invalidate()
 		s.notifyAsyncCompletionForTesting(err)
 	}()
 }
@@ -237,8 +237,7 @@ func (s *Settings) saveEndpointAsync(draft string, revision uint64) error {
 	s.mu.Lock()
 	s.settings = latest
 	if s.endpointRevision == revision {
-		s.endpoint, s.endpointDraft = latest.ForgeEndpoint, ""
-		s.endpointDirty = false
+		s.endpoint = latest.ForgeEndpoint
 	}
 	s.err = ""
 	callback := s.OnSettingsChanged

@@ -301,13 +301,13 @@ func TestSettingsUnrelatedSaveRetainsEndpointDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	screen.mu.Lock()
-	screen.endpoint, screen.endpointDraft, screen.endpointDirty = "https://draft.example", "https://draft.example", true
+	screen.endpoint = "https://draft.example"
 	screen.mu.Unlock()
 	screen.saveAsync(func(settings *config.AppSettings) { settings.WarnIncompatibleForgeInstall = false })
 	screen.mu.Lock()
 	defer screen.mu.Unlock()
-	if !screen.endpointDirty || screen.endpointDraft != "https://draft.example" {
-		t.Fatalf("unrelated successful save cleared endpoint draft: draft=%q dirty=%v", screen.endpointDraft, screen.endpointDirty)
+	if screen.endpoint != "https://draft.example" || screen.endpoint == screen.settings.ForgeEndpoint {
+		t.Fatalf("unrelated successful save cleared endpoint draft: visible=%q saved=%q", screen.endpoint, screen.settings.ForgeEndpoint)
 	}
 }
 

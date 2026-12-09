@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -80,42 +81,112 @@ func runEndpointSaveChild(t *testing.T, root, nonce string) {
 	}
 }
 
+type gatedEndpointBackend struct {
+	uiapp.Backend
+	submitted chan string
+	release   chan struct{}
+}
+
+func (b *gatedEndpointBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
+	b.submitted <- settings.ForgeEndpoint
+	<-b.release
+	return b.Backend.SaveSettings(settings)
+}
+
 func endpointSaveJourneyChild(t *testing.T, root string) {
 	fixture := testkit.NewFixtureAt(t, root)
-	screen, err := NewSettings(uiapp.NewDesktopBackend(fixture.App, nil))
+	const savedEndpoint = "https://forge.example/api"
+	const editedEndpoint = "https://temporary.example/api"
+	desktop := uiapp.NewDesktopBackend(fixture.App, nil)
+	settings, err := desktop.GetSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
-	completed := make(chan error, 1)
+	settings.ForgeEndpoint = savedEndpoint
+	if _, err := desktop.SaveSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	gate := &gatedEndpointBackend{Backend: desktop, submitted: make(chan string, 2), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(gate.release) })
+	t.Cleanup(release)
+	screen, err := NewSettings(gate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed := make(chan error, 2)
 	screen.SetAsyncCompletionHookForTesting(func(err error) { completed <- err })
 	tester := ui.NewTester(screen.View, 900, 700)
-	field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok {
-		t.Fatal("Forge endpoint field is not accessible")
-	}
-	tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-	tester.Type("https://forge.example/api")
-	if err := tester.Click("Save"); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-completed:
-		if err != nil {
-			t.Fatalf("endpoint save and appearance wrapper failed: %v", err)
+	editEndpoint := func(value string) {
+		t.Helper()
+		field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
+		if !ok || field.Disabled {
+			t.Fatalf("Forge endpoint field is not editable: %+v", field)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("endpoint save wrapper did not signal completion")
+		tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+		tester.Key(ui.Cmd, ui.KeyA)
+		tester.Type(value)
+		field, ok = tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
+		if !ok || field.Value != value {
+			t.Fatalf("visible endpoint = %q, want %q", field.Value, value)
+		}
 	}
-	saved, err := fixture.App.GetSettings()
-	if err != nil {
-		t.Fatal(err)
+	checkSave := func(disabled bool) {
+		t.Helper()
+		save, ok := tester.AccessByRole(ui.RoleButton, "Save")
+		if !ok || save.Disabled != disabled {
+			t.Fatalf("Save disabled = %v, want %v (present=%v)", save.Disabled, disabled, ok)
+		}
 	}
-	screen.mu.Lock()
-	endpoint, draft, dirty := screen.endpoint, screen.endpointDraft, screen.endpointDirty
-	screen.mu.Unlock()
-	if saved.ForgeEndpoint != "https://forge.example/api" || dirty || draft != "" || endpoint != saved.ForgeEndpoint {
-		t.Fatalf("endpoint save state: backend=%q endpoint=%q draft=%q dirty=%v", saved.ForgeEndpoint, endpoint, draft, dirty)
+	submit := func(want string) {
+		t.Helper()
+		if err := tester.Click("Save"); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-gate.submitted:
+			if got != want {
+				t.Fatalf("submitted endpoint = %q, want visible value %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("endpoint was not submitted")
+		}
 	}
+	awaitSave := func(want string) {
+		t.Helper()
+		select {
+		case err := <-completed:
+			if err != nil {
+				t.Fatalf("endpoint save and appearance wrapper failed: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("endpoint save wrapper did not signal completion")
+		}
+		got, err := desktop.GetSettings()
+		if err != nil || got.ForgeEndpoint != want {
+			t.Fatalf("persisted endpoint = %q, want %q: %v", got.ForgeEndpoint, want, err)
+		}
+		tester.Frame()
+	}
+
+	editEndpoint(editedEndpoint)
+	checkSave(false)
+	editEndpoint(savedEndpoint)
+	checkSave(true)
+
+	editEndpoint(editedEndpoint)
+	submit(editedEndpoint)
+	editEndpoint(savedEndpoint)
+	checkSave(true)
+	release()
+	awaitSave(editedEndpoint)
+	field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
+	if !ok || field.Value != savedEndpoint {
+		t.Fatalf("save completion replaced the newer visible endpoint: %+v", field)
+	}
+	checkSave(false)
+	submit(savedEndpoint)
+	awaitSave(savedEndpoint)
+	checkSave(true)
 }
 
 func verifyEndpointAfterChildExit(t *testing.T, root string) {
