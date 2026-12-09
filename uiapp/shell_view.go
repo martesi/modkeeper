@@ -83,7 +83,8 @@ func MKShellView(c *ui.Context, options MKShellOptions) ui.Element {
 				searchWidth = max(0, shellWidth-64)
 				searchOffset = 24
 			}
-			search := ui.ButtonBase(c).Label("shell.search-trigger").Absolute().LeftPercent(50).Top(5).Translate(-searchWidth/2+searchOffset, 0).Width(searchWidth).Height(32).Padding(6, 10).Radius(theme.Radius).Disabled(options.Selected == MKSettings)
+			searchLabel := strings.TrimSuffix(searchPlaceholder, "…")
+			search := ui.ButtonBase(c).Key("shell.search-trigger").Label(searchLabel).Absolute().LeftPercent(50).Top(5).Translate(-searchWidth/2+searchOffset, 0).Width(searchWidth).Height(32).Padding(6, 10).Radius(theme.Radius).Disabled(options.Selected == MKSettings)
 			if !narrow {
 				search.Border(1, color(theme.Border))
 			}
@@ -103,7 +104,7 @@ func MKShellView(c *ui.Context, options MKShellOptions) ui.Element {
 		})
 
 		ui.Row(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Children(func() {
-			rail := ui.Column(c).Width(railWidth).Shrink(0).Grow(0).FillHeight().Background(color(theme.Background)).BorderWidth(0, 1, 0, 0).BorderColor(color(theme.Border)).Label("shell.rail")
+			rail := ui.Column(c).Width(railWidth).Shrink(0).Grow(0).FillHeight().Background(color(theme.Background)).BorderWidth(0, 1, 0, 0).BorderColor(color(theme.Border)).Role(ui.RoleNavigation).Label("Main navigation")
 			rail.Children(func() {
 				ui.Column(c).FillWidth().Grow(1).Padding(theme.SpaceUnit).Gap(theme.SpaceUnit).Children(func() {
 					shellNavItem(c, theme, MKLibrary, "Library", shellLibraryIcon, options.Selected == MKLibrary, collapsed, options.OnNavigate)
@@ -159,6 +160,11 @@ func shellNavItem(c *ui.Context, theme MKTheme, destination MKDestination, label
 			onNavigate(destination)
 		}
 	})
+	current := ui.CurrentNone
+	if selected {
+		current = ui.CurrentPage
+	}
+	element.Current(current)
 	journeyTraceNav(c, "shell.nav."+strings.ToLower(string(destination)), element)
 }
 
