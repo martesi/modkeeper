@@ -182,7 +182,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		uiapp.MKPanel(c, theme, func() {
 			ui.Column(c).FillWidth().MinHeight(220).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 2).Children(func() {
 				ui.Text(c, "No mods installed").FontSize(theme.FontHeading).Bold()
-				ui.Text(c, "Import mod archives or Sync to discover mods.").TextColor(ui.Color{R: uint8(theme.MutedForeground >> 24), G: uint8(theme.MutedForeground >> 16), B: uint8(theme.MutedForeground >> 8), A: uint8(theme.MutedForeground)})
+				ui.Text(c, "Import mod archives or Sync to discover mods.").FillWidth().MinWidth(0).TextAlign(ui.Center).TextColor(asColor(theme.MutedForeground))
 				if ui.PrimaryButton(c, "Select archives").Disabled(onImport == nil).Clicked() && onImport != nil {
 					onImport()
 				}
