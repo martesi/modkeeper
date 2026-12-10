@@ -87,12 +87,9 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 
 	// Route from the actual empty Library page into Manage and inspect the Add form.
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Manage libraries"`)
-	tree = waitManageRouteTree(t, cli, root, "open Manage from Library", func(tree string) bool {
-		return strings.Contains(tree, `"Manage Library"`) && strings.Contains(tree, `[button] "Add library"`)
-	})
-	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Add library"`)
-	tree = waitManageRouteTree(t, cli, root, "open Add form", func(tree string) bool {
-		return strings.Contains(tree, `"Create a library"`) && strings.Contains(tree, `[button] "Browse game path"`)
+	tree = waitManageRouteTree(t, cli, root, "open New directly from empty Library", func(tree string) bool {
+		return strings.Contains(tree, `"Manage Library"`) && strings.Contains(tree, `[button] "Browse game path"`) &&
+			strings.Contains(tree, `"Library root"`) && strings.Contains(tree, `[button] "Create library"`)
 	})
 
 	// The GTK modal belongs to the app window and can cancel without ending
@@ -110,7 +107,7 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	clickPreparedClose(t, closeClick)
 	var closeErr error
 	tree, closeErr = waitManageRouteTreeResult(t, cli, root, "close Manage from Library", func(tree string) bool {
-		return emptyLibraryTree(tree) && !strings.Contains(tree, `"Create a library"`) && !strings.Contains(tree, `"Manage Library"`)
+		return emptyLibraryTree(tree) && !strings.Contains(tree, `"Create library"`) && !strings.Contains(tree, `"Manage Library"`)
 	})
 	if closeErr != nil {
 		closeClick.captureTimeoutScreenshot()
@@ -172,15 +169,15 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	}
 
 	const libraryName = "Native E2E Library"
-	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[textField] "Library name"`)
+	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[textField] "Name"`)
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+a")
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "type", "--clearmodifiers", libraryName)
 	tree = waitManageRouteTree(t, cli, root, "enter the library name", func(tree string) bool {
-		return strings.Contains(tree, fmt.Sprintf(`[textField] "Library name" value=%q`, libraryName))
+		return strings.Contains(tree, fmt.Sprintf(`[textField] "Name" value=%q`, libraryName))
 	})
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Create library"`)
 	tree = waitManageRouteTree(t, cli, root, "show created library", func(tree string) bool {
-		return strings.Contains(tree, `[button] "Add library"`) && strings.Contains(tree, `"`+libraryName+`"`) && !strings.Contains(tree, `"Create a library"`)
+		return strings.Contains(tree, `[button] "Add library"`) && strings.Contains(tree, `"`+libraryName+`"`) && !strings.Contains(tree, `"Create library"`)
 	})
 	cfg, err := store.LoadFrom(filepath.Join(config, "config.toml"))
 	if err != nil {

@@ -925,16 +925,6 @@ func (msgs Messages) LibraryManageCreateLibrary() string {
 	return Catalog.Format(msgs.locale, "libraryManageCreateLibrary", nil)
 }
 
-// LibraryManageCreateTitle says "Create a library"
-// in the language the app shows.
-func LibraryManageCreateTitle() string { return In(i18n.Locale()).LibraryManageCreateTitle() }
-
-// LibraryManageCreateTitle says "Create a library"
-// in the language of msgs.
-func (msgs Messages) LibraryManageCreateTitle() string {
-	return Catalog.Format(msgs.locale, "libraryManageCreateTitle", nil)
-}
-
 // LibraryManageDeleteLibrary says "Delete Library"
 // in the language the app shows.
 func LibraryManageDeleteLibrary() string { return In(i18n.Locale()).LibraryManageDeleteLibrary() }
@@ -1079,16 +1069,6 @@ func (msgs Messages) LibraryManageGamePathRequired() string {
 	return Catalog.Format(msgs.locale, "libraryManageGamePathRequired", nil)
 }
 
-// LibraryManageGameRootLabel says "Game root"
-// in the language the app shows.
-func LibraryManageGameRootLabel() string { return In(i18n.Locale()).LibraryManageGameRootLabel() }
-
-// LibraryManageGameRootLabel says "Game root"
-// in the language of msgs.
-func (msgs Messages) LibraryManageGameRootLabel() string {
-	return Catalog.Format(msgs.locale, "libraryManageGameRootLabel", nil)
-}
-
 // LibraryManageGameRuntime says "Game runtime"
 // in the language the app shows.
 func LibraryManageGameRuntime() string { return In(i18n.Locale()).LibraryManageGameRuntime() }
@@ -1097,40 +1077,6 @@ func LibraryManageGameRuntime() string { return In(i18n.Locale()).LibraryManageG
 // in the language of msgs.
 func (msgs Messages) LibraryManageGameRuntime() string {
 	return Catalog.Format(msgs.locale, "libraryManageGameRuntime", nil)
-}
-
-// LibraryManageIdentityDescription says "The display name for this library in your dashboard."
-// in the language the app shows.
-func LibraryManageIdentityDescription() string {
-	return In(i18n.Locale()).LibraryManageIdentityDescription()
-}
-
-// LibraryManageIdentityDescription says "The display name for this library in your dashboard."
-// in the language of msgs.
-func (msgs Messages) LibraryManageIdentityDescription() string {
-	return Catalog.Format(msgs.locale, "libraryManageIdentityDescription", nil)
-}
-
-// LibraryManageIdentitySection says "Library Identity"
-// in the language the app shows.
-func LibraryManageIdentitySection() string { return In(i18n.Locale()).LibraryManageIdentitySection() }
-
-// LibraryManageIdentitySection says "Library Identity"
-// in the language of msgs.
-func (msgs Messages) LibraryManageIdentitySection() string {
-	return Catalog.Format(msgs.locale, "libraryManageIdentitySection", nil)
-}
-
-// LibraryManageIdentityVersion says "The display name for this library in your dashboard. · SPT {version}"
-// in the language the app shows.
-func LibraryManageIdentityVersion(version string) string {
-	return In(i18n.Locale()).LibraryManageIdentityVersion(version)
-}
-
-// LibraryManageIdentityVersion says "The display name for this library in your dashboard. · SPT {version}"
-// in the language of msgs.
-func (msgs Messages) LibraryManageIdentityVersion(version string) string {
-	return Catalog.Format(msgs.locale, "libraryManageIdentityVersion", map[string]any{"version": version})
 }
 
 // LibraryManageLegacyCopyFirst says "Legacy copy-first (existing library)"
@@ -1153,11 +1099,11 @@ func (msgs Messages) LibraryManageLibraries() string {
 	return Catalog.Format(msgs.locale, "libraryManageLibraries", nil)
 }
 
-// LibraryManageLibraryName says "Library name"
+// LibraryManageLibraryName says "Name"
 // in the language the app shows.
 func LibraryManageLibraryName() string { return In(i18n.Locale()).LibraryManageLibraryName() }
 
-// LibraryManageLibraryName says "Library name"
+// LibraryManageLibraryName says "Name"
 // in the language of msgs.
 func (msgs Messages) LibraryManageLibraryName() string {
 	return Catalog.Format(msgs.locale, "libraryManageLibraryName", nil)
@@ -1171,6 +1117,16 @@ func LibraryManageLibraryRootLabel() string { return In(i18n.Locale()).LibraryMa
 // in the language of msgs.
 func (msgs Messages) LibraryManageLibraryRootLabel() string {
 	return Catalog.Format(msgs.locale, "libraryManageLibraryRootLabel", nil)
+}
+
+// LibraryManageLoadingLibrary says "Loading library…"
+// in the language the app shows.
+func LibraryManageLoadingLibrary() string { return In(i18n.Locale()).LibraryManageLoadingLibrary() }
+
+// LibraryManageLoadingLibrary says "Loading library…"
+// in the language of msgs.
+func (msgs Messages) LibraryManageLoadingLibrary() string {
+	return Catalog.Format(msgs.locale, "libraryManageLoadingLibrary", nil)
 }
 
 // LibraryManageLinkMethod says "Symbolic link"
@@ -1327,6 +1283,16 @@ func (msgs Messages) LibraryManageRemoveEntryPath(path string) string {
 	return Catalog.Format(msgs.locale, "libraryManageRemoveEntryPath", map[string]any{"path": path})
 }
 
+// LibraryManageRootPreviewEmpty says "Defaults to .mod_keeper under Game path"
+// in the language the app shows.
+func LibraryManageRootPreviewEmpty() string { return In(i18n.Locale()).LibraryManageRootPreviewEmpty() }
+
+// LibraryManageRootPreviewEmpty says "Defaults to .mod_keeper under Game path"
+// in the language of msgs.
+func (msgs Messages) LibraryManageRootPreviewEmpty() string {
+	return Catalog.Format(msgs.locale, "libraryManageRootPreviewEmpty", nil)
+}
+
 // LibraryManageRename says "Rename {name}"
 // in the language the app shows.
 func LibraryManageRename(name string) string { return In(i18n.Locale()).LibraryManageRename(name) }
@@ -1381,14 +1347,14 @@ func (msgs Messages) LibraryManageSelectDirectory() string {
 	return Catalog.Format(msgs.locale, "libraryManageSelectDirectory", nil)
 }
 
-// LibraryManageSwitchLibrary says "Switch to this library"
+// LibraryManageActivateLibrary says "Activate"
 // in the language the app shows.
-func LibraryManageSwitchLibrary() string { return In(i18n.Locale()).LibraryManageSwitchLibrary() }
+func LibraryManageActivateLibrary() string { return In(i18n.Locale()).LibraryManageActivateLibrary() }
 
-// LibraryManageSwitchLibrary says "Switch to this library"
+// LibraryManageActivateLibrary says "Activate"
 // in the language of msgs.
-func (msgs Messages) LibraryManageSwitchLibrary() string {
-	return Catalog.Format(msgs.locale, "libraryManageSwitchLibrary", nil)
+func (msgs Messages) LibraryManageActivateLibrary() string {
+	return Catalog.Format(msgs.locale, "libraryManageActivateLibrary", nil)
 }
 
 // LibraryManageTargetRuntime says "Target runtime"

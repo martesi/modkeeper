@@ -21,10 +21,6 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 		s.NameDrafts[l.ID] = &name
 	}
 	name := s.NameDrafts[l.ID]
-	identity := messages.LibraryManageIdentityDescription()
-	if l.SPTVersion != nil && *l.SPTVersion != "" {
-		identity = messages.LibraryManageIdentityVersion(*l.SPTVersion)
-	}
 	idle := s.Idle
 	busy := s.Busy
 	if session, ok := b.(interface{ SessionState() *uiapp.SessionState }); ok {
@@ -39,18 +35,28 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 			idle = !busy
 		}
 	}
+	confirmingDelete := s.ConfirmDelete && s.Selected == l.ID
+	ui.Row(c).FillWidth().Padding(12, libraryModalInset, 0, libraryModalInset).
+		Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, l.Name).FontSize(theme.FontBody).FontWeight(600).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		if active {
+			ui.Badge(c, messages.LibraryManageActiveLibrary()).Padding(3, 9).Radius(12).
+				Background(c.Theme().Accent.Alpha(.12)).TextColor(c.Theme().Accent)
+		} else if ui.Button(c, messages.LibraryManageActivateLibrary()).Height(32).Shrink(0).
+			Disabled(s.activating || confirmingDelete).Clicked() {
+			s.activateLibrary(c, b, l.ID)
+		}
+	})
 	cancelled := false
-	if s.ConfirmDelete && s.Selected == l.ID {
+	if confirmingDelete {
 		cancelled = manageLibraryDeleteConfirmation(c, b, s, l)
 	} else {
 		manageLibraryBody(c.Key(l.ID)).Padding(libraryModalInset).Gap(16).Children(func() {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, messages.LibraryManagePathsSection()).FontSize(12).FontWeight(600)
-				manageLibraryPath(c, b, s, messages.LibraryManageGameRootLabel(), messages.LibraryManageCopyGamePath(l.Name), messages.LibraryManageOpenGamePath(l.Name), l.GameRoot)
+			manageLibraryPaths(c, func() {
+				manageLibraryPath(c, b, s, messages.LibraryManageGamePath(), messages.LibraryManageCopyGamePath(l.Name), messages.LibraryManageOpenGamePath(l.Name), l.GameRoot)
 				manageLibraryPath(c, b, s, messages.LibraryManageLibraryRootLabel(), messages.LibraryManageCopyLibraryPath(l.Name), messages.LibraryManageOpenLibraryPath(l.Name), l.LibraryRoot)
 			})
-			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.Text(c, messages.LibraryManageIdentitySection()).FontSize(12).FontWeight(600)
+			ui.Field(c, messages.LibraryManageLibraryName(), func() {
 				ui.Row(c).FillWidth().Gap(8).Children(func() {
 					ui.TextInput(c, name).Label(messages.LibraryManageRename(l.Name)).Height(32).Grow(1).MinWidth(0)
 					draft := strings.TrimSpace(*name)
@@ -61,18 +67,24 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 						})
 					}
 				})
-				ui.Text(c, identity).FontSize(12).TextColor(c.Theme().TextMuted)
-			})
+			}).FillWidth().Gap(4)
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
 				ui.Text(c, messages.LibraryManageDeploymentPolicySection()).FontSize(12).FontWeight(600)
 				manageLibraryPolicy(c, b, s, l, active, idle, busy)
 			})
 		})
 	}
-	confirmingDelete := s.ConfirmDelete && s.Selected == l.ID
-	libraryModalFooter(c).Justify(ui.SpaceBetween).Children(func() {
+	confirmingDelete = s.ConfirmDelete && s.Selected == l.ID
+	libraryModalFooter(c).Justify(ui.Start).Children(func() {
 		ui.Row(c).Wrap().Gap(8).Children(func() {
-			rebuild := ui.ButtonBase(c).Label(messages.LibraryManageRebuildCache()).Tooltip(messages.LibraryManageRebuildCacheTooltip()).Disabled(!active || !idle || busy || confirmingDelete).Height(32).Width(140).Padding(6, 10).Radius(4).Border(1, c.Theme().Border).Background(c.Theme().Surface).TextColor(c.Theme().Text).Children(func() {
+			rebuildDisabled := !active || !idle || busy || confirmingDelete
+			rebuild := ui.ButtonBase(c).Label(messages.LibraryManageRebuildCache()).Tooltip(messages.LibraryManageRebuildCacheTooltip()).
+				Disabled(rebuildDisabled).Height(32).Width(140).Padding(6, 10).Radius(4).Border(1, c.Theme().Border).
+				Background(c.Theme().Surface).TextColor(c.Theme().Text)
+			if !rebuildDisabled && rebuild.Hovered() {
+				rebuild.Background(c.Theme().SurfaceHover)
+			}
+			rebuild.Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, librarySyncIcon).Size(14, 14)
 					ui.Text(c, messages.LibraryManageRebuildCache())
@@ -90,19 +102,6 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 				s.Selected, s.ConfirmDelete, s.DeleteFiles = l.ID, true, false
 			}
 		})
-		if active {
-			ui.Text(c, messages.LibraryManageActiveLibrary()).FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
-		} else if ui.PrimaryButton(c, messages.LibraryManageSwitchLibrary()).Height(32).Disabled(s.activating || confirmingDelete).Clicked() {
-			s.activating = true
-			id := l.ID
-			asyncManageLibraryAction(c, s, "activate", func() error {
-				_, err := b.ActivateLibrary(models.ActivateLibraryInput{LibraryID: id})
-				s.mu.Lock()
-				s.activating = false
-				s.mu.Unlock()
-				return err
-			})
-		}
 	})
 }
 

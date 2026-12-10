@@ -58,9 +58,10 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 					}
 				}
 			},
-			OnManageOpen:  manageState.Open,
-			OnManageClose: manageState.Close,
-			ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
+			OnManageOpen:           manageState.Open,
+			OnManageClose:          manageState.Close,
+			ManageActivationStatus: manageState.ViewActivationStatus,
+			ManageLibrary:          func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 			TaskCenter: func(c *ui.Context) {
 				if taskCenterErr != nil {
 					ui.Text(c, "Task Center unavailable: "+taskCenterErr.Error())

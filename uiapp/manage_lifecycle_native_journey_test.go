@@ -346,7 +346,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	if err := tester.Click("Beta renamed"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.Click("Switch to this library"); err != nil {
+	if err := tester.Click("Activate"); err != nil {
 		t.Fatal(err)
 	}
 	activated := awaitManageLifecycleBackendResult(t, recorder.results, "activate")

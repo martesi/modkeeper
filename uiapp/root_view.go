@@ -23,6 +23,9 @@ func (m *rootModel) view(c *ui.Context, window *mygo.Window) {
 		if m.configWarning != "" {
 			ui.Text(c, locales.CommonWarningDetail(m.configWarning)).TextColor(color(m.theme.Warning))
 		}
+		if !m.showManage && screens.ManageActivationStatus != nil {
+			screens.ManageActivationStatus(c)
+		}
 		switch m.destination {
 		case MKLibrary:
 			if screens.Library != nil {
