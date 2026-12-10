@@ -73,6 +73,14 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 			if !ok {
 				t.Fatal("missing original visible result")
 			}
+			nextPage := func(disabled bool) {
+				t.Helper()
+				next, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryToolbarNextPage())
+				if !ok || next.Disabled != disabled || next.Focusable == disabled {
+					t.Fatalf("Next page disabled=%v while want %v: %+v", next.Disabled, disabled, next)
+				}
+			}
+			nextPage(false)
 			searchLabel := locales.RegistrySearchLabel()
 			if err := tester.Click(searchLabel); err != nil {
 				t.Fatal(err)
@@ -80,7 +88,11 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 			switch action {
 			case "query":
 				state.SetQuery("test")
+				state.mu.Lock()
+				state.debounceDeadline = time.Now().Add(time.Hour)
+				state.mu.Unlock()
 				tester.Frame()
+				nextPage(true)
 				if !tester.Focused(searchLabel) {
 					t.Fatal("search lost keyboard focus during debounce")
 				}
@@ -89,6 +101,7 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 				state.mu.Unlock()
 				tester.Frame()
 				waitForRequest(request{"test", 1})
+				nextPage(true)
 			case "page":
 				if err := tester.Click(locales.RegistryToolbarNextPage()); err != nil {
 					t.Fatal(err)
@@ -125,8 +138,11 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 			if _, ok := tester.AccessByRole(ui.RoleStatus, locales.RegistryStatusLoading()); ok {
 				t.Fatal("loading status remained after the result changed")
 			}
-			if action == "query" && !tester.Focused(searchLabel) {
-				t.Fatal("search lost keyboard focus after the response")
+			if action == "query" {
+				nextPage(false)
+				if !tester.Focused(searchLabel) {
+					t.Fatal("search lost keyboard focus after the response")
+				}
 			}
 		})
 	}

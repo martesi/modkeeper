@@ -107,20 +107,24 @@ func registryToolButton(c *ui.Context, icon *ui.SVG, label string, width float32
 
 func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
 	last, lastKnown := uint32(1), true
+	currentQuery := s.hasCurrentPaginationBounds() && strings.TrimSpace(s.Query) == s.resultsScope.query
 	if s.Results != nil {
-		if s.hasCurrentPaginationBounds() {
+		if currentQuery {
 			last, lastKnown = registryResultsLastPage(s.Results)
 		} else {
 			last, lastKnown = 0, false
 		}
 	}
 	page := max(s.Page, 1)
+	ready := currentQuery && !s.Loading && s.debounceDeadline.IsZero()
+	canPrevious := ready && page > 1
+	canNext := ready && (!lastKnown || uint32(page) < last)
 	theme := c.Theme()
 	ui.Row(c).Height(32).Padding(0, 10).Gap(4).AlignItems(ui.Center).Shrink(0).
 		Background(theme.Surface).Border(1, theme.Border).Radius(6).Children(func() {
-		previous := registryToolButton(c, icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, false, s.Loading || page <= 1)
+		previous := registryToolButton(c, icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, false, !canPrevious)
 		uiapp.JourneyTraceElementReady(c, "registry.previous-page", previous)
-		if previous.Clicked() {
+		if canPrevious && previous.Clicked() {
 			s.Page = page - 1
 			s.search(c)
 		}
@@ -129,9 +133,9 @@ func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
 			pageLabel = locales.RegistryToolbarUnknownPageInfo(page)
 		}
 		ui.Text(c, pageLabel).FontSize(t.FontSmall).FontWeight(500).SingleLine().Padding(0, 4)
-		next := registryToolButton(c, icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, false, s.Loading || s.Results == nil || lastKnown && uint32(page) >= last)
+		next := registryToolButton(c, icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, false, !canNext)
 		uiapp.JourneyTraceElementReady(c, "registry.next-page", next)
-		if next.Clicked() {
+		if canNext && next.Clicked() {
 			s.Page = page + 1
 			s.search(c)
 		}
