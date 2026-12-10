@@ -23,7 +23,7 @@ func TestLibraryLocateFocusesExactModRow(t *testing.T) {
 	rowFocused := false
 	nodes := tester.AccessAll()
 	for _, node := range nodes {
-		if node.Name == "mod.mod" {
+		if node.Role == ui.RoleGroup && node.Name == "Mod row: Example Mod" {
 			rowMatches++
 			rowFocused = node.Focused
 		}

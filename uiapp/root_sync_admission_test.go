@@ -320,7 +320,7 @@ func rootSyncCommandAdmitsAndPropagatesClientAttemptBody(t *testing.T, tester *u
 	}); err != nil {
 		t.Fatal(err)
 	}
-	waitForRootText(t, tester, "sync · sync_deploy")
+	waitForRootText(t, tester, "Sync · Deploying files")
 	progress, found := tester.AccessByRole(ui.RoleProgress, "Working")
 	if !found || progress.Min != 0 || progress.Max != 1 || progress.Now != 0.42 {
 		t.Fatalf("root Task Center progress = %+v, found=%v; want simulated 42%%", progress, found)

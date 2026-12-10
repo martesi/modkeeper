@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp/icons"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 var (
@@ -98,21 +99,55 @@ func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, curre
 	return anchor
 }
 
-var (
-	librarySortOptions   = []libraryOption{{"name-asc", "Name (A–Z)"}, {"name-desc", "Name (Z–A)"}, {"updated-desc", "Recently updated"}, {"installed-desc", "Newest installed"}, {"installed-asc", "Oldest installed"}}
-	libraryStatusOptions = []libraryOption{{"all", "All statuses"}, {"enabled", "Enabled only"}, {"disabled", "Disabled only"}}
-	libraryTypeOptions   = []libraryOption{{"all", "All types"}, {"client", "Client mods"}, {"server", "Server mods"}, {"both", "Client and server"}, {"unknown", "Unknown type"}}
-	libraryViews         = []struct {
-		value, label string
-		icon         *ui.SVG
-	}{
-		{"list", "List view", libraryListIcon}, {"grid", "Grid view", libraryGridIcon},
+func librarySortOptions() []libraryOption {
+	return []libraryOption{
+		{"name-asc", locales.LibraryToolbarSortNameAsc()},
+		{"name-desc", locales.LibraryToolbarSortNameDesc()},
+		{"updated-desc", locales.LibraryToolbarSortUpdatedDesc()},
+		{"installed-desc", locales.LibraryToolbarSortInstalledDesc()},
+		{"installed-asc", locales.LibraryToolbarSortInstalledAsc()},
 	}
-)
+}
 
-var libraryBulkOptions = []struct {
+func libraryStatusOptions() []libraryOption {
+	return []libraryOption{
+		{"all", locales.LibraryToolbarFilterAll()},
+		{"enabled", locales.LibraryToolbarFilterEnabled()},
+		{"disabled", locales.LibraryToolbarFilterDisabled()},
+	}
+}
+
+func libraryTypeOptions() []libraryOption {
+	return []libraryOption{
+		{"all", locales.LibraryToolbarTypeFilterAll()},
+		{"client", locales.LibraryToolbarTypeFilterClient()},
+		{"server", locales.LibraryToolbarTypeFilterServer()},
+		{"both", locales.LibraryToolbarTypeFilterBoth()},
+		{"unknown", locales.LibraryToolbarTypeFilterUnknown()},
+	}
+}
+
+type libraryViewOption struct {
+	value, label string
+	icon         *ui.SVG
+}
+
+func libraryViews() []libraryViewOption {
+	return []libraryViewOption{
+		{"list", locales.LibraryToolbarViewModeList(), libraryListIcon},
+		{"grid", locales.LibraryToolbarViewModeGrid(), libraryGridIcon},
+	}
+}
+
+type libraryBulkOption struct {
 	value models.BulkAction
 	label string
-}{
-	{models.BulkActionEnable, "Enable selected"}, {models.BulkActionDisable, "Disable selected"}, {models.BulkActionDelete, "Delete selected"},
+}
+
+func libraryBulkOptions() []libraryBulkOption {
+	return []libraryBulkOption{
+		{models.BulkActionEnable, locales.LibraryBulkEnableSelected()},
+		{models.BulkActionDisable, locales.LibraryBulkDisableSelected()},
+		{models.BulkActionDelete, locales.LibraryBulkDeleteSelected()},
+	}
 }

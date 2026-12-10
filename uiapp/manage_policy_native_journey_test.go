@@ -189,31 +189,31 @@ func policySaveJourneyChild(t *testing.T, root string) {
 func selectLinuxCopyPolicy(t *testing.T, tester *ui.Tester) {
 	t.Helper()
 	runtimeSelection, runtimeFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	if !runtimeFound || runtimeSelection.Value != string(models.TargetWindows) {
+	if !runtimeFound || runtimeSelection.Value != "Windows" {
 		t.Fatalf("target runtime control = %+v, found=%v; want initial Windows", runtimeSelection, runtimeFound)
 	}
 	focusRootControl(t, tester, "Target runtime")
 	tester.Key(0, ui.KeyDown) // open on the current Windows choice
-	assertPolicySelectOption(t, tester, "Target runtime", "windows", true)
+	assertPolicySelectOption(t, tester, "Target runtime", "Windows", true)
 	tester.Key(0, ui.KeyDown)
-	assertPolicySelectOption(t, tester, "Target runtime", "linux", true)
+	assertPolicySelectOption(t, tester, "Target runtime", "Linux", true)
 	tester.Key(0, ui.KeyEnter)
 	runtimeSelection, runtimeFound = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	if !runtimeFound || runtimeSelection.Value != string(models.TargetLinux) || runtimeSelection.Expanded {
+	if !runtimeFound || runtimeSelection.Value != "Linux" || runtimeSelection.Expanded {
 		t.Fatalf("target runtime after keyboard selection = %+v, found=%v; want closed Linux choice", runtimeSelection, runtimeFound)
 	}
 	focusRootControl(t, tester, "Deployment method")
 	tester.Key(0, ui.KeyDown)
-	assertPolicySelectOption(t, tester, "Deployment method", "copy-first", true)
+	assertPolicySelectOption(t, tester, "Deployment method", "Legacy copy-first (existing library)", true)
 	tester.Key(0, ui.KeyHome)
-	assertPolicySelectOption(t, tester, "Deployment method", "copy", true)
+	assertPolicySelectOption(t, tester, "Deployment method", "Copy", true)
 	tester.Key(0, ui.KeyEnter)
 	runtimeSelection, runtimeFound = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	if !runtimeFound || runtimeSelection.Value != string(models.TargetLinux) {
+	if !runtimeFound || runtimeSelection.Value != "Linux" {
 		t.Fatalf("UI target runtime = %+v, found=%v; want Linux", runtimeSelection, runtimeFound)
 	}
 	selection, found := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
-	if !found || selection.Value != string(models.DeploymentMethodCopy) || selection.Expanded {
+	if !found || selection.Value != "Copy" || selection.Expanded {
 		t.Fatalf("UI deployment method = %+v, found=%v; want copy", selection, found)
 	}
 	if save, found := tester.AccessByRole(ui.RoleButton, "Save deployment policy"); !found || save.Disabled {
@@ -266,7 +266,7 @@ func waitPolicyLiveState(t *testing.T, tester *ui.Tester, bus *uiapp.EventBus) {
 		method, methodFound := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
 		save, saveFound := tester.AccessByRole(ui.RoleButton, "Save deployment policy")
 		if sessionPolicy != nil && sessionPolicy.DeploymentMethod == models.DeploymentMethodCopy &&
-			targetFound && target.Value == string(models.TargetLinux) && methodFound && method.Value == string(models.DeploymentMethodCopy) && saveFound && save.Disabled {
+			targetFound && target.Value == "Linux" && methodFound && method.Value == "Copy" && saveFound && save.Disabled {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -310,7 +310,7 @@ func verifyPolicyAfterChildExit(t *testing.T, root string) {
 	}
 	runtimeControl, runtimeFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
 	methodControl, methodFound := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
-	if !runtimeFound || runtimeControl.Value != string(models.TargetLinux) || !methodFound || methodControl.Value != string(models.DeploymentMethodCopy) {
+	if !runtimeFound || runtimeControl.Value != "Linux" || !methodFound || methodControl.Value != "Copy" {
 		t.Fatalf("fresh root UI did not show persisted Linux/copy: runtime=%+v method=%+v found=%v/%v", runtimeControl, methodControl, runtimeFound, methodFound)
 	}
 }

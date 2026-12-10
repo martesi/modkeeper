@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
-	"github.com/martes/modkeeper/uiapp/i18n"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func TestManageAsyncCompletionHookRunsAfterActionStateAndReportsError(t *testing.T) {
@@ -21,8 +21,8 @@ func TestManageAsyncCompletionHookRunsAfterActionStateAndReportsError(t *testing
 		wantMessage string
 	}{
 		{name: "success"},
-		{name: "error", err: errors.New("expected action failure"), wantMessage: "expected action failure"},
-		{name: "wrapped library busy", err: fmt.Errorf("activation request failed: %w", models.Fail(models.LibraryBusy)), wantMessage: i18n.T("error.libraryBusy")},
+		{name: "error", err: errors.New("expected action failure"), wantMessage: "The library operation failed: expected action failure"},
+		{name: "wrapped library busy", err: fmt.Errorf("activation request failed: %w", models.Fail(models.LibraryBusy)), wantMessage: locales.ErrorLibraryBusy()},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			state := NewManageLibraryState()
@@ -117,7 +117,7 @@ func TestManageBrowseCompletionReportsErrorAfterResultState(t *testing.T) {
 	state.mu.Lock()
 	gotPath, gotLoading, gotError := state.BrowsePath, state.BrowseLoading, state.BrowseError
 	state.mu.Unlock()
-	if gotPath != "/fixture" || gotLoading || gotError != wantErr.Error() {
+	if gotPath != "/fixture" || gotLoading || gotError != locales.PickerReadFailed(wantErr.Error()) {
 		t.Fatalf("browse state at completion: path=%q loading=%v error=%q", gotPath, gotLoading, gotError)
 	}
 }
@@ -138,8 +138,8 @@ func TestLibraryMutationCompletionHookReportsErrorAfterStateUpdate(t *testing.T)
 	case <-time.After(2 * time.Second):
 		t.Fatal("Library mutation wrapper did not signal completion")
 	}
-	if got := state.errorMessage(); got != wantErr.Error() {
-		t.Fatalf("Library error state at completion = %q, want %q", got, wantErr)
+	if want := locales.LibraryManageActionFailed(wantErr.Error()); state.errorMessage() != want {
+		t.Fatalf("Library error state at completion = %q, want %q", state.errorMessage(), want)
 	}
 }
 

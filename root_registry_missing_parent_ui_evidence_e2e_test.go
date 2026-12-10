@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 	"github.com/martes/modkeeper/uiapp/screens"
 )
@@ -151,11 +152,11 @@ func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport u
 	if err != nil {
 		return err
 	}
-	parentPanel, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, "registry.parent.panel")
+	parentPanel, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentRequirements())
 	if err != nil {
 		return err
 	}
-	parentStatusRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, "registry.parent.status")
+	parentStatusRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentStatusLabel())
 	if err != nil {
 		return err
 	}
@@ -163,7 +164,7 @@ func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport u
 	if err != nil {
 		return err
 	}
-	requireRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, "registry.parent.require")
+	requireRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentRequiredLabel())
 	if err != nil {
 		return err
 	}
@@ -171,7 +172,7 @@ func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport u
 	if err != nil {
 		return err
 	}
-	versionRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, "registry.version.row.0")
+	versionRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailVersionGroup("1.0.0"))
 	if err != nil {
 		return err
 	}
@@ -251,12 +252,12 @@ func TestRegistryMissingParentAccessPredicatesRejectInvalidEvidence(t *testing.T
 		{Role: ui.RoleButton, Name: registryMissingParentAddonName, Bounds: ui.Rect{X: 30, Y: 100, W: 360, H: 36}},
 		{Role: ui.RoleComplementary, Name: "Registry details", Bounds: ui.Rect{X: 440, Y: 80, W: 740, H: 680}},
 		{Role: ui.RoleScroll, Name: "Registry detail content", Bounds: ui.Rect{X: 450, Y: 90, W: 720, H: 660}},
-		{Role: ui.RoleGroup, Name: "registry.parent.panel", Bounds: ui.Rect{X: 460, Y: 100, W: 690, H: 130}},
-		{Role: ui.RoleGroup, Name: "registry.parent.status", Bounds: ui.Rect{X: 900, Y: 110, W: 230, H: 30}},
+		{Role: ui.RoleGroup, Name: locales.RegistryDetailParentRequirements(), Bounds: ui.Rect{X: 460, Y: 100, W: 690, H: 130}},
+		{Role: ui.RoleGroup, Name: locales.RegistryDetailParentStatusLabel(), Bounds: ui.Rect{X: 900, Y: 110, W: 230, H: 30}},
 		{Role: ui.RoleText, Name: "Required parent is not installed", Bounds: ui.Rect{X: 910, Y: 112, W: 210, H: 24}},
-		{Role: ui.RoleGroup, Name: "registry.parent.require", Bounds: ui.Rect{X: 470, Y: 145, W: 400, H: 30}},
+		{Role: ui.RoleGroup, Name: locales.RegistryDetailParentRequiredLabel(), Bounds: ui.Rect{X: 470, Y: 145, W: 400, H: 30}},
 		{Role: ui.RoleText, Name: "Requires: " + registryMissingParentParentName + " (" + registryMissingParentConstraint + ")", Bounds: ui.Rect{X: 475, Y: 148, W: 380, H: 24}},
-		{Role: ui.RoleGroup, Name: "registry.version.row.0", Bounds: ui.Rect{X: 460, Y: 250, W: 690, H: 120}},
+		{Role: ui.RoleGroup, Name: locales.RegistryDetailVersionGroup("1.0.0"), Bounds: ui.Rect{X: 460, Y: 250, W: 690, H: 120}},
 		{Role: ui.RoleButton, Name: "Install 1.0.0", Bounds: ui.Rect{X: 1060, Y: 270, W: 80, H: 36}, Disabled: true},
 	}
 	if err := validateRegistryMissingParentResultAccess(base, viewport); err != nil {

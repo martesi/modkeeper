@@ -368,7 +368,7 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root, nonce string, scenario hi
 		waitForHiddenBulkFilteredSelection(t, tester, scenario, ids, false, false)
 		assertHiddenBulkSelectAllState(t, tester, false, false)
 	} else {
-		waitForHiddenSelectionFilter(t, tester, ids[scenario.alphaName], scenario.alphaName, ids[scenario.betaName])
+		waitForHiddenSelectionFilter(t, tester, ids[scenario.alphaName], scenario.alphaName, ids[scenario.betaName], scenario.betaName)
 		if !tester.HasText(scenario.alphaName) || tester.HasText(scenario.betaName) || tester.HasText(scenario.gammaName) {
 			t.Fatalf("legacy Library search should show only visible A and hide B/C: %q", tester.Texts())
 		}

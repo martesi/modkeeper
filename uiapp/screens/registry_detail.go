@@ -1,12 +1,12 @@
 package screens
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
@@ -26,22 +26,26 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 		ui.Column(c).Gap(4).Children(func() {
 			ui.Text(c, d.Name).FontSize(t.FontBody + 3)
 			ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-				uiapp.MKBadge(c, t, string(d.Kind))
+				kind := locales.RegistryBadgeMod()
+				if d.Kind == models.ForgeKindAddon {
+					kind = locales.RegistryBadgeAddon()
+				}
+				uiapp.MKBadge(c, t, kind)
 				if d.FikaCompatibility != nil {
 					if *d.FikaCompatibility {
-						uiapp.MKBadge(c, t, "Fika compatible")
+						uiapp.MKBadge(c, t, locales.RegistryBadgeFika())
 					} else {
-						uiapp.MKBadge(c, t, "No Fika compatibility")
+						uiapp.MKBadge(c, t, locales.RegistryBadgeFikaIncompatible())
 					}
 				}
 			})
 			if d.DetailURL != nil && safeRegistryPage(*d.DetailURL) {
-				ui.Link(c, "Open on Forge", *d.DetailURL)
+				ui.Link(c, locales.RegistryActionsViewOnForge(), *d.DetailURL)
 			}
 		})
 	})
 	if d.Kind == models.ForgeKindAddon && (d.IsDetached == nil || !*d.IsDetached) {
-		parentName := "Parent Mod"
+		parentName := locales.RegistryEntityParentMod()
 		if d.Parent != nil && d.Parent.Name != "" {
 			parentName = d.Parent.Name
 		}
@@ -51,23 +55,23 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 		}
 		ui.Column(c).FillWidth().Gap(theme.Space(2)).Padding(10).Radius(6).
 			Border(1, theme.Accent.Alpha(.24)).Background(theme.Accent.Alpha(.08)).
-			Label("registry.parent.panel").Children(func() {
+			Role(ui.RoleGroup).Label(locales.RegistryDetailParentRequirements()).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Row(c).Label("registry.parent.heading").Children(func() {
-					ui.Text(c, "Parent Mod Requirement").FontSize(t.FontSmall).FontWeight(600).TextColor(theme.Accent)
+				ui.Row(c).Children(func() {
+					ui.Text(c, locales.RegistryDetailParentRequirements()).FontSize(t.FontSmall).FontWeight(600).TextColor(theme.Accent)
 				})
-				ui.Row(c).Label("registry.parent.status").Children(func() {
+				ui.Row(c).Role(ui.RoleGroup).Label(locales.RegistryDetailParentStatusLabel()).Children(func() {
 					ui.Text(c, parentRequirementStatus(s.SelectedItem, workspace)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 				})
 			})
-			ui.Row(c).Label("registry.parent.require").Children(func() {
-				ui.Text(c, "Requires: "+parentName+" ("+constraint+")").FontSize(t.FontSmall).TextColor(theme.TextMuted)
+			ui.Row(c).Role(ui.RoleGroup).Label(locales.RegistryDetailParentRequiredLabel()).Children(func() {
+				ui.Text(c, locales.RegistryDetailParentRequirement(constraint, parentName)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 			})
 			if d.Parent != nil && d.Parent.DetailURL != nil && safeRegistryPage(*d.Parent.DetailURL) {
-				ui.Link(c, "Extends "+parentName, *d.Parent.DetailURL)
+				ui.Link(c, locales.RegistryBadgeExtends(parentName), *d.Parent.DetailURL)
 			} else {
-				ui.Row(c).Label("registry.parent.link").Children(func() {
-					ui.Text(c, "Extends "+parentName).FontSize(t.FontSmall).TextColor(theme.Accent)
+				ui.Row(c).Children(func() {
+					ui.Text(c, locales.RegistryBadgeExtends(parentName)).FontSize(t.FontSmall).TextColor(theme.Accent)
 				})
 			}
 		})
@@ -80,25 +84,26 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 		}
 	}
 	ui.Column(c).FillWidth().Gap(theme.Space(2)).Padding(10).Radius(6).Border(1, theme.Border).Background(theme.Surface).
-		Label("registry.match.panel").Children(func() {
-		ui.Row(c).Label("registry.match.heading").Children(func() {
-			ui.Text(c, "MATCH EXISTING INSTALL").FontSize(t.FontSmall).FontWeight(600).TextColor(theme.TextMuted)
+		Role(ui.RoleGroup).Label(locales.RegistryDetailMatchHeader()).Children(func() {
+		ui.Row(c).Children(func() {
+			ui.Text(c, locales.RegistryDetailMatchHeader()).FontSize(t.FontSmall).FontWeight(600).TextColor(theme.TextMuted)
 		})
-		ui.Row(c).Label("registry.match.description").Children(func() {
-			ui.Text(c, "Choose a local mod to record its Forge identity and version. This does not download or change files.").FontSize(t.FontSmall).TextColor(theme.TextMuted)
+		ui.Row(c).Children(func() {
+			ui.Text(c, locales.RegistryDetailMatchDescription()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 		})
 		if len(matchable) > 0 {
-			ui.Row(c).Label("registry.match.label").Children(func() {
-				ui.Text(c, "Local mod").FontSize(t.FontSmall)
+			var localModLabel ui.Element
+			ui.Row(c).Children(func() {
+				localModLabel = ui.Text(c, locales.RegistryDetailMatchExistingInstallLabel()).FontSize(t.FontSmall)
 			})
 			selection := ui.SelectBase(c, &s.MatchLocalModID)
-			selection.Trigger.FillWidth().Height(32).Padding(4, 8).Border(1, theme.Border).Radius(6).Label("registry.match.select").Children(func() {
-				label := "Select a local mod..."
+			selection.Trigger.FillWidth().Height(32).Padding(4, 8).Border(1, theme.Border).Radius(6).LabelledBy(localModLabel).Children(func() {
+				label := locales.RegistryDetailMatchSelectPlaceholder()
 				for _, mod := range matchable {
 					if mod.ID == s.MatchLocalModID {
 						label = mod.Name
 						if mod.Version != nil && *mod.Version != "" {
-							label += " — v" + *mod.Version
+							label = locales.RegistryDetailLocalModVersion(mod.Name, *mod.Version)
 						}
 						break
 					}
@@ -114,12 +119,12 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 					}
 					return ids
 				}()...) {
-					label := "Select a local mod..."
+					label := locales.RegistryDetailMatchSelectPlaceholder()
 					for _, mod := range matchable {
 						if mod.ID == id {
 							label = mod.Name
 							if mod.Version != nil && *mod.Version != "" {
-								label += " — v" + *mod.Version
+								label = locales.RegistryDetailLocalModVersion(mod.Name, *mod.Version)
 							}
 							break
 						}
@@ -129,15 +134,15 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 				}
 			})
 		} else {
-			ui.Row(c).Label("registry.match.empty").Children(func() {
-				ui.Text(c, "No local mods to match.").FontSize(t.FontSmall).TextColor(theme.TextMuted)
+			ui.Row(c).Children(func() {
+				ui.Text(c, locales.RegistryDetailMatchNoLocalMods()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 			})
 		}
 	})
 
 	ui.Row(c).FillWidth().Gap(8).Padding(8).Radius(6).Border(1, theme.Border).Background(theme.SurfaceHover).
-		Label("registry.archive.note").Children(func() {
-		ui.Text(c, "Archive structure and safety are verified locally upon download.").FontSize(t.FontSmall).TextColor(theme.TextMuted)
+		Role(ui.RoleGroup).Label(locales.RegistryDetailArchiveSafetyTitle()).Children(func() {
+		ui.Text(c, locales.RegistryDetailArchiveSafetyNote()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 	})
 
 	if d.Description != nil {
@@ -149,14 +154,14 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 		// section gap applies only between top-level inspector sections.
 		ui.Column(c).FillWidth().Gap(theme.Space(2)).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Row(c).Label("registry.versions.heading").Children(func() {
-					ui.Text(c, "VERSIONS & COMPATIBILITY").FontSize(t.FontSmall).FontWeight(600).TextColor(theme.TextMuted)
+				ui.Row(c).Role(ui.RoleGroup).Label(locales.RegistryDetailVersionsGroup()).Children(func() {
+					ui.Text(c, locales.RegistryDetailVersionsHeader()).FontSize(t.FontSmall).FontWeight(600).TextColor(theme.TextMuted)
 				})
-				ui.Row(c).Label("registry.version.count").Children(func() {
-					ui.Text(c, fmt.Sprintf("%d version(s)", len(s.Versions.Versions))).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+				ui.Row(c).Children(func() {
+					ui.Text(c, locales.RegistryDetailVersionCount(len(s.Versions.Versions))).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 				})
 			})
-			ui.Checkbox(c, &s.CompatibleOnly, "Compatible versions only")
+			ui.Checkbox(c, &s.CompatibleOnly, locales.RegistryDetailCompatibleOnly())
 			versions := make([]models.ForgeVersion, 0, len(s.Versions.Versions))
 			for _, v := range s.Versions.Versions {
 				incompatible := logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: stringValue(v.SPTVersionConstraint)}, activeSPTVersion(workspace))
@@ -178,44 +183,44 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 					}
 				}
 				ui.Column(c).FillWidth().Gap(4).Padding(10).Radius(6).Border(1, theme.Border).Background(theme.Surface).
-					Label(fmt.Sprintf("registry.version.row.%d", i)).Children(func() {
+					Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).Children(func() {
 					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 							ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, "v"+version.Version).FontWeight(600)
+								ui.Text(c, locales.RegistryDetailVersion(version.Version)).FontWeight(600)
 								if i == 0 && len(s.Versions.Versions) > 0 && version.ID == s.Versions.Versions[0].ID {
-									uiapp.MKBadge(c, t, "Latest")
+									uiapp.MKBadge(c, t, locales.RegistryDetailLatestVersion())
 								}
 								if version.ContentLength > 0 {
-									ui.Row(c).Label(fmt.Sprintf("registry.version.size.%d", i)).Children(func() {
+									ui.Row(c).Children(func() {
 										ui.Text(c, forgeVersionSize(version.ContentLength)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 									})
 								}
 								if installed {
-									uiapp.MKBadge(c, t, "Installed")
+									uiapp.MKBadge(c, t, locales.RegistryActionsInstalled())
 								}
 							})
 							if constraint := stringValue(version.SPTVersionConstraint); constraint != "" {
-								ui.Row(c).Label(fmt.Sprintf("registry.version.constraint.%d", i)).Children(func() {
-									badge := uiapp.MKBadge(c, t, "SPT "+constraint)
+								ui.Row(c).Children(func() {
+									badge := uiapp.MKBadge(c, t, locales.RegistryBadgeSpt(constraint))
 									if incompatible {
 										badge.TextColor(theme.Danger).Background(theme.Danger.Alpha(.10))
 									}
 								})
 							}
 							if version.Description != nil && *version.Description != "" {
-								ui.Row(c).Label(fmt.Sprintf("registry.version.description.%d", i)).Children(func() {
+								ui.Row(c).Children(func() {
 									ui.Text(c, *version.Description).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 								})
 							}
 						})
 						if s.MatchLocalModID != "" {
-							match := ui.Button(c, "Match").FontSize(t.FontSmall).Disabled(disabled || installed)
+							match := ui.Button(c, locales.RegistryActionsMatch()).FontSize(t.FontSmall).Disabled(disabled || installed)
 							if match.Clicked() {
 								s.matchLocal(c, s.MatchLocalModID, version, workspace)
 							}
 						}
-						b := ui.Button(c, "Install "+version.Version).FontSize(t.FontSmall).Disabled(disabled)
+						b := ui.Button(c, locales.RegistryActionsInstallVersion(version.Version)).FontSize(t.FontSmall).Disabled(disabled)
 						if b.Clicked() {
 							if incompatible && workspace != nil && workspace.Settings.WarnIncompatibleForgeInstall {
 								s.SelectedVersion = &version
@@ -238,13 +243,13 @@ func renderRegistryWarning(c *ui.Context, s *RegistryState, workspace *models.Li
 	}
 	theme := c.Theme()
 	ui.Column(c).FillWidth().Shrink(0).Padding(theme.Space(3)).Gap(theme.Space(2)).
-		Background(theme.SurfaceHover).Border(1, theme.Border).Role(ui.RoleGroup).Label("Compatibility warning").Children(func() {
-		ui.Text(c, "This version may not support your SPT version. Install anyway?").FillWidth()
+		Background(theme.SurfaceHover).Border(1, theme.Border).Role(ui.RoleGroup).Label(locales.RegistryInstallIncompatibleTitle()).Children(func() {
+		ui.Text(c, locales.RegistryInstallIncompatiblePrompt()).FillWidth()
 		ui.Row(c).FillWidth().Wrap().Gap(theme.Space(2)).Children(func() {
-			if uiapp.MKPrimaryButton(c, s.Theme, "Install anyway", uiapp.MKButtonOptions{}).Clicked() {
+			if uiapp.MKPrimaryButton(c, s.Theme, locales.RegistryInstallIncompatibleConfirm(), uiapp.MKButtonOptions{}).Clicked() {
 				s.ConfirmInstall(c, workspace)
 			}
-			if ui.Button(c, "Cancel").Clicked() {
+			if ui.Button(c, locales.CommonActionCancel()).Clicked() {
 				s.ConfirmIncompatible = false
 				s.SelectedVersion = nil
 				s.PendingLibraryID = ""

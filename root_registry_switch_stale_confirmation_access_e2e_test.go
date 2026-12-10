@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func TestRegistrySwitchStaleAddonInspectorAccessEvidence(t *testing.T) {
@@ -155,7 +156,7 @@ func registrySwitchStaleAddonInspectorAccessFixture() []ui.AccessInfo {
 		{Role: ui.RoleText, Name: "Install " + registrySwitchStaleAddonName, Bounds: ui.Rect{X: 470, Y: 100, W: 150, H: 20}},
 		{Role: ui.RoleText, Name: registrySwitchStaleAddonDetail, Bounds: ui.Rect{X: 470, Y: 130, W: 550, H: 40}},
 		{Role: ui.RoleText, Name: "v" + registrySwitchStaleVersion, Bounds: ui.Rect{X: 475, Y: 245, W: 80, H: 24}},
-		{Role: ui.RoleGroup, Name: "registry.version.row.0", Bounds: ui.Rect{X: 460, Y: 230, W: 690, H: 110}},
+		{Role: ui.RoleGroup, Name: locales.RegistryDetailVersionGroup(registrySwitchStaleVersion), Bounds: ui.Rect{X: 460, Y: 230, W: 690, H: 110}},
 		{Role: ui.RoleButton, Name: "Install " + registrySwitchStaleVersion, Bounds: ui.Rect{X: 1060, Y: 270, W: 80, H: 36}},
 		{Role: ui.RoleText, Name: registrySwitchStaleAddonName, Bounds: ui.Rect{X: 510, Y: 100, W: 320, H: 30}},
 		{Role: ui.RoleButton, Name: registrySwitchStaleAddonName, Bounds: ui.Rect{X: 30, Y: 100, W: 360, H: 36}},

@@ -25,25 +25,25 @@ func TestRootManagePolicyKeyboardSelectsNextRuntimeOption(t *testing.T) {
 	}
 
 	selection, found := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	if !found || selection.Value != string(models.TargetWindows) {
+	if !found || selection.Value != "Windows" {
 		t.Fatalf("starting runtime selection = %+v, found=%v; want Windows", selection, found)
 	}
 	focusRootControl(t, tester, "Target runtime")
 	tester.Key(0, ui.KeyDown) // open on the current Windows choice
 	selection, found = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	if !found || !selection.Expanded || selection.Value != string(models.TargetWindows) {
+	if !found || !selection.Expanded || selection.Value != "Windows" {
 		t.Fatalf("ArrowDown should open the Windows selection: %+v, found=%v", selection, found)
 	}
 	tester.Key(0, ui.KeyDown) // move the highlight to Linux without choosing it
-	linux, found := tester.AccessByRole(ui.RoleOption, string(models.TargetLinux))
+	linux, found := tester.AccessByRole(ui.RoleOption, "Linux")
 	selection, selectionFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	if !found || !linux.Focused || !selectionFound || !selection.Expanded || selection.Value != string(models.TargetWindows) {
+	if !found || !linux.Focused || !selectionFound || !selection.Expanded || selection.Value != "Windows" {
 		t.Fatalf("second ArrowDown should highlight Linux while Windows remains selected: option=%+v found=%v selection=%+v found=%v",
 			linux, found, selection, selectionFound)
 	}
 	tester.Key(0, ui.KeyEnter)
 	selection, found = tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
-	if !found || selection.Expanded || selection.Value != string(models.TargetLinux) {
+	if !found || selection.Expanded || selection.Value != "Linux" {
 		t.Fatalf("Enter did not choose the highlighted Linux runtime: %+v, found=%v", selection, found)
 	}
 }
@@ -195,12 +195,12 @@ func TestRootTaskCenterEmptyLayout(t *testing.T) {
 		}
 		return rect
 	}
-	panel, title := bounds("task-center.page"), bounds("task-center.title")
-	workspace := bounds("shell.content-panel")
+	panel, title := bounds("Task Center page"), bounds("Task Center")
+	workspace := bounds("Workspace content")
 	if panel.W != 896 || panel.X+panel.W/2 != workspace.X+workspace.W/2 || title.X < panel.X || title.Y < panel.Y {
 		t.Fatalf("Task Center is not centered in its destination: %+v, title %+v, workspace %+v", panel, title, workspace)
 	}
-	active, history := bounds("task-center.active"), bounds("task-center.history")
+	active, history := bounds("Active Tasks"), bounds("Recent History")
 	if active.Y < title.Y+title.H || history.Y < active.Y+active.H ||
 		!tester.HasText("No active tasks.") || !tester.HasText("Recent History") || !tester.HasText("No events yet.") {
 		t.Fatalf("Task Center lacks ordered empty-state panels: %q", tester.Texts())
@@ -223,13 +223,13 @@ func TestRootTaskCenterCanBeDismissed(t *testing.T) {
 	if err := tester.Click("Tasks"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := tester.Find("task-center.title"); !ok {
+	if _, ok := tester.Find("Task Center"); !ok {
 		t.Fatalf("task center did not open: %q", tester.Texts())
 	}
-	if _, ok := tester.Find("task-center.page"); !ok {
+	if _, ok := tester.Find("Task Center page"); !ok {
 		t.Fatal("task center is not rendered in its navigation destination")
 	}
-	if _, ok := tester.Find("task-center.scroll"); !ok {
+	if _, ok := tester.Find("Task Center content"); !ok {
 		t.Fatal("task center content is not scrollable")
 	}
 	if err := tester.Click("Dismiss Sync for library"); err != nil {
@@ -241,7 +241,7 @@ func TestRootTaskCenterCanBeDismissed(t *testing.T) {
 	if err := tester.Click("Library"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := tester.Find("task-center.page"); ok {
+	if _, ok := tester.Find("Task Center page"); ok {
 		t.Fatalf("task center did not close: %q", tester.Texts())
 	}
 	if !tester.Focused("Library") {

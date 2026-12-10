@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
@@ -18,7 +19,7 @@ type registrySearchScope struct {
 	query, libraryID, sptVersion, endpoint string
 }
 
-var errRegistryScopeBindingUnavailable = errors.New("Registry search cannot verify the active scope on this backend")
+var errRegistryScopeBindingUnavailable = errors.New("registry.scope.binding.unavailable")
 
 // A false bound result means this backend cannot safely admit the search.
 type registryScopedSearchBackend interface {
@@ -237,7 +238,7 @@ func (s *RegistryState) SearchDue(now time.Time) bool {
 func (s *RegistryState) search(c *ui.Context) {
 	if s.Backend == nil {
 		s.Loading = false
-		s.Error = "Registry service is not available."
+		s.Error = registryServiceUnavailable
 		s.retryOperation = registryRetrySearch
 		return
 	}
@@ -463,16 +464,19 @@ func renderResults(c *ui.Context, s *RegistryState) {
 	uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
 	if len(items) == 0 {
 		copy := logic.ResolveRegistryNoResults(s.Query, s.Results.SPTVersion)
-		message := "No mods found."
-		if strings.TrimSpace(copy.Query) != "" {
-			message = "No results for “" + copy.Query + "”."
+		var message string
+		hasQuery := strings.TrimSpace(copy.Query) != ""
+		switch {
+		case copy.Kind == "known-spt" && hasQuery:
+			message = locales.RegistryEmptyNoResults(copy.Query, copy.SPTVersion)
+		case copy.Kind == "known-spt":
+			message = locales.RegistryEmptyNoResultsSimple(copy.SPTVersion)
+		case hasQuery:
+			message = locales.RegistryEmptyNoResultsUnknownSpt(copy.Query)
+		default:
+			message = locales.RegistryEmptyNoResultsBlankUnknownSpt()
 		}
-		if copy.Kind == "known-spt" {
-			message += " No matching mods were found for SPT " + copy.SPTVersion + "."
-		} else {
-			message += " SPT compatibility is unknown."
-		}
-		uiapp.MKEmptyState(c, t, "No Registry results", message)
+		uiapp.MKEmptyState(c, t, locales.RegistryEmptyResultsTitle(), message)
 	} else {
 		renderRegistryItems(c, s, items)
 	}

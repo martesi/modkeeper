@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -50,7 +51,7 @@ func TestTaskCenterPopulatedReloadAndLogDisclosure(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester := ui.NewTester(center.View, 1000, 800)
-	for _, want := range []string{"Library: " + library.Name, "Nov 18, 2026, 10:00 AM", "Completed", "Completed with errors", "Deployment failed. Check the game and library files.", "Show log (1)"} {
+	for _, want := range []string{"Library: " + library.Name, taskTimestampText(locales.In("en"), "2026-11-18T10:00:00Z"), "Completed", "Completed with errors", "Deployment failed. Check the game and library files.", "Show log (1)"} {
 		if !tester.HasText(want) {
 			t.Fatalf("missing %q in populated Task Center: %q", want, tester.Texts())
 		}
@@ -58,7 +59,7 @@ func TestTaskCenterPopulatedReloadAndLogDisclosure(t *testing.T) {
 	if tester.HasText("Operation completed with some failures") {
 		t.Fatalf("safe log leaked before disclosure: %q", tester.Texts())
 	}
-	if err := tester.Click("Toggle task log fixture-sync"); err != nil {
+	if err := tester.Click("Toggle task log Sync · Library: " + library.Name); err != nil {
 		t.Fatal(err)
 	}
 	if !tester.HasText("Warning: Operation completed with some failures") || !tester.HasText("Hide log (1)") {
@@ -103,38 +104,38 @@ func TestTaskCenterHistoryDetailLayout(t *testing.T) {
 	}
 	tester := ui.NewTester(center.View, 1000, 800)
 	tester.Frame()
-	stamp, ok := tester.Find("task.timestamp")
+	stamp, ok := tester.Find(taskTimestampText(locales.In("en"), "2026-11-18T10:01:00Z"))
 	if !ok {
 		t.Fatalf("timestamp row missing: %q", tester.Texts())
 	}
-	status, ok := tester.Find("task.status")
+	status, ok := tester.Find("Completed with errors")
 	if !ok {
 		t.Fatalf("status row missing: %q", tester.Texts())
 	}
 	if status.Y != stamp.Y || status.X <= stamp.X+stamp.W {
 		t.Fatalf("timestamp and status are not on the same row: stamp=%+v status=%+v", stamp, status)
 	}
-	cause, ok := tester.Find("task.cause")
+	cause, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Deployment failed. Check the game and library files.")
 	if !ok || cause.Y <= status.Y {
 		t.Fatalf("cause must follow the detail row: cause=%+v", cause)
 	}
-	summary, ok := tester.Find("Toggle task log fixture-sync")
+	summary, ok := tester.Find("Toggle task log Sync · Library: lib")
 	if !ok || summary.H != 18 || summary.W > 120 {
 		t.Fatalf("log disclosure must be compact and single line: %+v", summary)
 	}
 	if !tester.HasText("▸ Show log (1)") {
 		t.Fatalf("disclosure caret missing: %q", tester.Texts())
 	}
-	dismiss, ok := tester.Find("task.dismiss.fixture-sync")
+	dismiss, ok := taskHistoryTestBounds(tester, ui.RoleButton, "Dismiss Sync for lib")
 	if !ok || dismiss.W != 28 || dismiss.H != 28 {
 		t.Fatalf("dismiss control must be a 28px icon button: %+v", dismiss)
 	}
-	if err := tester.Click("Toggle task log fixture-sync"); err != nil {
+	if err := tester.Click("Toggle task log Sync · Library: lib"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	entry, _ := tester.Find("task-history.fixture-sync")
-	logline, ok := tester.Find("task.logline.0")
+	entry, _ := taskHistoryTestBounds(tester, ui.RoleGroup, "Sync · Library: lib")
+	logline, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Warning: Operation completed with some failures")
 	if !ok || logline.X < entry.X+16 || logline.Y <= summary.Y {
 		t.Fatalf("expanded log line must be indented and below the disclosure: entry=%+v log=%+v", entry, logline)
 	}
@@ -170,30 +171,30 @@ func TestTaskCenterHistoryDetailTextFitsEntry(t *testing.T) {
 	for _, width := range []int{1200, 560} {
 		tester := ui.NewTester(center.View, width, 800)
 		tester.Frame()
-		cause, ok := tester.Find("task.cause")
+		cause, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Deployment failed. Check the game and library files.")
 		if !ok {
 			t.Fatalf("cause row missing at width %d: %q", width, tester.Texts())
 		}
 		if width == 1200 {
 			wideCauseH = cause.H
 		}
-		causeText, ok := tester.Find("Deployment failed. Check the game and library files.")
-		if !ok || causeText.X != cause.X || causeText.W > cause.W {
-			t.Fatalf("cause text must stay inside the entry at width %d: row=%+v text=%+v", width, cause, causeText)
+		entry, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Sync · Library: lib")
+		if !ok || cause.X < entry.X || cause.X+cause.W > entry.X+entry.W {
+			t.Fatalf("cause text must stay inside the entry at width %d: row=%+v text=%+v", width, entry, cause)
 		}
 		if tester.HasText("▸ Show log (1)") {
-			if err := tester.Click("Toggle task log fixture-sync"); err != nil {
+			if err := tester.Click("Toggle task log Sync · Library: lib"); err != nil {
 				t.Fatal(err)
 			}
 		}
 		tester.Frame()
-		logline, ok := tester.Find("task.logline.0")
+		logline, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Warning: Operation completed with some failures")
 		if !ok {
 			t.Fatalf("log line missing at width %d: %q", width, tester.Texts())
 		}
-		logText, ok := tester.Find("Warning: Operation completed with some failures")
-		if !ok || logText.X != logline.X || logText.W > logline.W {
-			t.Fatalf("log text must stay inside the indented detail at width %d: row=%+v text=%+v", width, logline, logText)
+		entry, ok = taskHistoryTestBounds(tester, ui.RoleGroup, "Sync · Library: lib")
+		if !ok || logline.X < entry.X+16 || logline.X+logline.W > entry.X+entry.W {
+			t.Fatalf("log text must stay inside the indented detail at width %d: row=%+v text=%+v", width, entry, logline)
 		}
 		if !tester.HasText("Warning: Operation completed with some failures") {
 			t.Fatalf("safe log missing at width %d: %q", width, tester.Texts())
@@ -206,11 +207,11 @@ func TestTaskCenterHistoryDetailTextFitsEntry(t *testing.T) {
 		ui.Row(c).Width(320).Children(func() { center.View(c) })
 	}, 320, 800)
 	narrow.Frame()
-	cause, ok := narrow.Find("task.cause")
+	cause, ok := taskHistoryTestBounds(narrow, ui.RoleGroup, "Deployment failed. Check the game and library files.")
 	if !ok || cause.H <= wideCauseH {
 		t.Fatalf("cause did not wrap at a narrow entry width: wide=%v narrow=%+v", wideCauseH, cause)
 	}
-	logline, ok := narrow.Find("task.logline.0")
+	logline, ok := taskHistoryTestBounds(narrow, ui.RoleGroup, "Warning: Operation completed with some failures")
 	if !ok || logline.H <= wideCauseH {
 		t.Fatalf("safe log line did not wrap at a narrow entry width: narrow=%+v", logline)
 	}
@@ -238,7 +239,7 @@ func TestTaskCenterRendersLiveWorkspaceFailureDetailsButPersistsSanitizedHistory
 		t.Fatal(err)
 	}
 	tester := ui.NewTester(center.View, 700, 600)
-	if !tester.HasText("broken.zip") || !tester.HasText("ParseError") {
+	if !tester.HasText("broken.zip") || !tester.HasText("Could not read the archive") {
 		t.Fatalf("live archive failure detail missing: %q", tester.Texts())
 	}
 	center.ProcessPending()
@@ -279,7 +280,7 @@ func TestTaskCenterRendersAndPersistsAllowlistedSyncCause(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester := ui.NewTester(center.View, 700, 600)
-	if !tester.HasText("Sync cause: final_persistence") {
+	if !tester.HasText("Could not save the sync state. Check library storage.") {
 		t.Fatalf("sync cause missing from live outcome: %q", tester.Texts())
 	}
 	if history := center.History(); len(history) != 1 || history[0].Cause != string(models.SyncCauseFinalPersistence) {
@@ -394,23 +395,23 @@ func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
 			}
 			tester := ui.NewTester(view, tc.width, 800)
 			tester.Frame()
-			collapsed, ok := tester.Find("task-history.fixture-sync")
+			collapsed, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Sync · Library: lib")
 			if !ok {
 				t.Fatalf("collapsed entry missing: %q", tester.Texts())
 			}
-			control, ok := tester.AccessByRole(ui.RoleButton, "Toggle task log fixture-sync")
+			control, ok := tester.AccessByRole(ui.RoleButton, "Toggle task log Sync · Library: lib")
 			if !ok || control.Bounds.W <= 0 || control.Bounds.H <= 0 {
 				t.Fatalf("log disclosure is not keyboard reachable: %+v", control)
 			}
-			if err := tester.Click("Toggle task log fixture-sync"); err != nil {
+			if err := tester.Click("Toggle task log Sync · Library: lib"); err != nil {
 				t.Fatal(err)
 			}
 			tester.Frame()
-			expanded, ok := tester.Find("task-history.fixture-sync")
+			expanded, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Sync · Library: lib")
 			if !ok {
 				t.Fatalf("expanded entry missing: %q", tester.Texts())
 			}
-			logline, ok := tester.Find("task.logline.0")
+			logline, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Warning: Operation completed with some failures")
 			if !ok || logline.X < expanded.X || logline.X+logline.W > expanded.X+expanded.W ||
 				logline.Y < control.Bounds.Y+control.Bounds.H || logline.Y+logline.H > expanded.Y+expanded.H {
 				t.Fatalf("disclosed log is clipped or outside its entry: log=%+v expanded=%+v control=%+v", logline, expanded, control.Bounds)
@@ -421,11 +422,11 @@ func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
 			if !tester.HasText("Warning: Operation completed with some failures") {
 				t.Fatalf("safe log missing after disclosure: %q", tester.Texts())
 			}
-			if err := tester.Click("Toggle task log fixture-sync"); err != nil {
+			if err := tester.Click("Toggle task log Sync · Library: lib"); err != nil {
 				t.Fatal(err)
 			}
 			tester.Frame()
-			closed, ok := tester.Find("task-history.fixture-sync")
+			closed, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Sync · Library: lib")
 			if !ok || closed != collapsed || tester.HasText("Warning: Operation completed with some failures") {
 				t.Fatalf("closing the disclosure did not restore the compact row: closed=%+v collapsed=%+v", closed, collapsed)
 			}
@@ -434,4 +435,9 @@ func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
 			}
 		})
 	}
+}
+
+func taskHistoryTestBounds(tester *ui.Tester, role ui.Role, name string) (ui.Rect, bool) {
+	node, ok := tester.AccessByRole(role, name)
+	return node.Bounds, ok
 }

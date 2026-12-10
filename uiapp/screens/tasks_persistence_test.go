@@ -97,7 +97,7 @@ func TestTaskCenterHistoryClearStaysResponsiveAndRetriesOrderedSaves(t *testing.
 	awaitPublisher(firstPublisher)
 	tester := ui.NewTester(center.View, 700, 600)
 	tester.Frame()
-	if _, ok := tester.Find("task-history.first-task"); !ok {
+	if _, ok := tester.AccessByRole(ui.RoleGroup, "Sync · Library: fixture-library"); !ok {
 		t.Fatal("history row did not render during the blocked save")
 	}
 	if err := tester.Click("Clear task history"); err != nil {
@@ -109,7 +109,7 @@ func TestTaskCenterHistoryClearStaysResponsiveAndRetriesOrderedSaves(t *testing.
 	}
 	awaitPublisher(publish("second-task"))
 	tester.Frame()
-	if _, ok := tester.Find("task-history.second-task"); !ok {
+	if _, ok := tester.AccessByRole(ui.RoleGroup, "Sync · Library: fixture-library"); !ok {
 		t.Fatal("new completion did not render while the older write was blocked")
 	}
 	select {

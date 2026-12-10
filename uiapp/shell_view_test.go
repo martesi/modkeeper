@@ -113,7 +113,7 @@ func TestShellGeometry(t *testing.T) {
 	}
 
 	window := ui.Rect{W: 1440, H: 900}
-	titlebar := find("shell.titlebar")
+	titlebar := find("Title bar")
 	if titlebar.X != 0 || titlebar.Y != 0 || titlebar.W != window.W || titlebar.H != 44 {
 		t.Errorf("titlebar bounds = %+v, want full-width 44px titlebar", titlebar)
 	}
@@ -121,7 +121,7 @@ func TestShellGeometry(t *testing.T) {
 	if rail.W != 184 || rail.Y != 44 || rail.H != window.H-44 {
 		t.Errorf("rail bounds = %+v, want width 184 below titlebar", rail)
 	}
-	search := find("shell.search")
+	search := find("Search bar")
 	if search.W != 384 || search.H != 28 || search.X+search.W/2 != window.W/2 || search.Y != 8 {
 		t.Errorf("search bounds = %+v, want centered 384x28 control", search)
 	}
@@ -129,7 +129,7 @@ func TestShellGeometry(t *testing.T) {
 	if indicator != (ui.Rect{X: 6, Y: 98, W: 3, H: 20}) {
 		t.Errorf("selected indicator bounds = %+v, want 3x20 at the left edge of Library", indicator)
 	}
-	content := find("shell.content-panel")
+	content := find("Workspace content")
 	if content.W != 1000 || content.X < rail.X+rail.W || content.X+content.W > window.W {
 		t.Errorf("content panel bounds = %+v, want centered width cap 1000px", content)
 	}

@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
@@ -11,7 +12,7 @@ func MKAccentSwatches(c *ui.Context, theme Theme, selected string, onSelect func
 	row.Children(func() {
 		for _, swatch := range logic.AccentSwatches {
 			value := swatch.Value
-			e := ui.RadioBase(c, &selected, value).Label(swatch.Name).Width(28).Height(28).Padding(3).Radius(99)
+			e := ui.RadioBase(c, &selected, value).Label(accentSwatchLabel(value)).Width(28).Height(28).Padding(3).Radius(99)
 			if e.Changed() && onSelect != nil {
 				onSelect(value)
 			}
@@ -33,13 +34,7 @@ func MKAccentSwatches(c *ui.Context, theme Theme, selected string, onSelect func
 }
 
 // MKSegmented builds a compact, accessible segmented radio group.
-func MKSegmented(c *ui.Context, theme Theme, options []string, selected string, onSelect func(string)) ui.Element {
-	index := 0
-	for i, option := range options {
-		if option == selected {
-			index = i
-		}
-	}
+func MKSegmented(c *ui.Context, theme Theme, options []string, index int, onSelect func(int)) ui.Element {
 	parts := ui.SegmentedBase(c, &index, len(options))
 	parts.Track.Padding(3).Radius(4).Border(1, color(theme.Border)).Background(color(theme.Muted)).Children(func() {
 		for i, option := range options {
@@ -51,7 +46,7 @@ func MKSegmented(c *ui.Context, theme Theme, options []string, selected string, 
 		}
 	})
 	if parts.Track.Changed() && onSelect != nil && index >= 0 && index < len(options) {
-		onSelect(options[index])
+		onSelect(index)
 	}
 	return parts.Track
 }
@@ -110,10 +105,10 @@ func MKPrimaryButton(c *ui.Context, theme MKTheme, label string, options MKButto
 		Busy(options.Busy)
 	if options.Busy {
 		e.Children(func() {
-			ui.Text(c, label+"…").SingleLine()
-			ui.Spinner(c).Label("Action in progress")
+			ui.Text(c, locales.CommonActionPending(label)).SingleLine()
+			ui.Spinner(c).Label(locales.CommonActionInProgress())
 		})
-		e.Description("Action in progress")
+		e.Description(locales.CommonActionInProgress())
 	}
 	return e
 }
@@ -136,10 +131,10 @@ func MKSecondaryButton(c *ui.Context, theme MKTheme, label string, options MKBut
 		Busy(options.Busy)
 	if options.Busy {
 		e.Children(func() {
-			ui.Text(c, label+"…").SingleLine()
-			ui.Spinner(c).Label("Action in progress")
+			ui.Text(c, locales.CommonActionPending(label)).SingleLine()
+			ui.Spinner(c).Label(locales.CommonActionInProgress())
 		})
-		e.Description("Action in progress")
+		e.Description(locales.CommonActionInProgress())
 	}
 	return e
 }
@@ -159,7 +154,7 @@ func MKIconButton(c *ui.Context, theme MKTheme, accessibleName, tooltip string, 
 	if options.Busy || children != nil {
 		e.Children(func() {
 			if options.Busy {
-				ui.Spinner(c).Label("Action in progress")
+				ui.Spinner(c).Label(locales.CommonActionInProgress())
 			} else {
 				children()
 			}

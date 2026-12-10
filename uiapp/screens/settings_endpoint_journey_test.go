@@ -213,7 +213,7 @@ func endpointSaveJourneyChild(t *testing.T, root string) {
 	awaitSaves(editedEndpoint, 2, refreshErr)
 	warning := "Saved Forge endpoint, but refreshing settings failed: " + refreshErr.Error()
 	screen.mu.Lock()
-	endpoint, message := screen.endpoint, screen.endpointErr
+	endpoint, message := screen.endpoint, screen.endpointErr.text()
 	screen.mu.Unlock()
 	if message != warning || endpoint != savedEndpoint {
 		t.Fatalf("endpoint transaction lost newer draft or checkpoint warning: draft=%q, warning=%q", endpoint, message)
@@ -223,7 +223,7 @@ func endpointSaveJourneyChild(t *testing.T, root string) {
 	awaitSaves(savedEndpoint, 1, nil)
 	checkSave(true)
 	screen.mu.Lock()
-	message = screen.endpointErr
+	message = screen.endpointErr.text()
 	screen.mu.Unlock()
 	if message != "" {
 		t.Fatal("successful retry did not clear the endpoint warning")

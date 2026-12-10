@@ -37,13 +37,13 @@ func TestLibraryLocateResetsOnlyFiltersThatHideTarget(t *testing.T) {
 	if !state.Selection["server-a"] {
 		t.Fatal("locate changed the existing selection")
 	}
-	if _, visible := tester.Find("mod.client-b"); !visible {
+	if _, visible := tester.Find("Mod row: client-beta"); !visible {
 		t.Fatalf("located disabled client row is hidden: %q", tester.Texts())
 	}
-	if _, visible := tester.Find("mod.server-a"); visible {
+	if _, visible := tester.Find("Mod row: server-alpha"); visible {
 		t.Fatalf("nonmatching server row remains visible: %q", tester.Texts())
 	}
-	if !tester.Focused("mod.client-b") {
+	if !tester.Focused("Mod row: client-beta") {
 		t.Fatalf("locate did not focus the exact target row: %q", tester.Texts())
 	}
 }
@@ -131,7 +131,7 @@ func TestLibraryLocatePreservesMatchingFilters(t *testing.T) {
 	if !state.Selection["server-a"] {
 		t.Fatal("locate changed the existing selection")
 	}
-	if !tester.Focused("mod.client-b") {
+	if !tester.Focused("Mod row: client-beta") {
 		t.Fatalf("matching-filter locate did not focus target: %q", tester.Texts())
 	}
 }
@@ -165,7 +165,7 @@ func TestLibraryLocateClearsOnlySearchThatHidesTarget(t *testing.T) {
 	if !state.Selection["server-a"] {
 		t.Fatal("locate changed the existing selection")
 	}
-	if !tester.Focused("mod.client-b") {
+	if !tester.Focused("Mod row: client-beta") {
 		t.Fatalf("locate did not focus target after clearing only search: %q", tester.Texts())
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
@@ -129,11 +130,11 @@ func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 	if !tester.HasText("Download · Library: library-a") {
 		t.Fatalf("rendered history lacks Forge label: %q", tester.Texts())
 	}
-	labels := taskHistoryRowLabels(history)
+	messages := locales.In("en")
 	var archiveLabel string
 	for i, entry := range history {
 		if entry.ClientAttemptID == archive.ClientAttemptID {
-			archiveLabel = labels[i]
+			archiveLabel = messages.TaskCenterHistoryEntryName("Import · Library: library-a", i+1)
 			break
 		}
 	}
@@ -152,10 +153,23 @@ func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 	}
 	// The two uploads have identical user-visible names. Use the exact rendered
 	// archive row wrapper, whose button is bound to the stable attempt key.
-	dismiss, found := tester.Find("task.dismiss." + archiveLabel)
+	row, found := tester.AccessByRole(ui.RoleGroup, archiveLabel)
 	if !found {
-		t.Fatalf("archive row dismiss not found: %q", tester.Texts())
+		t.Fatalf("archive history row not found: %q", tester.Texts())
 	}
+	var dismissControls []ui.AccessInfo
+	for _, node := range tester.AccessAll() {
+		box := node.Bounds
+		if node.Role == ui.RoleButton && node.Name == "Dismiss Import for library-a" &&
+			box.X >= row.Bounds.X && box.Y >= row.Bounds.Y &&
+			box.X+box.W <= row.Bounds.X+row.Bounds.W && box.Y+box.H <= row.Bounds.Y+row.Bounds.H {
+			dismissControls = append(dismissControls, node)
+		}
+	}
+	if len(dismissControls) != 1 {
+		t.Fatalf("want one archive row dismiss control, got %+v", dismissControls)
+	}
+	dismiss := dismissControls[0].Bounds
 	tester.ClickAt(dismiss.X+dismiss.W/2, dismiss.Y+dismiss.H/2)
 	tester.Frame()
 	publish(archive, true)

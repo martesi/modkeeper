@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/egoist/mygo"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 // nativeDirectoryPicker owns at most one chooser on the desktop window. Posting
@@ -36,7 +37,7 @@ func nativeDirectoryPicker(window func() *mygo.Window) func(context.Context, fun
 			off := parent.OnClosed(func() { finish("", context.Canceled) })
 			defer off()
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-				Parent: parent, Title: "Select directory", Directory: true,
+				Parent: parent, Title: locales.LibraryManageSelectDirectory(), Directory: true,
 			})
 			if len(paths) == 0 {
 				finish("", err)

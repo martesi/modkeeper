@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log"
 	"path"
@@ -15,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 // HostPicker browses paths within the server import volume and queues explicit selections.
@@ -95,8 +95,8 @@ func (p *HostPicker) View(c *ui.Context, theme uiapp.Theme) {
 		return
 	}
 	ui.DialogBase(c, &p.open, func(backdrop, panel ui.Element) {
-		uiapp.MKLibraryModalPanel(c, backdrop, panel, theme, "Add Mod").Children(func() {
-			libraryModalHeader(c, "Add Mod", "Select mod folders or archive files to add to your library.")
+		uiapp.MKLibraryModalPanel(c, backdrop, panel, theme, locales.LibraryImportAddModDialog()).Children(func() {
+			libraryModalHeader(c, locales.LibraryImportAddModDialog(), locales.LibraryImportPickerDescription())
 			ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Gap(16).Padding(libraryModalInset).Children(func() {
 					if p.errorText != "" {
@@ -108,22 +108,19 @@ func (p *HostPicker) View(c *ui.Context, theme uiapp.Theme) {
 			})
 			libraryModalFooter(c).Justify(ui.SpaceBetween).Children(func() {
 				count := len(p.selected)
-				ui.Text(c, fmt.Sprintf("%s selected to add", hostItemCount(count))).
+				ui.Text(c, locales.LibraryImportQueuedCount(count)).
 					FontSize(11).TextColor(c.Theme().TextMuted)
 				ui.Row(c).Gap(8).Children(func() {
-					if ui.Button(c, "Cancel").Height(32).Disabled(p.submitting).Clicked() {
+					if ui.Button(c, locales.CommonActionCancel()).Height(32).Disabled(p.submitting).Clicked() {
 						p.open = false
 					}
-					action := fmt.Sprintf("Add %d mods", count)
-					if count == 1 {
-						action = "Add 1 mod"
-					}
+					action := locales.LibraryImportAddCount(count)
 					if ui.PrimaryButton(c, action).Height(32).Disabled(p.submitting || count == 0).Clicked() {
 						p.submit(c.Invalidate)
 					}
 				})
 			})
-			if uiapp.MKLibraryModalClose(c, "Close Add Mod", p.submitting).Clicked() {
+			if uiapp.MKLibraryModalClose(c, locales.LibraryImportCloseAddMod(), p.submitting).Clicked() {
 				p.open = false
 			}
 		})
@@ -175,19 +172,12 @@ func hostPickerDirectory(root, current, draft string) (string, bool) {
 	return value, true
 }
 
-func hostItemCount(n int) string {
-	if n == 1 {
-		return "1 item"
-	}
-	return fmt.Sprintf("%d items", n)
-}
-
 func (p *HostPicker) queueView(c *ui.Context) {
 	theme := c.Theme()
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).Justify(ui.SpaceBetween).Children(func() {
-			ui.Text(c, "Selected to add").FontSize(12).FontWeight(600)
-			ui.Text(c, hostItemCount(len(p.selected))).FontSize(11).TextColor(theme.TextMuted)
+			ui.Text(c, locales.LibraryImportSelected()).FontSize(12).FontWeight(600)
+			ui.Text(c, locales.LibraryImportItemCount(len(p.selected))).FontSize(11).TextColor(theme.TextMuted)
 		})
 		if len(p.selected) == 0 {
 			return
@@ -199,7 +189,7 @@ func (p *HostPicker) queueView(c *ui.Context) {
 					ui.Icon(c, libraryFolderIcon).Size(14, 14).TextColor(theme.Accent).Shrink(0)
 					shown := hostPickerDisplayPath(p.root, selected)
 					ui.Text(c, shown).Font("monospace").FontSize(12).SingleLine().Ellipsis("…").Tooltip(shown).Grow(1).MinWidth(0)
-					if libraryControl(c, "Remove "+selected, registryCloseIcon, false, false, false).Size(24, 24).Clicked() {
+					if libraryControl(c, locales.LibraryImportRemoveSelection(selected), registryCloseIcon, false, false, false).Size(24, 24).Clicked() {
 						p.selected = removeHostSelection(p.selected, selected)
 					}
 				})
@@ -210,8 +200,8 @@ func (p *HostPicker) queueView(c *ui.Context) {
 
 func (p *HostPicker) explorerView(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "Browse files and folders").FontSize(12).FontWeight(600)
-		currentPath := webPickerPathInput(c, "Current path", &p.pathDraft).FillWidth().Disabled(p.root == "" || p.submitting)
+		ui.Text(c, locales.LibraryImportBrowseFiles()).FontSize(12).FontWeight(600)
+		currentPath := webPickerPathInput(c, locales.PickerCurrentPath(), &p.pathDraft).FillWidth().Disabled(p.root == "" || p.submitting)
 		if currentPath.Changed() {
 			p.cancelBrowse()
 			p.errorText = ""
@@ -227,12 +217,12 @@ func (p *HostPicker) explorerView(c *ui.Context) {
 		if !p.loading && p.directory != "" && p.directory != "." {
 			parent = func() { p.browse(path.Dir(p.directory), c.Invalidate) }
 		}
-		webPickerList(c, "Host import entries", parent, func() {
+		webPickerList(c, locales.LibraryImportHostEntries(), parent, func() {
 			switch {
 			case p.loading:
-				ui.Text(c, "Loading files…").Padding(8, 12)
+				ui.Text(c, locales.PickerLoadingFiles()).Padding(8, 12)
 			case len(p.entries) == 0:
-				ui.Text(c, "No mod folders or archives").Padding(8, 12)
+				ui.Text(c, locales.LibraryImportNoEntries()).Padding(8, 12)
 			default:
 				for _, entry := range p.entries {
 					p.entry(c, entry)
@@ -247,12 +237,12 @@ func (p *HostPicker) entry(c *ui.Context, entry uiapp.DirectoryEntry) {
 	selected := slices.Contains(p.selected, selectedPath)
 	c = c.Key(selectedPath)
 	theme := c.Theme()
-	opener := webPickerEntry(c, entry, "Open folder "+entry.Name, selected, func() {
-		action, caption := "Add", "+ Add"
+	opener := webPickerEntry(c, entry, locales.PickerOpenFolder(entry.Name), selected, func() {
+		action, caption := locales.LibraryImportAddEntry(entry.Name), locales.LibraryImportQueueAdd()
 		if selected {
-			action, caption = "Added", "✓ Added"
+			action, caption = locales.LibraryImportAddedEntry(entry.Name), locales.LibraryImportQueueAdded()
 		}
-		add := ui.Button(c, caption).Label(action+" "+entry.Name).Height(24).Padding(3, 8).Shrink(0).Disabled(selected)
+		add := ui.Button(c, caption).Label(action).Height(24).Padding(3, 8).Shrink(0).Disabled(selected)
 		if selected {
 			add.Background(theme.Accent.Alpha(.12)).TextColor(theme.Accent).Border(1, theme.Accent.Alpha(.25))
 		}
@@ -284,7 +274,7 @@ func (p *HostPicker) submit(invalidate func()) {
 			p.selected = nil
 		} else {
 			logHostPickerFailure("start import", err)
-			p.errorText = "Import failed. Check Tasks before retrying."
+			p.errorText = locales.LibraryImportHostFailed()
 		}
 		p.mu.Unlock()
 		invalidate()
@@ -293,14 +283,14 @@ func (p *HostPicker) submit(invalidate func()) {
 
 func hostBrowseError(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return "Reading the folder timed out. Check the path and try again."
+		return locales.PickerReadTimeout()
 	}
 	var coded *models.Error
 	if !errors.As(err, &coded) || coded.Code != models.IOError {
 		// The host reports unexpected filesystem causes before returning its safe I/O error.
 		logHostPickerFailure("list import folder", err)
 	}
-	return "Cannot open the host import folder. Check the path and try again."
+	return locales.LibraryImportOpenHostFailed()
 }
 
 // Report types and known codes only. Error strings can include a path, URL, or server body.

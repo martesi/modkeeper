@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
@@ -129,19 +130,24 @@ func TestRegistryAddonInspectorParityDetails(t *testing.T) {
 	bindRegistryTestResultsScope(state)
 	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
 	for _, label := range []string{
-		"registry.parent.panel", "registry.parent.heading", "registry.parent.require", "registry.parent.status",
-		"registry.match.panel", "registry.match.heading", "registry.match.description", "registry.match.select",
-		"registry.archive.note", "registry.versions.heading", "registry.version.count", "registry.version.row.0",
-		"registry.version.constraint.0", "registry.version.description.0", "Install 1.0.0",
+		locales.RegistryDetailParentRequirements(), locales.RegistryDetailParentStatusLabel(), locales.RegistryDetailParentRequiredLabel(),
+		locales.RegistryDetailMatchHeader(), locales.RegistryDetailArchiveSafetyTitle(),
+		locales.RegistryDetailVersionsGroup(), locales.RegistryDetailVersionGroup("1.0.0"),
 	} {
-		if _, ok := tester.Find(label); !ok {
-			t.Errorf("inspector detail %q missing: %q", label, tester.Texts())
+		if _, ok := tester.AccessByRole(ui.RoleGroup, label); !ok {
+			t.Errorf("inspector accessibility group %q missing: %q", label, tester.Texts())
 		}
+	}
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryActionsInstallVersion("1.0.0")); !ok {
+		t.Fatal("fixture version Install button is missing")
+	}
+	if _, ok := tester.AccessByRole(ui.RolePopUpButton, "Local mod"); !ok {
+		t.Fatal("local mod selector has no accessible name")
 	}
 	for _, text := range []string{
 		"Parent Mod Requirement", "Required parent is not installed", "Requires: Alpha Visual Mod (*)",
 		"Extends Alpha Visual Mod", "MATCH EXISTING INSTALL", "Choose a local mod to record its Forge identity and version.",
-		"Archive structure and safety are verified locally upon download.", "VERSIONS & COMPATIBILITY", "1 version(s)",
+		"Archive structure and safety are verified locally upon download.", "VERSIONS & COMPATIBILITY", "1 version",
 		"v1.0.0", "Latest", "1 KB", "SPT 4.0.11", "Synthetic version",
 	} {
 		if !tester.HasText(text) {

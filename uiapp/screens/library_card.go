@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 const cardGridBreakpoint = 768
@@ -27,9 +28,9 @@ func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view str
 	if selected {
 		surface, border = t.Accent.Alpha(.09), t.Accent.Alpha(.50)
 	}
-	label := "library.card." + m.ID
+	label := locales.LibraryCardGroupName(m.Name)
 	if view == "list" {
-		label = "mod." + m.ID
+		label = locales.LibraryListRowName(m.Name)
 	}
 	card := ui.Column(c).FillWidth().MinWidth(0).MinHeight(90).Shrink(0).Padding(16).Gap(6).
 		Radius(theme.Radius).Background(surface).Border(1, border).Label(label)
@@ -37,14 +38,14 @@ func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view str
 		ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 			selectMod()
 			avatar := ui.Box(c).Size(32, 32).Shrink(0).Center().Radius(6).
-				Background(t.Accent.Alpha(.08)).Border(1, t.Accent.Alpha(.18)).Label("avatar." + m.Name)
+				Background(t.Accent.Alpha(.08)).Border(1, t.Accent.Alpha(.18)).AccessHidden(true)
 			avatar.Children(func() { ui.Icon(c, modPackageIcon).Size(16, 16).TextColor(t.Accent) })
 			libraryPairTrace(c, "avatar."+m.Name, avatar)
 			ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				name := ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).MinWidth(0).
 					Shrink(1).SingleLine().Ellipsis("…").Tooltip(m.Name)
 				libraryPairTrace(c, "name."+m.Name, name)
-				kind := ui.Badge(c, string(m.Type)).FontSize(11).Shrink(0)
+				kind := ui.Badge(c, libraryModTypeLabel(m.Type)).FontSize(11).Shrink(0)
 				libraryPairTrace(c, "type."+m.Name, kind)
 				if m.Version != nil && *m.Version != "" {
 					ui.Badge(c, *m.Version).FontSize(11).Shrink(0)
@@ -60,4 +61,17 @@ func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view str
 	})
 	libraryPairTrace(c, "row."+m.Name, card)
 	return card
+}
+
+func libraryModTypeLabel(kind models.ModType) string {
+	switch kind {
+	case models.ModTypeClient:
+		return locales.LibraryListTypeClient()
+	case models.ModTypeServer:
+		return locales.LibraryListTypeServer()
+	case models.ModTypeBoth:
+		return locales.LibraryListTypeBoth()
+	default:
+		return locales.LibraryListTypeUnknown()
+	}
 }

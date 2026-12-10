@@ -62,7 +62,7 @@ func validateHiddenBulkFilteredSelection(nodes []ui.AccessInfo, scenario hiddenB
 		}
 	}
 	for _, node := range nodes {
-		if (node.Role == ui.RoleGroup && (node.Name == "library.card."+ids[scenario.betaName] || (!scenario.selectAllVisible && node.Name == "library.card."+ids[scenario.gammaName]))) ||
+		if (node.Role == ui.RoleGroup && (node.Name == "Mod details: "+scenario.betaName || (!scenario.selectAllVisible && node.Name == "Mod details: "+scenario.gammaName))) ||
 			(node.Role == ui.RoleCheckBox && (node.Name == "Select "+scenario.betaName || (!scenario.selectAllVisible && node.Name == "Select "+scenario.gammaName))) {
 			return fmt.Errorf("filtered hidden mod control remains accessible: %+v", node)
 		}
@@ -158,7 +158,7 @@ func validateHiddenBulkEnabledSwitchAccess(nodes []ui.AccessInfo, id, name strin
 	if err != nil {
 		return err
 	}
-	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "library.card."+id)
+	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "Mod details: "+name)
 	if err != nil {
 		return err
 	}
@@ -173,10 +173,10 @@ func validateHiddenBulkEnabledSwitchAccess(nodes []ui.AccessInfo, id, name strin
 		return fmt.Errorf("Mod list is offscreen, clipped, or outside viewport: %+v viewport=%+v", list, viewport)
 	}
 	if !settingsInstallAccessRectInside(card, card.Bounds, viewport) || !settingsInstallAccessRectInside(card, card.Bounds, list.Bounds) {
-		return fmt.Errorf("exact ID card is offscreen, clipped, or outside Mod list/viewport: card=%+v list=%+v viewport=%+v", card, list.Bounds, viewport)
+		return fmt.Errorf("named card is offscreen, clipped, or outside Mod list/viewport: card=%+v list=%+v viewport=%+v", card, list.Bounds, viewport)
 	}
 	if !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, card.Bounds) || !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, list.Bounds) || !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, viewport) {
-		return fmt.Errorf("named switch is not positively visible inside exact ID card, Mod list, and viewport: switch=%+v card=%+v list=%+v viewport=%+v", switchNode, card.Bounds, list.Bounds, viewport)
+		return fmt.Errorf("named switch is not positively visible inside named card, Mod list, and viewport: switch=%+v card=%+v list=%+v viewport=%+v", switchNode, card.Bounds, list.Bounds, viewport)
 	}
 	return nil
 }
@@ -248,7 +248,7 @@ func TestHiddenBulkEnabledSwitchAccessAssociation(t *testing.T) {
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	base := []ui.AccessInfo{
 		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 20, Y: 80, W: 1160, H: 680}},
-		{Role: ui.RoleGroup, Name: "library.card." + id, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
+		{Role: ui.RoleGroup, Name: "Mod details: " + name, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
 		{Role: ui.RoleSwitch, Name: "Enabled: " + name, Bounds: ui.Rect{X: 260, Y: 140, W: 60, H: 32}, Checked: false},
 	}
 	if err := validateHiddenBulkEnabledSwitchAccess(base, id, name, false, viewport); err != nil {
@@ -263,14 +263,14 @@ func TestHiddenBulkEnabledSwitchAccessAssociation(t *testing.T) {
 	}{
 		{name: "switch belongs to wrong card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
 			nodes[2].Bounds = ui.Rect{X: 445, Y: 140, W: 60, H: 32}
-			return append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card.other-id", Bounds: ui.Rect{X: 430, Y: 100, W: 300, H: 180}})
+			return append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "Mod details: Other mod", Bounds: ui.Rect{X: 430, Y: 100, W: 300, H: 180}})
 		}},
 		{name: "switch clipped by card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
 			nodes[2].Bounds.X = 310
 			return nodes
 		}},
 		{name: "duplicate switch", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[2]) }},
-		{name: "duplicate exact ID card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
+		{name: "duplicate named card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			nodes := append([]ui.AccessInfo(nil), base...)

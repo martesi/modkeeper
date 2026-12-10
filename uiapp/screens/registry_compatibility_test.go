@@ -66,7 +66,7 @@ func TestRegistryItemCompatibilityUsesOnlyMatchingVersionEvidence(t *testing.T) 
 		{name: "active version unknown", page: page(ptr("^4.0.0")), item: item, active: "", want: "Compatibility unknown"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := registryItemCompatibility(test.item, test.page, test.active); got != test.want {
+			if got := registryItemCompatibility(test.item, test.page, test.active).label(); got != test.want {
 				t.Fatalf("registryItemCompatibility() = %q, want %q", got, test.want)
 			}
 		})

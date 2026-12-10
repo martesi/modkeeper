@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#17191d" />
-    <title>Modkeeper</title>
+    <title>{{.Title}}</title>
   </head>
   <body>
-    <main id="app" aria-live="polite">Loading Modkeeper…</main>
+    <main id="app" aria-live="polite" data-start-error="{{.StartFailed}}">{{.Loading}}</main>
     <script src="/wasm_exec.js"></script>
     <script>
       const app = document.getElementById("app");
@@ -16,7 +16,7 @@
         .then(({ instance }) => go.run(instance))
         .catch((error) => {
           console.error("Could not start Modkeeper", error);
-          app.textContent = "Modkeeper could not start. Check the server assets and reload.";
+          app.textContent = app.dataset.startError;
         });
     </script>
   </body>

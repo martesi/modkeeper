@@ -450,7 +450,7 @@ func TestManageLibraryProfilesShowOneDetailWithinModal(t *testing.T) {
 	}
 	for _, width := range []int{1200, 560} {
 		tester.SetSize(width, 700)
-		dialog, hasDialog := tester.Find("manage-library.dialog")
+		dialog, hasDialog := tester.Find("Manage Library dialog")
 		label, hasLabel := tester.Find("Library Identity")
 		rename, hasRename := tester.AccessByRole(ui.RoleTextField, "Rename Second")
 		if !hasDialog || !hasLabel || !hasRename || rename.Bounds.Y < label.Y+label.H ||
@@ -481,7 +481,7 @@ func TestManageDialogNarrowGameRootFollowsLabelGroup(t *testing.T) {
 	}, 560, 700)
 	for _, width := range []int{560, 1200} {
 		tester.SetSize(width, 700)
-		dialog, found := tester.Find("manage-library.dialog")
+		dialog, found := tester.Find("Manage Library dialog")
 		paths, pathsOK := tester.Find("Installation Paths")
 		root, rootOK := tester.Find("Game root")
 		name, nameOK := tester.Find("Library Identity")
@@ -517,7 +517,7 @@ func TestManageDialogWideGeometryMatchesStitchWidth(t *testing.T) {
 	tester := ui.NewTester(func(c *ui.Context) {
 		ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState())
 	}, 1200, 800)
-	dialog, ok := tester.Find("manage-library.dialog")
+	dialog, ok := tester.Find("Manage Library dialog")
 	if !ok || dialog.W != 640 || dialog.X != 280 || dialog.Y < 24 || dialog.Y+dialog.H > 776 {
 		t.Fatalf("wide dialog bounds = %+v; want centered 640px panel within the viewport", dialog)
 	}
@@ -539,7 +539,7 @@ func TestManageDialogWideGeometryMatchesStitchWidth(t *testing.T) {
 
 func assertManageDialogCloseTarget(t *testing.T, tester *ui.Tester) {
 	t.Helper()
-	dialog, hasDialog := tester.Find("manage-library.dialog")
+	dialog, hasDialog := tester.Find("Manage Library dialog")
 	closeButton, hasClose := tester.AccessByRole(ui.RoleButton, "Close manage library")
 	box := closeButton.Bounds
 	if !hasDialog || !hasClose || box.W != 32 || box.H != 32 ||

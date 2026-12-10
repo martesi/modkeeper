@@ -202,7 +202,7 @@ func TestNativeHeadlessTaskCenterRendersSimulatedEventsAndPersistsHistory(t *tes
 		t.Fatal(err)
 	}
 	center.ProcessPending()
-	waitForTaskCenterText(t, view, "sync · sync_plan")
+	waitForTaskCenterText(t, view, "Sync · Planning sync")
 	percent := 42.0
 	if err := bus.PublishProgress(models.TaskProgressEvent{
 		TaskID: "headless-sync", LibraryID: libraryID, ClientAttemptID: attemptID, Operation: models.TaskOperationSync,
@@ -211,7 +211,7 @@ func TestNativeHeadlessTaskCenterRendersSimulatedEventsAndPersistsHistory(t *tes
 		t.Fatal(err)
 	}
 	center.ProcessPending()
-	waitForTaskCenterText(t, view, "sync · sync_deploy")
+	waitForTaskCenterText(t, view, "Sync · Deploying files")
 	progress, found := view.AccessByRole(ui.RoleProgress, "Working")
 	if !found || progress.Max != 1 || progress.Now != percent/100 {
 		t.Fatalf("visible Task Center progress = %+v, found=%v; want %g%%", progress, found, percent)

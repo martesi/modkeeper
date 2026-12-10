@@ -324,43 +324,49 @@ func validateLibrarySortRows(nodes []ui.AccessInfo, expected []librarySortExpect
 		return fmt.Errorf("Mod list is not visible within the test viewport: list=%+v viewport=%+v", list, viewport)
 	}
 	want := make(map[string]librarySortExpectedRow, len(expected))
+	seenIDs := make(map[string]bool, len(expected))
 	for _, row := range expected {
-		want["mod."+row.ID] = row
+		key := "Mod row: " + row.Name
+		if _, duplicate := want[key]; duplicate || seenIDs[row.ID] {
+			return fmt.Errorf("duplicate expected fixture name %q or ID %q", row.Name, row.ID)
+		}
+		want[key] = row
+		seenIDs[row.ID] = true
 	}
 	found := make(map[string]ui.AccessInfo, len(expected))
 	for _, node := range nodes {
-		if !strings.HasPrefix(node.Name, "mod.") {
+		if !strings.HasPrefix(node.Name, "Mod row: ") {
 			continue
 		}
 		if _, ok := want[node.Name]; !ok {
-			return fmt.Errorf("unexpected ID-labelled Library row %q: %+v", node.Name, node)
+			return fmt.Errorf("unexpected named Library row %q: %+v", node.Name, node)
 		}
 		if _, duplicate := found[node.Name]; duplicate {
-			return fmt.Errorf("duplicate ID-labelled Library row %q", node.Name)
+			return fmt.Errorf("duplicate named Library row %q", node.Name)
 		}
 		if !settingsInstallAccessRectInside(node, node.Bounds, list.Bounds) || !settingsInstallAccessRectInside(node, node.Bounds, viewport) {
-			return fmt.Errorf("ID-labelled row %q is not positively visible inside Mod list and viewport: row=%+v list=%+v viewport=%+v", node.Name, node, list.Bounds, viewport)
+			return fmt.Errorf("named row %q is not positively visible inside Mod list and viewport: row=%+v list=%+v viewport=%+v", node.Name, node, list.Bounds, viewport)
 		}
 		name, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleText, want[node.Name].Name)
 		if err != nil {
 			return fmt.Errorf("row %q name association: %w", node.Name, err)
 		}
 		if !settingsInstallAccessRectInside(name, name.Bounds, node.Bounds) {
-			return fmt.Errorf("fixture name %q is not positively visible inside its ID-labelled row %q: name=%+v row=%+v", want[node.Name].Name, node.Name, name, node)
+			return fmt.Errorf("fixture name %q is not positively visible inside its named row %q: name=%+v row=%+v", want[node.Name].Name, node.Name, name, node)
 		}
 		found[node.Name] = node
 	}
 	if len(found) != len(expected) {
-		return fmt.Errorf("visible ID-labelled Library rows=%d, want exactly %d; found=%v expected=%v", len(found), len(expected), keysLibrarySortRows(found), expected)
+		return fmt.Errorf("visible named Library rows=%d, want exactly %d; found=%v expected=%v", len(found), len(expected), keysLibrarySortRows(found), expected)
 	}
 	for i, row := range expected {
-		name := "mod." + row.ID
+		name := "Mod row: " + row.Name
 		access, ok := found[name]
 		if !ok {
-			return fmt.Errorf("missing exact ID-labelled row %q for mod %q", name, row.Name)
+			return fmt.Errorf("missing exact named row %q for mod %q", name, row.Name)
 		}
 		if i > 0 {
-			previous := found["mod."+expected[i-1].ID]
+			previous := found["Mod row: "+expected[i-1].Name]
 			if access.Bounds.Y <= previous.Bounds.Y {
 				return fmt.Errorf("row order is not strictly top-to-bottom: %q y=%g before %q y=%g", previous.Name, previous.Bounds.Y, access.Name, access.Bounds.Y)
 			}

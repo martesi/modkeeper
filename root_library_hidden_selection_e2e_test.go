@@ -171,7 +171,7 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 		t.Fatal(err)
 	}
 	tester.Type(hiddenSelectionNameA)
-	waitForHiddenSelectionFilter(t, tester, idA, hiddenSelectionNameA, idB)
+	waitForHiddenSelectionFilter(t, tester, idA, hiddenSelectionNameA, idB, hiddenSelectionNameB)
 	assertHiddenSelectionWarning(t, tester, true)
 
 	if err := tester.Click("Settings"); err != nil {
@@ -183,7 +183,7 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Library"); err != nil {
 		t.Fatalf("return to Library: %v", err)
 	}
-	waitForHiddenSelectionFilter(t, tester, idA, hiddenSelectionNameA, idB)
+	waitForHiddenSelectionFilter(t, tester, idA, hiddenSelectionNameA, idB, hiddenSelectionNameB)
 	assertHiddenSelectionWarning(t, tester, true)
 	clearDesktopLibrarySearch(t, tester)
 	waitForHiddenSelectionFilterCleared(t, tester, idA, hiddenSelectionNameA, idB, hiddenSelectionNameB)
@@ -338,7 +338,7 @@ func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, e
 	if err != nil {
 		return err
 	}
-	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "library.card."+id)
+	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "Mod details: "+name)
 	if err != nil {
 		return err
 	}
@@ -350,53 +350,53 @@ func validateHiddenSelectionCardAccess(nodes []ui.AccessInfo, id, name string, e
 		return fmt.Errorf("mod selection checkbox checked/mixed = %t/%t, want %t/false: %+v", checkbox.Checked, checkbox.Mixed, expectedChecked, checkbox)
 	}
 	if !settingsInstallAccessRectInside(card, card.Bounds, viewport) {
-		return fmt.Errorf("exact ID card is offscreen, clipped, or outside viewport: card=%+v viewport=%+v", card, viewport)
+		return fmt.Errorf("named card is offscreen, clipped, or outside viewport: card=%+v viewport=%+v", card, viewport)
 	}
 	if !settingsInstallAccessRectInside(list, list.Bounds, viewport) {
 		return fmt.Errorf("Mod list scroll is offscreen, clipped, or outside viewport: list=%+v viewport=%+v", list, viewport)
 	}
 	if !settingsInstallAccessRectInside(card, card.Bounds, list.Bounds) {
-		return fmt.Errorf("exact ID card is clipped by or outside Mod list scroll: card=%+v list=%+v", card, list.Bounds)
+		return fmt.Errorf("named card is clipped by or outside Mod list scroll: card=%+v list=%+v", card, list.Bounds)
 	}
 	if !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, card.Bounds) || !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, list.Bounds) || !settingsInstallAccessRectInside(checkbox, checkbox.Bounds, viewport) {
-		return fmt.Errorf("named selection is not visibly contained by exact ID card, Mod list scroll, and viewport: checkbox=%+v card=%+v list=%+v viewport=%+v", checkbox, card.Bounds, list.Bounds, viewport)
+		return fmt.Errorf("named selection is not visibly contained by named card, Mod list scroll, and viewport: checkbox=%+v card=%+v list=%+v viewport=%+v", checkbox, card.Bounds, list.Bounds, viewport)
 	}
 	return nil
 }
 
 func assertHiddenSelectionWarning(t *testing.T, tester *ui.Tester, visible bool) {
 	t.Helper()
-	const warning = "1 hidden selections remain included in bulk actions"
+	const warning = "1 hidden selection remains included in bulk actions"
 	if tester.HasText(warning) != visible {
 		t.Fatalf("hidden-selection warning visibility=%t, want %t; UI=%q", tester.HasText(warning), visible, tester.Texts())
 	}
 }
 
-func validateHiddenSelectionFilter(nodes []ui.AccessInfo, visibleID, visibleName, hiddenID string, viewport ui.Rect) error {
+func validateHiddenSelectionFilter(nodes []ui.AccessInfo, visibleID, visibleName, hiddenID, hiddenName string, viewport ui.Rect) error {
 	if err := validateHiddenSelectionCardAccess(nodes, visibleID, visibleName, true, viewport); err != nil {
 		return fmt.Errorf("visible selected card: %w", err)
 	}
 	for _, node := range nodes {
-		if node.Role == ui.RoleGroup && node.Name == "library.card."+hiddenID {
-			return fmt.Errorf("hidden ID card %q is still accessible: %+v", hiddenID, node)
+		if node.Role == ui.RoleGroup && node.Name == "Mod details: "+hiddenName {
+			return fmt.Errorf("hidden named card %q is still accessible: %+v", hiddenID, node)
 		}
 	}
 	return nil
 }
 
-func waitForHiddenSelectionFilter(t *testing.T, tester *ui.Tester, visibleID, visibleName, hiddenID string) {
+func waitForHiddenSelectionFilter(t *testing.T, tester *ui.Tester, visibleID, visibleName, hiddenID, hiddenName string) {
 	t.Helper()
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		if err := validateHiddenSelectionFilter(tester.AccessAll(), visibleID, visibleName, hiddenID, viewport); err == nil {
+		if err := validateHiddenSelectionFilter(tester.AccessAll(), visibleID, visibleName, hiddenID, hiddenName, viewport); err == nil {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	nodes := tester.AccessAll()
-	t.Fatalf("Library search did not retain the selected exact ID card %q and hide %q: %v; nodes=%+v", visibleID, hiddenID, validateHiddenSelectionFilter(nodes, visibleID, visibleName, hiddenID, viewport), nodes)
+	t.Fatalf("Library search did not retain the selected named card %q and hide %q: %v; nodes=%+v", visibleID, hiddenID, validateHiddenSelectionFilter(nodes, visibleID, visibleName, hiddenID, hiddenName, viewport), nodes)
 }
 
 func waitForHiddenSelectionFilterCleared(t *testing.T, tester *ui.Tester, idA, nameA, idB, nameB string) {
@@ -501,7 +501,7 @@ func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	base := []ui.AccessInfo{
 		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 20, Y: 80, W: 1160, H: 680}},
-		{Role: ui.RoleGroup, Name: "library.card." + alphaID, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
+		{Role: ui.RoleGroup, Name: "Mod details: " + alphaName, Bounds: ui.Rect{X: 30, Y: 100, W: 300, H: 180}},
 		{Role: ui.RoleCheckBox, Name: "Select " + alphaName, Bounds: ui.Rect{X: 45, Y: 115, W: 24, H: 24}, Checked: true},
 	}
 	if err := validateHiddenSelectionCardAccess(base, alphaID, alphaName, true, viewport); err != nil {
@@ -512,7 +512,7 @@ func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
 		gammaName = "selection-fixture-gamma"
 	)
 	unchecked := append([]ui.AccessInfo(nil), base...)
-	unchecked[1].Name = "library.card." + gammaID
+	unchecked[1].Name = "Mod details: " + gammaName
 	unchecked[2].Name = "Select " + gammaName
 	unchecked[2].Checked = false
 	if err := validateHiddenSelectionCardAccess(unchecked, gammaID, gammaName, false, viewport); err != nil {
@@ -535,9 +535,9 @@ func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
 		}},
 		{name: "checkbox belongs to another card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
 			nodes[2].Bounds = ui.Rect{X: 445, Y: 115, W: 24, H: 24}
-			return append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card.other-id", Bounds: ui.Rect{X: 430, Y: 100, W: 300, H: 180}})
+			return append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "Mod details: Other mod", Bounds: ui.Rect{X: 430, Y: 100, W: 300, H: 180}})
 		}},
-		{name: "duplicate exact ID card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
+		{name: "duplicate named card", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
 		{name: "duplicate named checkbox", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[2]) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -550,8 +550,8 @@ func TestHiddenSelectionCardAccessAssociation(t *testing.T) {
 	}
 
 	filtered := append([]ui.AccessInfo(nil), base...)
-	filtered = append(filtered, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card." + betaID, Bounds: ui.Rect{X: 350, Y: 100, W: 300, H: 180}})
-	if err := validateHiddenSelectionFilter(filtered, alphaID, alphaName, betaID, viewport); err == nil {
+	filtered = append(filtered, ui.AccessInfo{Role: ui.RoleGroup, Name: "Mod details: " + hiddenSelectionNameB, Bounds: ui.Rect{X: 350, Y: 100, W: 300, H: 180}})
+	if err := validateHiddenSelectionFilter(filtered, alphaID, alphaName, betaID, hiddenSelectionNameB, viewport); err == nil {
 		t.Fatal("filtered grid evidence passed while the hidden beta ID card remained visible")
 	}
 }

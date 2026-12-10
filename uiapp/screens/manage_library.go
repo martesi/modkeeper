@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
-	"github.com/martes/modkeeper/uiapp/i18n"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 type libraryManager interface {
@@ -102,11 +102,12 @@ func ManageLibraryView(c *ui.Context, b libraryManager, theme uiapp.Theme) {
 // the only frame around the content. Its caller must call state.Open only on
 // the false-to-true transition; that resets the destructive file choice.
 func ManageLibraryDialog(c *ui.Context, b libraryManager, theme uiapp.Theme, open *bool, state *ManageLibraryState) {
+	messages := locales.In(c.Locale())
 	wasOpen := *open
 	ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
-		uiapp.MKLibraryModalPanel(c, backdrop, panel, theme, "manage-library.dialog").Children(func() {
+		uiapp.MKLibraryModalPanel(c, backdrop, panel, theme, locales.In(c.Locale()).LibraryManageDialogA11y()).Children(func() {
 			ManageLibraryViewWithState(c, b, theme, state)
-			if uiapp.MKLibraryModalClose(c, "Close manage library", false).Clicked() {
+			if uiapp.MKLibraryModalClose(c, messages.LibraryManageClose(), false).Clicked() {
 				*open = false
 			}
 		})
@@ -117,11 +118,12 @@ func ManageLibraryDialog(c *ui.Context, b libraryManager, theme uiapp.Theme, ope
 }
 
 func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+	messages := locales.In(c.Locale())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w, err := b.GetLibraryWorkspace()
 	if err != nil {
-		uiapp.MKEmptyState(c, theme, "Manage Library", err.Error())
+		uiapp.MKEmptyState(c, theme, messages.LibraryManageDialogTitle(), messages.LibraryManageOpenFailed(err.Error()))
 		return
 	}
 	var entries []models.LibraryEntry
@@ -143,7 +145,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 		"error": s.Error, "browseError": s.BrowseError,
 		"browseEntries": browseEntries, "browseLayoutKey": s.browseLayoutKey(),
 	})
-	libraryModalHeader(c, "Manage Library", "Configure paths for your modding libraries.")
+	libraryModalHeader(c, messages.LibraryManageDialogTitle(), messages.LibraryManageDialogDescription())
 	if s.Error != "" {
 		ui.Text(c, s.Error).FillWidth().Padding(8, libraryModalInset).TextColor(c.Theme().Danger)
 	}
@@ -160,9 +162,9 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 	chrome := c.Theme()
 	ui.Row(c).FillWidth().Shrink(0).Padding(10, libraryModalInset, 0, libraryModalInset).Wrap().Gap(4).
 		Background(chrome.Text.Alpha(.015)).BorderWidth(0, 0, 1, 0).BorderColor(chrome.Border).
-		Role(ui.RoleTabList).Label("Libraries").Children(func() {
+		Role(ui.RoleTabList).Label(messages.LibraryManageLibraries()).Children(func() {
 		for i, entry := range entries {
-			name := "Unreadable library"
+			name := messages.LibraryManageUnreadable()
 			if entry.Summary != nil {
 				name = entry.Summary.Name
 			}
@@ -175,7 +177,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 				selected, s.Profile, s.Adding, s.ConfirmDelete = i, libraryProfileKey(entry), false, false
 			}
 		}
-		add := manageLibraryTab(c, "+ New", s.Adding).Label("Add library")
+		add := manageLibraryTab(c, messages.LibraryManageNewTab(), s.Adding).Label(messages.LibraryManageAddLibraryTab())
 		uiapp.JourneyTraceElement("manage.add", add)
 		if add.Clicked() {
 			s.Adding, s.ConfirmDelete = true, false
@@ -195,7 +197,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 }
 
 func manageLibraryBody(c *ui.Context) ui.Element {
-	return ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("manage-library.scroll")
+	return ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.In(c.Locale()).LibraryManageFormA11y())
 }
 
 func manageLibraryTab(c *ui.Context, name string, selected bool) ui.Element {
@@ -225,14 +227,15 @@ func libraryProfileKey(entry models.LibraryEntry) string {
 }
 
 func manageLibraryStub(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState, path string) {
+	messages := locales.In(c.Locale())
 	manageLibraryBody(c.Key(path)).Padding(libraryModalInset).Gap(12).Children(func() {
 		uiapp.MKPanel(c, theme, func() {
-			ui.Text(c, "Path unreachable").Bold()
+			ui.Text(c, messages.LibraryManagePathUnreachable()).Bold()
 			ui.Text(c, path).SingleLine().Tooltip(path)
 		})
-		ui.Text(c, "This registered library could not be read. It can only be removed from the list.")
+		ui.Text(c, messages.LibraryManageUnreadableDescription())
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			if ui.Button(c, "Remove entry").Label("Remove entry " + path).Clicked() {
+			if ui.Button(c, messages.LibraryManageRemoveEntry()).Label(messages.LibraryManageRemoveEntryPath(path)).Clicked() {
 				asyncManageLibraryAction(c, s, "delete-stub", func() error {
 					_, err := b.DeleteLibrary(models.DeleteLibraryInput{LibraryID: path, DeleteFiles: false})
 					return err
@@ -247,16 +250,16 @@ var (
 	manageFolderIcon = libraryIcon(`<path d="M4 18V6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2M4 18l3-8h15l-3 8z"/>`)
 )
 
-func manageLibraryPath(c *ui.Context, b libraryManager, s *ManageLibraryState, label, kind, path, name string) {
+func manageLibraryPath(c *ui.Context, b libraryManager, s *ManageLibraryState, label, copyLabel, openLabel, path string) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
 		ui.Row(c).FillWidth().MinWidth(0).Height(36).Padding(1, 4, 1, 12).Gap(8).AlignItems(ui.Center).
 			Radius(6).Background(c.Theme().SurfaceHover).Border(1, c.Theme().Border).Children(func() {
 			ui.Text(c, path).Font("monospace").FontSize(12).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(path)
-			if libraryControl(c, "Copy "+kind+" path "+name, manageCopyIcon, false, false, false).Size(32, 32).Clicked() {
+			if libraryControl(c, copyLabel, manageCopyIcon, false, false, false).Size(32, 32).Clicked() {
 				c.WriteClipboard(path)
 			}
-			if s.SupportsOpenPath && libraryControl(c, "Open "+kind+" path "+name, manageFolderIcon, false, false, false).Size(32, 32).Clicked() {
+			if s.SupportsOpenPath && libraryControl(c, openLabel, manageFolderIcon, false, false, false).Size(32, 32).Clicked() {
 				asyncManageLibraryAction(c, s, "open-path", func() error { return b.OpenPath(path) })
 			}
 		})
@@ -291,7 +294,7 @@ func asyncManageLibraryAction(c *ui.Context, s *ManageLibraryState, operation st
 func manageLibraryActionMessage(err error) string {
 	var coded *models.Error
 	if errors.As(err, &coded) && coded.Code == models.LibraryBusy {
-		return i18n.T("error.libraryBusy")
+		return locales.ErrorLibraryBusy()
 	}
-	return err.Error()
+	return locales.LibraryManageActionFailed(err.Error())
 }

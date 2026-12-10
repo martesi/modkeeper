@@ -105,6 +105,7 @@ func TestNativeHeadlessLibraryFiltersSwitchesViewsAndUpdatesMod(t *testing.T) {
 	alphaID, betaID := idsByName["orbit-alpha"], idsByName["lunar-beta"]
 	gammaID, deltaID := idsByName["lunar-gamma"], idsByName["orbit-delta"]
 	allIDs := []string{alphaID, betaID, gammaID, deltaID}
+	namesByID := map[string]string{alphaID: "orbit-alpha", betaID: "lunar-beta", gammaID: "lunar-gamma", deltaID: "orbit-delta"}
 
 	state := NewLibraryState()
 	completions := make(chan libraryMutationCompletion, 8)
@@ -115,17 +116,17 @@ func TestNativeHeadlessLibraryFiltersSwitchesViewsAndUpdatesMod(t *testing.T) {
 		LibraryViewWithActions(c, b, uiapp.Light(), state, nil, nil, nil)
 	}, 1200, 800)
 	view.ClickWhenVisible(t, "List view")
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 	view.ClickWhenVisible(t, "Grid view")
 	for _, mod := range mods {
-		view.RequireVisible(t, "library.card."+mod.ID)
-		view.RequireNotVisible(t, "mod."+mod.ID)
+		view.RequireVisible(t, "Mod details: "+mod.Name)
+		view.RequireNotVisible(t, "Mod row: "+mod.Name)
 	}
 	view.ClickWhenVisible(t, "List view")
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 	view.ClickWhenVisible(t, "Grid view")
 	for _, mod := range mods {
-		view.RequireVisible(t, "library.card."+mod.ID)
+		view.RequireVisible(t, "Mod details: "+mod.Name)
 	}
 	view.ClickWhenVisible(t, "Select all visible")
 	view.ClickWhenVisible(t, "Bulk actions")
@@ -135,7 +136,7 @@ func TestNativeHeadlessLibraryFiltersSwitchesViewsAndUpdatesMod(t *testing.T) {
 	}
 	waitForLibraryEnabledState(t, view, f, libraryID, enabledStates(allIDs, true))
 	view.ClickWhenVisible(t, "List view")
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 	view.ClickWhenVisible(t, "Enabled: lunar-beta")
 	if err := waitLibraryMutationCompletion(t, completions, "toggle"); err != nil {
 		t.Fatalf("lunar-beta toggle wrapper failed: %v", err)
@@ -143,7 +144,7 @@ func TestNativeHeadlessLibraryFiltersSwitchesViewsAndUpdatesMod(t *testing.T) {
 	waitForLibraryEnabledState(t, view, f, libraryID, map[string]bool{
 		alphaID: true, betaID: false, gammaID: true, deltaID: true,
 	})
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 	view.ClickWhenVisible(t, "Enabled: orbit-delta")
 	if err := waitLibraryMutationCompletion(t, completions, "toggle"); err != nil {
 		t.Fatalf("orbit-delta toggle wrapper failed: %v", err)
@@ -151,58 +152,58 @@ func TestNativeHeadlessLibraryFiltersSwitchesViewsAndUpdatesMod(t *testing.T) {
 	waitForLibraryEnabledState(t, view, f, libraryID, map[string]bool{
 		alphaID: true, betaID: false, gammaID: true, deltaID: false,
 	})
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 
 	view.Type(t, "Search mods", "orbit")
-	requireLibraryVisibleIDs(t, view, allIDs, alphaID, deltaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, alphaID, deltaID)
 	clearLibrarySearch(t, view)
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 	view.ClickWhenVisible(t, "Filter")
 	view.ClickWhenVisible(t, "Enabled only")
-	requireLibraryVisibleIDs(t, view, allIDs, alphaID, gammaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, alphaID, gammaID)
 	view.ClickWhenVisible(t, "Filter")
 	view.ClickWhenVisible(t, "Disabled only")
-	requireLibraryVisibleIDs(t, view, allIDs, betaID, deltaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, betaID, deltaID)
 	view.ClickWhenVisible(t, "Filter")
 	view.ClickWhenVisible(t, "All statuses")
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 	view.ClickWhenVisible(t, "Mod type")
 	view.ClickWhenVisible(t, "Client mods")
-	requireLibraryVisibleIDs(t, view, allIDs, alphaID, betaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, alphaID, betaID)
 	view.ClickWhenVisible(t, "Mod type")
 	view.ClickWhenVisible(t, "Server mods")
-	requireLibraryVisibleIDs(t, view, allIDs, gammaID, deltaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, gammaID, deltaID)
 	view.ClickWhenVisible(t, "Mod type")
 	view.ClickWhenVisible(t, "All types")
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 	view.Type(t, "Search mods", "orbit")
-	requireLibraryVisibleIDs(t, view, allIDs, alphaID, deltaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, alphaID, deltaID)
 	view.ClickWhenVisible(t, "Filter")
 	view.ClickWhenVisible(t, "Enabled only")
-	requireLibraryVisibleIDs(t, view, allIDs, alphaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, alphaID)
 	view.ClickWhenVisible(t, "Mod type")
 	view.ClickWhenVisible(t, "Server mods")
-	requireLibraryVisibleIDs(t, view, allIDs)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs)
 	view.ClickWhenVisible(t, "Filter")
 	view.ClickWhenVisible(t, "All statuses")
-	requireLibraryVisibleIDs(t, view, allIDs, deltaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, deltaID)
 	view.ClickWhenVisible(t, "Filter")
 	view.ClickWhenVisible(t, "Disabled only")
-	requireLibraryVisibleIDs(t, view, allIDs, deltaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, deltaID)
 	view.ClickWhenVisible(t, "Mod type")
 	view.ClickWhenVisible(t, "All types")
-	requireLibraryVisibleIDs(t, view, allIDs, deltaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, deltaID)
 	clearLibrarySearch(t, view)
-	requireLibraryVisibleIDs(t, view, allIDs, betaID, deltaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, betaID, deltaID)
 	view.ClickWhenVisible(t, "Mod type")
 	view.ClickWhenVisible(t, "Client mods")
-	requireLibraryVisibleIDs(t, view, allIDs, betaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, betaID)
 	view.ClickWhenVisible(t, "Filter")
 	view.ClickWhenVisible(t, "All statuses")
-	requireLibraryVisibleIDs(t, view, allIDs, alphaID, betaID)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, alphaID, betaID)
 	view.ClickWhenVisible(t, "Mod type")
 	view.ClickWhenVisible(t, "All types")
-	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
+	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)
 }
 
 func enabledStates(ids []string, enabled bool) map[string]bool {
@@ -220,7 +221,7 @@ func clearLibrarySearch(t *testing.T, view *testkit.View) {
 	view.Key(0, ui.KeyBackspace)
 }
 
-func requireLibraryVisibleIDs(t *testing.T, view *testkit.View, allIDs []string, visibleIDs ...string) {
+func requireLibraryVisibleIDs(t *testing.T, view *testkit.View, namesByID map[string]string, allIDs []string, visibleIDs ...string) {
 	t.Helper()
 	wanted := make(map[string]bool, len(visibleIDs))
 	for _, id := range visibleIDs {
@@ -228,10 +229,10 @@ func requireLibraryVisibleIDs(t *testing.T, view *testkit.View, allIDs []string,
 	}
 	for _, id := range allIDs {
 		if wanted[id] {
-			view.RequireVisible(t, "mod."+id)
+			view.RequireVisible(t, "Mod row: "+namesByID[id])
 			continue
 		}
-		view.RequireNotVisible(t, "mod."+id)
+		view.RequireNotVisible(t, "Mod row: "+namesByID[id])
 	}
 }
 

@@ -1,10 +1,9 @@
 package screens
 
 import (
-	"fmt"
-
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
@@ -23,38 +22,21 @@ func historyKey(entry logic.TaskHistoryEntry) taskHistoryKey {
 	return key
 }
 
-func taskHistoryRowLabels(history []logic.TaskHistoryEntry) []string {
-	count := make(map[string]int, len(history))
-	for _, entry := range history {
-		count[entry.TaskID]++
-	}
-	labels := make([]string, len(history))
-	for i, entry := range history {
-		labels[i] = entry.TaskID
-		if count[entry.TaskID] > 1 {
-			key := historyKey(entry)
-			// "|" is not allowed in persisted task or library IDs.
-			labels[i] = fmt.Sprintf("%s|%s|%s|%s|%s|%s", key.taskID, key.libraryID, key.attemptID, key.legacyTimestamp, key.legacyStatus, key.legacyOperation)
-		}
-	}
-	return labels
-}
-
 type taskWorkspaceOutcome struct {
-	details []string
-	cause   string
+	archives []taskArchiveFailure
+	cause    string
 }
 
 func (t *TaskCenter) recordWorkspaceOutcome(outcome models.WorkspaceEvent) {
-	details := workspaceOutcomeDetails(outcome)
-	if len(details) == 0 {
+	record := workspaceTaskOutcome(outcome)
+	if len(record.archives) == 0 && record.cause == "" {
 		return
 	}
 	attemptID := outcomeAttemptID(t.state.TaskAttempts(), outcome)
 	if attemptID == "" {
 		return
 	}
-	cause := safeSyncCause(outcome.Cause)
+	cause := record.cause
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.persistence.closed {
@@ -63,7 +45,7 @@ func (t *TaskCenter) recordWorkspaceOutcome(outcome models.WorkspaceEvent) {
 	if _, exists := t.outcomes[attemptID]; exists {
 		return // Retransmissions cannot rewrite a completion's details.
 	}
-	t.outcomes[attemptID] = taskWorkspaceOutcome{details: details, cause: cause}
+	t.outcomes[attemptID] = record
 	if cause == "" {
 		return
 	}
@@ -109,29 +91,49 @@ func outcomeAttemptID(attempts []uiapp.TaskAttempt, outcome models.WorkspaceEven
 	return matchingID
 }
 
-func workspaceOutcomeDetails(outcome models.WorkspaceEvent) []string {
-	var details []string
+type taskArchiveFailure struct {
+	name string
+	code string
+}
+
+func workspaceTaskOutcome(outcome models.WorkspaceEvent) taskWorkspaceOutcome {
+	var record taskWorkspaceOutcome
 	switch outcome.Type {
 	case models.WorkspaceEventModInstallCompleted:
-		failures, ok := outcome.Failures.([]models.ArchiveFailure)
-		if !ok {
-			return nil
-		}
+		failures, _ := outcome.Failures.([]models.ArchiveFailure)
 		for _, failure := range failures {
-			name := logic.ArchiveBasename(failure.ArchivePath)
-			code := failure.Error.Code
-			if name == "" {
-				name = "Archive"
-			}
-			if code == "" {
-				code = "Install failed"
-			}
-			details = append(details, name+": "+code)
+			record.archives = append(record.archives, taskArchiveFailure{
+				name: logic.ArchiveBasename(failure.ArchivePath), code: failure.Error.Code,
+			})
 		}
 	case models.WorkspaceEventSyncCompleted:
-		if cause := safeSyncCause(outcome.Cause); cause != "" {
-			details = append(details, "Sync cause: "+cause)
+		record.cause = safeSyncCause(outcome.Cause)
+	}
+	return record
+}
+
+func (record taskWorkspaceOutcome) texts(messages locales.Messages, showCause bool) []string {
+	var details []string
+	if showCause && record.cause != "" {
+		details = append(details, taskCauseText(messages, record.cause))
+	}
+	for _, failure := range record.archives {
+		name := failure.name
+		if name == "" {
+			name = messages.LibraryTaskResultUnknownArchive()
 		}
+		reason := messages.TaskCenterArchiveFailed()
+		switch failure.code {
+		case models.ParseError:
+			reason = messages.TaskCenterArchiveUnreadable()
+		case models.UnhandledCompression:
+			reason = messages.TaskCenterArchiveUnsupported()
+		case models.FileOrDirectoryNotFound:
+			reason = messages.TaskCenterArchiveMissing()
+		case models.IOError:
+			reason = messages.TaskCenterArchiveIO()
+		}
+		details = append(details, messages.TaskCenterArchiveError(name, reason))
 	}
 	return details
 }

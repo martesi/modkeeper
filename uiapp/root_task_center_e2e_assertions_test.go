@@ -8,18 +8,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func assertVisibleTaskHistoryStatus(t *testing.T, tester *ui.Tester, taskID, status string) {
+func assertVisibleTaskHistoryStatus(t *testing.T, tester *ui.Tester, taskID, title, status string) {
 	t.Helper()
-	// Tester exposes label bounds but not parent-child relations, so prove the
-	// visible status text lies inside this task's specifically labelled row.
-	row, rowVisible := tester.Find("task-history." + taskID)
-	if !rowVisible {
-		t.Fatalf("Task Center did not render history row for task %s: %q", taskID, tester.Texts())
+	// Task identity is verified by the matching history event at the call site.
+	// Here we verify the user-facing group contains its visible status.
+	row, rowVisible := tester.AccessByRole(ui.RoleGroup, title)
+	if !rowVisible || row.Offscreen {
+		t.Fatalf("Task Center did not render history row %q for task %s: %q", title, taskID, tester.Texts())
 	}
-	statusBounds, statusVisible := tester.Find(status)
-	if !statusVisible || statusBounds.X < row.X || statusBounds.Y < row.Y ||
-		statusBounds.X+statusBounds.W > row.X+row.W || statusBounds.Y+statusBounds.H > row.Y+row.H {
-		t.Fatalf("Task Center history row %s does not visibly contain status %q (row=%+v status=%+v visible=%t): %q",
-			taskID, status, row, statusBounds, statusVisible, tester.Texts())
+	count := 0
+	for _, node := range tester.AccessAll() {
+		box := node.Bounds
+		if node.Role == ui.RoleText && node.Name == status && !node.Offscreen &&
+			box.X >= row.Bounds.X && box.Y >= row.Bounds.Y &&
+			box.X+box.W <= row.Bounds.X+row.Bounds.W && box.Y+box.H <= row.Bounds.Y+row.Bounds.H {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("Task Center history row %q for %s contains %d visible statuses %q: %q", title, taskID, count, status, tester.Texts())
 	}
 }

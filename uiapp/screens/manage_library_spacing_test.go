@@ -14,7 +14,7 @@ func TestManageLibraryEmptyDialogHeight(t *testing.T) {
 		open := true
 		s := NewManageLibraryState()
 		tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, width, 878)
-		dialog, found := tester.Find("manage-library.dialog")
+		dialog, found := tester.Find("Manage Library dialog")
 		if !found || dialog.H > 136 {
 			t.Errorf("viewport %d: empty dialog height = %.1f, want at most 136 (found=%t)", width, dialog.H, found)
 		}
@@ -38,7 +38,7 @@ func TestManageLibraryShortDialogKeepsFooterOutsideFormScroll(t *testing.T) {
 	s.Idle = true
 	open := true
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, 560, 400)
-	body, bodyOK := tester.Find("manage-library.scroll")
+	body, bodyOK := tester.Find("Library form")
 	title, titleOK := tester.Find("Manage Library")
 	tabs, tabsOK := tester.Find("Libraries")
 	rebuild, rebuildOK := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
@@ -68,7 +68,7 @@ func TestManageLibraryPolicyControlWidths(t *testing.T) {
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, 1280, 1024)
 	for _, width := range []int{1280, 560} {
 		tester.SetSize(width, 700)
-		dialog, present := tester.Find("manage-library.dialog")
+		dialog, present := tester.Find("Manage Library dialog")
 		if !present || dialog.W != float32(min(640, width-48)) {
 			t.Fatalf("viewport %d: dialog width = %.1f (found=%t)", width, dialog.W, present)
 		}

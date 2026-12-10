@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/screens"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -241,7 +242,7 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if tester.HasText("Installed") == false {
 		t.Errorf("matched Forge version did not show Installed badge: UI=%q", tester.Texts())
 	}
-	if _, found := tester.Find("registry.version.row.0"); !found {
+	if _, found := tester.Find(locales.RegistryDetailVersionGroup("2.4.6")); !found {
 		t.Errorf("matched version row missing: UI=%q", tester.Texts())
 	}
 	matchButton, found := tester.AccessByRole(ui.RoleButton, "Match")

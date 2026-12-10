@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const libraryActiveFilterHiddenSelectionWarning = "1 hidden selections remain included in bulk actions"
+const libraryActiveFilterHiddenSelectionWarning = "1 hidden selection remains included in bulk actions"
 
 type libraryActiveFilterExpectedMod struct {
 	id       string
@@ -101,14 +101,14 @@ func TestLibraryActiveFilterSingleToggleAccessEvidence(t *testing.T) {
 			return append(nodes, libraryActiveFilterRowFixture(beta, 250)...)
 		}},
 		{name: "ID row with wrong role", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			libraryActiveFilterNode(nodes, ui.RoleGroup, "mod."+beta.id).Role = ui.RoleText
+			libraryActiveFilterNode(nodes, ui.RoleGroup, "Mod row: "+beta.name).Role = ui.RoleText
 			return nodes
 		}},
 		{name: "duplicate enabled switch", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
 			return append(nodes, *libraryActiveFilterNode(nodes, ui.RoleSwitch, "Enabled: "+beta.name))
 		}},
 		{name: "switch associated with wrong ID row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			betaRow := libraryActiveFilterNode(nodes, ui.RoleGroup, "mod."+beta.id)
+			betaRow := libraryActiveFilterNode(nodes, ui.RoleGroup, "Mod row: "+beta.name)
 			alphaSwitch := libraryActiveFilterNode(nodes, ui.RoleSwitch, "Enabled: "+alpha.name)
 			alphaSwitch.Bounds.Y = betaRow.Bounds.Y
 			return nodes
@@ -281,55 +281,58 @@ func validateLibraryActiveFilterEvidence(nodes []ui.AccessInfo, visible, hidden 
 	}
 	wantVisible := make(map[string]libraryActiveFilterExpectedMod, len(visible))
 	wantHidden := make(map[string]libraryActiveFilterExpectedMod, len(hidden))
+	seenIDs := make(map[string]bool, len(visible)+len(hidden))
 	for _, expected := range visible {
 		if expected.id == "" || expected.name == "" {
 			return fmt.Errorf("visible mod identity is incomplete: %+v", expected)
 		}
-		if _, duplicate := wantVisible[expected.id]; duplicate {
-			return fmt.Errorf("visible mod ID %q is duplicated in expected evidence", expected.id)
+		if _, duplicate := wantVisible[expected.name]; duplicate || seenIDs[expected.id] {
+			return fmt.Errorf("visible mod name %q or ID %q is duplicated in expected evidence", expected.name, expected.id)
 		}
-		wantVisible[expected.id] = expected
+		seenIDs[expected.id] = true
+		wantVisible[expected.name] = expected
 	}
 	for _, expected := range hidden {
 		if expected.id == "" || expected.name == "" {
 			return fmt.Errorf("hidden mod identity is incomplete: %+v", expected)
 		}
-		if _, duplicate := wantVisible[expected.id]; duplicate {
-			return fmt.Errorf("mod ID %q is expected to be both visible and hidden", expected.id)
+		if _, duplicate := wantVisible[expected.name]; duplicate || seenIDs[expected.id] {
+			return fmt.Errorf("mod name %q or ID %q is duplicated in expected evidence", expected.name, expected.id)
 		}
-		if _, duplicate := wantHidden[expected.id]; duplicate {
+		seenIDs[expected.id] = true
+		if _, duplicate := wantHidden[expected.name]; duplicate {
 			return fmt.Errorf("hidden mod ID %q is duplicated in expected evidence", expected.id)
 		}
-		wantHidden[expected.id] = expected
+		wantHidden[expected.name] = expected
 	}
 
 	rows := make(map[string]ui.AccessInfo, len(visible))
 	for _, node := range nodes {
-		if !strings.HasPrefix(node.Name, "mod.") {
+		if !strings.HasPrefix(node.Name, "Mod row: ") {
 			continue
 		}
 		if node.Role != ui.RoleGroup {
-			return fmt.Errorf("ID-labelled row %q has role %v; want group", node.Name, node.Role)
+			return fmt.Errorf("named row %q has role %v; want group", node.Name, node.Role)
 		}
-		id := strings.TrimPrefix(node.Name, "mod.")
-		if _, expected := wantVisible[id]; !expected {
-			return fmt.Errorf("unexpected or hidden ID-labelled row %q remains accessible: %+v", node.Name, node)
+		name := strings.TrimPrefix(node.Name, "Mod row: ")
+		if _, expected := wantVisible[name]; !expected {
+			return fmt.Errorf("unexpected or hidden named row %q remains accessible: %+v", node.Name, node)
 		}
-		if _, duplicate := rows[id]; duplicate {
-			return fmt.Errorf("ID-labelled row %q is duplicated", node.Name)
+		if _, duplicate := rows[name]; duplicate {
+			return fmt.Errorf("named row %q is duplicated", node.Name)
 		}
 		if !settingsInstallAccessRectInside(node, node.Bounds, list.Bounds) || !settingsInstallAccessRectInside(node, node.Bounds, viewport) {
-			return fmt.Errorf("ID-labelled row %q is not positively visible in Mod list and viewport: row=%+v list=%+v viewport=%+v", node.Name, node, list.Bounds, viewport)
+			return fmt.Errorf("named row %q is not positively visible in Mod list and viewport: row=%+v list=%+v viewport=%+v", node.Name, node, list.Bounds, viewport)
 		}
-		rows[id] = node
+		rows[name] = node
 	}
 	if len(rows) != len(wantVisible) {
-		return fmt.Errorf("visible ID-labelled rows=%d, want exactly %d", len(rows), len(wantVisible))
+		return fmt.Errorf("visible named rows=%d, want exactly %d", len(rows), len(wantVisible))
 	}
 	for _, expected := range visible {
-		row, found := rows[expected.id]
+		row, found := rows[expected.name]
 		if !found {
-			return fmt.Errorf("missing exact ID-labelled row mod.%s", expected.id)
+			return fmt.Errorf("missing exact named row for %q", expected.name)
 		}
 		name, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleText, expected.name)
 		if err != nil {
@@ -357,7 +360,7 @@ func validateLibraryActiveFilterEvidence(nodes []ui.AccessInfo, visible, hidden 
 	}
 	for _, expected := range hidden {
 		for _, node := range nodes {
-			if node.Name == "mod."+expected.id || node.Name == expected.name || node.Name == "Select "+expected.name || node.Name == "Enabled: "+expected.name {
+			if node.Name == "Mod row: "+expected.name || node.Name == expected.name || node.Name == "Select "+expected.name || node.Name == "Enabled: "+expected.name {
 				return fmt.Errorf("hidden mod %q ID %s still exposes an accessible row/control: %+v", expected.name, expected.id, node)
 			}
 		}
@@ -406,7 +409,7 @@ func libraryActiveFilterRowsFixture(mods ...libraryActiveFilterExpectedMod) []ui
 
 func libraryActiveFilterRowFixture(mod libraryActiveFilterExpectedMod, y float32) []ui.AccessInfo {
 	return []ui.AccessInfo{
-		{Role: ui.RoleGroup, Name: "mod." + mod.id, Bounds: ui.Rect{X: 200, Y: y, W: 960, H: 48}},
+		{Role: ui.RoleGroup, Name: "Mod row: " + mod.name, Bounds: ui.Rect{X: 200, Y: y, W: 960, H: 48}},
 		{Role: ui.RoleCheckBox, Name: "Select " + mod.name, Bounds: ui.Rect{X: 208, Y: y + 8, W: 20, H: 28}, Checked: mod.selected},
 		{Role: ui.RoleText, Name: mod.name, Bounds: ui.Rect{X: 240, Y: y + 12, W: 420, H: 24}},
 		{Role: ui.RoleSwitch, Name: "Enabled: " + mod.name, Bounds: ui.Rect{X: 1090, Y: y + 8, W: 60, H: 32}, Checked: mod.enabled},

@@ -129,7 +129,7 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	})
 	click(tree, `[button] "Library"`)
 	tree = waitManageRouteTree(t, cli, root, "Library after leaving Task Center", func(tree string) bool {
-		return strings.Contains(tree, `[button] "Sync"`) && !strings.Contains(tree, "task-center.page")
+		return strings.Contains(tree, `[button] "Sync"`) && !strings.Contains(tree, "Task Center page")
 	})
 	if err := os.Remove(filepath.Join(hook, "reached")); err != nil {
 		t.Fatal(err)

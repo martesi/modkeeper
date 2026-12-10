@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 const webPickerReadTimeout = 10 * time.Second
@@ -16,7 +17,7 @@ func webPickerPathInput(c *ui.Context, label string, draft *string) ui.Element {
 func webPickerList(c *ui.Context, label string, parent, rows, footer func()) {
 	theme := c.Theme()
 	ui.Column(c).FillWidth().Radius(6).Border(1, theme.Border).Background(theme.Surface).Label(label).Children(func() {
-		up := ui.ButtonBase(c).Label("Parent folder").FillWidth().Height(32).Padding(0, 12).Disabled(parent == nil).
+		up := ui.ButtonBase(c).Label(locales.PickerParentFolder()).FillWidth().Height(32).Padding(0, 12).Disabled(parent == nil).
 			BorderWidth(0, 0, 1, 0).BorderColor(theme.Border)
 		if up.Hovered() {
 			up.Background(theme.SurfaceHover)
@@ -25,7 +26,7 @@ func webPickerList(c *ui.Context, label string, parent, rows, footer func()) {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, hostParentIcon).Size(14, 14).TextColor(theme.TextMuted).Shrink(0)
 				ui.Text(c, "..").Font("monospace").FontSize(12).TextColor(theme.TextMuted).Grow(1)
-				ui.Text(c, "Parent folder").FontSize(11).TextColor(theme.TextMuted)
+				ui.Text(c, locales.PickerParentFolder()).FontSize(11).TextColor(theme.TextMuted)
 			})
 		})
 		if parent != nil && up.Clicked() {
