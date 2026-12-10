@@ -37,34 +37,40 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 			idle = !busy
 		}
 	}
-	ui.Column(c).FillWidth().Padding(libraryModalInset).Gap(16).Children(func() {
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, "Installation Paths").FontSize(12).FontWeight(600)
-			manageLibraryPath(c, b, s, "Game root", "game", l.GameRoot, l.Name)
-			manageLibraryPath(c, b, s, "Library root", "library", l.LibraryRoot, l.Name)
-		})
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, "Library Identity").FontSize(12).FontWeight(600)
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				ui.TextInput(c, name).Label("Rename " + l.Name).Height(32).Grow(1).MinWidth(0)
-				draft := strings.TrimSpace(*name)
-				if ui.Button(c, "Save").Label("Save name " + l.Name).Height(32).Disabled(draft == "" || draft == l.Name).Shrink(0).Clicked() {
-					asyncManageLibraryAction(c, s, "rename", func() error {
-						_, err := b.RenameLibrary(models.RenameLibraryInput{LibraryID: l.ID, Name: draft})
-						return err
-					})
-				}
+	cancelled := false
+	if s.ConfirmDelete && s.Selected == l.ID {
+		cancelled = manageLibraryDeleteConfirmation(c, b, s, l)
+	} else {
+		manageLibraryBody(c.Key(l.ID)).Padding(libraryModalInset).Gap(16).Children(func() {
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, "Installation Paths").FontSize(12).FontWeight(600)
+				manageLibraryPath(c, b, s, "Game root", "game", l.GameRoot, l.Name)
+				manageLibraryPath(c, b, s, "Library root", "library", l.LibraryRoot, l.Name)
 			})
-			ui.Text(c, identity).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, "Library Identity").FontSize(12).FontWeight(600)
+				ui.Row(c).FillWidth().Gap(8).Children(func() {
+					ui.TextInput(c, name).Label("Rename " + l.Name).Height(32).Grow(1).MinWidth(0)
+					draft := strings.TrimSpace(*name)
+					if ui.Button(c, "Save").Label("Save name " + l.Name).Height(32).Disabled(draft == "" || draft == l.Name).Shrink(0).Clicked() {
+						asyncManageLibraryAction(c, s, "rename", func() error {
+							_, err := b.RenameLibrary(models.RenameLibraryInput{LibraryID: l.ID, Name: draft})
+							return err
+						})
+					}
+				})
+				ui.Text(c, identity).FontSize(12).TextColor(c.Theme().TextMuted)
+			})
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
+				ui.Text(c, "Game Runtime and Deployment").FontSize(12).FontWeight(600)
+				manageLibraryPolicy(c, b, s, l, active, idle, busy)
+			})
 		})
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "Game Runtime and Deployment").FontSize(12).FontWeight(600)
-			manageLibraryPolicy(c, b, s, l, active, idle, busy)
-		})
-	})
+	}
+	confirmingDelete := s.ConfirmDelete && s.Selected == l.ID
 	libraryModalFooter(c).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c).Wrap().Gap(8).Children(func() {
-			rebuild := ui.ButtonBase(c).Label("Rebuild Cache").Tooltip("Rebuild cache").Disabled(!active || !idle || busy).Height(32).Width(140).Padding(6, 10).Radius(4).Border(1, c.Theme().Border).Background(c.Theme().Surface).TextColor(c.Theme().Text).Children(func() {
+			rebuild := ui.ButtonBase(c).Label("Rebuild Cache").Tooltip("Rebuild cache").Disabled(!active || !idle || busy || confirmingDelete).Height(32).Width(140).Padding(6, 10).Radius(4).Border(1, c.Theme().Border).Background(c.Theme().Surface).TextColor(c.Theme().Text).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, librarySyncIcon).Size(14, 14)
 					ui.Text(c, "Rebuild Cache")
@@ -74,33 +80,38 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 				input := models.RebuildLibraryCacheInput{LibraryID: l.ID, TaskID: fmt.Sprintf("rebuild-%d", time.Now().UnixNano())}
 				asyncManageLibraryAction(c, s, "rebuild", func() error { _, err := b.RebuildLibraryCache(input); return err })
 			}
-			if ui.Button(c, "Delete Library").Label("Delete Library " + l.Name).Height(32).TextColor(c.Theme().Danger).Clicked() {
+			deleteButton := ui.Button(c, "Delete Library").Label("Delete Library " + l.Name).Height(32).Disabled(confirmingDelete).TextColor(c.Theme().Danger)
+			if cancelled {
+				deleteButton.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+			if deleteButton.Clicked() {
 				s.Selected, s.ConfirmDelete, s.DeleteFiles = l.ID, true, false
 			}
 		})
 		if active {
 			ui.Text(c, "Active library").FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
 		}
-
 	})
-	if s.ConfirmDelete && s.Selected == l.ID {
-		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)
-		ui.Column(c).FillWidth().Padding(16, libraryModalInset).Gap(8).Children(func() {
-			ui.Text(c, "Delete "+l.Name+"?").Bold()
-			ui.Text(c, "The library entry is removed from Modkeeper.")
-			ui.Checkbox(c, &s.DeleteFiles, "Delete library files")
-			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-				if ui.Button(c, "Cancel library deletion").Clicked() {
-					s.ConfirmDelete = false
-				}
-				if ui.Button(c, "Confirm library deletion").Clicked() {
-					input := models.DeleteLibraryInput{LibraryID: l.ID, DeleteFiles: s.DeleteFiles}
-					asyncManageLibraryAction(c, s, "delete-library", func() error { _, err := b.DeleteLibrary(input); return err })
-					s.ConfirmDelete = false
-				}
-			})
+}
+
+func manageLibraryDeleteConfirmation(c *ui.Context, b libraryManager, s *ManageLibraryState, l *models.LibrarySummary) bool {
+	cancelled := false
+	manageLibraryBody(c.Key("delete-" + l.ID)).Padding(libraryModalInset).Gap(8).Children(func() {
+		ui.Text(c, "Delete "+l.Name+"?").Bold()
+		ui.Text(c, "The library entry is removed from Modkeeper.")
+		ui.Checkbox(c, &s.DeleteFiles, "Delete library files")
+		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+			if ui.Button(c, "Cancel library deletion").AutoFocus().Clicked() {
+				s.ConfirmDelete, s.DeleteFiles, cancelled = false, false, true
+			}
+			if ui.Button(c, "Confirm library deletion").Clicked() {
+				input := models.DeleteLibraryInput{LibraryID: l.ID, DeleteFiles: s.DeleteFiles}
+				asyncManageLibraryAction(c, s, "delete-library", func() error { _, err := b.DeleteLibrary(input); return err })
+				s.ConfirmDelete = false
+			}
 		})
-	}
+	})
+	return cancelled
 }
 
 func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState, l *models.LibrarySummary, active, idle, busy bool) {

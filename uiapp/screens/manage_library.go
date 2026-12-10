@@ -101,9 +101,7 @@ func ManageLibraryDialog(c *ui.Context, b libraryManager, theme uiapp.Theme, ope
 	wasOpen := *open
 	ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
 		uiapp.MKLibraryModalPanel(c, backdrop, panel, theme, "manage-library.dialog").Children(func() {
-			ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-				ManageLibraryViewWithState(c, b, theme, state)
-			})
+			ManageLibraryViewWithState(c, b, theme, state)
 			if uiapp.MKLibraryModalClose(c, "Close manage library", false).Clicked() {
 				*open = false
 			}
@@ -156,7 +154,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 		}
 	}
 	chrome := c.Theme()
-	ui.Row(c).FillWidth().Padding(10, libraryModalInset, 0, libraryModalInset).Wrap().Gap(4).
+	ui.Row(c).FillWidth().Shrink(0).Padding(10, libraryModalInset, 0, libraryModalInset).Wrap().Gap(4).
 		Background(chrome.Text.Alpha(.015)).BorderWidth(0, 0, 1, 0).BorderColor(chrome.Border).
 		Role(ui.RoleTabList).Label("Libraries").Children(func() {
 		for i, entry := range entries {
@@ -189,6 +187,10 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 	}
 }
 
+func manageLibraryBody(c *ui.Context) ui.Element {
+	return ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("manage-library.scroll")
+}
+
 func manageLibraryTab(c *ui.Context, name string, selected bool) ui.Element {
 	theme := c.Theme()
 	tab := ui.ButtonBase(c).Label(name).Tooltip(name).Height(32).MaxWidth(224).Padding(4, 14).Radius(6).Selected(selected)
@@ -216,7 +218,7 @@ func libraryProfileKey(entry models.LibraryEntry) string {
 }
 
 func manageLibraryStub(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState, path string) {
-	ui.Column(c).FillWidth().Padding(libraryModalInset).Gap(12).Children(func() {
+	manageLibraryBody(c.Key(path)).Padding(libraryModalInset).Gap(12).Children(func() {
 		uiapp.MKPanel(c, theme, func() {
 			ui.Text(c, "Path unreachable").Bold()
 			ui.Text(c, path).SingleLine().Tooltip(path)

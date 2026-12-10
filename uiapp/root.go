@@ -432,8 +432,7 @@ func (m *rootModel) manageDialog(c *ui.Context) {
 				ui.Text(c, manageError).FillWidth().Padding(8, 20).TextColor(color(m.theme.Danger))
 			}
 			if m.screens.ManageLibrary != nil {
-				scroll := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("manage-library.scroll")
-				scroll.Children(func() { m.screens.ManageLibrary(c, m.theme) })
+				m.screens.ManageLibrary(c, m.theme)
 			}
 			close := MKLibraryModalClose(c, "Close manage library", false)
 			JourneyTraceElement("manage.close", close)

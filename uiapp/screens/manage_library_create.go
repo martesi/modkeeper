@@ -52,7 +52,7 @@ type manageDirectoryBrowser interface {
 func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
 	browser, canBrowse := b.(manageDirectoryBrowser)
 	browsing := canBrowse && s.SelectDirectory == nil && (s.BrowsePath != "" || s.BrowseLoading || s.BrowseError != "")
-	ui.Column(c).FillWidth().Padding(libraryModalInset).Gap(12).Children(func() {
+	manageLibraryBody(c.Key("new-library")).Padding(libraryModalInset).Gap(12).Children(func() {
 		ui.Text(c, "Create a library").FontSize(12).FontWeight(600)
 		uiapp.MKFormField(c, theme, "Game path", "", "", func() {
 			ui.Row(c).FillWidth().Gap(theme.SpaceUnit * 2).Children(func() {

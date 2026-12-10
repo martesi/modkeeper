@@ -25,7 +25,7 @@ func TestManageLibraryEmptyDialogHeight(t *testing.T) {
 	}
 }
 
-func TestManageLibraryNarrowFooterFollowsPolicy(t *testing.T) {
+func TestManageLibraryShortDialogKeepsFooterOutsideFormScroll(t *testing.T) {
 	id := "main"
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{
 		ActiveLibraryID: &id,
@@ -36,13 +36,24 @@ func TestManageLibraryNarrowFooterFollowsPolicy(t *testing.T) {
 	}}
 	s := NewManageLibraryState()
 	s.Idle = true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 560, 1600)
-	save, saveOK := tester.AccessByRole(ui.RoleButton, "Save deployment policy")
+	open := true
+	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, 560, 400)
+	body, bodyOK := tester.Find("manage-library.scroll")
+	title, titleOK := tester.Find("Manage Library")
+	tabs, tabsOK := tester.Find("Libraries")
 	rebuild, rebuildOK := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
-	gap := rebuild.Bounds.Y - (save.Bounds.Y + save.Bounds.H)
-	t.Logf("narrow footer gap = %.1f px", gap)
-	if !saveOK || !rebuildOK || gap < 0 || gap > 160 {
-		t.Fatalf("narrow footer gap = %.1f px (save=%+v, rebuild=%+v); expected visible footer geometry", gap, save.Bounds, rebuild.Bounds)
+	policyBefore, policyBeforeOK := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
+	if !bodyOK || !titleOK || !tabsOK || !rebuildOK || !policyBeforeOK ||
+		title.Y+title.H > tabs.Y || tabs.Y+tabs.H > body.Y || rebuild.Bounds.Y < body.Y+body.H {
+		t.Fatalf("expected fixed title, tabs and footer around the form scroll: title=%+v tabs=%+v body=%+v rebuild=%+v", title, tabs, body, rebuild)
+	}
+	tester.Scroll(body.X+body.W/2, body.Y+body.H/2, 0, 610)
+	titleAfter, _ := tester.Find("Manage Library")
+	tabsAfter, _ := tester.Find("Libraries")
+	rebuildAfter, _ := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
+	policyAfter, found := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
+	if !found || policyAfter.Bounds.Y >= policyBefore.Bounds.Y || titleAfter != title || tabsAfter != tabs || rebuildAfter.Bounds != rebuild.Bounds {
+		t.Fatalf("only the form must scroll: policy before=%+v after=%+v; rebuild before=%+v after=%+v", policyBefore.Bounds, policyAfter.Bounds, rebuild.Bounds, rebuildAfter.Bounds)
 	}
 }
 

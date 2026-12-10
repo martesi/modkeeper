@@ -4,8 +4,10 @@ package uiapp_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/screens"
 	"github.com/martes/modkeeper/uiapp/testkit"
@@ -105,6 +107,87 @@ func TestRootManageLibraryOpensOneDialogAndCreateForm(t *testing.T) {
 	if _, stillOpen := tester.Find("manage-library.dialog"); stillOpen {
 		t.Fatal("close button did not dismiss the resized dialog")
 	}
+}
+
+func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
+	bus := uiapp.NewEventBus()
+	var desktopBackend uiapp.Backend
+	fixture := testkit.NewFixtureWithAppSetup(t, func(fixture *testkit.Fixture) func() {
+		desktopBackend = uiapp.NewDesktopBackend(fixture.App, bus)
+		return nil
+	})
+	installRootScreens(new(uiapp.Theme))
+	tester := ui.NewTester(uiapp.NewRootView(desktopBackend, bus), 800, 400)
+	waitForRoot(t, tester)
+	library := fixture.Workspace().Libraries[0].Summary
+
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertVisibleFooter := func(label string) {
+		t.Helper()
+		dialog, dialogOK := tester.Find("manage-library.dialog")
+		body, bodyOK := tester.Find("manage-library.scroll")
+		button, found := tester.AccessByRole(ui.RoleButton, label)
+		if !dialogOK || !bodyOK || !found || button.Offscreen || button.Disabled || button.Bounds.H < 32 ||
+			button.Bounds.Y < body.Y+body.H || button.Bounds.Y+button.Bounds.H > dialog.Y+dialog.H {
+			t.Fatalf("%q must remain enabled in a visible footer below the form: dialog=%+v body=%+v button=%+v", label, dialog, body, button)
+		}
+	}
+
+	click("Manage Library")
+	deletion := "Delete Library " + library.Name
+	assertVisibleFooter(deletion)
+	focusRootControl(t, tester, deletion)
+	tester.Key(0, ui.KeyEnter)
+	waitForRootText(t, tester, "Delete "+library.Name+"?")
+	confirm, found := tester.AccessByRole(ui.RoleButton, "Confirm library deletion")
+	body, _ := tester.Find("manage-library.scroll")
+	if !found || confirm.Offscreen || confirm.Bounds.Y < body.Y || confirm.Bounds.Y+confirm.Bounds.H > body.Y+body.H {
+		t.Fatalf("Delete confirmation must open visibly within the form body: body=%+v button=%+v found=%t", body, confirm, found)
+	}
+	rebuild, hasRebuild := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
+	if !hasRebuild || !rebuild.Disabled || !tester.Focused("Cancel library deletion") {
+		t.Fatalf("confirmation must disable Rebuild and focus Cancel: rebuild=%+v present=%t", rebuild, hasRebuild)
+	}
+	tester.Key(0, ui.KeyEnter)
+	if tester.HasText("Delete "+library.Name+"?") || !tester.Focused(deletion) {
+		t.Fatal("keyboard cancellation did not restore focus to the Delete opener")
+	}
+	if entries := fixture.Workspace().Libraries; len(entries) != 1 || entries[0].Summary == nil || entries[0].Summary.ID != library.ID {
+		t.Fatalf("cancelling Delete changed the active registration: %+v", entries)
+	}
+
+	click("Add library")
+	assertVisibleFooter("Create library")
+	click(library.Name)
+	assertVisibleFooter("Rebuild Cache")
+	click("Rebuild Cache")
+	tester.Key(0, ui.KeyEscape)
+	if _, open := tester.Find("manage-library.dialog"); open {
+		t.Fatal("Escape did not close Manage Library")
+	}
+	click("Tasks")
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, entry := range installedTaskCenter.History() {
+			if string(entry.Operation) == string(models.TaskOperationCacheRebuild) && entry.LibraryID == library.ID && entry.Status == "success" {
+				cache := fixture.Workspace().Libraries[0].Summary.CacheStatus
+				if cache.State != models.CacheStateReady || cache.LastRebuiltAt == nil {
+					t.Fatalf("real rebuild did not update the cache: %+v", cache)
+				}
+				waitForRootText(t, tester, "Cache rebuild · Library: "+library.Name)
+				waitForRootText(t, tester, "Completed")
+				return
+			}
+		}
+		tester.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("no successful real cache rebuild in Task Center history: %+v", installedTaskCenter.History())
 }
 
 func countText(texts []string, want string) int {
