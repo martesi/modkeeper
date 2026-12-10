@@ -155,19 +155,24 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	typeField := func(tree, label, value string) string {
-		selector := `[textField] "` + label + `"`
-		clickSemantic(t, xserver, app.Process.Pid, windowID, tree, selector)
-		xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+a")
-		xdotoolInput(t, xserver, app.Process.Pid, windowID, "type", "--clearmodifiers", value)
-		want := fmt.Sprintf("%s value=%q", selector, value)
-		return waitManageRouteTree(t, cli, root, "enter "+label, func(tree string) bool {
-			return strings.Contains(tree, want)
-		})
-	}
+	// Enter the fixture path in GTK's location entry, not in the app form.
+	chooser = openNativeDirectoryChooser(t, xserver, app.Process.Pid, windowID, tree)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "windowfocus", "--sync", chooser)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "ctrl+l")
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "type", "--clearmodifiers", gameRoot)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "Return")
+	waitNativeDirectoryChooserClosed(t)
+	tree = waitManageRouteTree(t, cli, root, "use the selected native directory", func(tree string) bool {
+		return strings.Contains(tree, fmt.Sprintf(`[textField] "Game path" value=%q`, gameRoot))
+	})
+
 	const libraryName = "Native E2E Library"
-	tree = typeField(tree, "Game path", gameRoot)
-	tree = typeField(tree, "Library name", libraryName)
+	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[textField] "Library name"`)
+	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+a")
+	xdotoolInput(t, xserver, app.Process.Pid, windowID, "type", "--clearmodifiers", libraryName)
+	tree = waitManageRouteTree(t, cli, root, "enter the library name", func(tree string) bool {
+		return strings.Contains(tree, fmt.Sprintf(`[textField] "Library name" value=%q`, libraryName))
+	})
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Create library"`)
 	tree = waitManageRouteTree(t, cli, root, "show created library", func(tree string) bool {
 		return strings.Contains(tree, `[button] "Add library"`) && strings.Contains(tree, `"`+libraryName+`"`) && !strings.Contains(tree, `"Create a library"`)
