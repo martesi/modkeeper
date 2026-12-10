@@ -121,3 +121,64 @@ func TestManageLibraryFooterSaveReportsPartialFailure(t *testing.T) {
 		t.Fatalf("Save must not change the active library or failed policy: workspace=%+v err=%v", workspace, err)
 	}
 }
+
+func TestManageLibraryRefreshPreservesOnlyEditedSettings(t *testing.T) {
+	id := "main"
+	b := &libraryBackend{workspace: &models.LibraryWorkspace{
+		ActiveLibraryID: &id,
+		Libraries: []models.LibraryEntry{
+			models.SummaryEntry(models.LibrarySummary{ID: id, Name: "Main", TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy}),
+			models.SummaryEntry(models.LibrarySummary{ID: "other", Name: "Other"}),
+		},
+	}}
+	state := NewManageLibraryState()
+	state.Idle = true
+	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 960, 720)
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refresh := func(name string) {
+		b.mu.Lock()
+		b.workspace.Libraries[0].Summary.Name = name
+		b.workspace.Libraries[0].Summary.TargetRuntime = models.TargetWindows
+		b.workspace.Libraries[0].Summary.DeploymentMethod = models.DeploymentMethodLink
+		b.mu.Unlock()
+		tester.Frame()
+	}
+	click("Other")
+	refresh("External edit")
+	if activate, ok := tester.AccessByRole(ui.RoleButton, "Activate"); !ok || activate.Disabled {
+		t.Fatalf("External changes must not create a local draft: %+v", activate)
+	}
+	click("External edit")
+	for _, field := range []struct {
+		role        ui.Role
+		name, value string
+	}{
+		{ui.RoleTextField, "Rename External edit", "External edit"},
+		{ui.RolePopUpButton, "Target runtime", "Windows"},
+		{ui.RolePopUpButton, "Deployment method", "Symbolic link"},
+	} {
+		if control, ok := tester.AccessByRole(field.role, field.name); !ok || control.Value != field.value {
+			t.Fatalf("Untouched %q must follow the saved snapshot: %+v", field.name, control)
+		}
+	}
+	if save, ok := tester.AccessByRole(ui.RoleButton, "Save"); !ok || !save.Disabled {
+		t.Fatalf("Save must remain disabled without local edits: %+v", save)
+	}
+	click("Rename External edit")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("My edit")
+	click("Other")
+	refresh("Second external edit")
+	if activate, ok := tester.AccessByRole(ui.RoleButton, "Activate"); !ok || !activate.Disabled {
+		t.Fatalf("A real local edit must still block activation: %+v", activate)
+	}
+	click("Second external edit")
+	if name, ok := tester.AccessByRole(ui.RoleTextField, "Rename Second external edit"); !ok || name.Value != "My edit" {
+		t.Fatalf("Refresh must keep an edited draft: %+v", name)
+	}
+}

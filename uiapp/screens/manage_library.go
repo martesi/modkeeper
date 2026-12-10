@@ -38,6 +38,7 @@ type ManageLibraryState struct {
 	NameDrafts         map[string]*string
 	RuntimeDrafts      map[string]string
 	MethodDrafts       map[string]string
+	savedSettings      map[string]librarySettingsSnapshot
 	SelectDirectory    func(context.Context, func(string, error))
 	BrowsePath         string
 	browsePathDraft    string
@@ -119,6 +120,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 			activeID = *w.ActiveLibraryID
 		}
 	}
+	s.syncLibrarySettings(entries)
 	adding := s.Adding || len(entries) == 0
 	browseEntries := make([]map[string]any, 0, len(s.BrowseEntries))
 	for _, entry := range s.BrowseEntries {

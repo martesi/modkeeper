@@ -161,10 +161,7 @@ func manageLibraryPolicy(c *ui.Context, s *ManageLibraryState, l *models.Library
 		s.RuntimeDrafts = map[string]string{}
 	}
 	if !ok {
-		runtime = string(l.TargetRuntime)
-	}
-	if runtime == "" {
-		runtime = string(models.TargetLinux)
+		runtime = s.savedSettings[l.ID].runtime
 	}
 	policyField := func(trace, label, accessLabel string, value *string, options []policyOption) {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
@@ -212,10 +209,7 @@ func manageLibraryPolicy(c *ui.Context, s *ManageLibraryState, l *models.Library
 		s.MethodDrafts = map[string]string{}
 	}
 	if !ok {
-		method = string(l.DeploymentMethod)
-	}
-	if method == "" {
-		method = string(models.DeploymentMethodCopy)
+		method = s.savedSettings[l.ID].method
 	}
 	methods := []policyOption{
 		{string(models.DeploymentMethodCopy), messages.LibraryManageCopyMethod()},
@@ -235,6 +229,43 @@ func manageLibraryPolicy(c *ui.Context, s *ManageLibraryState, l *models.Library
 		"active": active, "idle": idle, "enabled": policyEnabled,
 		"draftTargetRuntime": runtime, "draftDeploymentMethod": method,
 	})
+}
+
+type librarySettingsSnapshot struct {
+	name, runtime, method string
+}
+
+// Sync untouched drafts with changes from other clients. Keep local edits,
+// including policy changes that still need a retry after a partial save.
+func (s *ManageLibraryState) syncLibrarySettings(entries []models.LibraryEntry) {
+	for _, entry := range entries {
+		l := entry.Summary
+		if l == nil {
+			continue
+		}
+		current := librarySettingsSnapshot{l.Name, string(l.TargetRuntime), string(l.DeploymentMethod)}
+		if current.runtime == "" {
+			current.runtime = string(models.TargetLinux)
+		}
+		if current.method == "" {
+			current.method = string(models.DeploymentMethodCopy)
+		}
+		if previous, ok := s.savedSettings[l.ID]; ok && previous != current {
+			if name := s.NameDrafts[l.ID]; name != nil && strings.TrimSpace(*name) == previous.name {
+				*name = current.name
+			}
+			if s.RuntimeDrafts[l.ID] == previous.runtime {
+				s.RuntimeDrafts[l.ID] = current.runtime
+			}
+			if s.MethodDrafts[l.ID] == previous.method {
+				s.MethodDrafts[l.ID] = current.method
+			}
+		}
+		if s.savedSettings == nil {
+			s.savedSettings = make(map[string]librarySettingsSnapshot, len(entries))
+		}
+		s.savedSettings[l.ID] = current
+	}
 }
 
 func libraryPolicyKnown(l *models.LibrarySummary) bool {
