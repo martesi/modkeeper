@@ -158,7 +158,7 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	// Enter the fixture path in GTK's location entry, not in the app form.
 	chooser = openNativeDirectoryChooser(t, xserver, app.Process.Pid, windowID, tree)
 	xdotoolInput(t, xserver, app.Process.Pid, chooser, "windowfocus", "--sync", chooser)
-	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "ctrl+l")
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "slash", "ctrl+a")
 	xdotoolInput(t, xserver, app.Process.Pid, chooser, "type", "--clearmodifiers", gameRoot)
 	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "Return")
 	waitNativeDirectoryChooserClosed(t)
