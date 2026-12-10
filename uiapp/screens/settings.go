@@ -4,16 +4,26 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
+type settingsLocaleApp interface {
+	IsReady() bool
+	Languages() []string
+	ChosenLocale() string
+	SetLocale(string)
+}
+
 // Settings presents the persisted app preferences. Writes are serialized and
 // each patch is applied to the newest backend snapshot, not a stale view copy.
 type Settings struct {
 	backend           uiapp.Backend
+	localeApp         settingsLocaleApp
 	mu                sync.Mutex
 	saveMu            sync.Mutex
 	settings          config.AppSettings
@@ -27,7 +37,7 @@ type Settings struct {
 }
 
 func NewSettings(backend uiapp.Backend) (*Settings, error) {
-	s := &Settings{backend: backend}
+	s := &Settings{backend: backend, localeApp: mygo.App}
 	settings, err := backend.GetSettings()
 	if err != nil {
 		return nil, err
@@ -127,9 +137,9 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 							s.save(c.Invalidate, func(x *config.AppSettings) { x.AccentColor = value })
 						})
 					})
+
 					row(locales.SettingsLanguageLabel(), locales.SettingsLanguageDescription(), func() {
-						language := locales.SettingsLanguageEnglishUs()
-						ui.Select(c, &language, []string{locales.SettingsLanguageEnglishUs()}).Label(locales.SettingsLanguageLabel()).Width(192).Height(32)
+						s.languagePicker(c)
 					})
 					if message := s.err.text(); message != "" {
 						ui.Text(c, message)
@@ -138,6 +148,58 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 			})
 		})
 	})
+}
+
+func (s *Settings) languagePicker(c *ui.Context) {
+	messages := locales.In(c.Locale())
+	labels := map[string]string{"": messages.SettingsLanguageSystem()}
+	tags := []string{""}
+	var selected string
+	ready := s.localeApp != nil && s.localeApp.IsReady()
+	if s.localeApp != nil {
+		for _, tag := range s.localeApp.Languages() {
+			if i18n.IsPseudo(tag) {
+				continue
+			}
+			label := i18n.Autonym(tag)
+			if label == "" {
+				label = tag
+			}
+			tags = append(tags, tag)
+			labels[tag] = label
+		}
+		if ready {
+			selected = s.localeApp.ChosenLocale()
+			if _, ok := labels[selected]; !ok {
+				selected = ""
+			}
+		}
+	}
+	parts := ui.SelectBase(c, &selected)
+	palette := c.Theme()
+	trigger := parts.Trigger.Label(messages.SettingsLanguageLabel()).Value(labels[selected]).Disabled(!ready).
+		Width(192).Height(32).Padding(0, 10).Gap(8).Radius(6).Border(1, palette.Border).Background(palette.Surface).
+		AlignItems(ui.Center).Justify(ui.SpaceBetween)
+	if trigger.Focused() {
+		trigger.BorderColor(palette.Accent)
+	}
+	trigger.Children(func() {
+		ui.Text(c, labels[selected]).FontSize(12).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		ui.Icon(c, selectChevronIcon).Size(12, 12).TextColor(palette.TextMuted).Shrink(0)
+	})
+	parts.Popup(func(panel ui.Element) {
+		panel.Padding(4).Radius(6).Border(1, palette.Border).Background(palette.Surface)
+		for _, tag := range tags {
+			item := parts.Item(tag).Label(labels[tag]).Padding(6, 10).Radius(4)
+			if item.Highlighted() {
+				item.Background(palette.Accent).TextColor(palette.AccentText)
+			}
+			item.Children(func() { ui.Text(c, labels[tag]).FontSize(12).SingleLine() })
+		}
+	})
+	if ready && trigger.Changed() {
+		s.localeApp.SetLocale(selected)
+	}
 }
 
 func asColor(v uiapp.MKColor) ui.Color {

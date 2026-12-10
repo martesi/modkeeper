@@ -3587,16 +3587,6 @@ func (msgs Messages) SettingsLanguageDescription() string {
 	return Catalog.Format(msgs.locale, "settingsLanguageDescription", nil)
 }
 
-// SettingsLanguageEnglishUs says "English (US)"
-// in the language the app shows.
-func SettingsLanguageEnglishUs() string { return In(i18n.Locale()).SettingsLanguageEnglishUs() }
-
-// SettingsLanguageEnglishUs says "English (US)"
-// in the language of msgs.
-func (msgs Messages) SettingsLanguageEnglishUs() string {
-	return Catalog.Format(msgs.locale, "settingsLanguageEnglishUs", nil)
-}
-
 // SettingsLanguageLabel says "Interface Language"
 // in the language the app shows.
 func SettingsLanguageLabel() string { return In(i18n.Locale()).SettingsLanguageLabel() }
@@ -3605,6 +3595,16 @@ func SettingsLanguageLabel() string { return In(i18n.Locale()).SettingsLanguageL
 // in the language of msgs.
 func (msgs Messages) SettingsLanguageLabel() string {
 	return Catalog.Format(msgs.locale, "settingsLanguageLabel", nil)
+}
+
+// SettingsLanguageSystem says "System"
+// in the language the app shows.
+func SettingsLanguageSystem() string { return In(i18n.Locale()).SettingsLanguageSystem() }
+
+// SettingsLanguageSystem says "System"
+// in the language of msgs.
+func (msgs Messages) SettingsLanguageSystem() string {
+	return Catalog.Format(msgs.locale, "settingsLanguageSystem", nil)
 }
 
 // SettingsLoadFailed says "Settings could not be loaded."

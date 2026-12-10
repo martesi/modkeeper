@@ -122,7 +122,7 @@ type policyOption struct {
 	label string
 }
 
-var managePolicyChevron = libraryIcon(`<path d="m6 9 6 6 6-6"/>`)
+var selectChevronIcon = libraryIcon(`<path d="m6 9 6 6 6-6"/>`)
 
 func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState, l *models.LibrarySummary, active, idle, busy bool) {
 	messages := locales.In(c.Locale())
@@ -159,7 +159,7 @@ func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState,
 			}
 			control.Children(func() {
 				ui.Text(c, selected).FontSize(12).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-				ui.Icon(c, managePolicyChevron).Size(12, 12).TextColor(palette.TextMuted).Shrink(0)
+				ui.Icon(c, selectChevronIcon).Size(12, 12).TextColor(palette.TextMuted).Shrink(0)
 			})
 			selectField.Popup(func(panel ui.Element) {
 				panel.Padding(4).Radius(6).Border(1, palette.Border).Background(palette.Surface)
