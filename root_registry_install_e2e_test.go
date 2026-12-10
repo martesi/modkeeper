@@ -330,7 +330,7 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	libraryName := registryInstallLibraryName(t, workspace, libraryID)
 	titles := map[string]string{
 		taskID:     "Download · Library: " + libraryName,
-		dropTaskID: "Upload · Library: " + libraryName,
+		dropTaskID: "Import · Library: " + libraryName,
 	}
 	if !waitForTaskHistoryRows(t, tester, titles, taskID, dropTaskID) {
 		t.Fatalf("Task Center did not render both completed task rows: access=%+v", tester.AccessAll())

@@ -161,7 +161,7 @@ func TestBrowserRootArchiveImportCanReselectAfterFailedInstall(t *testing.T) {
 	if err := tester.Click("Tasks"); err != nil {
 		t.Fatal(err)
 	}
-	if !tester.HasText("Upload · Library: game") || !tester.HasText("Outcome unknown") {
+	if !tester.HasText("Import · Library: game") || !tester.HasText("Outcome unknown") {
 		t.Fatalf("ambiguous browser install was not immediately visible as unknown: %q", tester.Texts())
 	}
 	if err := tester.Click("Library"); err != nil {

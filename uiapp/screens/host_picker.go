@@ -68,8 +68,10 @@ func (p *HostPicker) View(c *ui.Context, theme uiapp.Theme) {
 	ui.DialogBase(c, &p.open, func(backdrop, panel ui.Element) {
 		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.4))
 		width, height := c.Size()
+		surface := asColor(theme.Surface)
+		surface.A = 255
 		panel.Width(min(670, width-32)).MaxHeight(height*.84).Padding(18).Gap(14).
-			Radius(theme.Radius).Background(asColor(theme.Surface)).Border(1, asColor(theme.Border)).
+			Radius(theme.Radius).Background(surface).Border(1, asColor(theme.Border)).
 			Label("Add Mod").Children(func() {
 			uiapp.MKSectionHeader(c, theme, "Add Mod", "Select mod folders or archives on the host")
 			if p.errorText != "" {

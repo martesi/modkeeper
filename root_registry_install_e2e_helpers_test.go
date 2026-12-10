@@ -353,7 +353,7 @@ func taskHistoryValidRect(rect ui.Rect) bool {
 func TestTaskHistoryAccessibilityAssociationPredicates(t *testing.T) {
 	viewport := ui.Rect{W: 1200, H: 800}
 	ids := []string{"forge-task", "drop-task"}
-	titles := map[string]string{ids[0]: "Download · Library: Fixture", ids[1]: "Upload · Library: Fixture"}
+	titles := map[string]string{ids[0]: "Download · Library: Fixture", ids[1]: "Import · Library: Fixture"}
 	base := []ui.AccessInfo{
 		{Role: ui.RoleScroll, Name: "task-center.scroll", Bounds: ui.Rect{X: 40, Y: 80, W: 1120, H: 640}},
 		{Role: ui.RoleButton, Name: "Toggle task log forge-task", Bounds: ui.Rect{X: 80, Y: 210, W: 120, H: 18}},

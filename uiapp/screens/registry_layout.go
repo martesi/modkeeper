@@ -270,7 +270,7 @@ func renderRegistryCard(c *ui.Context, s *RegistryState, item models.ForgeSearch
 		Background(theme.Surface).Border(1, theme.Border).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(9).AlignItems(ui.Center).Children(func() {
 			registryAvatar(c, item.Name, item.Kind, item.Thumbnail, endpoint, 32)
-			activate := ui.ButtonBase(c).Label(item.Name).Tooltip("Choose install version").Grow(1).MinWidth(0)
+			activate := ui.ButtonBase(c).Label(item.Name).Tooltip("Choose install version").Grow(1).MinWidth(0).Justify(ui.Start)
 			activate.Children(func() { ui.Text(c, item.Name).FontSize(t.FontBody).FontWeight(600).SingleLine() })
 			install := ui.Button(c, installLabel).Label(installLabel + " " + item.Name).Height(30)
 			uiapp.JourneyTraceElement("registry.item."+item.Name, install)

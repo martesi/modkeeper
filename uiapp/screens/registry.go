@@ -100,6 +100,9 @@ func (s *RegistryState) ConfirmInstall(c *ui.Context, workspace *models.LibraryW
 func RegistryView(c *ui.Context, s *RegistryState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.ShellLayout && s.View == "" {
+		s.View = "grid"
+	}
 	t := s.Theme
 	if t.FontBody == 0 {
 		t = uiapp.Light()
