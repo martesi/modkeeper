@@ -434,7 +434,7 @@ func TestLibraryControlsMatchDesignOrder(t *testing.T) {
 	}, 1200, 800)
 	for _, names := range [][]string{
 		{"Manage Library", "Sync", "Add Mod"},
-		{"Select all visible", "Bulk actions", "Sort", "Filter", "Mod type", "List view", "Grid view"},
+		{"Select all visible", "Bulk actions", "Sort", "Filter", "List view", "Grid view"},
 	} {
 		var x float32 = -1
 		for _, name := range names {
@@ -464,7 +464,7 @@ func TestLibrarySearchFiltersAndViewSwitch(t *testing.T) {
 		t.Fatalf("search failed: %q", tester.Texts())
 	}
 	s.Search = ""
-	if err := tester.Click("Mod type"); err != nil {
+	if err := tester.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Client mods"); err != nil {
@@ -474,7 +474,7 @@ func TestLibrarySearchFiltersAndViewSwitch(t *testing.T) {
 	if !tester.HasText("Mod 2") || tester.HasText("Mod 10") {
 		t.Fatalf("client type filter failed: %q", tester.Texts())
 	}
-	if err := tester.Click("Mod type"); err != nil {
+	if err := tester.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Server mods"); err != nil {
@@ -656,9 +656,6 @@ func TestLibraryVisibleSelectAllMixedStateAndNaturalSort(t *testing.T) {
 	}
 	if got := naturalCmp("Mod 2", "Mod 10"); got >= 0 {
 		t.Fatalf("natural name comparison = %d, want Mod 2 before Mod 10", got)
-	}
-	if !lessMod(models.ModSummary{Name: "New", UpdatedAt: "2025-01-01"}, models.ModSummary{Name: "Old", UpdatedAt: "2024-01-01"}, "updated-desc") {
-		t.Fatal("date sort did not place newer mods first")
 	}
 	if err := tester.Click("Select all visible"); err != nil {
 		t.Fatal(err)

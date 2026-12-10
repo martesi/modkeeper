@@ -2,7 +2,6 @@ package screens
 
 import (
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
@@ -17,58 +16,14 @@ func lessMod(a, b models.ModSummary, sortMode string) bool {
 	switch sortMode {
 	case "name-desc":
 		return naturalCmp(a.Name, b.Name) > 0
-	case "updated-desc":
-		cmp := compareDates(a.UpdatedAt, b.UpdatedAt)
-		if cmp == 0 {
-			return naturalCmp(a.Name, b.Name) < 0
+	case "status-asc", "status-desc":
+		if a.IsEnabled != b.IsEnabled {
+			return a.IsEnabled == (sortMode == "status-asc")
 		}
-		return cmp > 0
-	case "installed-desc", "installed-asc":
-		av, bv := "", ""
-		if a.InstalledAt != nil {
-			av = *a.InstalledAt
-		}
-		if b.InstalledAt != nil {
-			bv = *b.InstalledAt
-		}
-		cmp := compareDates(av, bv)
-		if cmp == 0 {
-			return naturalCmp(a.Name, b.Name) < 0
-		}
-		if sortMode == "installed-desc" {
-			return cmp > 0
-		}
-		return cmp < 0
+		return naturalCmp(a.Name, b.Name) < 0
 	default:
 		return naturalCmp(a.Name, b.Name) < 0
 	}
-}
-
-func compareDates(a, b string) int {
-	ta, ea := time.Parse(time.RFC3339Nano, a)
-	tb, eb := time.Parse(time.RFC3339Nano, b)
-	if ea != nil && eb == nil {
-		return 1
-	}
-	if ea == nil && eb != nil {
-		return -1
-	}
-	if ea != nil && eb != nil {
-		if a < b {
-			return -1
-		}
-		if a > b {
-			return 1
-		}
-		return 0
-	}
-	if ta.Before(tb) {
-		return -1
-	}
-	if ta.After(tb) {
-		return 1
-	}
-	return 0
 }
 
 func naturalCmp(a, b string) int {

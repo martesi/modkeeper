@@ -31,6 +31,7 @@ type LibraryState struct {
 	TitlebarSearch                   bool
 	PickModFolder                    func()
 	LocateModID                      string
+	sortOpen, filterOpen             bool
 	openMenus                        [5]bool
 	ManageState                      *ManageLibraryState
 	lastError                        error
@@ -289,53 +290,12 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 					})
 				})
 			}
-			if !compactToolbar && state.TitlebarSearch {
+			if state.TitlebarSearch {
 				ui.Box(c).Grow(1).MinWidth(0)
-			}
-			if compactToolbar {
-				overflow := libraryControl(c, locales.LibraryToolbarMoreOptions(), libraryFilterIcon, state.openMenus[4], false, false)
-				if overflow.Clicked() {
-					state.openMenus[4] = !state.openMenus[4]
-				}
-				if state.openMenus[4] {
-					ui.Popover(c, overflow, &state.openMenus[4], func() {
-						ui.Column(c).MinWidth(220).Gap(8).Children(func() {
-							optionGroup := func(title string, current *string, options []libraryOption) {
-								ui.Text(c, title).FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
-								for _, option := range options {
-									if ui.RadioBase(c, current, option.value).Label(option.label).FillWidth().Padding(6, 8).Clicked() {
-										state.openMenus[4] = false
-									}
-								}
-							}
-							optionGroup(locales.LibraryToolbarSortLabel(), &state.Sort, librarySortOptions())
-							optionGroup(locales.LibraryToolbarStatusLabel(), &state.Status, libraryStatusOptions())
-							optionGroup(locales.LibraryToolbarTypeLabel(), &state.Type, libraryTypeOptions())
-						})
-					})
-				}
 			} else {
-				ui.Row(c).Gap(4).Children(func() {
-					libraryOptions(c, locales.LibraryToolbarSortLabel(), librarySortIcon, &state.openMenus[0], &state.Sort, librarySortOptions())
-					libraryOptions(c, locales.LibraryToolbarFilterLabel(), libraryFilterIcon, &state.openMenus[1], &state.Status, libraryStatusOptions())
-					libraryOptions(c, locales.LibraryToolbarTypeFilterLabel(), libraryTypeIcon, &state.openMenus[2], &state.Type, libraryTypeOptions())
-				})
+				ui.TextInput(c, &state.Search).Label(locales.LibraryToolbarSearchLabel()).Placeholder(locales.LibraryToolbarSearchPlaceholder()).Grow(1).MinWidth(96)
 			}
-			if compactToolbar {
-				ui.Box(c).Width(8).Shrink(0)
-			}
-			ui.Row(c).Padding(2).Gap(2).Radius(6).Border(1, c.Theme().Border).Children(func() {
-				for _, view := range libraryViews() {
-					control := libraryControl(c, view.label, view.icon, state.View == view.value, false, false).Size(28, 28)
-					libraryPairTrace(c, "view."+view.value, control)
-					if control.Clicked() {
-						state.View = view.value
-					}
-				}
-			})
-			if !state.TitlebarSearch {
-				ui.TextInput(c, &state.Search).Label(locales.LibraryToolbarSearchLabel()).Placeholder(locales.LibraryToolbarSearchPlaceholder()).Grow(1).MinWidth(144)
-			}
+			libraryRightControls(c, state)
 		})
 	}).Padding(8).Margin(0, 0, 16).Shrink(0).Label(locales.LibraryToolbarPanel())
 	libraryPairTrace(c, "toolbar", toolbar)

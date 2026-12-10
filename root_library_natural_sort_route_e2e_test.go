@@ -220,10 +220,10 @@ func librarySortRouteJourneyChild(t *testing.T, root string) {
 	}
 	tester.SetSize(1200, 800)
 	assertLibraryResponsiveListSettled(t, tester, 1200, 800, responsiveMods)
-	selectLibraryNaturalSort(t, tester, "Name (A–Z)")
+	assertLibraryNaturalSortSelected(t, tester, "Name (A–Z)")
 	assertLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortTwo], modSortTwo}, {ids[modSortTen], modSortTen}, {ids[modSortOther], modSortOther}})
 
-	selectLibraryNaturalSort(t, tester, "Name (Z–A)")
+	selectLibraryNaturalSort(t, tester, "Name (A–Z)", "Name (Z–A)")
 	assertLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortOther], modSortOther}, {ids[modSortTen], modSortTen}, {ids[modSortTwo], modSortTwo}})
 	if err := tester.Click("Search mods"); err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ type librarySortExpectedRow struct {
 	Name string
 }
 
-func selectLibraryNaturalSort(t *testing.T, tester *ui.Tester, option string) {
+func selectLibraryNaturalSort(t *testing.T, tester *ui.Tester, option, expected string) {
 	t.Helper()
 	if _, ok := tester.AccessByRole(ui.RoleButton, "Sort"); !ok {
 		t.Fatalf("accessible Library sort control is missing: UI=%q nodes=%+v", tester.Texts(), tester.AccessAll())
@@ -270,9 +270,9 @@ func selectLibraryNaturalSort(t *testing.T, tester *ui.Tester, option string) {
 	if err := tester.Click("Sort"); err != nil {
 		t.Fatalf("reopen Library sort control to verify selection: %v; UI=%q", err, tester.Texts())
 	}
-	selected, ok := tester.AccessByRole(ui.RoleRadio, option)
+	selected, ok := tester.AccessByRole(ui.RoleRadio, expected)
 	if !ok || !selected.Checked {
-		t.Fatalf("Library sort option %q is not selected: found=%t option=%+v", option, ok, selected)
+		t.Fatalf("Library sort option %q is not selected: found=%t option=%+v", expected, ok, selected)
 	}
 	if err := tester.Click("Sort"); err != nil {
 		t.Fatalf("close Library sort control after selection check: %v; UI=%q", err, tester.Texts())
