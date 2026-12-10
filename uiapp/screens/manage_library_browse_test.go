@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -26,7 +27,7 @@ func TestManageLibraryBrowseShowsOnePathAndDirectoryList(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := NewManageLibraryState()
-	state.Adding = true
+	state.Adding, state.webBrowseOpen = true, true
 	state.BrowsePath, state.browsePathDraft = browseRoot, browseRoot
 	state.BrowseEntries = entries
 	open := true
@@ -80,6 +81,7 @@ func TestManageLibraryBrowseShowsOnePathAndDirectoryList(t *testing.T) {
 	if err := tester.Click("Select this directory"); err != nil {
 		t.Fatalf("confirm current directory: %v", err)
 	}
+	waitForBrowseState(t, tester, state, func(s *ManageLibraryState) bool { return s.GameRoot == parentPath })
 	state.mu.Lock()
 	selectedPath := state.GameRoot
 	state.mu.Unlock()
@@ -88,72 +90,138 @@ func TestManageLibraryBrowseShowsOnePathAndDirectoryList(t *testing.T) {
 	}
 }
 
-func TestManageLibraryConfirmsOnlyTheLoadedDirectory(t *testing.T) {
+func TestManageLibraryTypedPickerSeparatesNavigationAndSelection(t *testing.T) {
 	fixture := testkit.NewFixture(t)
-	browseRoot := filepath.Join(fixture.Env.Root, "browse")
-	destination := filepath.Join(browseRoot, "Other game")
+	destination := filepath.Join(fixture.Env.Root, "Other game")
 	if err := os.MkdirAll(destination, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	state := NewManageLibraryState()
+	state.Adding, state.GameRoot = true, fixture.Env.GameRoot
 	backend := uiapp.NewDesktopBackend(fixture.App, nil)
-	entries, err := backend.ListDirectory(browseRoot)
-	if err != nil {
+	tester := ui.NewTester(func(c *ui.Context) {
+		ManageLibraryViewWithState(c, backend, uiapp.Light(), state)
+	}, 560, 878)
+
+	typeManageGamePath(t, tester, destination)
+	tester.Key(0, ui.KeyEnter)
+	waitForBrowseState(t, tester, state, func(s *ManageLibraryState) bool {
+		return s.webBrowseOpen && !s.BrowseLoading && s.BrowsePath == destination && s.GameRoot == fixture.Env.GameRoot
+	})
+	if _, found := tester.AccessByRole(ui.RoleButton, "Go to path"); found {
+		t.Fatal("typed navigation retained the obsolete Go button")
+	}
+	typeManageGamePath(t, tester, filepath.Join(destination, "missing"))
+	if err := tester.Click("Select this directory"); err != nil {
 		t.Fatal(err)
 	}
-	state := NewManageLibraryState()
-	state.Adding = true
-	state.BrowsePath, state.browsePathDraft = browseRoot, browseRoot
-	state.BrowseEntries = entries
-	open := true
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryDialog(c, backend, uiapp.Light(), &open, state)
-	}, 560, 878)
-	click := func(label string) {
-		t.Helper()
-		if err := tester.Click(label); err != nil {
-			t.Fatalf("click %q: %v", label, err)
-		}
+	waitForBrowseState(t, tester, state, func(s *ManageLibraryState) bool {
+		return s.webBrowseOpen && !s.BrowseLoading && s.BrowseError != "" && s.GameRoot == fixture.Env.GameRoot
+	})
+	if create, ok := tester.AccessByRole(ui.RoleButton, "Create library"); !ok || !create.Disabled {
+		t.Fatalf("invalid selection enabled creation: %+v", create)
 	}
-	click("Game path")
+	typeManageGamePath(t, tester, destination)
+	if err := tester.Click("Select this directory"); err != nil {
+		t.Fatal(err)
+	}
+	waitForBrowseState(t, tester, state, func(s *ManageLibraryState) bool {
+		return !s.webBrowseOpen && s.GameRoot == destination
+	})
+	if field, ok := tester.AccessByRole(ui.RoleTextField, "Game path"); !ok || field.Value != destination {
+		t.Fatalf("selected directory did not appear in Game path: %+v, found=%t", field, ok)
+	}
+}
+
+func TestManageLibraryIgnoresObsoleteDirectoryConfirmation(t *testing.T) {
+	for _, action := range []string{"edit", "close Browse", "close Manage"} {
+		t.Run(action, func(t *testing.T) {
+			state := NewManageLibraryState()
+			state.Adding, state.webBrowseOpen = true, true
+			state.GameRoot, state.BrowsePath, state.browsePathDraft = "/confirmed", "/old", "/old"
+			started, release := make(chan struct{}, 1), make(chan struct{})
+			defer func() {
+				select {
+				case <-release:
+				default:
+					close(release)
+				}
+			}()
+			backend := &directoryLibraryBackend{
+				libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{}},
+				started:        started, release: release,
+			}
+			done := make(chan string, 1)
+			state.SetAsyncCompletionHookForTesting(func(operation string, _ error) { done <- operation })
+			open := true
+			tester := ui.NewTester(func(c *ui.Context) {
+				ManageLibraryDialog(c, backend, uiapp.Light(), &open, state)
+			}, 800, 700)
+			if err := tester.Click("Select this directory"); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-started:
+			case <-time.After(time.Second):
+				t.Fatal("directory check did not start")
+			}
+			switch action {
+			case "edit":
+				typeManageGamePath(t, tester, "/latest")
+			case "close Browse":
+				if err := tester.Click("Browse game path"); err != nil {
+					t.Fatal(err)
+				}
+			case "close Manage":
+				tester.Key(0, ui.KeyEscape)
+				if open {
+					t.Fatal("Escape did not close Manage")
+				}
+			}
+			close(release)
+			select {
+			case operation := <-done:
+				if operation != "select-directory" {
+					t.Fatalf("unexpected completed operation: %q", operation)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("pending directory check did not finish")
+			}
+			state.mu.Lock()
+			defer state.mu.Unlock()
+			if state.GameRoot != "/confirmed" || state.BrowseLoading || state.webBrowseOpen != (action == "edit") {
+				t.Fatalf("obsolete check changed the picked path or dialog state: path=%q open=%t loading=%t", state.GameRoot, state.webBrowseOpen, state.BrowseLoading)
+			}
+			if action == "edit" && state.browsePathDraft != "/latest" {
+				t.Fatalf("obsolete check replaced the new draft: %q", state.browsePathDraft)
+			}
+		})
+	}
+}
+
+func typeManageGamePath(t *testing.T, tester *ui.Tester, value string) {
+	t.Helper()
+	if err := tester.Click("Game path"); err != nil {
+		t.Fatal(err)
+	}
 	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Key(0, ui.KeyBackspace)
-	if input, found := tester.AccessByRole(ui.RoleTextField, "Game path"); !found || input.Value != "" {
-		t.Fatalf("empty directory draft must remain editable: %+v, found=%t", input, found)
-	}
-	tester.Type(destination)
-	if input, found := tester.AccessByRole(ui.RoleTextField, "Game path"); !found || input.Value != destination {
-		t.Fatalf("directory draft = %+v, found=%t, want %q", input, found, destination)
-	}
-	state.mu.Lock()
-	loaded := state.BrowsePath
-	state.mu.Unlock()
-	if loaded != browseRoot {
-		t.Fatal("typing changed the loaded directory before submit")
-	}
-	if create, found := tester.AccessByRole(ui.RoleButton, "Create library"); !found || !create.Disabled {
-		t.Fatalf("create must wait for directory selection: %+v, found=%t", create, found)
-	}
-	if selectButton, found := tester.AccessByRole(ui.RoleButton, "Select this directory"); !found || !selectButton.Disabled {
-		t.Fatalf("confirm must stay disabled until the typed path is loaded: %+v, found=%t", selectButton, found)
-	}
-	tester.Key(0, ui.KeyEnter)
-	deadline := time.Now().Add(3 * time.Second)
-	for {
+	tester.Type(value)
+}
+
+func waitForBrowseState(t *testing.T, tester *ui.Tester, state *ManageLibraryState, ready func(*ManageLibraryState) bool) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
 		tester.Frame()
-		field, current := tester.AccessByRole(ui.RoleTextField, "Game path")
-		selectButton, found := tester.AccessByRole(ui.RoleButton, "Select this directory")
-		if current && field.Value == destination && found && !selectButton.Disabled {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("picker did not load %q: field=%t, confirm=%+v, found=%t", destination, current, selectButton, found)
+		state.mu.Lock()
+		ok := ready(state)
+		state.mu.Unlock()
+		if ok {
+			return
 		}
 		time.Sleep(time.Millisecond)
 	}
-	click("Select this directory")
-	if field, ok := tester.AccessByRole(ui.RoleTextField, "Game path"); !ok || field.Value != destination {
-		t.Fatalf("selected directory did not appear in Game path: %+v, found=%t, want %q", field, ok, destination)
-	}
+	t.Fatalf("directory picker did not finish the requested transition: %q", tester.Texts())
 }
 
 func TestManageLibraryCloseBrowseKeepsConfirmedPath(t *testing.T) {
@@ -161,7 +229,7 @@ func TestManageLibraryCloseBrowseKeepsConfirmedPath(t *testing.T) {
 	browseRoot := filepath.Join(fixture.Env.Root, "current")
 	confirmed := fixture.Env.GameRoot
 	s := NewManageLibraryState()
-	s.Adding, s.GameRoot = true, confirmed
+	s.Adding, s.webBrowseOpen, s.GameRoot = true, true, confirmed
 	s.BrowsePath, s.browsePathDraft = browseRoot, filepath.Join(browseRoot, "unconfirmed")
 	backend := uiapp.NewDesktopBackend(fixture.App, nil)
 	tester := ui.NewTester(func(c *ui.Context) {

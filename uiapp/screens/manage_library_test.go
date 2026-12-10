@@ -336,12 +336,13 @@ func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
 		entries:        []uiapp.DirectoryEntry{{Name: "child", IsDir: true}},
 	}
 	s := NewManageLibraryState()
-	s.Adding = true
+	s.Adding, s.webBrowseOpen = true, true
 	s.BrowsePath, s.browsePathDraft = "/absolute", "/absolute/entered"
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
-	if err := tester.Click("Go to path"); err != nil {
+	if err := tester.Click("Game path"); err != nil {
 		t.Fatal(err)
 	}
+	tester.Key(0, ui.KeyEnter)
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()

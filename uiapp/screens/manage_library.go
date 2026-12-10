@@ -38,6 +38,8 @@ type ManageLibraryState struct {
 	SelectDirectory    func(context.Context, func(string, error))
 	BrowsePath         string
 	browsePathDraft    string
+	webPathDraft       *string
+	webBrowseOpen      bool
 	BrowseEntries      []uiapp.DirectoryEntry
 	BrowseError        string
 	BrowseLoading      bool
@@ -64,6 +66,7 @@ func (s *ManageLibraryState) Open() {
 func (s *ManageLibraryState) Close(b libraryManager, done func(error)) {
 	s.CancelNativeBrowse()
 	s.mu.Lock()
+	s.closeWebBrowse()
 	profile, adding, complete := s.Profile, s.Adding, s.completionHook
 	s.mu.Unlock()
 	if adding || profile == "" {
@@ -165,6 +168,9 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 			button := manageLibraryTab(c.Key(libraryProfileKey(entry)), name, !s.Adding && selected == i).
 				Role(ui.RoleTab).AccessSelected(!s.Adding && selected == i)
 			if button.Clicked() {
+				if s.webBrowseOpen {
+					s.closeWebBrowse()
+				}
 				selected, s.Profile, s.Adding, s.ConfirmDelete = i, libraryProfileKey(entry), false, false
 			}
 		}

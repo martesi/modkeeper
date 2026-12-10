@@ -95,8 +95,8 @@ func createLibraryFromManualEntry(t *testing.T, fixtureRoot string) {
 		t.Fatal(err)
 	}
 	tester.Type(libraryName)
-	if installedManageState.GameRoot != gameRoot || installedManageState.Name != libraryName {
-		t.Fatalf("typed Manage values: gameRoot=%q name=%q", installedManageState.GameRoot, installedManageState.Name)
+	if path, ok := tester.AccessByRole(ui.RoleTextField, "Game path"); !ok || path.Value != gameRoot || installedManageState.Name != libraryName {
+		t.Fatalf("typed Manage values: gameRoot=%q name=%q", path.Value, installedManageState.Name)
 	}
 	if err := tester.Click("Create library"); err != nil {
 		t.Fatal(err)
@@ -365,9 +365,7 @@ func createFreshLibraryFromManage(t *testing.T) {
 	}
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Type(home)
-	if err := tester.Click("Go to path"); err != nil {
-		t.Fatal(err)
-	}
+	tester.Key(0, ui.KeyEnter)
 	if err := waitManageAsyncCompletion(t, completions, "browse"); err != nil {
 		t.Fatalf("path browse wrapper failed: %v", err)
 	}
@@ -377,7 +375,6 @@ func createFreshLibraryFromManage(t *testing.T) {
 		{"Open directory SPT", filepath.Join(gameRoot, "SPT")},
 		{"Parent directory", gameRoot},
 		{"Parent directory", home},
-		{"Open directory fresh-game", gameRoot},
 	} {
 		if err := tester.Click(step.button); err != nil {
 			t.Fatal(err)
@@ -387,9 +384,19 @@ func createFreshLibraryFromManage(t *testing.T) {
 		}
 		waitForManagePickerDirectory(t, tester, step.path)
 	}
+	if err := tester.Click("Game path"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type(gameRoot) // Confirm the typed path without pressing Enter or opening the folder.
+
 	if err := tester.Click("Select this directory"); err != nil {
 		t.Fatal(err)
 	}
+	if err := waitManageAsyncCompletion(t, completions, "select-directory"); err != nil {
+		t.Fatalf("typed directory confirmation failed: %v", err)
+	}
+
 	if err := tester.Click("Library name"); err != nil {
 		t.Fatal(err)
 	}
