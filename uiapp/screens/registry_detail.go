@@ -238,7 +238,7 @@ func renderRegistryWarning(c *ui.Context, s *RegistryState, workspace *models.Li
 	}
 	theme := c.Theme()
 	ui.Column(c).FillWidth().Shrink(0).Padding(theme.Space(3)).Gap(theme.Space(2)).
-		Background(theme.SurfaceHover).Border(1, theme.Border).Children(func() {
+		Background(theme.SurfaceHover).Border(1, theme.Border).Role(ui.RoleGroup).Label("Compatibility warning").Children(func() {
 		ui.Text(c, "This version may not support your SPT version. Install anyway?").FillWidth()
 		ui.Row(c).FillWidth().Wrap().Gap(theme.Space(2)).Children(func() {
 			if uiapp.MKPrimaryButton(c, s.Theme, "Install anyway", uiapp.MKButtonOptions{}).Clicked() {

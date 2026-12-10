@@ -165,18 +165,25 @@ func registrySwitchStaleAssertWarningAccess(nodes []ui.AccessInfo) error {
 	if err != nil {
 		return err
 	}
-	if panel.Offscreen || content.Offscreen || !registrySwitchStaleRectContains(viewport, panel.Bounds) ||
-		!registrySwitchStaleRectContains(panel.Bounds, content.Bounds) || !registrySwitchStaleRectContains(viewport, content.Bounds) {
-		return fmt.Errorf("Registry details content is not visibly contained in its inspector: panel=%+v content=%+v viewport=%+v", panel, content, viewport)
+	cancel, err := registrySwitchStaleUniqueAccessNode(nodes, ui.RoleButton, "Cancel")
+	if err != nil {
+		return err
 	}
-	for label, node := range map[string]ui.AccessInfo{"warning": warning, "Install anyway": confirm} {
-		if node.Offscreen || !registrySwitchStaleRectContains(content.Bounds, node.Bounds) ||
-			!registrySwitchStaleRectContains(panel.Bounds, node.Bounds) || !registrySwitchStaleRectContains(viewport, node.Bounds) {
-			return fmt.Errorf("%s=%+v; want visible within Registry detail content, inspector, and viewport", label, node)
+	footer, err := registrySwitchStaleUniqueAccessNode(nodes, ui.RoleGroup, "Compatibility warning")
+	if err != nil {
+		return err
+	}
+	if panel.Offscreen || content.Offscreen || footer.Offscreen ||
+		!registrySwitchStaleRectContains(viewport, panel.Bounds) ||
+		!registrySwitchStaleRectContains(panel.Bounds, content.Bounds) ||
+		!registrySwitchStaleRectContains(panel.Bounds, footer.Bounds) ||
+		content.Bounds.Y+content.Bounds.H > footer.Bounds.Y+1 {
+		return fmt.Errorf("compatibility warning must be below the detail scroll within its inspector: panel=%+v content=%+v footer=%+v", panel, content, footer)
+	}
+	for label, node := range map[string]ui.AccessInfo{"warning": warning, "Install anyway": confirm, "Cancel": cancel} {
+		if node.Offscreen || node.Disabled || !registrySwitchStaleRectContains(footer.Bounds, node.Bounds) {
+			return fmt.Errorf("%s=%+v; want visible and enabled within the compatibility warning", label, node)
 		}
-	}
-	if confirm.Disabled || confirm.Offscreen {
-		return fmt.Errorf("Install anyway control=%+v; want enabled and visible", confirm)
 	}
 	if warning.Bounds.Y+warning.Bounds.H > confirm.Bounds.Y {
 		return fmt.Errorf("Install anyway control at %+v is not below its warning text at %+v", confirm.Bounds, warning.Bounds)
