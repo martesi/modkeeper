@@ -173,7 +173,7 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			s.search(c)
 		}
 		if s.ShellLayout {
-			ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Height(28).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "Registry").FontSize(t.FontHeading).FontWeight(600)
 				ui.Text(c, "Forge Mod Directory").FontSize(t.FontSmall).TextColor(c.Theme().TextMuted)
 			})
@@ -209,7 +209,7 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 					}
 				})
 			} else {
-				uiapp.MKEmptyState(c, t, "Search the Registry", "Search Forge to find mods and add-ons.")
+				uiapp.MKEmptyState(c, t, "Search the Registry", "Search Forge to find mods.")
 			}
 		} else {
 			if s.Results.Mods.Stale || s.Results.Addons.Stale {

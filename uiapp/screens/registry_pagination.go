@@ -463,7 +463,7 @@ func renderResults(c *ui.Context, s *RegistryState) {
 	uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
 	if len(items) == 0 {
 		copy := logic.ResolveRegistryNoResults(s.Query, s.Results.SPTVersion)
-		message := "No mods or add-ons match your filters."
+		message := "No mods found."
 		if strings.TrimSpace(copy.Query) != "" {
 			message = "No results for “" + copy.Query + "”."
 		}

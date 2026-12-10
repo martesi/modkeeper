@@ -73,13 +73,13 @@ func libraryControl(c *ui.Context, label string, icon *ui.SVG, selected, primary
 
 type libraryOption struct{ value, label string }
 
-func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, current *string, options []libraryOption) {
+func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, current *string, options []libraryOption) ui.Element {
 	anchor := libraryControl(c, label, icon, *open, false, false)
 	if anchor.Clicked() {
 		*open = !*open
 	}
 	if !*open {
-		return
+		return anchor
 	}
 	ui.Popover(c, anchor, open, func() {
 		ui.Column(c).MinWidth(176).Gap(2).Children(func() {
@@ -95,6 +95,7 @@ func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, curre
 			}
 		})
 	})
+	return anchor
 }
 
 var (
