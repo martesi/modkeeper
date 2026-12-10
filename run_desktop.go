@@ -57,7 +57,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 	if len(taskCenterReady) > 0 {
 		taskCenterReady[0](tasks)
 	}
-	registry := &screens.RegistryState{Backend: b, ShellLayout: true}
+	registry := &screens.RegistryState{Backend: b, ShellLayout: true, TitlebarSearch: true}
 	if registryHook != nil {
 		registryHook(registry)
 	}

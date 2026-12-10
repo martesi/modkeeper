@@ -2,6 +2,7 @@
 package stager
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -25,29 +26,33 @@ type StagedMod struct {
 // Resolve stages supported archives or folders, scans their game-relative mod paths,
 // and rejects unknown/ambiguous layouts.
 func Resolve(inputs []string, stagingRoot, serverMods, clientPlugins string, inspector ProcessInspector) ([]StagedMod, error) {
-	return resolve(inputs, stagingRoot, serverMods, clientPlugins, inspector, nil)
+	return ResolveContext(context.Background(), inputs, stagingRoot, serverMods, clientPlugins, inspector)
+}
+
+func ResolveContext(ctx context.Context, inputs []string, stagingRoot, serverMods, clientPlugins string, inspector ProcessInspector) ([]StagedMod, error) {
+	return resolve(ctx, inputs, stagingRoot, serverMods, clientPlugins, inspector, nil)
 }
 
 // ResolveHostPath treats the selected path as relative to the configured import root.
-func ResolveHostPath(hostRoot, input, stagingRoot, serverMods, clientPlugins string) ([]StagedMod, error) {
+func ResolveHostPath(ctx context.Context, hostRoot, input, stagingRoot, serverMods, clientPlugins string) ([]StagedMod, error) {
 	root, err := os.OpenRoot(hostRoot)
 	if err != nil {
 		return nil, models.Fail(models.IOError, "host import root is unavailable")
 	}
 	defer root.Close()
-	return resolve([]string{input}, stagingRoot, serverMods, clientPlugins, nil, root)
+	return resolve(ctx, []string{input}, stagingRoot, serverMods, clientPlugins, nil, root)
 }
 
-func resolve(inputs []string, stagingRoot, serverMods, clientPlugins string, inspector ProcessInspector, root *os.Root) ([]StagedMod, error) {
+func resolve(ctx context.Context, inputs []string, stagingRoot, serverMods, clientPlugins string, inspector ProcessInspector, root *os.Root) ([]StagedMod, error) {
 	var out []StagedMod
 	for _, input := range inputs {
 		path := filepath.Join(stagingRoot, filepath.Base(input)+"-stage")
 		_ = os.RemoveAll(path)
-		if err := stagePath(root, input, path); err != nil {
+		if err := stagePath(ctx, root, input, path, serverMods, clientPlugins); err != nil {
 			_ = os.RemoveAll(path)
 			return nil, err
 		}
-		found, err := modfs.Scan(path, serverMods, clientPlugins)
+		found, err := modfs.ScanFS(ctx, os.DirFS(path), serverMods, clientPlugins)
 		if err != nil || found.ModType == "unknown" {
 			_ = os.RemoveAll(path)
 			if err != nil {
@@ -80,7 +85,10 @@ func SupportedArchive(name string) bool {
 	return false
 }
 
-func stagePath(root *os.Root, input, destination string) error {
+func stagePath(ctx context.Context, root *os.Root, input, destination, serverMods, clientPlugins string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	var err error
 	if root == nil {
 		root, err = os.OpenRoot(filepath.Dir(input))
@@ -103,7 +111,27 @@ func stagePath(root *os.Root, input, destination string) error {
 			return models.Fail(models.IOError, "mod folder is unavailable")
 		}
 		defer source.Close()
-		if err := os.CopyFS(destination, source.FS()); err != nil {
+		folder := contextFS{ctx: ctx, root: source.FS()}
+		// Reject ordinary folders before walking or copying their entire tree.
+		server, _ := fs.Stat(folder, filepath.ToSlash(serverMods))
+		client, _ := fs.Stat(folder, filepath.ToSlash(clientPlugins))
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if (server == nil || !server.IsDir()) && (client == nil || !client.IsDir()) {
+			return models.Fail(models.UnableToDetermineModId)
+		}
+		found, err := modfs.ScanFS(ctx, folder, serverMods, clientPlugins)
+		if err != nil {
+			return err
+		}
+		if found.ModType == "unknown" {
+			return models.Fail(models.UnableToDetermineModId)
+		}
+		if err := os.CopyFS(destination, folder); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return models.Fail(models.IOError, "cannot copy mod folder")
 		}
 		return nil
@@ -117,6 +145,43 @@ func stagePath(root *os.Root, input, destination string) error {
 	}
 	defer file.Close()
 	return archive.ExtractFile(file, input, destination)
+}
+
+// contextFS keeps both directory enumeration and the chunked CopyFS reads
+// cancellable without changing what a rooted filesystem can expose.
+type contextFS struct {
+	ctx  context.Context
+	root fs.FS
+}
+
+func (f contextFS) Open(name string) (fs.File, error) {
+	if err := f.ctx.Err(); err != nil {
+		return nil, err
+	}
+	file, err := f.root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return contextFile{File: file, ctx: f.ctx}, nil
+}
+
+func (f contextFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if err := f.ctx.Err(); err != nil {
+		return nil, err
+	}
+	return fs.ReadDir(f.root, name)
+}
+
+type contextFile struct {
+	fs.File
+	ctx context.Context
+}
+
+func (f contextFile) Read(p []byte) (int, error) {
+	if err := f.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return f.File.Read(p)
 }
 
 // CleanUp removes only a staging directory; source archive paths are never targeted.

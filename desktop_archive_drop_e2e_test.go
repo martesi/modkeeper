@@ -442,7 +442,7 @@ func waitForDesktopRootWorkspace(t *testing.T, tester *ui.Tester, bus *uiapp.Eve
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		if bus.SessionState().Workspace() != nil && tester.HasText("Import archives") {
+		if bus.SessionState().Workspace() != nil && tester.HasText("Add Mod") {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)

@@ -27,7 +27,13 @@ func TestRootLibraryActionsReachHostCallbacks(t *testing.T) {
 	tester := ui.NewTester(uiapp.NewRootView(backend, bus), 1200, 800)
 	waitForRoot(t, tester)
 	for _, action := range []string{"Manage Library", "Sync"} {
-		if got := countText(tester.Texts(), action); got != 1 {
+		count := 0
+		for _, node := range tester.AccessAll() {
+			if node.Role == ui.RoleButton && node.Name == action {
+				count++
+			}
+		}
+		if got := count; got != 1 {
 			t.Fatalf("%q actions = %d, want one: %q", action, got, tester.Texts())
 		}
 	}

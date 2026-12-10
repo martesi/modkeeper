@@ -376,7 +376,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 		t.Fatalf("Manage delete wrapper failed: %v", err)
 	}
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", beta.ID, 1)
-	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed", "Activated"}, []string{"Alpha"})
+	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed", "Active library"}, []string{"Alpha"})
 	assertManageLifecycleWorkspace(t, deleted.workspace, beta.ID, "Beta renamed", beta.ID, 1)
 }
 
@@ -510,7 +510,7 @@ func verifyManageLifecycleAfterChild(t *testing.T, root string) {
 	if err := tester.Click("Manage Library"); err != nil {
 		t.Fatal(err)
 	}
-	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed", "Activated"}, []string{"Alpha"})
+	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed", "Active library"}, []string{"Alpha"})
 }
 
 func assertLifecycleSentinelsRetained(t *testing.T, root string) {

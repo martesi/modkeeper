@@ -53,9 +53,9 @@ func (s *Service) installModPaths(in models.InstallModArchivesInput, progress fu
 			var staged []stager.StagedMod
 			var stageErr error
 			if hostRoot == "" {
-				staged, stageErr = stager.Resolve([]string{path}, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins", nil)
+				staged, stageErr = stager.ResolveContext(ctx, []string{path}, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins", nil)
 			} else {
-				staged, stageErr = stager.ResolveHostPath(hostRoot, path, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins")
+				staged, stageErr = stager.ResolveHostPath(ctx, hostRoot, path, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins")
 			}
 			if stageErr != nil {
 				failures = append(failures, models.ArchiveFailure{ArchivePath: path, Error: archiveError(stageErr)})

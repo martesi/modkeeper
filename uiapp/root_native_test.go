@@ -135,8 +135,8 @@ func TestRootNavigationAndResolvedTheme(t *testing.T) {
 			if !tester.HasText("Library") {
 				t.Fatalf("Library missing: %q", tester.Texts())
 			}
-			if !tester.HasText("Search mods…") {
-				t.Fatalf("Library search placeholder missing: %q", tester.Texts())
+			if _, found := tester.AccessByRole(ui.RoleTextField, "Search mods"); !found {
+				t.Fatalf("Library search field missing: %q", tester.Texts())
 			}
 			if err := tester.Click("Settings"); err != nil {
 				t.Fatal(err)

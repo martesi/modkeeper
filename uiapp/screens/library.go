@@ -86,7 +86,7 @@ func (s *LibraryState) SetError(err error) {
 		s.Error = ""
 		return
 	}
-	s.Error = err.Error()
+	s.Error = manageLibraryActionMessage(err)
 }
 
 func (s *LibraryState) errorMessage() string {

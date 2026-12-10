@@ -24,7 +24,7 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 1, Name: "Alpha", Teaser: &teaser},
 			filter: "4.0.11",
 			want:   "Synthetic record",
-			compat: "Untested",
+			compat: "Compatibility unknown",
 			absent: "SPT 4.0.11",
 		},
 		{
@@ -32,7 +32,7 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 2, Name: "Beta", ParentModName: ptr("Alpha")},
 			filter: "4.0.11",
 			want:   "Extends Alpha",
-			compat: "Untested",
+			compat: "Compatibility unknown",
 			absent: "Cannot verify",
 		},
 		{
@@ -40,7 +40,7 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 3, Name: "Gamma", Teaser: &teaser},
 			filter: "4.0.11",
 			want:   "Synthetic record",
-			compat: "Untested",
+			compat: "Compatibility unknown",
 			absent: "Extends",
 		},
 	}

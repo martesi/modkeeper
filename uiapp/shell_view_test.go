@@ -164,12 +164,8 @@ func TestShellNavigationRowGeometry(t *testing.T) {
 				MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &collapsed})
 			}, tc.width, 800)
 			for i, name := range []string{"Library", "Registry", "Tasks", "Settings"} {
-				label := name
-				if name == "Tasks" {
-					label = "Task center"
-				}
-				y := []float32{48, 88, 720, 760}[i]
-				row, ok := tester.Find(label)
+				y := float32(48 + i*40)
+				row, ok := tester.Find(name)
 				if !ok || row != (ui.Rect{X: 4, Y: y, W: tc.rowWidth, H: 36}) {
 					t.Errorf("%s row = %+v, found=%v", name, row, ok)
 				}
@@ -259,8 +255,9 @@ func TestShellLibraryContentUsesAvailableWidth(t *testing.T) {
 func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 	selected := MKLibrary
 	collapsed := false
+	query := ""
 	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{
+		MKShellView(c, MKShellOptions{SearchValue: &query,
 			Theme: MKDark(), Selected: selected, NavigationCollapsed: &collapsed,
 			OnNavigate: func(destination MKDestination) { selected = destination },
 		})
@@ -270,13 +267,10 @@ func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 		if _, ok := tester.AccessByRole(ui.RoleNavigation, "Main navigation"); !ok {
 			t.Fatal("main navigation landmark not exposed")
 		}
-		for _, label := range []string{toggle, "Task center"} {
-			button, ok := tester.AccessByRole(ui.RoleButton, label)
-			if !ok || button.Current != ui.CurrentNone {
-				t.Fatalf("shell action %q not exposed as a non-page button: %+v", label, button)
-			}
+		if button, ok := tester.AccessByRole(ui.RoleButton, toggle); !ok || button.Current != ui.CurrentNone {
+			t.Fatalf("rail toggle %q not exposed as a non-page button: %+v", toggle, button)
 		}
-		for _, page := range []MKDestination{MKLibrary, MKRegistry, MKSettings} {
+		for _, page := range []MKDestination{MKLibrary, MKRegistry, MKTasks, MKSettings} {
 			button, ok := tester.AccessByRole(ui.RoleButton, string(page))
 			want := ui.CurrentNone
 			if page == selected {
@@ -287,12 +281,13 @@ func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 			}
 		}
 		label := "Search mods"
-		if selected == MKSettings {
-			label = "Search unavailable here"
+		if selected == MKRegistry {
+			label = "Search Forge"
 		}
-		search, ok := tester.AccessByRole(ui.RoleButton, label)
-		if !ok || search.Disabled != (selected == MKSettings) || search.Current != ui.CurrentNone {
-			t.Fatalf("search %q not exposed with the expected state: %+v", label, search)
+		search, ok := tester.AccessByRole(ui.RoleTextField, label)
+		wantSearch := selected == MKLibrary || selected == MKRegistry
+		if ok != wantSearch || ok && (search.Disabled || search.Current != ui.CurrentNone) {
+			t.Fatalf("search %q presence=%v; want %v: %+v", label, ok, wantSearch, search)
 		}
 	}
 	click := func(label string) {
@@ -304,6 +299,8 @@ func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 	assertPage("Collapse navigation")
 	click("Collapse navigation")
 	click("Registry")
+	assertPage("Expand navigation")
+	click("Tasks")
 	assertPage("Expand navigation")
 	click("Settings")
 	assertPage("Expand navigation")

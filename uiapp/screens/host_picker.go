@@ -90,7 +90,11 @@ func (p *HostPicker) View(c *ui.Context, theme uiapp.Theme) {
 			}
 			ui.Text(c, "Browse files and folders").Bold()
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, path.Join(p.root, p.directory)).SingleLine().Grow(1)
+				here := p.root
+				if p.directory != "." && p.directory != "" {
+					here = path.Join(p.root, p.directory)
+				}
+				ui.Text(c, here).SingleLine().Grow(1)
 				if ui.Button(c, "Parent folder").Disabled(p.loading || p.directory == ".").Clicked() {
 					p.browse(path.Dir(p.directory), c.Invalidate)
 				}

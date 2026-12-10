@@ -161,7 +161,7 @@ func TestRootRegistryKeyboardListGridAndNavigationPreserveDetails(t *testing.T) 
 	if err := tester.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
-	waitForRootText(t, tester, "Find and configure settings instantly.")
+	waitForRootText(t, tester, "Configure application preferences")
 	if _, ok := tester.Find("Close details"); ok {
 		t.Fatal("Registry detail close control remained rendered after leaving Registry")
 	}

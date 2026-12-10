@@ -52,6 +52,7 @@ type RegistryState struct {
 	debounceQuery                                         string
 	sortOpen                                              bool
 	ShellLayout                                           bool
+	TitlebarSearch                                        bool
 	OnInstall                                             func(string, models.ForgeVersion)
 	OnManageLibraries                                     func()
 	matchCompletionHookForTesting                         func(error)

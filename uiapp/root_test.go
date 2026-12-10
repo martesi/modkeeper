@@ -28,7 +28,7 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		var taskCenterErr error
 		installedTaskCenter, taskCenterErr = screens.NewTaskCenter(bus, nil, b)
-		registry := &screens.RegistryState{Backend: b, ShellLayout: true}
+		registry := &screens.RegistryState{Backend: b, ShellLayout: true, TitlebarSearch: true}
 		registry.OnManageLibraries = manage
 		library := screens.NewLibraryState()
 		library.TitlebarSearch = true

@@ -2,7 +2,9 @@
 package modfs
 
 import (
+	"context"
 	"encoding/base64"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,19 +23,22 @@ type ModFS struct {
 
 // Scan uses root-relative paths and caller-provided SPT directory prefixes.
 func Scan(root string, serverMods, clientPlugins string) (ModFS, error) {
+	return ScanFS(context.Background(), os.DirFS(root), serverMods, clientPlugins)
+}
+
+// ScanFS recognizes the same layout in an unpacked, volume-confined folder.
+func ScanFS(ctx context.Context, root fs.FS, serverMods, clientPlugins string) (ModFS, error) {
 	out := ModFS{Files: []string{}, Executables: []string{}}
-	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+	err := fs.WalkDir(root, ".", func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if entry.IsDir() {
 			return nil
 		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
 		out.Files = append(out.Files, rel)
 		if strings.EqualFold(filepath.Ext(rel), ".exe") {
 			out.Executables = append(out.Executables, rel)

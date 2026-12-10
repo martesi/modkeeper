@@ -35,7 +35,7 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 					}
 				}
 			})
-			if d.DetailURL != nil {
+			if d.DetailURL != nil && safeRegistryPage(*d.DetailURL) {
 				ui.Link(c, "Open on Forge", *d.DetailURL)
 			}
 		})
@@ -63,7 +63,7 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 			ui.Row(c).Label("registry.parent.require").Children(func() {
 				ui.Text(c, "Requires: "+parentName+" ("+constraint+")").FontSize(t.FontSmall).TextColor(theme.TextMuted)
 			})
-			if d.Parent != nil && d.Parent.DetailURL != nil && *d.Parent.DetailURL != "" {
+			if d.Parent != nil && d.Parent.DetailURL != nil && safeRegistryPage(*d.Parent.DetailURL) {
 				ui.Link(c, "Extends "+parentName, *d.Parent.DetailURL)
 			} else {
 				ui.Row(c).Label("registry.parent.link").Children(func() {

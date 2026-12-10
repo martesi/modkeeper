@@ -32,7 +32,7 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 	}
 	panel := uiapp.MKPanel(c, t, func() {
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Label("Registry controls").Children(func() {
-			if !s.ShellLayout {
+			if !s.TitlebarSearch {
 				query := s.Query
 				search := ui.SearchField(c, &query).MinWidth(192).Width(searchWidth).MaxWidth(searchWidth).Height(32).Grow(1).Label("Search Forge").Placeholder("Search mods and add-ons…")
 				uiapp.JourneyTraceElementReady(c, "registry.search", search)
@@ -291,7 +291,7 @@ func renderRegistryCard(c *ui.Context, s *RegistryState, item models.ForgeSearch
 			if sptVersion != "" {
 				ui.Text(c, registryItemCompatibility(item, s.Versions, sptVersion)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 			}
-			if item.DetailURL != nil && allowedRegistryThumbnail(*item.DetailURL, endpoint) {
+			if item.DetailURL != nil && safeRegistryPage(*item.DetailURL) {
 				ui.Link(c, "Open in Forge", *item.DetailURL).FontSize(t.FontSmall)
 			}
 		})
@@ -300,7 +300,7 @@ func renderRegistryCard(c *ui.Context, s *RegistryState, item models.ForgeSearch
 
 func registryItemCompatibility(item models.ForgeSearchItem, page *models.ForgeVersionsPage, activeSPTVersion string) string {
 	if page == nil || page.Stale || page.Kind != item.Kind || page.ItemID != item.ID || strings.TrimSpace(activeSPTVersion) == "" || len(page.Versions) == 0 {
-		return "Untested"
+		return "Compatibility unknown"
 	}
 	incompatible := 0
 	unknown := false
@@ -325,7 +325,7 @@ func registryItemCompatibility(item models.ForgeSearchItem, page *models.ForgeVe
 	if completeUnfilteredPage && !unknown && incompatible == len(page.Versions) {
 		return "SPT Incompatible"
 	}
-	return "Untested"
+	return "Compatibility unknown"
 }
 
 func init() {
@@ -383,6 +383,12 @@ func registryAvatar(c *ui.Context, name string, kind models.ForgeKind, thumbnail
 		ui.Text(c, letter).FontSize(size * .58).TextColor(foreground)
 	})
 	uiapp.JourneyTraceElementReady(c, "registry.thumbnail."+name, avatar)
+}
+
+func safeRegistryPage(raw string) bool {
+	link, err := url.Parse(raw)
+	return err == nil && link.Hostname() != "" && link.User == nil &&
+		(link.Scheme == "http" || link.Scheme == "https")
 }
 
 func allowedRegistryThumbnail(raw, endpoint string) bool {

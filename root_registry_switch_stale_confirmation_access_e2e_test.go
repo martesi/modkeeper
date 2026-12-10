@@ -148,7 +148,7 @@ func registrySwitchStaleAddonInspectorAccessFixture() []ui.AccessInfo {
 		{Role: ui.RoleComplementary, Name: "Registry details", Bounds: ui.Rect{X: 450, Y: 80, W: 720, H: 680}},
 		{Role: ui.RoleScroll, Name: "Registry detail content", Bounds: ui.Rect{X: 460, Y: 90, W: 700, H: 660}},
 		{Role: ui.RoleScroll, Name: "Registry results", Bounds: ui.Rect{X: 20, Y: 80, W: 400, H: 680}},
-		{Role: ui.RoleText, Name: "ADD-ON DETAILS", Bounds: ui.Rect{X: 470, Y: 100, W: 150, H: 20}},
+		{Role: ui.RoleText, Name: "Install " + registrySwitchStaleAddonName, Bounds: ui.Rect{X: 470, Y: 100, W: 150, H: 20}},
 		{Role: ui.RoleText, Name: registrySwitchStaleAddonDetail, Bounds: ui.Rect{X: 470, Y: 130, W: 550, H: 40}},
 		{Role: ui.RoleText, Name: "v" + registrySwitchStaleVersion, Bounds: ui.Rect{X: 475, Y: 245, W: 80, H: 24}},
 		{Role: ui.RoleGroup, Name: "registry.version.row.0", Bounds: ui.Rect{X: 460, Y: 230, W: 690, H: 110}},

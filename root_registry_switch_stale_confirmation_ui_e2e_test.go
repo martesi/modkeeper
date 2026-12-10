@@ -97,7 +97,7 @@ func registrySwitchStaleAssertAddonInspector(nodes []ui.AccessInfo) error {
 		!registrySwitchStaleRectContains(viewport, results.Bounds) {
 		return fmt.Errorf("Registry inspector bounds=%+v; want visible inside viewport %+v", panel.Bounds, viewport)
 	}
-	for _, name := range []string{"ADD-ON DETAILS", registrySwitchStaleAddonDetail} {
+	for _, name := range []string{"Install " + registrySwitchStaleAddonName, registrySwitchStaleAddonDetail} {
 		text, err := registrySwitchStaleUniqueAccessNode(nodes, ui.RoleText, name)
 		if err != nil {
 			return err

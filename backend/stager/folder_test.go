@@ -1,9 +1,12 @@
 package stager
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 )
 
 func TestResolveHostFolderUsesArchiveLayoutAndLeavesSourceUntouched(t *testing.T) {
@@ -18,7 +21,7 @@ func TestResolveHostFolderUsesArchiveLayoutAndLeavesSourceUntouched(t *testing.T
 	if err := os.WriteFile(sourceFile, []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	staged, err := ResolveHostPath(importRoot, "fixture", staging, "SPT/user/mods", "BepInEx/plugins")
+	staged, err := ResolveHostPath(context.Background(), importRoot, "fixture", staging, "SPT/user/mods", "BepInEx/plugins")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +34,45 @@ func TestResolveHostFolderUsesArchiveLayoutAndLeavesSourceUntouched(t *testing.T
 	if got, err := os.ReadFile(sourceFile); err != nil || string(got) != "fixture" {
 		t.Fatalf("source changed: %q, %v", got, err)
 	}
-	if _, err := ResolveHostPath(importRoot, "../fixture", staging, "SPT/user/mods", "BepInEx/plugins"); err == nil {
+	if _, err := ResolveHostPath(context.Background(), importRoot, "../fixture", staging, "SPT/user/mods", "BepInEx/plugins"); err == nil {
 		t.Fatal("relative path escaped the import root")
+	}
+}
+
+func TestFolderPreflightRejectsUnknownLayoutBeforeCopy(t *testing.T) {
+	parent := t.TempDir()
+	source := filepath.Join(parent, "not-a-mod")
+	if err := os.Mkdir(source, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "data"), []byte("not a mod"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "stage")
+	if err := stagePath(context.Background(), nil, source, destination, "SPT/user/mods", "BepInEx/plugins"); err == nil {
+		t.Fatal("unsupported folder was accepted")
+	}
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatalf("unsupported folder reached the copy phase: %v", err)
+	}
+}
+
+func TestFolderCopyReaderStopsAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	folder := contextFS{ctx: ctx, root: fstest.MapFS{"data": {Data: []byte("fixture")}}}
+	file, err := folder.Open("data")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if n, err := file.Read(make([]byte, 1)); n != 1 || err != nil {
+		t.Fatalf("uncancelled read = %d, %v", n, err)
+	}
+	cancel()
+	if n, err := file.Read(make([]byte, 1)); n != 0 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("read after cancellation = %d, %v", n, err)
+	}
+	if _, err := folder.ReadDir("."); !errors.Is(err, context.Canceled) {
+		t.Fatalf("directory read after cancellation = %v", err)
 	}
 }
