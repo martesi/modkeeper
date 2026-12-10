@@ -166,9 +166,17 @@ func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
 	click(library.Name)
 	assertVisibleFooter("Rebuild Cache")
 	click("Rebuild Cache")
+	// Leave the Rebuild hover target before testing the dialog shortcut; a
+	// visible tooltip owns the first Escape independently of the dialog.
+	tester.Move(0, 0)
 	tester.Key(0, ui.KeyEscape)
-	if _, open := tester.Find("Manage Library dialog"); open {
-		t.Fatal("Escape did not close Manage Library")
+	for deadline := time.Now().Add(time.Second); ; tester.Frame() {
+		if _, open := tester.AccessByRole(ui.RoleDialog, "Manage Library dialog"); !open {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Escape did not close Manage Library")
+		}
 	}
 	click("Tasks")
 	deadline := time.Now().Add(3 * time.Second)
