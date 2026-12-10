@@ -23,7 +23,7 @@ func TestNativeHeadlessManagePickerSelectsRealFixtureDirectory(t *testing.T) {
 	b := uiapp.NewDesktopBackend(f.App, nil)
 	state := NewManageLibraryState()
 	state.Adding = true
-	state.BrowsePath = f.Env.Root
+	state.GameRoot = f.Env.Root
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 900, 700)
 	if !tester.HasText("Create a library") {
 		t.Fatalf("create dialog missing; rendered text: %q", tester.Texts())
@@ -39,7 +39,7 @@ func TestNativeHeadlessManagePickerSelectsRealFixtureDirectory(t *testing.T) {
 		deadline := time.Now().Add(5 * time.Second)
 		for {
 			tester.Frame()
-			directory, hasDirectory := tester.AccessByRole(ui.RoleTextField, "Directory path")
+			directory, hasDirectory := tester.AccessByRole(ui.RoleTextField, "Game path")
 			confirm, hasConfirm := tester.AccessByRole(ui.RoleButton, "Select this directory")
 			if hasDirectory && directory.Value == path && directory.Bounds.W > 0 && hasConfirm && !confirm.Disabled {
 				return

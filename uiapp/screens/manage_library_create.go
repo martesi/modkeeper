@@ -45,166 +45,79 @@ func (s *ManageLibraryState) browseLayoutKey() string {
 	return fmt.Sprintf("%d:%t:%s", s.browseRequest, s.BrowseLoading, s.BrowseError)
 }
 
-type manageLibraryBreadcrumb struct {
-	label string
-	path  string
-}
-
-func manageLibraryBreadcrumbs(path string) []manageLibraryBreadcrumb {
-	clean := filepath.Clean(path)
-	if clean == "." || clean == "" {
-		return nil
-	}
-	root, relative := "", clean
-	if filepath.IsAbs(clean) {
-		root = filepath.VolumeName(clean) + string(filepath.Separator)
-		if clean == filepath.VolumeName(clean) {
-			relative = ""
-		} else {
-			relative = strings.TrimPrefix(clean, root)
-		}
-	}
-	crumbs := make([]manageLibraryBreadcrumb, 0, strings.Count(relative, string(filepath.Separator))+1)
-	current := root
-	if root != "" {
-		crumbs = append(crumbs, manageLibraryBreadcrumb{label: root, path: root})
-	}
-	if relative == "" || relative == "." {
-		return crumbs
-	}
-	for _, part := range strings.Split(relative, string(filepath.Separator)) {
-		if part == "" || part == "." {
-			continue
-		}
-		current = filepath.Join(current, part)
-		crumbs = append(crumbs, manageLibraryBreadcrumb{label: part, path: current})
-	}
-	return crumbs
+type manageDirectoryBrowser interface {
+	ListDirectory(string) ([]uiapp.DirectoryEntry, error)
 }
 
 func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+	browser, canBrowse := b.(manageDirectoryBrowser)
+	browsing := canBrowse && s.SelectDirectory == nil && (s.BrowsePath != "" || s.BrowseLoading || s.BrowseError != "")
 	ui.Column(c).FillWidth().Padding(libraryModalInset).Gap(12).Children(func() {
 		ui.Text(c, "Create a library").FontSize(12).FontWeight(600)
 		uiapp.MKFormField(c, theme, "Game path", "", "", func() {
 			ui.Row(c).FillWidth().Gap(theme.SpaceUnit * 2).Children(func() {
-				input := ui.TextInput(c, &s.GameRoot).Font("monospace").Grow(1).MinWidth(0).Height(32)
+				draft := &s.GameRoot
+				browseText := "Browse"
+				if browsing {
+					draft = &s.browsePathDraft
+					browseText = "Browse ▴"
+				}
+				input := ui.TextInput(c, draft).Font("monospace").Grow(1).MinWidth(0).Height(32)
 				uiapp.JourneyTraceElement("manage.game-path", input)
-				browse := ui.Button(c, "Browse").Label("Browse game path").Height(32).MinWidth(100).Disabled(s.SelectDirectory != nil && s.BrowseLoading)
+				if browsing {
+					destination := strings.TrimSpace(*draft)
+					goPath := ui.Button(c, "Go").Label("Go to path").Height(32).Shrink(0).
+						Disabled(s.BrowseLoading || destination == "")
+					uiapp.JourneyTraceElement("manage.go-path", goPath)
+					if !s.BrowseLoading && destination != "" && (goPath.Clicked() || input.Submitted()) {
+						asyncBrowseDirectory(c, s, browser, destination)
+					}
+				}
+				browse := ui.Button(c, browseText).Label("Browse game path").Height(32).MinWidth(100).Shrink(0).
+					Disabled(s.SelectDirectory != nil && s.BrowseLoading)
 				uiapp.JourneyTraceElement("manage.browse", browse)
-				if browse.Clicked() {
-					if s.SelectDirectory != nil {
-						s.browseNativeDirectory(c.Invalidate)
-					} else if browser, ok := b.(interface {
-						ListDirectory(string) ([]uiapp.DirectoryEntry, error)
-					}); ok {
-						if s.BrowsePath != "" {
-							asyncBrowseDirectory(c, s, browser, s.BrowsePath)
-						} else if home, ok := b.(interface{ HomeDirectory() (string, error) }); ok {
-							s.BrowseLoading = true
-							s.BrowseError = ""
-							s.browseRequest++
-							request := s.browseRequest
-							go func() {
-								path, homeErr := home.HomeDirectory()
-								var entries []uiapp.DirectoryEntry
-								if homeErr == nil {
-									entries, homeErr = browser.ListDirectory(path)
-								}
-								setBrowseResult(c, s, request, path, entries, homeErr)
-								s.notifyAsyncCompletionForTesting("home-browse", homeErr)
-							}()
-						}
+				if !browse.Clicked() {
+					return
+				}
+				switch {
+				case s.SelectDirectory != nil:
+					s.browseNativeDirectory(c.Invalidate)
+				case browsing:
+					s.closeWebBrowse()
+				case canBrowse:
+					if entered := strings.TrimSpace(s.GameRoot); entered != "" {
+						asyncBrowseDirectory(c, s, browser, entered)
+					} else if home, ok := b.(interface{ HomeDirectory() (string, error) }); ok {
+						s.BrowseLoading = true
+						s.BrowseError = ""
+						s.browseRequest++
+						request := s.browseRequest
+						go func() {
+							path, homeErr := home.HomeDirectory()
+							var entries []uiapp.DirectoryEntry
+							if homeErr == nil {
+								entries, homeErr = browser.ListDirectory(path)
+							}
+							setBrowseResult(c, s, request, path, entries, homeErr)
+							s.notifyAsyncCompletionForTesting("home-browse", homeErr)
+						}()
 					}
 				}
 			})
 		}).FillWidth()
 
-		if s.BrowsePath != "" {
-			pathInput := ui.TextInput(c, &s.browsePathDraft).Font("monospace").Label("Directory path").FillWidth().Disabled(s.BrowseLoading)
-			uiapp.JourneyTraceElement("manage.directory-path", pathInput)
-			ui.Row(c).FillWidth().Wrap().Gap(4).Children(func() {
-				goPath := ui.Button(c, "Go to path").Disabled(s.BrowseLoading || strings.TrimSpace(s.browsePathDraft) == "")
-				uiapp.JourneyTraceElement("manage.go-path", goPath)
-				if goPath.Clicked() {
-					if browser, ok := b.(interface {
-						ListDirectory(string) ([]uiapp.DirectoryEntry, error)
-					}); ok {
-						asyncBrowseDirectory(c, s, browser, s.browsePathDraft)
-					}
-				}
-				parentPath := filepath.Dir(s.BrowsePath)
-				parent := ui.Button(c, "Parent directory").Disabled(s.BrowseLoading || parentPath == s.BrowsePath)
-				if parent.Clicked() {
-					if browser, ok := b.(interface {
-						ListDirectory(string) ([]uiapp.DirectoryEntry, error)
-					}); ok {
-						asyncBrowseDirectory(c, s, browser, parentPath)
-					}
-				}
-			})
-			crumbs := manageLibraryBreadcrumbs(s.BrowsePath)
-			ui.Row(c).FillWidth().Wrap().Gap(2).AlignItems(ui.Center).Label("manage.directory-breadcrumbs").Children(func() {
-				for i, crumb := range crumbs {
-					if i > 0 {
-						ui.Text(c, "›").Shrink(0).TextColor(c.Theme().TextMuted).Padding(0, 2)
-					}
-					current := i == len(crumbs)-1
-					button := ui.ButtonBase(c).Label("Browse path "+crumb.path).Tooltip(crumb.path).Height(28).MaxWidth(220).Padding(4, 6).Radius(4).Selected(current)
-					button.Children(func() { ui.Text(c, crumb.label).SingleLine().Ellipsis("…") })
-					if button.Clicked() && !current && !s.BrowseLoading {
-						if browser, ok := b.(interface {
-							ListDirectory(string) ([]uiapp.DirectoryEntry, error)
-						}); ok {
-							asyncBrowseDirectory(c, s, browser, crumb.path)
-						}
-					}
-				}
-			})
+		if browsing {
+			manageLibraryDirectoryList(c, s, browser)
 			traceName := "manage.select-directory"
-			selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Select this directory").Disabled(s.BrowseLoading || s.BrowseError != "" || s.browsePathDraft != s.BrowsePath)
+			selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Select this directory").
+				Disabled(s.BrowseLoading || s.BrowseError != "" || s.BrowsePath == "" || s.browsePathDraft != s.BrowsePath)
 			uiapp.JourneyTraceElementLayout(c, traceName, selectDirectory, s.browseLayoutKey())
 			if selectDirectory.Clicked() {
 				s.GameRoot = s.BrowsePath
+				s.closeWebBrowse()
 			}
-		}
-		if s.BrowsePath != "" || s.BrowseLoading || s.BrowseError != "" {
-			list := ui.Scroll(c).FillWidth().MaxHeight(176).Radius(6).Background(c.Theme().Surface).Border(1, c.Theme().Border).Label("manage.directory-list")
-			list.Children(func() {
-				if s.BrowseLoading {
-					ui.Text(c, "Loading directory…").FillWidth().Padding(8, 10).TextColor(c.Theme().TextMuted)
-					return
-				}
-				if s.BrowseError != "" {
-					ui.Text(c, s.BrowseError).FillWidth().Padding(8, 10).TextColor(c.Theme().Danger)
-					return
-				}
-				count := 0
-				for _, entry := range s.BrowseEntries {
-					if !entry.IsDir {
-						continue
-					}
-					count++
-					traceName := "manage.directory." + entry.Name
-					open := ui.ButtonBase(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey())).Label("Open directory "+entry.Name).Tooltip(entry.Name).FillWidth().Height(32).Padding(4, 12).Radius(4)
-					if open.Hovered() {
-						open.Background(c.Theme().SurfaceHover)
-					}
-					open.Children(func() {
-						ui.Text(c, entry.Name+"/").FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-					})
-					uiapp.JourneyTraceElementLayout(c, traceName, open, s.browseLayoutKey())
-					if open.Clicked() {
-						if browser, ok := b.(interface {
-							ListDirectory(string) ([]uiapp.DirectoryEntry, error)
-						}); ok {
-							asyncBrowseDirectory(c, s, browser, filepath.Join(s.BrowsePath, entry.Name))
-						}
-					}
-				}
-				if count == 0 {
-					ui.Text(c, "No folders").FillWidth().Padding(8, 10).TextColor(c.Theme().TextMuted)
-				}
-			})
+		} else if s.BrowseError != "" {
+			ui.Text(c, s.BrowseError).TextColor(c.Theme().Danger)
 		}
 		uiapp.MKFormField(c, theme, "Library name", "", "", func() {
 			input := ui.TextInput(c, &s.Name).FillWidth()
@@ -212,7 +125,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 		}).FillWidth()
 	})
 	libraryModalFooter(c).Justify(ui.End).Children(func() {
-		create := ui.PrimaryButton(c, "Create library").Height(32)
+		create := ui.PrimaryButton(c, "Create library").Height(32).Disabled(browsing)
 		uiapp.JourneyTraceElement("manage.create", create)
 		if create.Clicked() {
 			draft := &ManageLibraryState{GameRoot: s.GameRoot, Name: s.Name}
@@ -242,9 +155,74 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 	})
 }
 
-func asyncBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser interface {
-	ListDirectory(string) ([]uiapp.DirectoryEntry, error)
-}, path string) {
+func manageLibraryDirectoryList(c *ui.Context, s *ManageLibraryState, browser manageDirectoryBrowser) {
+	theme := c.Theme()
+	ui.Column(c).FillWidth().Radius(6).Background(theme.Surface).Border(1, theme.Border).Label("manage.directory-list").Children(func() {
+		parentPath := filepath.Dir(s.BrowsePath)
+		parent := ui.ButtonBase(c).Label("Parent directory").Tooltip("Parent folder").FillWidth().Height(32).
+			Padding(0, 12).Disabled(s.BrowseLoading || s.BrowsePath == "" || parentPath == s.BrowsePath).
+			BorderWidth(0, 0, 1, 0).BorderColor(theme.Border)
+		if parent.Hovered() {
+			parent.Background(theme.SurfaceHover)
+		}
+		parent.Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, hostParentIcon).Size(14, 14).TextColor(theme.TextMuted).Shrink(0)
+				ui.Text(c, "..").Font("monospace").FontSize(12).TextColor(theme.TextMuted).Grow(1)
+				ui.Text(c, "Parent folder").FontSize(11).TextColor(theme.TextMuted)
+			})
+		})
+		if parent.Clicked() {
+			asyncBrowseDirectory(c, s, browser, parentPath)
+		}
+		ui.Scroll(c).FillWidth().MaxHeight(160).Children(func() {
+			if s.BrowseLoading {
+				ui.Text(c, "Loading directory…").FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
+				return
+			}
+			if s.BrowseError != "" {
+				ui.Text(c, s.BrowseError).FillWidth().Padding(8, 12).TextColor(theme.Danger)
+				return
+			}
+			count := 0
+			for _, entry := range s.BrowseEntries {
+				if !entry.IsDir {
+					continue
+				}
+				count++
+				traceName := "manage.directory." + entry.Name
+				open := ui.ButtonBase(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey())).
+					Label("Open directory "+entry.Name).Tooltip(entry.Name).FillWidth().Height(32).
+					Padding(4, 12).BorderWidth(0, 0, 1, 0).BorderColor(theme.Border)
+				if open.Hovered() {
+					open.Background(theme.SurfaceHover)
+				}
+				open.Children(func() {
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, libraryFolderIcon).Size(14, 14).TextColor(theme.TextMuted).Shrink(0)
+						ui.Text(c, entry.Name+"/").FontSize(12).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					})
+				})
+				uiapp.JourneyTraceElementLayout(c, traceName, open, s.browseLayoutKey())
+				if open.Clicked() {
+					asyncBrowseDirectory(c, s, browser, filepath.Join(s.BrowsePath, entry.Name))
+				}
+			}
+			if count == 0 {
+				ui.Text(c, "No folders").FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
+			}
+		})
+	})
+}
+
+func (s *ManageLibraryState) closeWebBrowse() {
+	s.browseRequest++
+	s.BrowsePath, s.browsePathDraft, s.BrowseError = "", "", ""
+	s.BrowseEntries = nil
+	s.BrowseLoading = false
+}
+
+func asyncBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser manageDirectoryBrowser, path string) {
 	s.browseRequest++
 	request := s.browseRequest
 	s.BrowsePath, s.browsePathDraft = path, path

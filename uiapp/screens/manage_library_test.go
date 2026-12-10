@@ -348,8 +348,8 @@ func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
 		s.mu.Lock()
 		loading := s.BrowseLoading
 		s.mu.Unlock()
-		_, current := tester.AccessByRole(ui.RoleButton, "Browse path /absolute/entered")
-		if current && !loading {
+		field, current := tester.AccessByRole(ui.RoleTextField, "Game path")
+		if current && field.Value == "/absolute/entered" && !loading {
 			break
 		}
 		time.Sleep(time.Millisecond)
@@ -363,8 +363,8 @@ func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
 		s.mu.Lock()
 		loading := s.BrowseLoading
 		s.mu.Unlock()
-		_, current := tester.AccessByRole(ui.RoleButton, "Browse path /absolute")
-		if current && !loading {
+		field, current := tester.AccessByRole(ui.RoleTextField, "Game path")
+		if current && field.Value == "/absolute" && !loading {
 			break
 		}
 		time.Sleep(time.Millisecond)

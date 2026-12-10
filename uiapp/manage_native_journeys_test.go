@@ -360,8 +360,7 @@ func createFreshLibraryFromManage(t *testing.T) {
 		t.Fatalf("home browse wrapper failed: %v", err)
 	}
 	waitForManagePickerDirectory(t, tester, home)
-	waitForRootText(t, tester, "Directory path")
-	if err := tester.Click("Directory path"); err != nil {
+	if err := tester.Click("Game path"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Key(ui.Cmd, ui.KeyA)
@@ -377,7 +376,7 @@ func createFreshLibraryFromManage(t *testing.T) {
 		{"Open directory fresh-game", gameRoot},
 		{"Open directory SPT", filepath.Join(gameRoot, "SPT")},
 		{"Parent directory", gameRoot},
-		{"Browse path " + home, home},
+		{"Parent directory", home},
 		{"Open directory fresh-game", gameRoot},
 	} {
 		if err := tester.Click(step.button); err != nil {

@@ -17,7 +17,7 @@ func waitForManagePickerDirectory(t *testing.T, tester *ui.Tester, path string) 
 			return
 		}
 		if !time.Now().Before(deadline) {
-			directory, hasDirectory := tester.AccessByRole(ui.RoleTextField, "Directory path")
+			directory, hasDirectory := tester.AccessByRole(ui.RoleTextField, "Game path")
 			selectDirectory, hasSelectDirectory := tester.AccessByRole(ui.RoleButton, "Select this directory")
 			t.Fatalf("Manage Library picker did not show ready directory %q: current=%q present=%t selector=%+v present=%t UI=%q",
 				path, directory.Value, hasDirectory, selectDirectory, hasSelectDirectory, tester.Texts())
@@ -27,7 +27,7 @@ func waitForManagePickerDirectory(t *testing.T, tester *ui.Tester, path string) 
 }
 
 func managePickerDirectoryReady(tester *ui.Tester, path string) bool {
-	directory, hasDirectory := tester.AccessByRole(ui.RoleTextField, "Directory path")
+	directory, hasDirectory := tester.AccessByRole(ui.RoleTextField, "Game path")
 	selectDirectory, hasSelectDirectory := tester.AccessByRole(ui.RoleButton, "Select this directory")
 	return hasDirectory && directory.Value == path && directory.Bounds.W > 0 &&
 		hasSelectDirectory && !selectDirectory.Disabled
@@ -37,19 +37,19 @@ func TestManagePickerReadinessRequiresFreshExactPath(t *testing.T) {
 	currentPath := "game/SPT"
 	const ancestorPath = "game"
 	tester := ui.NewTester(func(c *ui.Context) {
-		ui.TextInput(c, &currentPath).Label("Directory path").FillWidth()
-		ui.Button(c, "Browse path "+ancestorPath)
+		ui.TextInput(c, &currentPath).Label("Game path").FillWidth()
+		ui.Button(c, "Parent directory")
 		ui.Button(c, "Select this directory")
 	}, 800, 600)
 
-	ancestor, hasAncestor := tester.AccessByRole(ui.RoleButton, "Browse path "+ancestorPath)
+	ancestor, hasAncestor := tester.AccessByRole(ui.RoleButton, "Parent directory")
 	selectDirectory, hasSelectDirectory := tester.AccessByRole(ui.RoleButton, "Select this directory")
 	if !hasAncestor || ancestor.Bounds.W == 0 || !hasSelectDirectory || selectDirectory.Disabled {
-		t.Fatalf("regression fixture lacks the ancestor-only ready-looking state: ancestor=%+v present=%t selector=%+v present=%t",
+		t.Fatalf("regression fixture lacks the ready-looking parent control: parent=%+v present=%t selector=%+v present=%t",
 			ancestor, hasAncestor, selectDirectory, hasSelectDirectory)
 	}
 	if managePickerDirectoryReady(tester, ancestorPath) {
-		t.Fatal("ancestor breadcrumb made the nested directory appear ready as its parent")
+		t.Fatal("parent control made the nested directory appear ready as its parent")
 	}
 
 	currentPath = ancestorPath
