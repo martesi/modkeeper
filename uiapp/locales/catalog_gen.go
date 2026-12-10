@@ -205,6 +205,46 @@ func (msgs Messages) CommonWarningDetail(detail string) string {
 	return Catalog.Format(msgs.locale, "commonWarningDetail", map[string]any{"detail": detail})
 }
 
+// CommonWindowClose says "Close window"
+// in the language the app shows.
+func CommonWindowClose() string { return In(i18n.Locale()).CommonWindowClose() }
+
+// CommonWindowClose says "Close window"
+// in the language of msgs.
+func (msgs Messages) CommonWindowClose() string {
+	return Catalog.Format(msgs.locale, "commonWindowClose", nil)
+}
+
+// CommonWindowMaximize says "Maximize window"
+// in the language the app shows.
+func CommonWindowMaximize() string { return In(i18n.Locale()).CommonWindowMaximize() }
+
+// CommonWindowMaximize says "Maximize window"
+// in the language of msgs.
+func (msgs Messages) CommonWindowMaximize() string {
+	return Catalog.Format(msgs.locale, "commonWindowMaximize", nil)
+}
+
+// CommonWindowMinimize says "Minimize window"
+// in the language the app shows.
+func CommonWindowMinimize() string { return In(i18n.Locale()).CommonWindowMinimize() }
+
+// CommonWindowMinimize says "Minimize window"
+// in the language of msgs.
+func (msgs Messages) CommonWindowMinimize() string {
+	return Catalog.Format(msgs.locale, "commonWindowMinimize", nil)
+}
+
+// CommonWindowRestore says "Restore window"
+// in the language the app shows.
+func CommonWindowRestore() string { return In(i18n.Locale()).CommonWindowRestore() }
+
+// CommonWindowRestore says "Restore window"
+// in the language of msgs.
+func (msgs Messages) CommonWindowRestore() string {
+	return Catalog.Format(msgs.locale, "commonWindowRestore", nil)
+}
+
 // CommonWindowTitle says "Modkeeper"
 // in the language the app shows.
 func CommonWindowTitle() string { return In(i18n.Locale()).CommonWindowTitle() }

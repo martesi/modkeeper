@@ -137,6 +137,11 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	assertWindowSize(t, windowID, 350, 800)
 	narrow := assert(`"Expand navigation"`, "narrow native window")
 	assertFocused(t, narrow, `key=shell.navigation-toggle`, "focus after narrow resize")
+	searchBounds := semanticBounds(t, narrow, `[textField] "Search mods"`)
+	minimizeBounds := semanticBounds(t, narrow, `[button] "Minimize window"`)
+	if searchBounds.x+searchBounds.width > minimizeBounds.x {
+		t.Fatalf("search overlaps window controls at narrow width: search=%+v minimize=%+v", searchBounds, minimizeBounds)
+	}
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "windowsize", windowID, "1200", "800")
 	assertWindowSize(t, windowID, 1200, 800)
 	wide := assert(`"Expand navigation"`, "restored native window")
@@ -187,6 +192,24 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	}
 	if os.Getenv("MYGO_FRAME_STATS") == "all" {
 		t.Logf("native_app_output_with_MYGO_FRAME_STATS=all:\n%s", appOutput.String())
+	}
+	// The app-drawn close button must reach the real desktop window.
+	const closeButton = `[button] "Close window"`
+	titleBar := runAutomation(t, cli, root, "snapshot", "-i", "--full")
+	for _, label := range []string{`[button] "Minimize window"`, `[button] "Maximize window"`, closeButton} {
+		if !strings.Contains(titleBar, label) {
+			t.Fatalf("desktop title bar missing %s:\n%s", label, titleBar)
+		}
+	}
+	clickSemantic(t, xserver, app.Process.Pid, windowID, titleBar, closeButton)
+	select {
+	case err := <-appDone:
+		appDone <- err
+		if err != nil {
+			t.Fatalf("desktop window failed to close cleanly: %v\n%s", err, appOutput.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("Close window did not exit the desktop app:\n%s", appOutput.String())
 	}
 }
 

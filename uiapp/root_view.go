@@ -1,11 +1,12 @@
 package uiapp
 
 import (
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
-func (m *rootModel) view(c *ui.Context) {
+func (m *rootModel) view(c *ui.Context, window *mygo.Window) {
 	m.mu.RLock()
 	screens := m.screens
 	dropError := m.dropError
@@ -71,7 +72,7 @@ func (m *rootModel) view(c *ui.Context) {
 		onSearch = screens.SubmitRegistrySearch
 	}
 	MKShellView(c, MKShellOptions{
-		Theme: m.theme, Selected: m.destination,
+		Theme: m.theme, Selected: m.destination, Window: window,
 		NavigationCollapsed: &m.navigationCollapsed,
 		SearchPlaceholder:   searchPlaceholder,
 		SearchValue:         searchValue,

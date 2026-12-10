@@ -299,10 +299,12 @@ func runDesktop(appBackend *backend.App) {
 			})
 		})
 		window = mygo.NewWindow(mygo.WindowOptions{
-			Title:   locales.CommonWindowTitle(),
-			Width:   1200,
-			Height:  800,
-			Content: ui.View(RootView(uiBackend, bus)),
+			Title:             locales.CommonWindowTitle(),
+			Width:             1200,
+			Height:            800,
+			TitleBarStyle:     mygo.TitleBarHidden,
+			HideWindowButtons: true,
+			Content:           ui.View(uiapp.NewDesktopRootView(uiBackend, bus, func() *mygo.Window { return window })),
 		})
 		window.OnFileDrop(func(event *mygo.FileDropEvent) {
 			if err := uiapp.DispatchDroppedArchives(bus.SessionState(), event.Paths); err != nil {

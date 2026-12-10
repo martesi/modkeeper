@@ -3,6 +3,7 @@ package uiapp
 import (
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
@@ -30,6 +31,7 @@ const (
 // MKShellOptions configures the shell and exposes navigation actions to its owner.
 type MKShellOptions struct {
 	Theme               MKTheme
+	Window              *mygo.Window
 	Title               string
 	Selected            MKDestination
 	OnNavigate          func(MKDestination)
@@ -78,53 +80,7 @@ func MKShellView(c *ui.Context, options MKShellOptions) ui.Element {
 					})
 			}
 		}
-		ui.Row(c).FillWidth().Height(44).Shrink(0).Background(titlebarFill).
-			BorderWidth(0, 0, 1, 0).BorderColor(color(theme.Border)).Label(locales.CommonWindowTitleBar()).Children(func() {
-			ui.Row(c).Height(44).Padding(0, 12).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(24, 24).Radius(6).Center().Background(ui.Hex("#18181b")).Children(func() {
-					ui.Icon(c, shellMarkIcon).Size(15, 15).TextColor(ui.Hex("#ffffff"))
-				})
-				if shellWidth > 510 {
-					title := options.Title
-					if title == "" {
-						title = locales.CommonAppName()
-					}
-					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine()
-				}
-			})
-			if options.SearchValue != nil && (options.Selected == MKLibrary || options.Selected == MKRegistry) {
-				searchWidth := min(384, max(112, shellWidth-134))
-				search := ui.Row(c).Label(locales.CommonNavSearchArea()).Absolute().LeftPercent(50).Top(8).
-					Translate(-searchWidth/2, 0).Width(searchWidth).Height(28).Padding(0, 10).Gap(8).
-					AlignItems(ui.Center).Radius(6).Border(1, color(theme.Border)).
-					Background(color(theme.Surface))
-				search.Children(func() {
-					ui.Icon(c, icons.Search).Size(15, 15).TextColor(color(theme.MutedForeground))
-					before := *options.SearchValue
-					searchLabel := locales.LibraryToolbarSearchLabel()
-					if options.Selected == MKRegistry {
-						searchLabel = locales.RegistrySearchLabel()
-					}
-					input := ui.TextInput(c.Key("shell.search-input."+string(options.Selected)), options.SearchValue).
-						Label(searchLabel).Placeholder(options.SearchPlaceholder).
-						Grow(1).MinWidth(0).Height(26).FontSize(theme.FontSmall).
-						Border(0, ui.Transparent).Background(ui.Transparent)
-					JourneyTraceElement("shell.search", input)
-					if options.Selected == MKRegistry {
-						JourneyTraceElementReady(c, "registry.search", input)
-					}
-					if options.SearchShortcut && !c.FocusTakesText() && c.Shortcut(ui.Cmd, ui.KeyF) {
-						input.Focus()
-					}
-					if before != *options.SearchValue && options.OnSearchChange != nil {
-						options.OnSearchChange(*options.SearchValue)
-					}
-					if options.OnSubmitSearch != nil && input.Submitted() {
-						options.OnSubmitSearch(c, *options.SearchValue)
-					}
-				})
-			}
-		})
+		shellTitleBar(c, options, titlebarFill)
 
 		ui.Row(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Children(func() {
 			rail := ui.Column(c).Width(railWidth).Shrink(0).FillHeight().Padding(8, 6).Justify(ui.SpaceBetween).
