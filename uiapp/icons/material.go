@@ -45,17 +45,49 @@ var arrow_downward []byte
 //go:embed material/check.svg
 var check []byte
 
+//go:embed material/folder_open.svg
+var folder_open []byte
+
+//go:embed material/sync.svg
+var sync []byte
+
+//go:embed material/add.svg
+var add []byte
+
+//go:embed material/create_new_folder.svg
+var create_new_folder []byte
+
+//go:embed material/expand_more.svg
+var expand_more []byte
+
+//go:embed material/check_circle.svg
+var check_circle []byte
+
+//go:embed material/cancel.svg
+var cancel []byte
+
+//go:embed material/delete.svg
+var delete []byte
+
 var (
-	MaterialSort       = ui.MustParseSVG(sort)
-	MaterialFilterList = ui.MustParseSVG(filter_list)
-	MaterialArrowUp    = ui.MustParseSVG(arrow_upward)
-	MaterialArrowDown  = ui.MustParseSVG(arrow_downward)
-	MaterialCheck      = ui.MustParseSVG(check)
-	MaterialSell       = ui.MustParseSVG(sell)
-	MaterialList       = ui.MustParseSVG(view_list)
-	MaterialGrid       = ui.MustParseSVG(grid_view)
-	MaterialPrevious   = ui.MustParseSVG(chevron_left)
-	MaterialNext       = ui.MustParseSVG(chevron_right)
-	MaterialExtension  = ui.MustParseSVG(extension)
-	MaterialDownload   = ui.MustParseSVG(download)
+	MaterialSort         = ui.MustParseSVG(sort)
+	MaterialFilterList   = ui.MustParseSVG(filter_list)
+	MaterialArrowUp      = ui.MustParseSVG(arrow_upward)
+	MaterialArrowDown    = ui.MustParseSVG(arrow_downward)
+	MaterialCheck        = ui.MustParseSVG(check)
+	MaterialSell         = ui.MustParseSVG(sell)
+	MaterialList         = ui.MustParseSVG(view_list)
+	MaterialGrid         = ui.MustParseSVG(grid_view)
+	MaterialPrevious     = ui.MustParseSVG(chevron_left)
+	MaterialNext         = ui.MustParseSVG(chevron_right)
+	MaterialExtension    = ui.MustParseSVG(extension)
+	MaterialDownload     = ui.MustParseSVG(download)
+	MaterialFolderOpen   = ui.MustParseSVG(folder_open)
+	MaterialSync         = ui.MustParseSVG(sync)
+	MaterialAdd          = ui.MustParseSVG(add)
+	MaterialCreateFolder = ui.MustParseSVG(create_new_folder)
+	MaterialExpandMore   = ui.MustParseSVG(expand_more)
+	MaterialCheckCircle  = ui.MustParseSVG(check_circle)
+	MaterialCancel       = ui.MustParseSVG(cancel)
+	MaterialDelete       = ui.MustParseSVG(delete)
 )

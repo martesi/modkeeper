@@ -21,6 +21,7 @@ func libraryRightControls(c *ui.Context, state *LibraryState) {
 				ui.Column(c).Width(176).Gap(2).Children(func() { librarySortRows(c, &state.Sort, &state.sortOpen) })
 			}).AttachTo(sort, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		}
+		sort.HasPopup(ui.PopupMenu).Expanded(state.sortOpen)
 
 		filter := libraryToolbarButton(c, locales.LibraryToolbarFilterLabel(), icons.MaterialFilterList, state.Status != "all" || state.Type != "all").
 			Size(32, 32).Background(t.Surface).Border(1, t.Border)
@@ -35,6 +36,7 @@ func libraryRightControls(c *ui.Context, state *LibraryState) {
 				})
 			}).AttachTo(filter, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		}
+		filter.HasPopup(ui.PopupMenu).Expanded(state.filterOpen)
 
 		ui.Row(c).Padding(2).Gap(2).Radius(6).Background(t.SurfaceHover).Border(1, t.Border).
 			Children(func() {

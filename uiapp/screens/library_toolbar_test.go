@@ -29,7 +29,16 @@ func TestLibraryToolbarStatusSort(t *testing.T) {
 			t.Fatalf("want %s before %s; got %+v, %+v", first, second, a, b)
 		}
 	}
+	assertPopup := func(label string, open bool) {
+		t.Helper()
+		button, ok := tester.AccessByRole(ui.RoleButton, label)
+		if !ok || button.HasPopup != ui.PopupMenu || button.Expanded != open {
+			t.Fatalf("incorrect %s popup state (open=%t): %+v", label, open, button)
+		}
+	}
+	assertPopup("Sort", false)
 	click("Sort")
+	assertPopup("Sort", true)
 	if !tester.HasText("Name") || !tester.HasText("Status") {
 		t.Fatalf("sort labels do not match the design: %q", tester.Texts())
 	}
@@ -43,5 +52,9 @@ func TestLibraryToolbarStatusSort(t *testing.T) {
 		t.Fatalf("reselect did not expose the descending status sort: %+v", desc)
 	}
 	click("Name")
+	assertPopup("Sort", false)
+	assertPopup("Filter", false)
+	click("Filter")
+	assertPopup("Filter", true)
 	assertOrder("Mod 2", "Mod 10")
 }

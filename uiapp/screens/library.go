@@ -278,7 +278,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 				ui.Popover(c, bulk, &state.openMenus[3], func() {
 					ui.Column(c).MinWidth(176).Gap(2).Children(func() {
 						for _, action := range libraryBulkOptions() {
-							if ui.Button(c, action.label).FillWidth().Clicked() {
+							if libraryBulkMenuItem(c, action).Clicked() {
 								state.openMenus[3] = false
 								if action.value == models.BulkActionDelete {
 									state.ConfirmDelete = true
