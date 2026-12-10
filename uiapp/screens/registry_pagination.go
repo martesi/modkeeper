@@ -429,11 +429,13 @@ func (s *RegistryState) search(c *ui.Context) {
 func renderResults(c *ui.Context, s *RegistryState) {
 	t := s.Theme
 	page := uint32(max(s.Page, 1))
-	current := s.hasCurrentPaginationBounds() && (!s.resultsPageKnown || s.resultsPage == page)
+	busy := s.Loading || !s.debounceDeadline.IsZero()
+	current := s.hasCurrentPaginationBounds() && strings.TrimSpace(s.Query) == s.resultsScope.query &&
+		(!s.resultsPageKnown || s.resultsPage == page)
 	query := s.Query
 	if !current {
 		uiapp.JourneyTraceClear("registry.results")
-		if s.Results == nil || !s.resultsPageKnown || !(s.Loading || !s.debounceDeadline.IsZero()) {
+		if s.Results == nil || !s.resultsPageKnown || !busy {
 			return
 		}
 		page = s.resultsPage
@@ -489,6 +491,9 @@ func renderResults(c *ui.Context, s *RegistryState) {
 		}
 		uiapp.MKEmptyState(c, t, locales.RegistryEmptyResultsTitle(), message)
 	} else {
-		renderRegistryItems(c, s, items)
+		// Keep old cards readable but prevent a detail request from interrupting the search.
+		ui.Column(c).FillWidth().MinWidth(0).Disabled(busy).DimDisabled(false).Children(func() {
+			renderRegistryItems(c, s, items)
+		})
 	}
 }

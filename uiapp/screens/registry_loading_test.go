@@ -99,6 +99,18 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 			if busy() != track || !ok || duringRefresh != originalBounds || tester.HasText("New fixture mod") {
 				t.Fatalf("refresh moved or replaced active results: old=%+v current=%+v UI=%q", originalBounds, duringRefresh, tester.Texts())
 			}
+			for _, label := range []string{"Original fixture mod", locales.RegistryActionsInstallNamed("Original fixture mod")} {
+				action, ok := tester.AccessByRole(ui.RoleButton, label)
+				if !ok || !action.Disabled || action.Focusable {
+					t.Fatalf("retained action %q can still receive input: %+v", label, action)
+				}
+			}
+			if action == "page" {
+				tester.ClickAt(duringRefresh.X+duringRefresh.W/2, duringRefresh.Y+duringRefresh.H/2)
+				if state.SelectedItem != nil || busy() != track {
+					t.Fatal("retained card interrupted the new page request")
+				}
+			}
 			progressFrame := tester.Image()
 			x, y := int(track.X+track.W/8), int(track.Y+1)
 			if initialFrame.At(x, y) == progressFrame.At(x, y) {
@@ -106,6 +118,10 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 			}
 			second.Do(func() { close(refresh) })
 			waitForText(t, tester, "New fixture mod")
+			button, ok := tester.AccessByRole(ui.RoleButton, "New fixture mod")
+			if !ok || button.Disabled || !button.Focusable {
+				t.Fatalf("new result is not actionable: %+v", button)
+			}
 			if _, ok := tester.AccessByRole(ui.RoleStatus, locales.RegistryStatusLoading()); ok {
 				t.Fatal("loading status remained after the result changed")
 			}
