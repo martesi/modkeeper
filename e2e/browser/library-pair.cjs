@@ -30,7 +30,7 @@ async function main() {
     await stop(initial);
     throw error;
   });
-  const fixture = await seed(initial, state, command, headers, waitFor).finally(
+  const fixture = await seed(initial, state, command, waitFor).finally(
     () => stop(initial),
   );
   const versions = [

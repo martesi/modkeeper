@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net"
 	"net/http"
 	"os"
@@ -257,42 +256,6 @@ func (h *harness) EventsAfter(after uint64) ([]event, uint64, error) {
 		return nil, after, err
 	}
 	return page.Events, page.Next, nil
-}
-
-func (h *harness) UploadArchive(path string) (string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return "", fmt.Errorf("open archive %s: %w", path, err)
-	}
-	defer file.Close()
-	var body bytes.Buffer
-	form := multipart.NewWriter(&body)
-	part, err := form.CreateFormFile("file", filepath.Base(path))
-	if err != nil {
-		return "", err
-	}
-	if _, err := io.Copy(part, file); err != nil {
-		return "", err
-	}
-	if err := form.Close(); err != nil {
-		return "", err
-	}
-	response, err := h.post("/api/archive", form.FormDataContentType(), &body)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	var result struct {
-		Path  string `json:"path"`
-		Error string `json:"error"`
-	}
-	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
-		return "", err
-	}
-	if response.StatusCode != http.StatusOK || result.Error != "" {
-		return "", fmt.Errorf("upload archive returned HTTP %d: %s", response.StatusCode, result.Error)
-	}
-	return result.Path, nil
 }
 
 func (h *harness) post(path, contentType string, body io.Reader) (*http.Response, error) {

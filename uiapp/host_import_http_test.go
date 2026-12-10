@@ -32,7 +32,7 @@ func TestHostImportCommandsUseHostPaths(t *testing.T) {
 	}
 	bus := uiapp.NewEventBus()
 	mux := http.NewServeMux()
-	lifecycle := uiapp.RegisterHandlersWithTaskWait(mux, uiapp.NewDesktopBackend(fixture.App, bus), bus, fixture.App.TaskWaiter())
+	lifecycle := uiapp.RegisterWebHandlers(mux, uiapp.NewDesktopBackend(fixture.App, bus), bus, fixture.App.TaskWaiter())
 	defer lifecycle.Stop()
 	server := httptest.NewServer(mux)
 	defer server.Close()

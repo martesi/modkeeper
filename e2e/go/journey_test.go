@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,19 +29,36 @@ func TestRealServerLibraryArchiveAndSyncJourney(t *testing.T) {
 	command(t, h, "ActivateLibrary", models.ActivateLibraryInput{LibraryID: libraryID}, &workspace)
 	assertActiveLibrary(t, workspace, libraryID)
 
-	archive, err := h.UploadArchive(filepath.Join("testdata", "fixture-mod.zip"))
+	response, err := h.post("/api/archive", "application/octet-stream", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if archive == "" {
-		t.Fatal("archive upload returned an empty handle")
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("archive upload route returned %d, want 404", response.StatusCode)
+	}
+	archive := "fixture-mod.zip"
+	data, err := os.ReadFile(filepath.Join("testdata", archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.root, archive), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var home struct {
+		Path      string
+		Available bool
+	}
+	command(t, h, "listHostImportDirectory", "", &home)
+	if !home.Available {
+		t.Fatal("host home is not available")
 	}
 	var accepted models.OperationAccepted
-	command(t, h, "InstallModArchives", models.InstallModArchivesInput{
-		TaskID: "go-e2e-install", LibraryID: libraryID, ArchivePaths: []string{archive},
+	command(t, h, "installHostModPaths", models.InstallModArchivesInput{
+		TaskID: "go-e2e-install", LibraryID: libraryID, ArchivePaths: []string{path.Join(home.Path, archive)},
 	}, &accepted)
 	if !accepted.Accepted {
-		t.Fatal("InstallModArchives did not accept the task")
+		t.Fatal("host path install did not accept the task")
 	}
 	waitProgressEvent(t, h, "go-e2e-install")
 	installEvent := waitWorkspaceEvent(t, h, "mod_install_completed", "go-e2e-install")

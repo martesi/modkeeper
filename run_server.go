@@ -93,7 +93,7 @@ func runServer(appBackend *backend.App) {
 }
 
 func registerServerHandlers(api *http.ServeMux, uiBackend uiapp.Backend, bus *uiapp.EventBus, appBackend *backend.App) *uiapp.ServerLifecycle {
-	lifecycle := uiapp.RegisterHandlersWithTaskWait(api, uiBackend, bus, appBackend.TaskWaiter())
+	lifecycle := uiapp.RegisterWebHandlers(api, uiBackend, bus, appBackend.TaskWaiter())
 	return lifecycle
 }
 
