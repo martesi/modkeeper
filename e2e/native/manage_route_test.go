@@ -142,6 +142,21 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 		return strings.Contains(tree, `[button] "Create library"`)
 	})
 	gameRoot := filepath.Join(root, "fixture", "game")
+	if err := os.MkdirAll(gameRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Enter the fixture path in GTK's location entry, not in the app form.
+	chooser = openNativeDirectoryChooser(t, xserver, app.Process.Pid, windowID, tree)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "windowfocus", "--sync", chooser)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "slash", "ctrl+a")
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "type", "--clearmodifiers", gameRoot)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "Return")
+	waitNativeDirectoryChooserClosed(t)
+	tree = waitManageRouteTree(t, cli, root, "use the selected native directory", func(tree string) bool {
+		return strings.Contains(tree, fmt.Sprintf(`[textField] "Game path" value=%q`, gameRoot))
+	})
+
+	// Keep the folder empty until selection so GTK cannot complete a child name.
 	for name, contents := range map[string]string{
 		"SPT/SPT.Server.exe":                 "disposable server fixture",
 		"SPT/user/sptRegistry/registry.json": `{"SPT_Version":"SPT 4.0.11 - 278e72"}`,
@@ -155,16 +170,6 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Enter the fixture path in GTK's location entry, not in the app form.
-	chooser = openNativeDirectoryChooser(t, xserver, app.Process.Pid, windowID, tree)
-	xdotoolInput(t, xserver, app.Process.Pid, chooser, "windowfocus", "--sync", chooser)
-	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "slash", "ctrl+a")
-	xdotoolInput(t, xserver, app.Process.Pid, chooser, "type", "--clearmodifiers", gameRoot)
-	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "Return")
-	waitNativeDirectoryChooserClosed(t)
-	tree = waitManageRouteTree(t, cli, root, "use the selected native directory", func(tree string) bool {
-		return strings.Contains(tree, fmt.Sprintf(`[textField] "Game path" value=%q`, gameRoot))
-	})
 
 	const libraryName = "Native E2E Library"
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[textField] "Library name"`)
