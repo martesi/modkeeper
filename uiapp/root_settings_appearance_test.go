@@ -1,0 +1,127 @@
+//go:build !js
+
+package uiapp_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend"
+	"github.com/martes/modkeeper/backend/config"
+	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/screens"
+	"github.com/martes/modkeeper/uiapp/testkit"
+)
+
+func TestRootAppearancePreviewsAndSavesLatestWithoutWorkspaceCapture(t *testing.T) {
+	fixture := testkit.NewFixture(t)
+	bus := uiapp.NewEventBus()
+	store := uiapp.NewDesktopBackend(fixture.App, bus)
+	gated := &appearanceSaveGate{
+		Backend: store, began: make(chan config.AppSettings, 1), release: make(chan error, 1),
+	}
+	t.Cleanup(func() { close(gated.release) })
+	completed := make(chan error, 1)
+	var got uiapp.Theme
+	uiapp.RegisterRootScreens(func(b uiapp.Backend, _ *uiapp.EventBus, _ func()) uiapp.RootScreens {
+		settings, err := screens.NewSettings(b)
+		if err != nil {
+			return uiapp.RootScreens{Library: func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, err.Error()) }}
+		}
+		settings.SetAsyncCompletionHookForTesting(func(err error) { completed <- err })
+		return uiapp.RootScreens{
+			Library: func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, "Library") },
+			Settings: func(c *ui.Context, theme uiapp.Theme) {
+				got = theme
+				settings.ViewWithTheme(c, theme)
+			},
+			SetSettingsChanged: func(changed func(config.AppSettings)) { settings.OnSettingsChanged = changed },
+		}
+	})
+	tester := ui.NewTester(uiapp.NewRootViewWithSystemPreference(gated, bus, false), 1200, 800)
+	waitForRoot(t, tester)
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tester.Frame()
+	}
+	click("Settings")
+	revision := fixture.App.Library.Workspace().WorkspaceRevision
+	click("Dark")
+	if got != uiapp.Dark() {
+		t.Fatalf("before persistence, got theme %+v; want dark", got)
+	}
+	awaitAppearance(t, gated.began)
+	gated.release <- errors.New("fixture write failed")
+	if err := awaitAppearance(t, completed); err == nil {
+		t.Fatal("blocked write did not fail")
+	}
+	tester.Frame()
+	if got != uiapp.Light() || !tester.HasText("Could not save settings: fixture write failed") {
+		t.Fatalf("failed save did not restore light with an error: %+v, %q", got, tester.Texts())
+	}
+
+	click("Dark")
+	awaitAppearance(t, gated.began)
+	click("Light")
+	swatch := uiapp.MKAccentPalettes()[0]
+	want := uiapp.MKLight().WithAccent(swatch.Name)
+	click(swatch.Name)
+	if got != want {
+		t.Fatalf("before persistence, got theme %+v; want light with %s accent", got, swatch.Name)
+	}
+	gated.release <- nil
+	save := awaitAppearance(t, gated.began)
+	if save.Theme != config.ThemeLight || save.AccentColor == config.DefaultSettings().AccentColor {
+		t.Fatalf("latest request omitted a pending change: %+v", save)
+	}
+	tester.Frame()
+	if got != want {
+		t.Fatalf("completion of older request replaced newer preview: %+v", got)
+	}
+	gated.release <- nil
+	if err := awaitAppearance(t, completed); err != nil {
+		t.Fatal(err)
+	}
+	reopened := backend.NewAppAt(fixture.ConfigPath)
+	persisted, err := reopened.GetSettings()
+	if err != nil || persisted != save {
+		t.Fatalf("reopened settings = %+v, %v; want %+v", persisted, err, save)
+	}
+	if after := fixture.App.Library.Workspace().WorkspaceRevision; after != revision+1 {
+		t.Fatalf("appearance save captured workspace: revision went from %d to %d", revision, after)
+	}
+}
+
+type appearanceSaveGate struct {
+	uiapp.Backend
+	began   chan config.AppSettings
+	release chan error
+}
+
+func (b *appearanceSaveGate) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
+	b.began <- settings
+	if err, open := <-b.release; err != nil || !open {
+		if !open {
+			err = errors.New("fixture stopped")
+		}
+		return config.AppSettings{}, err
+	}
+	return b.Backend.SaveSettings(settings)
+}
+
+func awaitAppearance[T any](t *testing.T, ch <-chan T) T {
+	t.Helper()
+	select {
+	case result := <-ch:
+		return result
+	case <-time.After(2 * time.Second):
+		t.Fatal("appearance request did not reach the expected step")
+		var zero T
+		return zero
+	}
+}

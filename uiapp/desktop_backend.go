@@ -356,24 +356,26 @@ func (b *desktopBackend) RebuildLibraryCache(input models.RebuildLibraryCacheInp
 }
 func (b *desktopBackend) GetSettings() (config.AppSettings, error) { return b.app.GetSettings() }
 func (b *desktopBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
-	var changedWorkspace *models.LibraryWorkspace
-	var callErr, tokenErr error
 	b.registryScopeMu.Lock()
-	before := forgeSearchScopeForWorkspace(b.registryWorkspaceSnapshot())
+	before, err := b.app.GetSettings()
+	if err != nil {
+		b.registryScopeMu.Unlock()
+		return config.AppSettings{}, err
+	}
 	saved, err := b.app.SaveSettings(settings)
-	callErr = err
-	if forgeSearchScopeForWorkspace(b.registryWorkspaceSnapshot()) != before {
-		b.registryScopeToken.invalidate()
-		changedWorkspace, tokenErr = b.registryScopeCheckpointLocked()
+	if err != nil || strings.TrimSpace(before.ForgeEndpoint) == strings.TrimSpace(saved.ForgeEndpoint) {
+		b.registryScopeMu.Unlock()
+		return saved, err
 	}
+
+	b.registryScopeToken.invalidate()
+	workspace, tokenErr := b.registryScopeCheckpointLocked()
 	b.registryScopeMu.Unlock()
-	if changedWorkspace != nil {
-		b.publishRegistryScopeChanged(changedWorkspace)
+	if tokenErr != nil {
+		return saved, fmt.Errorf("update Registry scope admission: %w", tokenErr)
 	}
-	if callErr == nil && tokenErr != nil {
-		callErr = fmt.Errorf("update Registry scope admission: %w", tokenErr)
-	}
-	return saved, callErr
+	b.publishRegistryScopeChanged(workspace)
+	return saved, nil
 }
 func (b *desktopBackend) ListDirectory(path string) ([]DirectoryEntry, error) {
 	entries, err := b.app.ListDirectory(path)

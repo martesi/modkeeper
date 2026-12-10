@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync"
 
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
@@ -13,20 +12,9 @@ import (
 // rootScreenBackend reads workspace state from the session owner. Commands that
 // return snapshots install them there before exposing the current workspace.
 type rootScreenBackend struct {
-	mu sync.RWMutex
 	Backend
-	settings config.AppSettings
-	state    *SessionState
-	bus      *EventBus
-}
-
-func (b *rootScreenBackend) GetSettings() (config.AppSettings, error) {
-	settings, err := b.Backend.GetSettings()
-	if err != nil {
-		return settings, err
-	}
-	b.updateSettings(settings)
-	return settings, nil
+	state *SessionState
+	bus   *EventBus
 }
 
 func (b *rootScreenBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
@@ -47,9 +35,18 @@ func (b *rootScreenBackend) SaveSettings(settings config.AppSettings) (config.Ap
 		return saved, errors.New("post-save workspace checkpoint was not current: " + string(result))
 	}
 	workspace := b.state.Workspace()
-	saved = workspace.Settings
-	b.updateSettings(saved)
-	return saved, nil
+	return workspace.Settings, nil
+}
+
+// SaveAppearance uses the existing settings command. These fields do not
+// change library contents or Registry admission, so no checkpoint is needed.
+func (b *rootScreenBackend) SaveAppearance(settings config.AppSettings) (config.AppSettings, error) {
+	generation := b.state.Generation()
+	saved, err := b.Backend.SaveSettings(settings)
+	if err == nil || saved != (config.AppSettings{}) {
+		b.state.reconcileAppearance(generation, saved)
+	}
+	return saved, err
 }
 
 func (b *rootScreenBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
@@ -279,12 +276,6 @@ func (b *rootScreenBackend) ForgeDownloadVersion(input models.ForgeDownloadVersi
 		input.ClientAttemptID = id
 		return b.Backend.ForgeDownloadVersion(input)
 	})
-}
-
-func (b *rootScreenBackend) updateSettings(settings config.AppSettings) {
-	b.mu.Lock()
-	b.settings = settings
-	b.mu.Unlock()
 }
 
 func (b *rootScreenBackend) ListDirectoryContext(ctx context.Context, path string) ([]DirectoryEntry, error) {
