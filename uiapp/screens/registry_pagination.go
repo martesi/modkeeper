@@ -135,7 +135,6 @@ func (s *RegistryState) ScheduleSearch(query string, now time.Time) {
 		s.searchGeneration++
 		s.Loading = false
 		s.Page = 1
-		s.clearSearchResults()
 		s.Error = ""
 		s.Offline = false
 		s.retryOperation = registryRetryNone
@@ -171,7 +170,7 @@ func (s *RegistryState) observeSearchScope(scope registrySearchScope, known bool
 		if s.resultsScopeKnown && (!known || s.resultsScope != scope ||
 			s.resultsScopeGenerationKnown != scopeGenerationKnown ||
 			scopeGenerationKnown && s.resultsScopeGeneration != scopeGeneration) {
-			s.resetSearchForScopeChange()
+			s.resetSearchForScopeChange(false)
 			return true
 		}
 		return false
@@ -181,19 +180,27 @@ func (s *RegistryState) observeSearchScope(scope registrySearchScope, known bool
 		(!scopeGenerationKnown || s.observedScopeGeneration == scopeGeneration) {
 		return false
 	}
+	previous := s.observedSearchScope
+	previous.query = scope.query
+	queryOnly := known && s.observedSearchScopeKnown && previous == scope &&
+		s.observedScopeGenerationKnown == scopeGenerationKnown &&
+		(!scopeGenerationKnown || s.observedScopeGeneration == scopeGeneration)
 	s.observedSearchScope = scope
 	s.observedSearchScopeKnown = known
 	s.observedScopeGeneration = scopeGeneration
 	s.observedScopeGenerationKnown = scopeGenerationKnown
-	s.resetSearchForScopeChange()
+	// A new query can show previous results, but cannot reuse their page token.
+	s.resetSearchForScopeChange(queryOnly)
 	return true
 }
 
-func (s *RegistryState) resetSearchForScopeChange() {
+func (s *RegistryState) resetSearchForScopeChange(keepResults bool) {
 	s.searchGeneration++
 	s.Page = 1
 	s.Loading = false
-	s.clearSearchResults()
+	if !keepResults {
+		s.clearSearchResults()
+	}
 	s.clearInspector()
 	s.Error = ""
 	s.Offline = false
@@ -421,16 +428,18 @@ func (s *RegistryState) search(c *ui.Context) {
 
 func renderResults(c *ui.Context, s *RegistryState) {
 	t := s.Theme
-	if s.Results == nil || !s.hasCurrentPaginationBounds() {
+	page := uint32(max(s.Page, 1))
+	current := s.hasCurrentPaginationBounds() && (!s.resultsPageKnown || s.resultsPage == page)
+	query := s.Query
+	if !current {
 		uiapp.JourneyTraceClear("registry.results")
-		return
+		if s.Results == nil || !s.resultsPageKnown || !(s.Loading || !s.debounceDeadline.IsZero()) {
+			return
+		}
+		page = s.resultsPage
+		query = s.resultsScope.query
 	}
 	mods, addons := s.Results.Mods, s.Results.Addons
-	page := uint32(max(s.Page, 1))
-	if s.resultsPageKnown && s.resultsPage != page {
-		uiapp.JourneyTraceClear("registry.results")
-		return
-	}
 	modRequestPage, addonRequestPage := s.resultsModPage, s.resultsAddonPage
 	if !s.resultsPageKnown {
 		modRequestPage, addonRequestPage = page, page
@@ -461,9 +470,11 @@ func renderResults(c *ui.Context, s *RegistryState) {
 	if s.Sort == "Name" {
 		sort.Slice(items, func(i, j int) bool { return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name) })
 	}
-	uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
+	if current {
+		uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
+	}
 	if len(items) == 0 {
-		copy := logic.ResolveRegistryNoResults(s.Query, s.Results.SPTVersion)
+		copy := logic.ResolveRegistryNoResults(query, s.Results.SPTVersion)
 		var message string
 		hasQuery := strings.TrimSpace(copy.Query) != ""
 		switch {

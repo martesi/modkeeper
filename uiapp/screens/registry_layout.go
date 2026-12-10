@@ -196,7 +196,7 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 		}
 		label := func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, item.Name).FontSize(t.FontBody).SingleLine().MinWidth(0)
+				ui.Text(c, item.Name).FontSize(t.FontBody).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 				ui.Badge(c, kind).Shrink(0).FontSize(10).Padding(1, 4)
 			})
 		}
@@ -211,7 +211,7 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 					label()
 					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 						if subtitle != "" {
-							ui.Text(c, subtitle).FontSize(11).TextColor(theme.TextMuted).SingleLine().MinWidth(0).Shrink(1)
+							ui.Text(c, subtitle).FontSize(11).TextColor(theme.TextMuted).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 						}
 						compatibility, color := registryItemCompatibility(item, s.Versions, sptVersion), theme.TextMuted
 						if compatibility == registryCompatible {
@@ -282,22 +282,27 @@ func renderRegistryCard(c *ui.Context, s *RegistryState, item models.ForgeSearch
 				s.open(c, item)
 			}
 		})
-		if item.Teaser != nil && *item.Teaser != "" {
-			ui.Text(c, *item.Teaser).FontSize(t.FontSmall).TextColor(theme.TextMuted).Margin(0, 0, 0, 44).FillWidth().MinWidth(0)
-		}
-		ui.Row(c).FillWidth().Wrap().Gap(8).Margin(0, 0, 0, 44).AlignItems(ui.Center).Children(func() {
-			if item.Kind == models.ForgeKindAddon {
-				uiapp.MKBadge(c, t, locales.RegistryBadgeAddon())
-				if item.ParentModName != nil && *item.ParentModName != "" {
-					ui.Text(c, locales.RegistryBadgeExtends(*item.ParentModName)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+		ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, 0, 44).Gap(10).Children(func() {
+			if item.Teaser != nil && *item.Teaser != "" {
+				ui.Text(c, *item.Teaser).FontSize(t.FontSmall).TextColor(theme.TextMuted).FillWidth().MinWidth(0).
+					MaxLines(2).ClipX().Tooltip(*item.Teaser)
+			}
+			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+				if item.Kind == models.ForgeKindAddon {
+					uiapp.MKBadge(c, t, locales.RegistryBadgeAddon())
+					if item.ParentModName != nil && *item.ParentModName != "" {
+						label := locales.RegistryBadgeExtends(*item.ParentModName)
+						ui.Text(c, label).FontSize(t.FontSmall).TextColor(theme.TextMuted).
+							SingleLine().MinWidth(0).MaxWidthPercent(100).Shrink(1).Ellipsis("…").Tooltip(label)
+					}
 				}
-			}
-			if sptVersion != "" {
-				ui.Text(c, registryItemCompatibility(item, s.Versions, sptVersion).label()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
-			}
-			if item.DetailURL != nil && safeRegistryPage(*item.DetailURL) {
-				ui.Link(c, locales.RegistryActionsOpenInForge(), *item.DetailURL).FontSize(t.FontSmall)
-			}
+				if sptVersion != "" {
+					ui.Text(c, registryItemCompatibility(item, s.Versions, sptVersion).label()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+				}
+				if item.DetailURL != nil && safeRegistryPage(*item.DetailURL) {
+					ui.Link(c, locales.RegistryActionsOpenInForge(), *item.DetailURL).FontSize(t.FontSmall)
+				}
+			})
 		})
 	})
 }
