@@ -55,9 +55,9 @@ func TestNativeHeadlessManagePickerSelectsRealFixtureDirectory(t *testing.T) {
 	click("Open directory game")
 	waitForDirectory(f.Env.GameRoot)
 	click("Select this directory")
-	if state.GameRoot != f.Env.GameRoot {
-		t.Fatalf("selected picker path = %q, want %q", state.GameRoot, f.Env.GameRoot)
-	}
+	waitForBrowseState(t, tester, state, func(s *ManageLibraryState) bool {
+		return s.GameRoot == f.Env.GameRoot && !s.webBrowseOpen
+	})
 }
 
 func TestNativeHeadlessRegistryRetriesLocalForgeAndFiltersResults(t *testing.T) {
