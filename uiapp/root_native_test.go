@@ -196,11 +196,14 @@ func TestRootTaskCenterEmptyLayout(t *testing.T) {
 		return rect
 	}
 	panel, title := bounds("task-center.page"), bounds("task-center.title")
-	if panel.W < 700 || title.X < panel.X || title.Y < panel.Y {
-		t.Fatalf("Task Center did not fill the destination: %+v, title %+v", panel, title)
+	workspace := bounds("shell.content-panel")
+	if panel.W != 896 || panel.X+panel.W/2 != workspace.X+workspace.W/2 || title.X < panel.X || title.Y < panel.Y {
+		t.Fatalf("Task Center is not centered in its destination: %+v, title %+v, workspace %+v", panel, title, workspace)
 	}
-	if bounds("task-center.history").Y <= title.Y || !tester.HasText("Recent tasks") || !tester.HasText("No events yet.") {
-		t.Fatalf("task popover lacks the empty history card: %q", tester.Texts())
+	active, history := bounds("task-center.active"), bounds("task-center.history")
+	if active.Y < title.Y+title.H || history.Y < active.Y+active.H ||
+		!tester.HasText("No active tasks.") || !tester.HasText("Recent History") || !tester.HasText("No events yet.") {
+		t.Fatalf("Task Center lacks ordered empty-state panels: %q", tester.Texts())
 	}
 }
 

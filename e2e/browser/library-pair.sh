@@ -33,6 +33,9 @@ if [ "$before_library_blob" != af173b1983fe9da7328d5256caa5b28527e5c5fe ]; then
   echo "Pre-fix Library source hash mismatch: $before_library_blob" >&2
   exit 1
 fi
+# Trace the baseline's own view buttons: the candidate uses a different toolbar layout.
+sed -i 's/^\([[:space:]]*\)if libraryControl(c, view.label, view.icon, state.View == view.value, false, false).Clicked() {/\1control := libraryControl(c, view.label, view.icon, state.View == view.value, false, false)\n\1libraryPairTrace(c, "view."+view.value, control)\n\1if control.Clicked() {/' "$scratch/before/uiapp/screens/library.go"
+grep -q 'libraryPairTrace(c, "view."+view.value, control)' "$scratch/before/uiapp/screens/library.go"
 # The archived baseline predates the network guard. Inject the same test-only
 # guard into its Go and WASM entry points before compiling either fixture.
 mkdir -p "$scratch/before/internal/testnetwork"
@@ -84,7 +87,7 @@ GUARD
 )
 (
   cd "$scratch/before"
-  GOOS=js GOARCH=wasm go build -tags modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
+  GOOS=js GOARCH=wasm go build -tags library_pair,modkeeper_test_network -trimpath -o web/modkeeper.wasm ./cmd/modkeeper-web
   install -m 644 "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
   mkdir -p build/bin
   CGO_ENABLED=0 go build -trimpath -tags server,modkeeper_test_network -o build/bin/modkeeper-server .

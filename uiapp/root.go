@@ -423,24 +423,19 @@ func (m *rootModel) openManageLibrary() {
 }
 
 func (m *rootModel) manageDialog(c *ui.Context) {
-	width, height := c.Size()
-	panelWidth := min(1080, max(0, width-48))
 	ui.DialogBase(c, &m.showManage, func(backdrop, panel ui.Element) {
-		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.4))
-		surface := color(m.theme.Surface)
-		surface.A = 0xff
-		panel.Width(panelWidth).MaxHeight(height*.88).MinHeight(134).Radius(m.theme.Radius).Background(surface).Border(1, color(m.theme.Border)).Label("manage-library.dialog").Children(func() {
+		MKLibraryModalPanel(c, backdrop, panel, m.theme, "manage-library.dialog").Children(func() {
 			m.mu.RLock()
 			manageError := m.manageError
 			m.mu.RUnlock()
 			if manageError != "" {
-				ui.Text(c, manageError).TextColor(color(m.theme.Danger))
+				ui.Text(c, manageError).FillWidth().Padding(8, 20).TextColor(color(m.theme.Danger))
 			}
 			if m.screens.ManageLibrary != nil {
 				scroll := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("manage-library.scroll")
 				scroll.Children(func() { m.screens.ManageLibrary(c, m.theme) })
 			}
-			close := ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(8).Top(6).Size(32, 32).Center().Children(func() { ui.Text(c, "×") })
+			close := MKLibraryModalClose(c, "Close manage library", false)
 			JourneyTraceElement("manage.close", close)
 			if close.Clicked() {
 				m.showManage = false

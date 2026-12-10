@@ -10,29 +10,7 @@ import (
 	"github.com/martes/modkeeper/uiapp"
 )
 
-func manageDetailSection(c *ui.Context, title, description string, controls func()) {
-	width, _ := c.Size()
-	container := ui.Column(c).FillWidth().Gap(6)
-	labelWidth := float32(220)
-	if width >= 768 {
-		container = ui.Row(c).FillWidth().Gap(20).AlignItems(ui.Start)
-		labelWidth = 260
-	}
-	container.Children(func() {
-		labelColumn := ui.Column(c).Width(labelWidth).Shrink(0).Gap(4)
-		if width < 768 {
-			labelColumn = ui.Column(c).FillWidth().Gap(4)
-		}
-		labelColumn.Children(func() {
-			ui.Text(c, title).FontSize(16)
-			ui.Text(c, description).FontSize(12).TextColor(c.Theme().TextMuted)
-		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(controls)
-	})
-}
-
 func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState, l *models.LibrarySummary, active bool) {
-	width, _ := c.Size()
 	if s.NameDrafts == nil {
 		s.NameDrafts = map[string]*string{}
 	}
@@ -59,81 +37,32 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 			idle = !busy
 		}
 	}
-	labelGap, controlsGap, policyPad, policyGap := float32(37), float32(16), float32(14), float32(12)
-	if width >= 768 {
-		labelGap, controlsGap, policyPad, policyGap = 53, 27, 23, 16
-	}
-	// Wails stacks the label and control groups with gap-5 at both widths.
-	groupGap := float32(20)
-	// The narrow stack also gains the trailing section pitch below; give it
-	// back from the footer spacer so the footer row stays on its Wails line.
-	narrowExtra := float32(0)
-	if width < 768 {
-		narrowExtra = labelGap + groupGap - controlsGap
-	}
-	labels := func(trailing float32) {
-		column := ui.Column(c).FillWidth().Gap(labelGap)
-		if trailing > 0 {
-			// Wails keeps mb-7 on the last SectionLabel too; the narrow
-			// stack needs that pitch after the labels before the controls.
-			column.Padding(0, 0, trailing, 0)
-		}
-		column.Children(func() {
-			for _, section := range []struct{ title, description string }{
-				{"Library Identity", identity},
-				{"Installation Paths", "Required locations for game files and mod deployments."},
-				{"Game Runtime and Deployment", "Choose which runtime reads deployed files and how Modkeeper deploys them."},
-			} {
-				section := section
-				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					ui.Text(c, section.title).FontSize(13).FontWeight(600)
-					ui.Text(c, section.description).FontSize(12).TextColor(c.Theme().TextMuted)
-				})
-			}
+	ui.Column(c).FillWidth().Padding(libraryModalInset).Gap(16).Children(func() {
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			ui.Text(c, "Installation Paths").FontSize(12).FontWeight(600)
+			manageLibraryPath(c, b, s, "Game root", "game", l.GameRoot, l.Name)
+			manageLibraryPath(c, b, s, "Library root", "library", l.LibraryRoot, l.Name)
 		})
-	}
-	controls := func() {
-		ui.Column(c).FillWidth().Gap(controlsGap).Children(func() {
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			ui.Text(c, "Library Identity").FontSize(12).FontWeight(600)
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				ui.TextInput(c, name).Label("Rename " + l.Name).Grow(1).MinWidth(0)
+				ui.TextInput(c, name).Label("Rename " + l.Name).Height(32).Grow(1).MinWidth(0)
 				draft := strings.TrimSpace(*name)
-				if ui.Button(c, "Save").Label("Save name " + l.Name).Disabled(draft == "" || draft == l.Name).Shrink(0).Clicked() {
+				if ui.Button(c, "Save").Label("Save name " + l.Name).Height(32).Disabled(draft == "" || draft == l.Name).Shrink(0).Clicked() {
 					asyncManageLibraryAction(c, s, "rename", func() error {
 						_, err := b.RenameLibrary(models.RenameLibraryInput{LibraryID: l.ID, Name: draft})
 						return err
 					})
 				}
 			})
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				manageLibraryPath(c, b, s, "Game root", "game", l.GameRoot, l.Name)
-				manageLibraryPath(c, b, s, "Library root", "library", l.LibraryRoot, l.Name)
-			})
-			ui.Column(c).FillWidth().Padding(policyPad).Gap(policyGap).Radius(6).Background(c.Theme().SurfaceHover).Border(1, c.Theme().Border).Children(func() {
-				manageLibraryPolicy(c, b, theme, s, l, active, idle, busy)
-			})
+			ui.Text(c, identity).FontSize(12).TextColor(c.Theme().TextMuted)
 		})
-	}
-	if width >= 768 {
-		ui.Row(c).FillWidth().Padding(20, 24).Gap(groupGap).AlignItems(ui.Start).Children(func() {
-			ui.Column(c).Width(260).Shrink(0).Children(func() { labels(0) })
-			ui.Column(c).Grow(1).MinWidth(0).Children(controls)
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			ui.Text(c, "Game Runtime and Deployment").FontSize(12).FontWeight(600)
+			manageLibraryPolicy(c, b, s, l, active, idle, busy)
 		})
-	} else {
-		ui.Column(c).FillWidth().Padding(43, 24).Gap(groupGap).Children(func() {
-			labels(labelGap)
-			controls()
-		})
-	}
-	footerSpacer := float32(86) - narrowExtra
-	footerPad := float32(26)
-	if width >= 768 {
-		footerSpacer, footerPad = 0, 16
-	}
-	if footerSpacer > 0 {
-		ui.Box(c).FillWidth().Height(footerSpacer)
-	}
-	ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)
-	ui.Row(c).FillWidth().Wrap().Padding(footerPad, 24).Gap(18).Justify(ui.SpaceBetween).Children(func() {
+	})
+	libraryModalFooter(c).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c).Wrap().Gap(8).Children(func() {
 			rebuild := ui.ButtonBase(c).Label("Rebuild Cache").Tooltip("Rebuild cache").Disabled(!active || !idle || busy).Height(32).Width(140).Padding(6, 10).Radius(4).Border(1, c.Theme().Border).Background(c.Theme().Surface).TextColor(c.Theme().Text).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -156,7 +85,7 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 	})
 	if s.ConfirmDelete && s.Selected == l.ID {
 		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)
-		ui.Column(c).FillWidth().Padding(16, 24).Gap(8).Children(func() {
+		ui.Column(c).FillWidth().Padding(16, libraryModalInset).Gap(8).Children(func() {
 			ui.Text(c, "Delete "+l.Name+"?").Bold()
 			ui.Text(c, "The library entry is removed from Modkeeper.")
 			ui.Checkbox(c, &s.DeleteFiles, "Delete library files")
@@ -174,7 +103,7 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 	}
 }
 
-func manageLibraryPolicy(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState, l *models.LibrarySummary, active, idle, busy bool) {
+func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState, l *models.LibrarySummary, active, idle, busy bool) {
 	known := !l.PolicyUncertain && l.TargetRuntime != "" && l.DeploymentMethod.Valid()
 	policyEnabled := active && idle && !busy && known
 	runtime, ok := s.RuntimeDrafts[l.ID]
@@ -187,24 +116,12 @@ func manageLibraryPolicy(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 	if runtime == "" {
 		runtime = "linux"
 	}
-	viewportWidth, _ := c.Size()
-	controlWidth := float32(320)
-	if viewportWidth < 768 {
-		controlWidth = 0
-	}
 	policyField := func(label, accessLabel string, value *string, options []string) {
-		if controlWidth > 0 {
-			ui.Column(c).Width(controlWidth).Gap(4).Children(func() {
-				ui.Text(c, label).FontSize(12)
-				control := ui.Select(c, value, options).Width(controlWidth).Disabled(!policyEnabled).Label(accessLabel)
-				uiapp.JourneyTraceElement("manage.policy."+strings.ToLower(strings.ReplaceAll(accessLabel, " ", "-")), control)
-			})
-			return
-		}
-		uiapp.MKFormField(c, theme, label, "", "", func() {
-			control := ui.Select(c, value, options).FillWidth().Disabled(!policyEnabled).Label(accessLabel)
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted)
+			control := ui.Select(c, value, options).FillWidth().Height(32).Disabled(!policyEnabled).Label(accessLabel)
 			uiapp.JourneyTraceElement("manage.policy."+strings.ToLower(strings.ReplaceAll(accessLabel, " ", "-")), control)
-		}).FillWidth()
+		})
 	}
 	policyField("Game runtime", "Target runtime", &runtime, []string{"windows", "linux"})
 	s.RuntimeDrafts[l.ID] = runtime

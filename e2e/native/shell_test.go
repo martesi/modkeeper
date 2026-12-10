@@ -212,10 +212,10 @@ func (b *synchronizedBuffer) String() string {
 func assertNativeSelectedIndicator(t *testing.T, windowID, root string, row semanticRect) string {
 	t.Helper()
 	shot := filepath.Join(root, "native-shell.png")
-	// Match the browser canvas check: sample the center of the selected 3x16
-	// primary-color rail indicator, using window-relative coordinates.
-	x := int(row.x + row.width - 2)
-	y := int(row.y + 18)
+	// Match the browser canvas check: sample the center of the selected 3x20
+	// primary-color indicator at the left of the rail row.
+	x := int(row.x + 1)
+	y := int(row.y + row.height/2)
 	deadline := time.Now().Add(5 * time.Second)
 	var lastRGB string
 	for time.Now().Before(deadline) {

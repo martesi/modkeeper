@@ -49,10 +49,10 @@ type MKTheme struct {
 // MKLight returns the light ModKeeper theme.
 func MKLight() MKTheme {
 	return MKTheme{
-		Background: 0xf3f3f3ff, Foreground: 0x1b1c22ff, Surface: 0xffffffeb,
-		SurfaceHover: 0xf4f5f8ff, Border: 0xd9d9deff, BorderStrong: 0xc8c9d0ff,
-		Muted: 0x00000009, MutedForeground: 0x5b5f6dff, Primary: 0x0067c0ff,
-		PrimaryText: 0xffffffff, Secondary: 0xffffffdd, SecondaryText: 0x1b1c22ff,
+		Background: 0xf3f4f6ff, Foreground: 0x18181bff, Surface: 0xffffffe6,
+		SurfaceHover: 0xe9ebf0ff, Border: 0x00000012, BorderStrong: 0x00000024,
+		Muted: 0x00000009, MutedForeground: 0x52525bff, Primary: 0x0067c0ff,
+		PrimaryText: 0xffffffff, Secondary: 0xffffffdd, SecondaryText: 0x18181bff,
 		Danger: 0xc42b1cff, Success: 0x1f9d55ff, Warning: 0xc27a00ff, Ring: 0x0067c0ff,
 		FontBody: 13, FontSmall: 12, FontHeading: 20, SpaceUnit: 4, Radius: 8,
 	}
@@ -142,7 +142,7 @@ func MKMyGoTheme(t MKTheme) *ui.Theme {
 	base.Background = color(t.Background)
 	base.Surface = color(t.Surface)
 	base.SurfaceHover = color(t.SurfaceHover)
-	base.SurfacePressed = color(t.BorderStrong)
+	base.SurfacePressed = color(t.SurfaceHover).Mix(color(t.Foreground), 0.08)
 	base.Border = color(t.Border)
 	base.Text = color(t.Foreground)
 	base.TextMuted = color(t.MutedForeground)
@@ -158,6 +158,7 @@ func MKMyGoTheme(t MKTheme) *ui.Theme {
 	base.Radius = t.Radius
 	base.Spacing = t.SpaceUnit
 	base.FontSize = t.FontBody
+	base.Font = "Inter, Segoe UI, Arial, Liberation Sans, DejaVu Sans, sans-serif"
 	base.Inverse = color(t.Foreground)
 	base.InverseText = color(t.Background)
 	return base

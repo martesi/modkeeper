@@ -17,7 +17,6 @@ var (
 	libraryBulkIcon   = libraryIcon(`<path d="m3 6 2 2 4-4M12 6h9m-18 6 2 2 4-4m3 2h9m-18 6 2 2 4-4m3 2h9"/>`)
 	libraryListIcon   = libraryIcon(`<path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/>`)
 	libraryGridIcon   = libraryIcon(`<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>`)
-	libraryIconsIcon  = libraryIcon(`<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>`)
 )
 
 func libraryIcon(body string) *ui.SVG {
@@ -106,7 +105,7 @@ var (
 		value, label string
 		icon         *ui.SVG
 	}{
-		{"list", "List view", libraryListIcon}, {"grid", "Grid view", libraryGridIcon}, {"icons", "Icons view", libraryIconsIcon},
+		{"list", "List view", libraryListIcon}, {"grid", "Grid view", libraryGridIcon},
 	}
 )
 

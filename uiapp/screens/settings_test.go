@@ -146,9 +146,11 @@ func TestSettingsDrawsDividersBetweenRowsOnly(t *testing.T) {
 	border := asColor(uiapp.MKResolveTheme(string(screen.settings.Theme), theme.Dark, screen.settings.AccentColor).Border)
 	dividers := 0
 	for y := int(panel.Y) + 3; y < int(panel.Y+panel.H)-3; y++ {
-		left := frame.RGBAAt(int(panel.X)+4, y)
-		right := frame.RGBAAt(int(panel.X+panel.W)-5, y)
-		if left == right && left.R == border.R && left.G == border.G && left.B == border.B {
+		x, end := int(panel.X)+4, int(panel.X+panel.W)-5
+		left, right := frame.RGBAAt(x, y), frame.RGBAAt(end, y)
+		beforeLeft, beforeRight := frame.RGBAAt(x, y-1), frame.RGBAAt(end, y-1)
+		if left != beforeLeft && right != beforeRight &&
+			taskPixelMatchesOverlay(left, beforeLeft, border) && taskPixelMatchesOverlay(right, beforeRight, border) {
 			dividers++
 		}
 	}

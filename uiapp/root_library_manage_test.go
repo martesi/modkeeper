@@ -78,7 +78,7 @@ func TestRootManageLibraryOpensOneDialogAndCreateForm(t *testing.T) {
 	const narrowWidth = 560
 	tester.SetSize(narrowWidth, 600)
 	dialog, ok := tester.Find("manage-library.dialog")
-	if !ok || dialog.W == 0 || dialog.X < 0 || dialog.X+dialog.W > narrowWidth {
+	if !ok || dialog.W != narrowWidth-48 || dialog.X < 0 || dialog.X+dialog.W > narrowWidth {
 		t.Fatalf("Manage Library dialog extends outside the resized window: %+v, present=%t", dialog, ok)
 	}
 	for _, name := range []string{"Browse game path", "Create library"} {
@@ -95,8 +95,8 @@ func TestRootManageLibraryOpensOneDialogAndCreateForm(t *testing.T) {
 	}
 	right := dialog.X + dialog.W - (box.X + box.W/2)
 	top := box.Y + box.H/2 - dialog.Y
-	if right < 23 || right > 25 || top < 21 || top > 23 {
-		t.Errorf("close center inset = right %v, top %v; want about right 24, top 22", right, top)
+	if right < 32 || right > 34 || top < 30 || top > 32 {
+		t.Errorf("close center inset = right %v, top %v; want about right 33, top 31", right, top)
 	}
 	if err := tester.Click("Close manage library"); err != nil {
 		t.Fatal(err)

@@ -15,9 +15,6 @@ func TestManageLibraryEmptyDialogHeight(t *testing.T) {
 		s := NewManageLibraryState()
 		tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, width, 878)
 		dialog, found := tester.Find("manage-library.dialog")
-		// The MyGo panel includes its 1px border on both sides; 136px is the
-		// measured empty state. The Wails reference is 134px and is documented
-		// separately; this test guards clipping, not exact cross-renderer parity.
 		if !found || dialog.H > 136 {
 			t.Errorf("viewport %d: empty dialog height = %.1f, want at most 136 (found=%t)", width, dialog.H, found)
 		}
@@ -56,17 +53,21 @@ func TestManageLibraryPolicyControlWidths(t *testing.T) {
 	})}}}
 	s := NewManageLibraryState()
 	s.Idle = true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 560, 1600)
-	for _, tc := range []struct {
-		label string
-		width float32
-	}{{"Target runtime", 308}, {"Deployment method", 269}} {
-		control, ok := tester.AccessByRole(ui.RolePopUpButton, tc.label)
-		if !ok || control.Bounds.W < tc.width || control.Bounds.W > 512 {
-			t.Errorf("%s width = %.1f, want between %.1f and 512 (found=%t)", tc.label, control.Bounds.W, tc.width, ok)
+	open := true
+	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, 1280, 1024)
+	for _, width := range []int{1280, 560} {
+		tester.SetSize(width, 700)
+		dialog, present := tester.Find("manage-library.dialog")
+		if !present || dialog.W != float32(min(640, width-48)) {
+			t.Fatalf("viewport %d: dialog width = %.1f (found=%t)", width, dialog.W, present)
 		}
-		if ok && (control.Bounds.H < 24 || control.Bounds.H > 40) {
-			t.Errorf("%s height = %.1f, want usable 24–40px control", tc.label, control.Bounds.H)
+		for _, label := range []string{"Target runtime", "Deployment method"} {
+			control, ok := tester.AccessByRole(ui.RolePopUpButton, label)
+			left := control.Bounds.X - dialog.X
+			right := dialog.X + dialog.W - (control.Bounds.X + control.Bounds.W)
+			if !ok || left < 20 || left > 24 || right < 20 || right > 24 || control.Bounds.H != 32 {
+				t.Errorf("viewport %d: %s bounds = %+v; want 32px-tall field within panel insets (found=%t)", width, label, control.Bounds, ok)
+			}
 		}
 	}
 }
@@ -83,10 +84,8 @@ func TestManageLibraryPolicyControlGap(t *testing.T) {
 		runtime, runtimeOK := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
 		method, methodOK := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
 		gap := method.Bounds.Y - runtime.Bounds.Y - runtime.Bounds.H
-		// The headless tester's fallback font measures 2px shorter than the
-		// browser font; the real browser gap is checked against Wails too.
-		if !runtimeOK || !methodOK || gap < 30 || gap > 32 {
-			t.Errorf("viewport %d: control gap = %.1f, want 30–32 (found=%t/%t)", width, gap, runtimeOK, methodOK)
+		if !runtimeOK || !methodOK || gap < 20 || gap > 28 {
+			t.Errorf("viewport %d: control gap = %.1f; want space for the next label (found=%t/%t)", width, gap, runtimeOK, methodOK)
 		}
 	}
 }

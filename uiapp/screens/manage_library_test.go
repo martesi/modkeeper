@@ -426,7 +426,7 @@ func TestManageLibraryOpensPathWhenSupported(t *testing.T) {
 	}
 }
 
-func TestManageLibraryProfilesShowOneDetailWithWailsMargins(t *testing.T) {
+func TestManageLibraryProfilesShowOneDetailWithinModal(t *testing.T) {
 	const active = "main"
 	id := active
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{
@@ -447,16 +447,16 @@ func TestManageLibraryProfilesShowOneDetailWithWailsMargins(t *testing.T) {
 	if err := tester.Click("Second"); err != nil {
 		t.Fatal(err)
 	}
-	label, hasLabel := tester.Find("Library Identity")
-	rename, hasRename := tester.AccessByRole(ui.RoleTextField, "Rename Second")
-	if !hasLabel || !hasRename || rename.Bounds.X-label.X < 260 || tester.HasText("/main/game") || !tester.HasText("/second/game") || b.activateCalls != 0 {
-		t.Fatalf("profile selection must show only its two-column detail without activation: label=%+v, rename=%+v, text=%q", label, rename.Bounds, tester.Texts())
-	}
-	tester.SetSize(560, 600)
-	label, hasLabel = tester.Find("Library Identity")
-	rename, hasRename = tester.AccessByRole(ui.RoleTextField, "Rename Second")
-	if !hasLabel || !hasRename || rename.Bounds.Y < label.Y+label.H || rename.Bounds.X < 16 || rename.Bounds.X+rename.Bounds.W > 544 {
-		t.Fatalf("narrow detail must stack within the margins: label=%+v, rename=%+v", label, rename.Bounds)
+	for _, width := range []int{1200, 560} {
+		tester.SetSize(width, 700)
+		dialog, hasDialog := tester.Find("manage-library.dialog")
+		label, hasLabel := tester.Find("Library Identity")
+		rename, hasRename := tester.AccessByRole(ui.RoleTextField, "Rename Second")
+		if !hasDialog || !hasLabel || !hasRename || rename.Bounds.Y < label.Y+label.H ||
+			rename.Bounds.X < dialog.X+20 || rename.Bounds.X+rename.Bounds.W > dialog.X+dialog.W-20 ||
+			tester.HasText("/main/game") || !tester.HasText("/second/game") || b.activateCalls != 0 {
+			t.Fatalf("viewport %d: selected profile must show its contained, stacked detail without activation: label=%+v rename=%+v text=%q", width, label, rename.Bounds, tester.Texts())
+		}
 	}
 	if err := tester.Click("Unreadable library"); err != nil {
 		t.Fatal(err)
@@ -477,29 +477,17 @@ func TestManageDialogNarrowGameRootFollowsLabelGroup(t *testing.T) {
 	open := true
 	tester := ui.NewTester(func(c *ui.Context) {
 		ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState())
-	}, 560, 600)
-	dialog, ok := tester.Find("manage-library.dialog")
-	if !ok {
-		t.Fatal("manage dialog not found")
-	}
-	gameRoot, ok := tester.Find("Game root")
-	// Wails puts the label at y485 inside a dialog starting at y36. The
-	// headless text metrics still differ from the browser's, so assert the
-	// group offset rather than the renderer-specific text box size.
-	if !ok || gameRoot.Y-dialog.Y < 415 || gameRoot.Y-dialog.Y > 455 {
-		t.Fatalf("narrow Game root offset = %+v; want the Wails group band", gameRoot)
-	}
-
-	wide := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState())
-	}, 1200, 800)
-	wideDialog, ok := wide.Find("manage-library.dialog")
-	if !ok {
-		t.Fatal("wide manage dialog not found")
-	}
-	wideGameRoot, ok := wide.Find("Game root")
-	if !ok || wideGameRoot.Y-wideDialog.Y < 216 || wideGameRoot.Y-wideDialog.Y > 224 {
-		t.Fatalf("wide Game root offset = %+v; want the proven two-column band", wideGameRoot)
+	}, 560, 700)
+	for _, width := range []int{560, 1200} {
+		tester.SetSize(width, 700)
+		dialog, found := tester.Find("manage-library.dialog")
+		paths, pathsOK := tester.Find("Installation Paths")
+		root, rootOK := tester.Find("Game root")
+		name, nameOK := tester.Find("Library Identity")
+		if !found || !pathsOK || !rootOK || !nameOK || root.Y < paths.Y+paths.H || root.Y+root.H > name.Y ||
+			root.X < dialog.X+20 || root.X+root.W > dialog.X+dialog.W-20 {
+			t.Fatalf("viewport %d: expected game root within its group, between the paths and name headings: panel=%+v paths=%+v root=%+v name=%+v", width, dialog, paths, root, name)
+		}
 	}
 }
 
@@ -516,7 +504,7 @@ func TestManageDialogCloseButtonTarget(t *testing.T) {
 	}
 }
 
-func TestManageDialogWideGeometryMatchesWailsGrouping(t *testing.T) {
+func TestManageDialogWideGeometryMatchesStitchWidth(t *testing.T) {
 	id := "main"
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{
 		ActiveLibraryID: &id,
@@ -529,27 +517,21 @@ func TestManageDialogWideGeometryMatchesWailsGrouping(t *testing.T) {
 		ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState())
 	}, 1200, 800)
 	dialog, ok := tester.Find("manage-library.dialog")
-	if !ok || dialog.H < 610 || dialog.H > 622 {
-		t.Fatalf("wide dialog height = %+v; want the Wails-grouped 613px band", dialog)
+	if !ok || dialog.W != 640 || dialog.X != 280 || dialog.Y < 24 || dialog.Y+dialog.H > 776 {
+		t.Fatalf("wide dialog bounds = %+v; want centered 640px panel within the viewport", dialog)
 	}
-	// Wails baselines relative to the dialog top: sections +153/+235/+318,
-	// footer action +564. Headless text metrics differ by a few pixels.
-	for name, want := range map[string]float32{
-		"Library Identity":            153,
-		"Installation Paths":          235,
-		"Game Runtime and Deployment": 318,
-	} {
+	bottom := dialog.Y
+	for _, name := range []string{"Manage Library", "Installation Paths", "Library Identity", "Game Runtime and Deployment"} {
 		label, found := tester.Find(name)
-		if !found || label.Y-dialog.Y < want-3 || label.Y-dialog.Y > want+3 {
-			t.Errorf("%s offset = %v; want about %v below the dialog top", name, label.Y-dialog.Y, want)
+		if !found || label.Y < bottom || label.X < dialog.X+20 || label.X+label.W > dialog.X+dialog.W-20 {
+			t.Errorf("%s bounds = %+v; want stacked text within the panel", name, label)
 		}
+		bottom = label.Y + label.H
 	}
 	rebuild, ok := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
-	if !ok || rebuild.Bounds.W != 140 || rebuild.Bounds.H != 32 {
-		t.Fatalf("rebuild hit target = %+v; want 140x32", rebuild.Bounds)
-	}
-	if rebuild.Bounds.Y-dialog.Y < 557 || rebuild.Bounds.Y-dialog.Y > 573 {
-		t.Errorf("footer action offset = %v; want about 564 below the dialog top", rebuild.Bounds.Y-dialog.Y)
+	if !ok || rebuild.Bounds.W != 140 || rebuild.Bounds.H != 32 ||
+		rebuild.Bounds.Y < bottom || rebuild.Bounds.Y+rebuild.Bounds.H > dialog.Y+dialog.H {
+		t.Fatalf("rebuild target = %+v; want visible 140×32 footer action below the settings", rebuild.Bounds)
 	}
 	assertManageDialogCloseTarget(t, tester)
 }
@@ -563,11 +545,9 @@ func assertManageDialogCloseTarget(t *testing.T, tester *ui.Tester) {
 		box.X < dialog.X || box.Y < dialog.Y || box.X+box.W > dialog.X+dialog.W || box.Y+box.H > dialog.Y+dialog.H {
 		t.Fatalf("close target = %+v found=%v, dialog = %+v found=%v; want 32x32 inside the dialog", box, hasClose, dialog, hasDialog)
 	}
-	// Expanding the click area must keep the glyph centered 24px from the
-	// right edge and 22px from the top. Allow one pixel for the panel border.
 	right := dialog.X + dialog.W - (box.X + box.W/2)
 	top := box.Y + box.H/2 - dialog.Y
-	if right < 23 || right > 25 || top < 21 || top > 23 {
-		t.Errorf("close center inset = right %v, top %v; want about right 24, top 22", right, top)
+	if right < 32 || right > 34 || top < 30 || top > 32 {
+		t.Errorf("close center inset = right %v, top %v; want about right 33, top 31", right, top)
 	}
 }

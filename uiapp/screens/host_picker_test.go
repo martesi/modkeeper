@@ -72,3 +72,40 @@ func TestHostPickerSubmitsFoldersAndArchivesAsPaths(t *testing.T) {
 		t.Fatal("picker did not submit host paths")
 	}
 }
+
+func TestHostPickerDialogKeepsActionsVisible(t *testing.T) {
+	for _, size := range []struct{ width, height int }{{1280, 1024}, {560, 480}} {
+		picker := &HostPicker{
+			open: true, root: "/", directory: "home",
+			selected: []string{"home/extra.zip"},
+			entries:  []uiapp.DirectoryEntry{{Name: "extra.zip"}, {Name: "mods", IsDir: true}},
+		}
+		tester := ui.NewTester(func(c *ui.Context) { picker.View(c, uiapp.Light()) }, size.width, size.height)
+		panel, found := tester.AccessByRole(ui.RoleDialog, "Add Mod")
+		if !found || panel.Bounds.W != float32(min(640, size.width-48)) ||
+			panel.Bounds.Y < 16 || panel.Bounds.Y+panel.Bounds.H > float32(size.height-16) {
+			t.Fatalf("%+v: Add Mod panel bounds = %+v (found=%t)", size, panel.Bounds, found)
+		}
+		for _, label := range []string{"Close Add Mod", "Cancel", "Add 1 mod"} {
+			action, ok := tester.AccessByRole(ui.RoleButton, label)
+			if !ok || action.Offscreen || action.Bounds.W <= 0 || action.Bounds.H != 32 ||
+				action.Bounds.X < panel.Bounds.X || action.Bounds.X+action.Bounds.W > panel.Bounds.X+panel.Bounds.W ||
+				action.Bounds.Y < panel.Bounds.Y || action.Bounds.Y+action.Bounds.H > panel.Bounds.Y+panel.Bounds.H {
+				t.Errorf("%+v: %s must stay inside the dialog; bounds=%+v (found=%t)", size, label, action.Bounds, ok)
+			}
+		}
+	}
+}
+
+func TestHostPickerDisplayPath(t *testing.T) {
+	for _, tc := range []struct{ root, relative, want string }{
+		{"/", ".", "/"},
+		{"/", "home/archive.zip", "/home/archive.zip"},
+		{`C:\`, ".", `C:\`},
+		{`C:\`, "mods/archive.zip", `C:\mods\archive.zip`},
+	} {
+		if got := hostPickerDisplayPath(tc.root, tc.relative); got != tc.want {
+			t.Errorf("display path (%q, %q) = %q, want %q", tc.root, tc.relative, got, tc.want)
+		}
+	}
+}

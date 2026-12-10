@@ -125,6 +125,12 @@ func TestTaskRetryRunsThroughRealBackend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		f.App.Library.Wait()
+		if err := center.Close(); err != nil {
+			t.Errorf("close task history: %v", err)
+		}
+	})
 	f.App.Library.SetEventSenders(bus.PublishProgress, bus.PublishWorkspace)
 	center.history = []logic.TaskHistoryEntry{{TaskID: "failed-cache", LibraryID: libraryID, Operation: "cache_rebuild", Status: "failure", Timestamp: "2026-11-27T00:00:00.000Z"}}
 	if !center.CanRetry("failed-cache") {

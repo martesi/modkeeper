@@ -122,12 +122,12 @@ func TestShellGeometry(t *testing.T) {
 		t.Errorf("rail bounds = %+v, want width 184 below titlebar", rail)
 	}
 	search := find("shell.search")
-	if search.W != 320 || search.H != 32 || search.X+search.W/2 != window.W/2 {
-		t.Errorf("search trigger bounds = %+v, want centered 320x32 control", search)
+	if search.W != 384 || search.H != 28 || search.X+search.W/2 != window.W/2 || search.Y != 8 {
+		t.Errorf("search bounds = %+v, want centered 384x28 control", search)
 	}
 	indicator := find("shell.selected-indicator")
-	if indicator.W != 3 || indicator.H != 16 || indicator.X < rail.X+rail.W-8 {
-		t.Errorf("selected indicator bounds = %+v, want 3x16 at rail right edge", indicator)
+	if indicator != (ui.Rect{X: 6, Y: 98, W: 3, H: 20}) {
+		t.Errorf("selected indicator bounds = %+v, want 3x20 at the left edge of Library", indicator)
 	}
 	content := find("shell.content-panel")
 	if content.W != 1000 || content.X < rail.X+rail.W || content.X+content.W > window.W {
@@ -140,8 +140,8 @@ func TestShellGeometry(t *testing.T) {
 			t.Errorf("navigation icon for %q not found", label)
 			continue
 		}
-		if icon.W != 20 || icon.H != 20 {
-			t.Errorf("navigation icon for %q bounds = %+v, want 20x20", label, icon)
+		if icon.W != 16 || icon.H != 16 {
+			t.Errorf("navigation icon for %q bounds = %+v, want 16x16", label, icon)
 		}
 	}
 }
@@ -152,11 +152,10 @@ func TestShellNavigationRowGeometry(t *testing.T) {
 		width     int
 		collapsed bool
 		rowWidth  float32
-		iconX     float32
 	}{
-		{"expanded", 1200, false, 175, 16},
-		{"compact", 1200, true, 39, 13.5},
-		{"narrow", 350, false, 39, 13.5},
+		{"expanded", 1200, false, 171},
+		{"compact", 1200, true, 35},
+		{"narrow", 350, false, 35},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			collapsed := tc.collapsed
@@ -164,13 +163,16 @@ func TestShellNavigationRowGeometry(t *testing.T) {
 				MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &collapsed})
 			}, tc.width, 800)
 			for i, name := range []string{"Library", "Registry", "Tasks", "Settings"} {
-				y := float32(48 + i*40)
+				y := float32(92 + i*36)
+				if name == "Settings" {
+					y = 760
+				}
 				row, ok := tester.Find(name)
-				if !ok || row != (ui.Rect{X: 4, Y: y, W: tc.rowWidth, H: 36}) {
+				if !ok || row != (ui.Rect{X: 6, Y: y, W: tc.rowWidth, H: 32}) {
 					t.Errorf("%s row = %+v, found=%v", name, row, ok)
 				}
 				icon, ok := tester.Find("shell.icon." + name)
-				if !ok || icon != (ui.Rect{X: tc.iconX, Y: y + 8, W: 20, H: 20}) {
+				if !ok || icon != (ui.Rect{X: 16, Y: y + 8, W: 16, H: 16}) {
 					t.Errorf("%s icon = %+v, found=%v", name, icon, ok)
 				}
 			}
@@ -196,7 +198,7 @@ func TestShellNavigationRowHoverMatchesSelectedSurface(t *testing.T) {
 				rowColor := func(label string) (ui.Rect, ui.Color) {
 					t.Helper()
 					row, ok := tester.Find(label)
-					if !ok || row.W < 30 || row.H != 36 {
+					if !ok || row.W < 30 || row.H != 32 {
 						t.Fatalf("%s row missing or clipped: %+v, found=%t", label, row, ok)
 					}
 					pixel := tester.Image().RGBAAt(int(row.X+row.W)-8, int(row.Y+row.H/2))
@@ -206,8 +208,8 @@ func TestShellNavigationRowHoverMatchesSelectedSurface(t *testing.T) {
 					t.Fatalf("selected row surface = %v; want %v", got, color(theme.mk.SurfaceHover))
 				}
 				settings, idle := rowColor("Settings")
-				if idle != color(theme.mk.Background) {
-					t.Fatalf("idle row surface = %v; want %v", idle, color(theme.mk.Background))
+				if idle == color(theme.mk.SurfaceHover) {
+					t.Fatalf("idle Settings must be visually distinct from selected and hovered rows: %v", idle)
 				}
 				icon, ok := tester.Find("shell.icon.Settings")
 				if !ok || icon.X < settings.X || icon.X+icon.W > settings.X+settings.W ||
@@ -247,8 +249,8 @@ func TestShellLibraryContentUsesAvailableWidth(t *testing.T) {
 		})
 	}, 1440, 900)
 	content, ok := tester.Find("shell.full-width-content")
-	if !ok || content.X != 200 || content.Y != 56 || content.W != 1224 {
-		t.Fatalf("full-width content bounds = %+v, found=%v; want original 16 px side and 12 px top margins", content, ok)
+	if !ok || content.X != 204 || content.Y != 64 || content.W != 1216 {
+		t.Fatalf("full-width content bounds = %+v, found=%v; want 20 px workspace margins", content, ok)
 	}
 }
 

@@ -30,14 +30,16 @@ func (m *rootModel) view(c *ui.Context) {
 				screens.Registry(c, m.theme)
 			}
 		case MKTasks:
-			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Gap(14).Label("task-center.page").Children(func() {
-				ui.Column(c).Gap(4).Label("task-center.title").Children(func() {
-					MKSectionHeader(c, m.theme, "Task Center", "Background downloads, syncs, and recent activity")
+			ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("task-center.scroll").Children(func() {
+				ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+					ui.Column(c).Width(896).MaxWidthPercent(100).MinWidth(0).Label("task-center.page").Children(func() {
+						if screens.TaskCenter != nil {
+							screens.TaskCenter(c)
+						} else {
+							MKEmptyState(c, m.theme, "Task Center", "Tasks could not be loaded.")
+						}
+					})
 				})
-				if screens.TaskCenter != nil {
-					ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("task-center.scroll").
-						Children(func() { screens.TaskCenter(c) })
-				}
 			})
 		case MKSettings:
 			if screens.Settings != nil {
