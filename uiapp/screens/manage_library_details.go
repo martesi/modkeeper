@@ -42,7 +42,7 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 		cancelled = manageLibraryDeleteConfirmation(c, b, s, l)
 	} else {
 		manageLibraryBody(c.Key(l.ID)).Padding(libraryModalInset).Gap(16).Children(func() {
-			ui.Column(c).FillWidth().Gap(4).Children(func() {
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
 				ui.Text(c, "Installation Paths").FontSize(12).FontWeight(600)
 				manageLibraryPath(c, b, s, "Game root", "game", l.GameRoot, l.Name)
 				manageLibraryPath(c, b, s, "Library root", "library", l.LibraryRoot, l.Name)
@@ -129,8 +129,9 @@ func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState,
 	}
 	policyField := func(label, accessLabel string, value *string, options []string) {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted)
-			control := ui.Select(c, value, options).FillWidth().Height(32).Disabled(!policyEnabled).Label(accessLabel)
+			ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
+			control := ui.Select(c, value, options).FillWidth().Height(32).Padding(0, 10).AlignItems(ui.Center).
+				FontSize(12).Disabled(!policyEnabled).Label(accessLabel)
 			uiapp.JourneyTraceElement("manage.policy."+strings.ToLower(strings.ReplaceAll(accessLabel, " ", "-")), control)
 		})
 	}
@@ -156,7 +157,7 @@ func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState,
 		if !policyEnabled {
 			ui.Text(c, "Deployment policy unavailable for this library state")
 		}
-		save := ui.Button(c, "Save deployment policy").Disabled(!policyEnabled || (runtime == string(l.TargetRuntime) && method == string(l.DeploymentMethod)))
+		save := ui.Button(c, "Save deployment policy").Height(32).Disabled(!policyEnabled || (runtime == string(l.TargetRuntime) && method == string(l.DeploymentMethod)))
 		uiapp.JourneyTraceElement("manage.save-policy", save)
 		uiapp.JourneyTrace("manage.policy-state", map[string]any{
 			"hostRuntime": string(l.HostRuntime), "targetRuntime": string(l.TargetRuntime),

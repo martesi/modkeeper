@@ -108,14 +108,6 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 
 		if browsing {
 			manageLibraryDirectoryList(c, s, browser)
-			traceName := "manage.select-directory"
-			selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Select this directory").
-				Disabled(s.BrowseLoading || s.BrowseError != "" || s.BrowsePath == "" || s.browsePathDraft != s.BrowsePath)
-			uiapp.JourneyTraceElementLayout(c, traceName, selectDirectory, s.browseLayoutKey())
-			if selectDirectory.Clicked() {
-				s.GameRoot = s.BrowsePath
-				s.closeWebBrowse()
-			}
 		} else if s.BrowseError != "" {
 			ui.Text(c, s.BrowseError).TextColor(c.Theme().Danger)
 		}
@@ -210,6 +202,16 @@ func manageLibraryDirectoryList(c *ui.Context, s *ManageLibraryState, browser ma
 			}
 			if count == 0 {
 				ui.Text(c, "No folders").FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
+			}
+		})
+		ui.Row(c).FillWidth().Padding(8).Justify(ui.Center).Children(func() {
+			traceName := "manage.select-directory"
+			selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Select this directory").Height(32).
+				Disabled(s.BrowseLoading || s.BrowseError != "" || s.BrowsePath == "" || s.browsePathDraft != s.BrowsePath)
+			uiapp.JourneyTraceElementLayout(c, traceName, selectDirectory, s.browseLayoutKey())
+			if selectDirectory.Clicked() {
+				s.GameRoot = s.BrowsePath
+				s.closeWebBrowse()
 			}
 		})
 	})

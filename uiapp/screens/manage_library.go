@@ -241,15 +241,18 @@ var (
 )
 
 func manageLibraryPath(c *ui.Context, b libraryManager, s *ManageLibraryState, label, kind, path, name string) {
-	ui.Row(c).FillWidth().MinWidth(0).Height(36).Padding(2, 12).Gap(8).AlignItems(ui.Center).Radius(6).Background(c.Theme().SurfaceHover).Border(1, c.Theme().Border).Children(func() {
-		ui.Text(c, label).FontSize(12).Shrink(0)
-		ui.Text(c, path).Font("monospace").FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(path)
-		if libraryControl(c, "Copy "+kind+" path "+name, manageCopyIcon, false, false, false).Size(26, 26).Clicked() {
-			c.WriteClipboard(path)
-		}
-		if s.SupportsOpenPath && libraryControl(c, "Open "+kind+" path "+name, manageFolderIcon, false, false, false).Size(26, 26).Clicked() {
-			asyncManageLibraryAction(c, s, "open-path", func() error { return b.OpenPath(path) })
-		}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
+		ui.Row(c).FillWidth().MinWidth(0).Height(36).Padding(1, 4, 1, 12).Gap(8).AlignItems(ui.Center).
+			Radius(6).Background(c.Theme().SurfaceHover).Border(1, c.Theme().Border).Children(func() {
+			ui.Text(c, path).Font("monospace").FontSize(12).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(path)
+			if libraryControl(c, "Copy "+kind+" path "+name, manageCopyIcon, false, false, false).Size(32, 32).Clicked() {
+				c.WriteClipboard(path)
+			}
+			if s.SupportsOpenPath && libraryControl(c, "Open "+kind+" path "+name, manageFolderIcon, false, false, false).Size(32, 32).Clicked() {
+				asyncManageLibraryAction(c, s, "open-path", func() error { return b.OpenPath(path) })
+			}
+		})
 	})
 }
 
