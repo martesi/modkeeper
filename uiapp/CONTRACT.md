@@ -18,15 +18,19 @@ command names are the `Backend` method names:
 `SaveSettings`, `ListDirectory`, `HomeDirectory`, `Log`, and `OpenPath`.
 
 `ForgeSearch` clients may include an optional `scope` object with `libraryId`,
-`sptVersion`, `endpoint`, and `token`. A scoped client gets its initial
+`sptVersion`, `endpoint`, and `token`. Optional `browseSpt` filters mods only.
+Omit it to use the active library version. Send an empty string to browse all
+versions. The response `sptVersion` still identifies the active library.
+`ForgeSPTVersions` returns the list of versions from the configured Forge.
+A scoped client gets its initial
 page-one admission token from `versionedWorkspace.registryScopeToken` in the
 authoritative checkpoint. The proof is server-issued for that exact scope
 generation; it cannot authorize later pages. The server validates scoped requests
 against its current Registry scope and returns a `scopeToken` bound to that
-scope, query, page size, server epoch, and pagination bounds. A missing or stale
+scope, browse version, query, page size, server epoch, and pagination bounds. A missing or stale
 admission proof is rejected with `registry_scope_changed` and an authoritative
 workspace snapshot. A pagination token for the current scope and authority
-generation with a different query, page size, or pagination bounds causes a
+generation with a different browse version, query, page size, or pagination bounds causes a
 fresh page-1 search and returns `scopeTokenStale: true`; clients should replace
 both the token and page bounds. A pagination token from another scope or
 authority generation is rejected with `registry_scope_changed` and the

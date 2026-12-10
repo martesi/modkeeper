@@ -66,6 +66,7 @@ type RegistryState struct {
 	RateLimitedUntil, debounceDeadline                    time.Time
 	debounceQuery                                         string
 	sortOpen                                              bool
+	sptFilter                                             registrySPTFilter
 	ShellLayout                                           bool
 	TitlebarSearch                                        bool
 	OnInstall                                             func(string, models.ForgeVersion)
@@ -151,7 +152,7 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		if s.Backend != nil {
 			workspace, scopeGeneration, scopeGenerationKnown, workspaceErr = registryWorkspaceSnapshot(s.Backend)
 		}
-		scope, scopeKnown := registrySearchScopeFor(s.Query, workspace)
+		scope, scopeKnown := s.registrySearchScopeFor(s.Query, workspace)
 		scopeChanged := s.observeSearchScope(scope, scopeKnown, scopeGeneration, scopeGenerationKnown)
 		if workspaceErr != nil {
 			s.Error = workspaceErr.Error()
