@@ -230,17 +230,25 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 			}
 		})
 	}
-	if s.ConfirmIncompatible && s.SelectedVersion != nil {
-		ui.Text(c, "This version may not support your SPT version. Install anyway?")
-		confirm := uiapp.MKPrimaryButton(c, t, "Install anyway", uiapp.MKButtonOptions{})
-		if confirm.Clicked() {
-			s.ConfirmInstall(c, workspace)
-		}
-		cancel := ui.Button(c, "Cancel")
-		if cancel.Clicked() {
-			s.ConfirmIncompatible = false
-			s.SelectedVersion = nil
-			s.PendingLibraryID = ""
-		}
+}
+
+func renderRegistryWarning(c *ui.Context, s *RegistryState, workspace *models.LibraryWorkspace) {
+	if !s.ConfirmIncompatible || s.SelectedVersion == nil {
+		return
 	}
+	theme := c.Theme()
+	ui.Column(c).FillWidth().Shrink(0).Padding(theme.Space(3)).Gap(theme.Space(2)).
+		Background(theme.SurfaceHover).Border(1, theme.Border).Children(func() {
+		ui.Text(c, "This version may not support your SPT version. Install anyway?").FillWidth()
+		ui.Row(c).FillWidth().Wrap().Gap(theme.Space(2)).Children(func() {
+			if uiapp.MKPrimaryButton(c, s.Theme, "Install anyway", uiapp.MKButtonOptions{}).Clicked() {
+				s.ConfirmInstall(c, workspace)
+			}
+			if ui.Button(c, "Cancel").Clicked() {
+				s.ConfirmIncompatible = false
+				s.SelectedVersion = nil
+				s.PendingLibraryID = ""
+			}
+		})
+	})
 }
