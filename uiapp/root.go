@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
@@ -151,16 +152,21 @@ type rootModel struct {
 
 // NewRootView creates the persistent root view shared by desktop and web.
 func NewRootView(b Backend, bus *EventBus) func(*ui.Context) {
-	return newRootView(b, bus, func(c *ui.Context) bool { return c.Theme().Dark })
+	return newRootView(b, bus, func(c *ui.Context) bool { return c.Theme().Dark }, nil)
+}
+
+// NewDesktopRootView connects the shared shell to the desktop window.
+func NewDesktopRootView(b Backend, bus *EventBus, window func() *mygo.Window) func(*ui.Context) {
+	return newRootView(b, bus, func(c *ui.Context) bool { return c.Theme().Dark }, window)
 }
 
 // NewRootViewWithSystemPreference creates the same root with an explicit
 // platform appearance value. Entry points should use NewRootView.
 func NewRootViewWithSystemPreference(b Backend, bus *EventBus, systemDark bool) func(*ui.Context) {
-	return newRootView(b, bus, func(*ui.Context) bool { return systemDark })
+	return newRootView(b, bus, func(*ui.Context) bool { return systemDark }, nil)
 }
 
-func newRootView(b Backend, bus *EventBus, systemDark func(*ui.Context) bool) func(*ui.Context) {
+func newRootView(b Backend, bus *EventBus, systemDark func(*ui.Context) bool, window func() *mygo.Window) func(*ui.Context) {
 	model := &rootModel{backend: b, bus: bus, destination: MKLibrary, theme: Light(), navigationCollapsed: true}
 	if bus != nil {
 		model.state = bus.SessionState()
@@ -183,12 +189,25 @@ func newRootView(b Backend, bus *EventBus, systemDark func(*ui.Context) bool) fu
 		model.invalidate = c.Invalidate
 		ready, loadError := model.ready, model.loadError
 		model.mu.Unlock()
-		if !ready {
-			ui.Text(c, locales.CommonConnecting())
-			return
+		var desktopWindow *mygo.Window
+		if window != nil {
+			desktopWindow = window()
 		}
-		if loadError != "" {
-			ui.Text(c, locales.CommonConnectFailed(loadError))
+		if !ready || loadError != "" {
+			status := locales.CommonConnecting()
+			if loadError != "" {
+				status = locales.CommonConnectFailed(loadError)
+			}
+			if desktopWindow == nil {
+				ui.Text(c, status)
+				return
+			}
+			theme := MKResolveTheme("", c.Theme().Dark, "")
+			c.SetTheme(MKMyGoTheme(theme))
+			ui.Column(c).Grow(1).Background(color(theme.Background)).Children(func() {
+				shellTitleBar(c, MKShellOptions{Theme: theme, Window: desktopWindow}, color(theme.Surface))
+				ui.Text(c, status)
+			})
 			return
 		}
 		dark := false
@@ -199,7 +218,7 @@ func newRootView(b Backend, bus *EventBus, systemDark func(*ui.Context) bool) fu
 		model.systemDark = dark
 		model.theme = MKResolveTheme(string(model.settings.Theme), dark, model.settings.AccentColor)
 		model.mu.Unlock()
-		model.view(c)
+		model.view(c, desktopWindow)
 	}
 }
 
