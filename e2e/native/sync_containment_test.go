@@ -107,10 +107,10 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	click(tree, `[button] "Sync"`)
 	waitNativeSyncMarker(t, filepath.Join(hook, "reached"))
 	assertNativeSyncUnpublished(t, published)
-	tree = waitManageRouteTree(t, cli, root, "Tasks launcher during Sync", func(tree string) bool {
-		return strings.Contains(tree, `[button] "Task center"`)
+	tree = waitManageRouteTree(t, cli, root, "Tasks navigation during Sync", func(tree string) bool {
+		return strings.Contains(tree, `[button] "Tasks"`)
 	})
-	click(tree, `[button] "Task center"`)
+	click(tree, `[button] "Tasks"`)
 	cancelControl := regexp.MustCompile(`\[button\] "Cancel (sync-[a-f0-9]{24})"`)
 	tree = waitManageRouteTree(t, cli, root, "Cancel control for the active real Sync", cancelControl.MatchString)
 	matches := cancelControl.FindAllStringSubmatch(tree, -1)
@@ -124,11 +124,11 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	waitNativeSyncHistory(t, history, libraryID, cancelID, "cancelled")
 	assertNativeSyncUnpublished(t, published)
 
-	tree = waitManageRouteTree(t, cli, root, "Cancelled result and Task Center close control", func(tree string) bool {
+	tree = waitManageRouteTree(t, cli, root, "Cancelled result and Library navigation", func(tree string) bool {
 		return strings.Contains(tree, "Cancelled") && strings.Contains(tree, `[button] "Library"`)
 	})
 	click(tree, `[button] "Library"`)
-	tree = waitManageRouteTree(t, cli, root, "Library after closing Task Center", func(tree string) bool {
+	tree = waitManageRouteTree(t, cli, root, "Library after leaving Task Center", func(tree string) bool {
 		return strings.Contains(tree, `[button] "Sync"`) && !strings.Contains(tree, "task-center.page")
 	})
 	if err := os.Remove(filepath.Join(hook, "reached")); err != nil {
