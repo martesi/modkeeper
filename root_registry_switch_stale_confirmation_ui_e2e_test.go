@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 	"github.com/martes/modkeeper/uiapp/screens"
 )
@@ -110,7 +111,7 @@ func registrySwitchStaleAssertAddonInspector(nodes []ui.AccessInfo) error {
 	if err != nil {
 		return err
 	}
-	versionRow, err := registrySwitchStaleUniqueAccessNode(nodes, ui.RoleGroup, "registry.version.row.0")
+	versionRow, err := registrySwitchStaleUniqueAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailVersionGroup(registrySwitchStaleVersion))
 	if err != nil {
 		return err
 	}

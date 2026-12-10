@@ -24,7 +24,7 @@ func TestTaskCenterEventLifecycle(t *testing.T) {
 	}
 	center.ProcessPending()
 	tester := ui.NewTester(center.View, 700, 600)
-	if !tester.HasText("sync") {
+	if !tester.HasText("Sync · Planning sync") {
 		t.Fatalf("active task missing: %q", tester.Texts())
 	}
 	if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: "task-1", LibraryID: "library-1", Operation: models.TaskOperationSync, Sequence: 3, Kind: models.TaskProgressProgress, Stage: models.TaskStageSyncDeploy}); err != nil {
@@ -65,8 +65,8 @@ func TestTaskCenterUsesAcceptedTaskCancellationCapability(t *testing.T) {
 		cancellable       bool
 		wantCancel        bool
 	}{
-		{name: "forge install", operation: models.TaskOperationForgeInstall, progressOperation: models.TaskOperationForgeInstall, stage: models.TaskStageForgeDownload, label: "forge_install · forge_download"},
-		{name: "sync", operation: models.TaskOperationSync, progressOperation: models.TaskOperationSync, stage: models.TaskStageSyncDeploy, label: "sync · sync_deploy", cancellable: true, wantCancel: true},
+		{name: "forge install", operation: models.TaskOperationForgeInstall, progressOperation: models.TaskOperationForgeInstall, stage: models.TaskStageForgeDownload, label: "Download · Downloading"},
+		{name: "sync", operation: models.TaskOperationSync, progressOperation: models.TaskOperationSync, stage: models.TaskStageSyncDeploy, label: "Sync · Deploying files", cancellable: true, wantCancel: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cancellable := tc.cancellable
@@ -96,7 +96,7 @@ func TestTaskCenterUsesAcceptedTaskCancellationCapability(t *testing.T) {
 			if !tester.HasText(tc.label) {
 				t.Fatalf("operation label was not preserved: %q", tester.Texts())
 			}
-			if got := tester.HasText("Cancel task-1"); got != tc.wantCancel {
+			if got := (tester.HasText("Cancel Sync") || tester.HasText("Cancel Download")); got != tc.wantCancel {
 				t.Fatalf("Cancel visible = %v, want %v; texts=%q", got, tc.wantCancel, tester.Texts())
 			}
 		})
@@ -142,7 +142,7 @@ func TestTaskCenterProgressBeforeReceiptUsesAuthoritativeCapability(t *testing.T
 		t.Fatal(err)
 	}
 	tester := ui.NewTester(center.View, 700, 600)
-	if !tester.HasText("Cancel early-progress") {
+	if !tester.HasText("Cancel Sync") {
 		t.Fatal("authoritative progress capability was not available before its accepted receipt")
 	}
 	if !bus.SessionState().AdoptReceipt(attempt.ClientAttemptID, models.OperationAccepted{
@@ -151,7 +151,7 @@ func TestTaskCenterProgressBeforeReceiptUsesAuthoritativeCapability(t *testing.T
 		t.Fatal("legacy accepted receipt was not adopted")
 	}
 	tester.Frame()
-	if !tester.HasText("Cancel early-progress") {
+	if !tester.HasText("Cancel Sync") {
 		t.Fatalf("receipt without capability erased known progress capability: %q", tester.Texts())
 	}
 }
@@ -183,7 +183,7 @@ func TestTaskCenterUsesKnownProgressCapabilityAcrossClients(t *testing.T) {
 				t.Fatal(err)
 			}
 			tester := ui.NewTester(center.View, 700, 600)
-			if got := tester.HasText("Cancel remote-task"); got != tc.wantCancel {
+			if got := (tester.HasText("Cancel Sync") || tester.HasText("Cancel Download")); got != tc.wantCancel {
 				t.Fatalf("cross-client Cancel visible = %v, want %v; texts=%q", got, tc.wantCancel, tester.Texts())
 			}
 		})

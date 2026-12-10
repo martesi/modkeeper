@@ -12,6 +12,7 @@ import (
 	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/screens"
 )
 
@@ -117,7 +118,7 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i := 0; i < 1000; i++ {
-			if tester.HasText("Registry result type") {
+			if tester.HasText(locales.RegistryA11yDetailContent()) {
 				break
 			}
 			tester.Frame()
@@ -132,8 +133,8 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 			}
 			return r
 		}
-		parent, match, archive := rect("registry.parent.panel"), rect("registry.match.panel"), rect("registry.archive.note")
-		versions, row := rect("registry.versions.heading"), rect("registry.version.row.0")
+		parent, match, archive := rect(locales.RegistryDetailParentRequirements()), rect(locales.RegistryDetailMatchHeader()), rect(locales.RegistryDetailArchiveSafetyTitle())
+		versions, row := rect(locales.RegistryDetailVersionsGroup()), rect(locales.RegistryDetailVersionGroup("1.0.0"))
 
 		for _, gap := range []struct {
 			name string

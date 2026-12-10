@@ -42,7 +42,7 @@ func TestRegistryThumbnailLoadingAndFallback(t *testing.T) {
 	for _, tc := range []struct {
 		name, url, want string
 	}{
-		{"supplied", server.URL + "/image.png", "registry.thumbnail.image"},
+		{"supplied", server.URL + "/image.png", "Thumbnail of Example"},
 		{"missing", "", "registry.thumbnail.fallback"},
 		{"failed", server.URL + "/missing.png", "registry.thumbnail.fallback"},
 		{"untrusted", "https://example.invalid/image.png", "registry.thumbnail.fallback"},

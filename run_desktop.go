@@ -17,6 +17,7 @@ import (
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/screens"
 )
 
@@ -119,8 +120,8 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				libraryID := libraryState.LibraryID
 				mygo.App.WhenReady(func() {
 					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-						Title: "Select mod archives", Multiple: true,
-						Filters: []mygo.FileFilter{{Name: "Archives", Extensions: []string{"zip", "7z"}}},
+						Title: locales.LibraryImportSelectModArchives(), Multiple: true,
+						Filters: []mygo.FileFilter{{Name: locales.LibraryImportArchives(), Extensions: []string{"zip", "7z"}}},
 					})
 					install(paths, libraryID, err)
 				})
@@ -160,7 +161,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 			if settingsErr == nil {
 				settings.ViewWithTheme(c, theme)
 			} else {
-				ui.Text(c, "Settings unavailable: "+settingsErr.Error())
+				ui.Text(c, locales.SettingsUnavailableDetail(settingsErr.Error()))
 			}
 		},
 		SetSettingsChanged: func(changed func(config.AppSettings)) {
@@ -182,7 +183,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {
-				ui.Text(c, "Task Center unavailable: "+tasksErr.Error())
+				ui.Text(c, locales.TasksUnavailableDetail(tasksErr.Error()))
 				return
 			}
 			tasks.View(c)
@@ -298,7 +299,7 @@ func runDesktop(appBackend *backend.App) {
 			})
 		})
 		window = mygo.NewWindow(mygo.WindowOptions{
-			Title:   "Modkeeper",
+			Title:   locales.CommonWindowTitle(),
 			Width:   1200,
 			Height:  800,
 			Content: ui.View(RootView(uiBackend, bus)),

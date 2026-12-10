@@ -18,7 +18,7 @@ import (
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/spt"
 	"github.com/martes/modkeeper/uiapp"
-	"github.com/martes/modkeeper/uiapp/i18n"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
@@ -122,7 +122,7 @@ func assertActivationSelectionBusyManageActivation(t *testing.T, sandboxRoot, no
 		t.Fatalf("Manage activation completion error = %v; want the real LibraryBusy error", completionErr)
 	}
 	waitForActivationSelectionBusyFeedback(t, tester, busyDeadline)
-	if !tester.HasText(i18n.T("error.libraryBusy")) {
+	if !tester.HasText(locales.ErrorLibraryBusy()) {
 		t.Fatalf("Manage did not show actionable busy feedback: %q", tester.Texts())
 	}
 	assertActivationSelectionSession(t, bus, activeID, alphaID, betaID, baseline)
@@ -292,7 +292,7 @@ func waitForActivationSelectionBusyFeedback(t *testing.T, tester *ui.Tester, dea
 	t.Helper()
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		if tester.HasText(i18n.T("error.libraryBusy")) {
+		if tester.HasText(locales.ErrorLibraryBusy()) {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)

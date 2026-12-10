@@ -2,10 +2,14 @@ package screens
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+)
+
+var (
+	errArchiveInstallNotAccepted    = errors.New("backend did not accept archive install")
+	errInvalidArchiveInstallReceipt = errors.New("backend returned an invalid archive install receipt")
 )
 
 type archiveInstaller interface {
@@ -41,11 +45,11 @@ func InstallPathsWithAdmission(state *uiapp.SessionState, install func(models.In
 	}
 	if receipt == nil || !receipt.Accepted {
 		state.ForgetTaskAttempt(attempt.ClientAttemptID)
-		return fmt.Errorf("backend did not accept archive install")
+		return errArchiveInstallNotAccepted
 	}
 	if !state.AdoptReceipt(attempt.ClientAttemptID, *receipt) {
 		state.MarkTaskAttemptUnknown(attempt.ClientAttemptID)
-		return fmt.Errorf("backend returned an invalid archive install receipt")
+		return errInvalidArchiveInstallReceipt
 	}
 	return nil
 }

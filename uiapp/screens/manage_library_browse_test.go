@@ -43,7 +43,7 @@ func TestManageLibraryBrowseShowsOnePathAndDirectoryList(t *testing.T) {
 	if _, duplicate := tester.AccessByRole(ui.RoleTextField, "Directory path"); duplicate {
 		t.Fatal("the explorer must not add a second path field")
 	}
-	list, found := tester.Find("manage.directory-list")
+	list, found := tester.Find("Directory list")
 	if !found || list.W < 400 || list.H <= 0 || list.H > 194 {
 		t.Fatalf("directory list must be full-width and capped at 194px: bounds=%+v found=%t", list, found)
 	}

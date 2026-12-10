@@ -59,6 +59,9 @@ jobs:
           nix develop .#default -c env GOOS=js GOARCH=wasm CGO_ENABLED=0
           go vet ./cmd/modkeeper-web ./uiapp ./uiapp/screens ./uiapp/wasmcontract
 
+      - name: Check localization catalog
+        run: nix develop .#e2e -c task i18n:check
+
       - name: Go tests
         # Screen geometry tests use MyGo Tester's stable fallback metrics.
         # Other CI journeys keep the e2e shell's normal runtime library path.

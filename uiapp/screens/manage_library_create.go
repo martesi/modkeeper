@@ -10,11 +10,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func (s *ManageLibraryState) Create(b libraryManager) error {
 	if s.GameRoot == "" {
-		return fmt.Errorf("game path is required")
+		return errors.New(locales.LibraryManageGamePathRequired())
 	}
 	name := s.Name
 	w, err := b.CreateLibrary(models.CreateLibraryInput{GameRoot: s.GameRoot, Name: &name})
@@ -52,6 +53,7 @@ type manageDirectoryBrowser interface {
 }
 
 func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+	messages := locales.In(c.Locale())
 	browser, canBrowse := b.(manageDirectoryBrowser)
 	webPicker := canBrowse && s.SelectDirectory == nil
 	browsing := webPicker && s.webBrowseOpen
@@ -60,21 +62,21 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 		s.webPathDraft = &path
 	}
 	manageLibraryBody(c.Key("new-library")).Padding(libraryModalInset).Gap(12).Children(func() {
-		ui.Text(c, "Create a library").FontSize(12).FontWeight(600)
-		uiapp.MKFormField(c, theme, "Game path", "", "", func() {
+		ui.Text(c, messages.LibraryManageCreateTitle()).FontSize(12).FontWeight(600)
+		uiapp.MKFormField(c, theme, messages.LibraryManageGamePath(), "", "", func() {
 			ui.Row(c).FillWidth().Gap(theme.SpaceUnit * 2).Children(func() {
 				draft := &s.GameRoot
-				browseText := "Browse"
+				browseText := messages.LibraryManageBrowse()
 				if webPicker {
 					draft = s.webPathDraft
 				}
 				if browsing {
 					draft = &s.browsePathDraft
-					browseText = "Browse ▴"
+					browseText = messages.LibraryManageBrowseExpanded()
 				}
 				var input ui.Element
 				if webPicker {
-					input = webPickerPathInput(c, "Game path", draft).Grow(1)
+					input = webPickerPathInput(c, messages.LibraryManageGamePath(), draft).Grow(1)
 				} else {
 					input = ui.TextInput(c, draft).Font("monospace").Grow(1).MinWidth(0).Height(32)
 				}
@@ -92,7 +94,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 						asyncBrowseDirectory(c, s, browser, destination)
 					}
 				}
-				browse := ui.Button(c, browseText).Label("Browse game path").Height(32).MinWidth(100).Shrink(0).
+				browse := ui.Button(c, browseText).Label(messages.LibraryManageBrowseGamePath()).Height(32).MinWidth(100).Shrink(0).
 					Disabled(s.SelectDirectory != nil && s.BrowseLoading)
 				uiapp.JourneyTraceElement("manage.browse", browse)
 				if !browse.Clicked() {
@@ -129,13 +131,13 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 		} else if s.BrowseError != "" {
 			ui.Text(c, s.BrowseError).TextColor(c.Theme().Danger)
 		}
-		uiapp.MKFormField(c, theme, "Library name", "", "", func() {
+		uiapp.MKFormField(c, theme, messages.LibraryManageLibraryName(), "", "", func() {
 			input := ui.TextInput(c, &s.Name).FillWidth()
 			uiapp.JourneyTraceElement("manage.library-name", input)
 		}).FillWidth()
 	})
 	libraryModalFooter(c).Justify(ui.End).Children(func() {
-		create := ui.PrimaryButton(c, "Create library").Height(32).Disabled(browsing)
+		create := ui.PrimaryButton(c, messages.LibraryManageCreateLibrary()).Height(32).Disabled(browsing)
 		uiapp.JourneyTraceElement("manage.create", create)
 		if create.Clicked() {
 			path := s.GameRoot
@@ -170,14 +172,15 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 }
 
 func manageLibraryDirectoryList(c *ui.Context, s *ManageLibraryState, browser manageDirectoryBrowser) {
+	messages := locales.In(c.Locale())
 	theme := c.Theme()
 	var parent func()
 	if parentPath := filepath.Dir(s.BrowsePath); !s.BrowseLoading && s.BrowsePath != "" && parentPath != s.BrowsePath {
 		parent = func() { asyncBrowseDirectory(c, s, browser, parentPath) }
 	}
-	webPickerList(c, "manage.directory-list", parent, func() {
+	webPickerList(c, locales.In(c.Locale()).PickerDirectoryListA11y(), parent, func() {
 		if s.BrowseLoading {
-			ui.Text(c, "Loading directory…").FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
+			ui.Text(c, messages.PickerLoadingDirectory()).FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
 			return
 		}
 		if s.BrowseError != "" {
@@ -192,19 +195,19 @@ func manageLibraryDirectoryList(c *ui.Context, s *ManageLibraryState, browser ma
 			count++
 			traceName := "manage.directory." + entry.Name
 			key := uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey())
-			open := webPickerEntry(key, entry, "Open directory "+entry.Name, false, nil)
+			open := webPickerEntry(key, entry, messages.PickerOpenDirectory(entry.Name), false, nil)
 			uiapp.JourneyTraceElementLayout(c, traceName, open, s.browseLayoutKey())
 			if open.Clicked() {
 				asyncBrowseDirectory(c, s, browser, filepath.Join(s.BrowsePath, entry.Name))
 			}
 		}
 		if count == 0 {
-			ui.Text(c, "No folders").FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
+			ui.Text(c, messages.PickerNoFolders()).FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
 		}
 	}, func() {
 		traceName := "manage.select-directory"
 		destination := strings.TrimSpace(s.browsePathDraft)
-		selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), "Select this directory").Height(32).
+		selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), messages.PickerSelectDirectory()).Height(32).
 			Disabled(s.BrowseLoading || destination == "")
 		uiapp.JourneyTraceElementLayout(c, traceName, selectDirectory, s.browseLayoutKey())
 		if selectDirectory.Clicked() {
@@ -288,6 +291,7 @@ func webBrowseResultError(ctx context.Context, err error) error {
 }
 
 func setBrowseResult(c *ui.Context, s *ManageLibraryState, request uint64, path string, entries []uiapp.DirectoryEntry, err error, confirm bool) {
+	messages := locales.In(c.Locale())
 	s.mu.Lock()
 	if request != s.browseRequest {
 		s.mu.Unlock()
@@ -303,9 +307,9 @@ func setBrowseResult(c *ui.Context, s *ManageLibraryState, request uint64, path 
 		s.BrowseEntries = entries
 		s.BrowseLoading = false
 		if errors.Is(err, context.DeadlineExceeded) {
-			s.BrowseError = "Reading the folder timed out. Check the path and try again."
+			s.BrowseError = messages.PickerReadTimeout()
 		} else if err != nil {
-			s.BrowseError = err.Error()
+			s.BrowseError = messages.PickerReadFailed(err.Error())
 		} else {
 			s.BrowseError = ""
 		}

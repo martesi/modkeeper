@@ -39,9 +39,9 @@ func TestNativeHeadlessLibraryListGeometryAtResponsiveWidths(t *testing.T) {
 					})
 				}, size.width, size.height)
 				labels := []string{
-					"mod." + mod.ID, "Select " + mod.Name,
-					"Enabled: " + mod.Name, "library.toolbar.panel", "List view", "Grid view",
-					string(mod.Type), mod.Name,
+					"Mod row: " + mod.Name, "Select " + mod.Name,
+					"Enabled: " + mod.Name, "Library toolbar", "List view", "Grid view",
+					libraryModTypeLabel(mod.Type), mod.Name,
 				}
 				var previous []ui.Rect
 				stableFrames := 0
@@ -101,13 +101,13 @@ func TestNativeHeadlessLibraryCardDensity(t *testing.T) {
 			tester := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).FillWidth().FillHeight().Children(func() { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) })
 			}, tc.width, 1024)
-			prefix := "library.card."
+			prefix := "Mod details: "
 			if tc.view == "list" {
-				prefix = "mod."
+				prefix = "Mod row: "
 			}
 			rects := make([]ui.Rect, len(mods))
 			for i, mod := range mods {
-				box, found := tester.Find(prefix + mod.ID)
+				box, found := tester.Find(prefix + mod.Name)
 				if !found || box.W <= 0 || box.H <= 0 {
 					t.Fatalf("card %q missing or empty: %+v", mod.ID, box)
 				}
@@ -165,9 +165,9 @@ func equalLibraryRects(a, b []ui.Rect) bool {
 
 func assertLibraryListGeometry(t *testing.T, width, height int, mod models.ModSummary, bounds map[string]ui.Rect) {
 	t.Helper()
-	nameCell, typeCell := bounds[mod.Name], bounds[string(mod.Type)]
+	nameCell, typeCell := bounds[mod.Name], bounds[libraryModTypeLabel(mod.Type)]
 	enabled, checkbox := bounds["Enabled: "+mod.Name], bounds["Select "+mod.Name]
-	row := bounds["mod."+mod.ID]
+	row := bounds["Mod row: "+mod.Name]
 	if row.H < 90 || nameCell.W <= 0 || nameCell.X+nameCell.W > typeCell.X+1 || typeCell.X+typeCell.W > enabled.X+1 {
 		t.Errorf("%dx%d card contents overlap or break the design height: card=%+v name=%+v type=%+v switch=%+v", width, height, row, nameCell, typeCell, enabled)
 	}
@@ -176,7 +176,7 @@ func assertLibraryListGeometry(t *testing.T, width, height int, mod models.ModSu
 			t.Errorf("%dx%d contents escape card: card=%+v cell=%+v", width, height, row, cell)
 		}
 	}
-	toolbar := bounds["library.toolbar.panel"]
+	toolbar := bounds["Library toolbar"]
 	for _, label := range []string{"List view", "Grid view"} {
 		button := bounds[label]
 		if button.X < toolbar.X || button.X+button.W > toolbar.X+toolbar.W+1 || button.Y < toolbar.Y || button.Y+button.H > toolbar.Y+toolbar.H+1 {

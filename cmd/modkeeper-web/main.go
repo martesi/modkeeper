@@ -14,6 +14,7 @@ import (
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/screens"
 )
 
@@ -84,7 +85,7 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 			if settingsErr == nil {
 				settings.ViewWithTheme(c, theme)
 			} else {
-				ui.Text(c, "Settings unavailable: "+settingsErr.Error())
+				ui.Text(c, locales.SettingsUnavailableDetail(settingsErr.Error()))
 			}
 		},
 		SetSettingsChanged: func(changed func(config.AppSettings)) {
@@ -107,7 +108,7 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {
-				ui.Text(c, "Task Center unavailable: "+tasksErr.Error())
+				ui.Text(c, locales.TasksUnavailableDetail(tasksErr.Error()))
 				return
 			}
 			tasks.View(c)
@@ -157,7 +158,7 @@ func main() {
 	mygo.App.SetName("Modkeeper")
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:   "Modkeeper",
+			Title:   locales.CommonWindowTitle(),
 			Width:   1200,
 			Height:  800,
 			Content: ui.View(RootView(backend, bus)),

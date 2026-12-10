@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 type libraryReader interface {
@@ -32,7 +33,7 @@ type LibraryState struct {
 	LocateModID                      string
 	openMenus                        [5]bool
 	ManageState                      *ManageLibraryState
-	Error                            string
+	lastError                        error
 	completionHook                   func(string, error)
 	mu                               sync.Mutex
 }
@@ -71,17 +72,22 @@ func (s *LibraryState) prune(libraryID string, mods []models.ModSummary) {
 func (s *LibraryState) SetError(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err == nil {
-		s.Error = ""
-		return
-	}
-	s.Error = manageLibraryActionMessage(err)
+	s.lastError = err
 }
 
 func (s *LibraryState) errorMessage() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.Error
+	switch s.lastError {
+	case nil:
+		return ""
+	case errArchiveInstallNotAccepted:
+		return locales.LibraryImportNotAccepted()
+	case errInvalidArchiveInstallReceipt:
+		return locales.LibraryImportInvalidReceipt()
+	default:
+		return manageLibraryActionMessage(s.lastError)
+	}
 }
 
 var defaultLibraryState = NewLibraryState()
@@ -112,7 +118,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	}
 	w, err := backend.GetLibraryWorkspace()
 	if err != nil {
-		uiapp.MKEmptyState(c, theme, "Library unavailable", err.Error())
+		uiapp.MKEmptyState(c, theme, locales.LibraryEmptyUnavailable(), manageLibraryActionMessage(err))
 		return
 	}
 	if message := state.errorMessage(); message != "" {
@@ -123,9 +129,9 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		empty := ui.Column(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 3)
 		empty.Children(func() {
 			fontSize, textColor := libraryEmptyTitleStyle(theme)
-			ui.Text(c, "Activate a library").FontSize(fontSize).TextColor(textColor)
-			ui.Text(c, "Create or select a modding profile to start managing installed mods.").FontSize(theme.FontBody).TextColor(ui.Color{R: uint8(theme.MutedForeground >> 24), G: uint8(theme.MutedForeground >> 16), B: uint8(theme.MutedForeground >> 8), A: uint8(theme.MutedForeground)})
-			button := ui.PrimaryButton(c, "Manage libraries").Padding(8, 12)
+			ui.Text(c, locales.LibraryEmptyActivateTitle()).FontSize(fontSize).TextColor(textColor)
+			ui.Text(c, locales.LibraryEmptyActivateBody()).FontSize(theme.FontBody).TextColor(ui.Color{R: uint8(theme.MutedForeground >> 24), G: uint8(theme.MutedForeground >> 16), B: uint8(theme.MutedForeground >> 8), A: uint8(theme.MutedForeground)})
+			button := ui.PrimaryButton(c, locales.LibraryActionsManageLibraries()).Padding(8, 12)
 			uiapp.JourneyTraceElement("library.manage", button)
 			if button.Clicked() {
 				openManage()
@@ -148,20 +154,20 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	state.prepareLocateMod(mods)
 	ui.Row(c).FillWidth().Wrap().Gap(8).Margin(0, 0, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Library").FontSize(theme.FontHeading).FontWeight(600)
-			summary := fmt.Sprintf("%s · %d mods installed", activeLibraryName(w, lid), len(mods))
+			ui.Text(c, locales.LibraryHeaderTitle()).FontSize(theme.FontHeading).FontWeight(600)
+			summary := locales.LibraryHeaderSummary(activeLibraryName(w, lid), len(mods))
 			if version := activeSPTVersion(w); version != "" {
-				summary += " · SPT " + version
+				summary = locales.LibraryHeaderSummaryVersion(activeLibraryName(w, lid), len(mods), version)
 			}
 			ui.Text(c, summary).FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
 		})
 		ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-			manage := libraryHeaderAction(c, "Manage Library", libraryManageIcon, false, false)
+			manage := libraryHeaderAction(c, locales.LibraryManageDialogTitle(), libraryManageIcon, false, false)
 			uiapp.JourneyTraceElement("library.manage", manage)
 			if manage.Clicked() {
 				openManage()
 			}
-			sync := libraryHeaderAction(c, "Sync", librarySyncIcon, false, false)
+			sync := libraryHeaderAction(c, locales.LibraryActionsSync(), librarySyncIcon, false, false)
 			uiapp.JourneyTraceElement("library.sync", sync)
 			if sync.Clicked() {
 				if onSync != nil {
@@ -173,11 +179,11 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 					})
 				}
 			}
-			add := libraryHeaderAction(c, "Add Mod", libraryAddIcon, true, onImport == nil)
+			add := libraryHeaderAction(c, locales.LibraryActionsAddMod(), libraryAddIcon, true, onImport == nil)
 			if add.Clicked() && onImport != nil {
 				onImport()
 			}
-			if state.PickModFolder != nil && libraryHeaderAction(c, "Add Folder", libraryFolderIcon, false, false).Clicked() {
+			if state.PickModFolder != nil && libraryHeaderAction(c, locales.LibraryActionsAddFolder(), libraryFolderIcon, false, false).Clicked() {
 				state.PickModFolder()
 			}
 		})
@@ -185,8 +191,8 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	if len(mods) == 0 {
 		uiapp.MKPanel(c, theme, func() {
 			ui.Column(c).FillWidth().MinHeight(220).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 2).Children(func() {
-				ui.Text(c, "No mods installed").FontSize(theme.FontHeading).Bold()
-				ui.Text(c, "Add an archive or mod folder to get started.").FillWidth().MinWidth(0).TextAlign(ui.Center).TextColor(asColor(theme.MutedForeground))
+				ui.Text(c, locales.LibraryEmptyNoMods()).FontSize(theme.FontHeading).Bold()
+				ui.Text(c, locales.LibraryEmptyInstallBody()).FillWidth().MinWidth(0).TextAlign(ui.Center).TextColor(asColor(theme.MutedForeground))
 			})
 		})
 		if state.ManageOpen {
@@ -240,16 +246,16 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	viewportWidth, _ := c.Size()
 	compactToolbar := viewportWidth < 700
 	toolbar := uiapp.MKPanel(c, theme, func() {
-		controls := ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Label("Library controls")
+		controls := ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Label(locales.LibraryToolbarControls())
 		if !compactToolbar {
 			controls.Wrap().Gap(8)
 		}
 		controls.Children(func() {
-			selectAllText := "Select all"
+			selectAllText := locales.LibraryToolbarSelectAll()
 			if compactToolbar {
 				selectAllText = ""
 			}
-			if ui.CheckboxState(c, &checkAll, selectAllText).Label("Select all visible").Disabled(len(visible) == 0).Clicked() {
+			if ui.CheckboxState(c, &checkAll, selectAllText).Label(locales.LibraryToolbarSelectAllVisible()).Disabled(len(visible) == 0).Clicked() {
 				for _, m := range visible {
 					if checkAll == ui.CheckOn {
 						state.Selection[m.ID] = true
@@ -260,9 +266,9 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 			}
 			var bulk ui.Element
 			if len(selected) > 0 && !compactToolbar {
-				bulk = libraryHeaderAction(c, fmt.Sprintf("%d selected", len(selected)), libraryBulkIcon, true, false).Label("Bulk actions")
+				bulk = libraryHeaderAction(c, locales.LibraryToolbarSelectedCount(len(selected)), libraryBulkIcon, true, false).Label(locales.LibraryToolbarActionsLabel())
 			} else {
-				bulk = libraryControl(c, "Bulk actions", libraryBulkIcon, state.openMenus[3], false, len(selected) == 0)
+				bulk = libraryControl(c, locales.LibraryToolbarActionsLabel(), libraryBulkIcon, state.openMenus[3], false, len(selected) == 0)
 			}
 			if bulk.Clicked() {
 				state.openMenus[3] = !state.openMenus[3]
@@ -270,7 +276,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 			if state.openMenus[3] {
 				ui.Popover(c, bulk, &state.openMenus[3], func() {
 					ui.Column(c).MinWidth(176).Gap(2).Children(func() {
-						for _, action := range libraryBulkOptions {
+						for _, action := range libraryBulkOptions() {
 							if ui.Button(c, action.label).FillWidth().Clicked() {
 								state.openMenus[3] = false
 								if action.value == models.BulkActionDelete {
@@ -287,7 +293,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 				ui.Box(c).Grow(1).MinWidth(0)
 			}
 			if compactToolbar {
-				overflow := libraryControl(c, "More library options", libraryFilterIcon, state.openMenus[4], false, false)
+				overflow := libraryControl(c, locales.LibraryToolbarMoreOptions(), libraryFilterIcon, state.openMenus[4], false, false)
 				if overflow.Clicked() {
 					state.openMenus[4] = !state.openMenus[4]
 				}
@@ -302,24 +308,24 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 									}
 								}
 							}
-							optionGroup("Sort", &state.Sort, librarySortOptions)
-							optionGroup("Status", &state.Status, libraryStatusOptions)
-							optionGroup("Type", &state.Type, libraryTypeOptions)
+							optionGroup(locales.LibraryToolbarSortLabel(), &state.Sort, librarySortOptions())
+							optionGroup(locales.LibraryToolbarStatusLabel(), &state.Status, libraryStatusOptions())
+							optionGroup(locales.LibraryToolbarTypeLabel(), &state.Type, libraryTypeOptions())
 						})
 					})
 				}
 			} else {
 				ui.Row(c).Gap(4).Children(func() {
-					libraryOptions(c, "Sort", librarySortIcon, &state.openMenus[0], &state.Sort, librarySortOptions)
-					libraryOptions(c, "Filter", libraryFilterIcon, &state.openMenus[1], &state.Status, libraryStatusOptions)
-					libraryOptions(c, "Mod type", libraryTypeIcon, &state.openMenus[2], &state.Type, libraryTypeOptions)
+					libraryOptions(c, locales.LibraryToolbarSortLabel(), librarySortIcon, &state.openMenus[0], &state.Sort, librarySortOptions())
+					libraryOptions(c, locales.LibraryToolbarFilterLabel(), libraryFilterIcon, &state.openMenus[1], &state.Status, libraryStatusOptions())
+					libraryOptions(c, locales.LibraryToolbarTypeFilterLabel(), libraryTypeIcon, &state.openMenus[2], &state.Type, libraryTypeOptions())
 				})
 			}
 			if compactToolbar {
 				ui.Box(c).Width(8).Shrink(0)
 			}
 			ui.Row(c).Padding(2).Gap(2).Radius(6).Border(1, c.Theme().Border).Children(func() {
-				for _, view := range libraryViews {
+				for _, view := range libraryViews() {
 					control := libraryControl(c, view.label, view.icon, state.View == view.value, false, false).Size(28, 28)
 					libraryPairTrace(c, "view."+view.value, control)
 					if control.Clicked() {
@@ -328,23 +334,23 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 				}
 			})
 			if !state.TitlebarSearch {
-				ui.TextInput(c, &state.Search).Label("Search mods").Placeholder("Search mods…").Grow(1).MinWidth(144)
+				ui.TextInput(c, &state.Search).Label(locales.LibraryToolbarSearchLabel()).Placeholder(locales.LibraryToolbarSearchPlaceholder()).Grow(1).MinWidth(144)
 			}
 		})
-	}).Padding(8).Margin(0, 0, 16).Shrink(0).Label("library.toolbar.panel")
+	}).Padding(8).Margin(0, 0, 16).Shrink(0).Label(locales.LibraryToolbarPanel())
 	libraryPairTrace(c, "toolbar", toolbar)
 	if hidden > 0 {
-		ui.Text(c, fmt.Sprintf("%d hidden selections remain included in bulk actions", hidden)).TextColor(c.Theme().TextMuted)
+		ui.Text(c, locales.LibraryToolbarHiddenSelection(hidden)).TextColor(c.Theme().TextMuted)
 	}
 	if state.ConfirmDelete {
 		ui.Modal(c, &state.ConfirmDelete, func() {
 			uiapp.MKPanel(c, theme, func() {
-				ui.Text(c, "Delete selected mods?")
+				ui.Text(c, locales.LibraryBulkDeleteModsQuestion())
 				ui.Row(c).Gap(8).Children(func() {
-					if ui.Button(c, "Cancel delete").Clicked() {
+					if ui.Button(c, locales.LibraryBulkCancelDelete()).Clicked() {
 						state.ConfirmDelete = false
 					}
-					if ui.Button(c, "Confirm delete").Clicked() {
+					if ui.Button(c, locales.LibraryBulkConfirmDelete()).Clicked() {
 						runLibraryBulk(c, state, backend, lid, models.BulkActionDelete, selected)
 						state.ConfirmDelete = false
 					}
@@ -352,12 +358,12 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 			}).Width(320)
 		})
 	}
-	list := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("Mod list")
+	list := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.LibraryListLabel())
 	list.Children(func() {
 		renderMod := func(m models.ModSummary) {
 			selectMod := func() {
 				chosen := state.Selection[m.ID]
-				check := ui.Checkbox(c, &chosen, "").Label("Select " + m.Name).Shrink(0)
+				check := ui.Checkbox(c, &chosen, "").Label(locales.LibraryCardSelectMod(m.Name)).Shrink(0)
 				libraryPairTrace(c, "check."+m.Name, check)
 				if check.Clicked() {
 					state.Selection[m.ID] = chosen
@@ -365,7 +371,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 			}
 			enableMod := func() {
 				enabled := m.IsEnabled
-				control := ui.Switch(c, &enabled).Label("Enabled: " + m.Name).Shrink(0)
+				control := ui.Switch(c, &enabled).Label(locales.LibraryCardEnabledMod(m.Name)).Shrink(0)
 				libraryPairTrace(c, "status."+m.Name, control)
 				if control.Changed() {
 					action := models.BulkActionDisable

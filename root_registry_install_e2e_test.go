@@ -255,7 +255,7 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Tasks"); err != nil {
 		t.Fatalf("open Task Center during Forge download: %v (UI: %q)", err, tester.Texts())
 	}
-	if !waitForDesktopRootText(t, tester, "forge_install · forge_download") {
+	if !waitForDesktopRootText(t, tester, "Download · Downloading") {
 		t.Fatalf("Task Center did not render live Forge download progress; UI=%q events=%+v", tester.Texts(), fixture.Events.Events()[eventCursor:])
 	}
 	releaseArchive()
@@ -339,13 +339,13 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	ids := []string{taskID, dropTaskID}
 	assertTaskHistoryRows(t, tester, ids, titles, "Completed", viewport)
 	assertTaskHistoryLogs(t, tester, ids, nil, titles, "Completed", viewport)
-	toggleTaskHistoryLog(t, tester, taskID, viewport)
+	toggleTaskHistoryLog(t, tester, titles[taskID], viewport)
 	assertTaskHistoryLogs(t, tester, ids, []string{taskID}, titles, "Completed", viewport)
-	toggleTaskHistoryLog(t, tester, dropTaskID, viewport)
+	toggleTaskHistoryLog(t, tester, titles[dropTaskID], viewport)
 	assertTaskHistoryLogs(t, tester, ids, ids, titles, "Completed", viewport)
-	toggleTaskHistoryLog(t, tester, taskID, viewport)
+	toggleTaskHistoryLog(t, tester, titles[taskID], viewport)
 	assertTaskHistoryLogs(t, tester, ids, []string{dropTaskID}, titles, "Completed", viewport)
-	toggleTaskHistoryLog(t, tester, dropTaskID, viewport)
+	toggleTaskHistoryLog(t, tester, titles[dropTaskID], viewport)
 	assertTaskHistoryLogs(t, tester, ids, nil, titles, "Completed", viewport)
 	for _, want := range []string{"GET /mods", "GET /addons", "GET /mod/41", "GET /mod/41/versions", "GET /archive.zip"} {
 		if !containsString(registryInstallRequests(&requestMu, &requests), want) {

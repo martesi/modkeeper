@@ -22,7 +22,7 @@ func assertLibraryResponsiveToolbarSettled(t *testing.T, tester *ui.Tester, widt
 	var lastErr error
 	for frame := 0; frame < 10; frame++ {
 		tester.Frame()
-		toolbar, found := tester.Find("library.toolbar.panel")
+		toolbar, found := tester.Find("Library toolbar")
 		if !found {
 			lastErr = fmt.Errorf("actual Library toolbar panel geometry is not available")
 			stability.Observe(false, responsiveGeometrySnapshot{})
@@ -44,7 +44,7 @@ func assertLibraryResponsiveListSettled(t *testing.T, tester *ui.Tester, width, 
 	var lastErr error
 	for frame := 0; frame < 10; frame++ {
 		tester.Frame()
-		toolbar, found := tester.Find("library.toolbar.panel")
+		toolbar, found := tester.Find("Library toolbar")
 		if !found {
 			lastErr = fmt.Errorf("actual Library toolbar panel geometry is not available")
 			stability.Observe(false, responsiveGeometrySnapshot{})
@@ -189,7 +189,7 @@ func validateLibraryResponsiveList(nodes []ui.AccessInfo, mods []libraryResponsi
 		return fmt.Errorf("actual Mod list scroll is offscreen or outside viewport: list=%+v viewport=%+v", list, viewport)
 	}
 	for _, mod := range mods {
-		row, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "mod."+mod.ID)
+		row, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "Mod row: "+mod.Name)
 		if err != nil {
 			return err
 		}
@@ -203,7 +203,7 @@ func validateLibraryResponsiveList(nodes []ui.AccessInfo, mods []libraryResponsi
 		if err := requireResponsiveCellVisible(nameCell, row, list, viewport); err != nil {
 			return fmt.Errorf("row %q name cell: %w", mod.ID, err)
 		}
-		typeCell, err := uniqueResponsiveTextWithinRow(nodes, mod.Type, row)
+		typeCell, err := uniqueResponsiveTextWithinRow(nodes, responsiveModTypeLabel(mod.Type), row)
 		if err != nil {
 			return fmt.Errorf("row %q type cell: %w", mod.ID, err)
 		}
@@ -310,10 +310,10 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 	mods := []libraryResponsiveMod{{ID: "geometry-id", Name: "geometry-name", Type: "server"}}
 	base := []ui.AccessInfo{
 		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 500}},
-		{Role: ui.RoleGroup, Name: "mod.geometry-id", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 48}},
+		{Role: ui.RoleGroup, Name: "Mod row: geometry-name", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 48}},
 		{Role: ui.RoleCheckBox, Name: "Select geometry-name", Bounds: ui.Rect{X: 64, Y: 210, W: 16, H: 16}},
 		{Role: ui.RoleText, Name: "geometry-name", Bounds: ui.Rect{X: 112, Y: 210, W: 48, H: 20}},
-		{Role: ui.RoleText, Name: "server", Bounds: ui.Rect{X: 160, Y: 210, W: 80, H: 20}},
+		{Role: ui.RoleText, Name: "Server", Bounds: ui.Rect{X: 160, Y: 210, W: 80, H: 20}},
 		{Role: ui.RoleSwitch, Name: "Enabled: geometry-name", Bounds: ui.Rect{X: 272, Y: 208, W: 52, H: 28}},
 	}
 	if err := validateLibraryResponsiveList(base, mods, viewport); err != nil {
@@ -354,7 +354,7 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 			nodes[3].Offscreen = true
 			return nodes
 		}},
-		{name: "duplicate exact ID row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
+		{name: "duplicate named row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
 		{name: "name overlaps type chip", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
 			nodes[3].Bounds.W += 8
 			return nodes
@@ -380,7 +380,7 @@ func TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames(t *testing
 		Toolbar:  ui.Rect{X: 64, Y: 60, W: 270, H: 56},
 		Nodes: []responsiveGeometryObservation{
 			{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 500}},
-			{Role: ui.RoleGroup, Name: "mod.fixture-id", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 48}},
+			{Role: ui.RoleGroup, Name: "Mod row: Fixture Mod", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 48}},
 			{Role: ui.RoleButton, Name: "List view", Bounds: ui.Rect{X: 230, Y: 72, W: 30, H: 32}, Checked: true},
 		},
 	}
@@ -407,5 +407,18 @@ func TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames(t *testing
 	}
 	if stability.Observe(true, changed) {
 		t.Fatal("valid frame immediately after invalid evidence did not restart stability")
+	}
+}
+
+func responsiveModTypeLabel(kind string) string {
+	switch kind {
+	case "client":
+		return "Client"
+	case "server":
+		return "Server"
+	case "both":
+		return "Client + Server"
+	default:
+		return "Unknown"
 	}
 }

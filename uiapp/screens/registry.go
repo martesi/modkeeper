@@ -11,11 +11,15 @@ import (
 	"github.com/martes/modkeeper/backend/forge"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
 var registryCompassIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8 4.8-2.2Z"/></svg>`))
 var registryErrorIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>`))
+
+const registryServiceUnavailable = "registry.service.unavailable"
+
 var registryHTTPStatus = regexp.MustCompile(`\bHTTP [1-5][0-9]{2}\b`)
 
 type registryRetryOperation uint8
@@ -26,11 +30,22 @@ const (
 	registryRetryDetail
 )
 
+func registryErrorDetail(message string) string {
+	switch message {
+	case registryServiceUnavailable:
+		return locales.RegistryStatusServiceUnavailable()
+	case errRegistryScopeBindingUnavailable.Error():
+		return locales.RegistryStatusScopeBindingUnavailable()
+	default:
+		return message
+	}
+}
+
 func registrySearchErrorDescription(message string) string {
 	if status := registryHTTPStatus.FindString(message); status != "" {
-		return "Forge returned " + status + ". Retry the search in a moment."
+		return locales.RegistryStatusSearchHTTP(status)
 	}
-	return "Forge search failed: " + message
+	return locales.RegistryStatusSearchFailure(registryErrorDetail(message))
 }
 
 type RegistryState struct {
@@ -144,9 +159,9 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		if workspace == nil || workspace.ActiveLibraryID == nil {
 			empty := ui.Column(c).FillWidth().FillHeight().Grow(1).Gap(t.SpaceUnit * 3).AlignItems(ui.Center).Justify(ui.Center)
 			empty.Children(func() {
-				ui.Icon(c, registryCompassIcon).Size(40, 40).TextColor(ui.Color{R: uint8(t.MutedForeground >> 24), G: uint8(t.MutedForeground >> 16), B: uint8(t.MutedForeground >> 8), A: uint8(t.MutedForeground)}).Label("Compass")
-				ui.Text(c, "No Active SPT Library").FontSize(t.FontBody + 3).Bold().TextColor(ui.Color{R: uint8(t.Foreground >> 24), G: uint8(t.Foreground >> 16), B: uint8(t.Foreground >> 8), A: uint8(t.Foreground)})
-				ui.Text(c, "Select or create an SPT library to browse compatible mods.").FontSize(t.FontBody).TextColor(ui.Color{R: uint8(t.MutedForeground >> 24), G: uint8(t.MutedForeground >> 16), B: uint8(t.MutedForeground >> 8), A: uint8(t.MutedForeground)})
+				ui.Icon(c, registryCompassIcon).Size(40, 40).TextColor(ui.Color{R: uint8(t.MutedForeground >> 24), G: uint8(t.MutedForeground >> 16), B: uint8(t.MutedForeground >> 8), A: uint8(t.MutedForeground)}).Label(locales.RegistryA11yCompass())
+				ui.Text(c, locales.RegistryEmptyNoLibraryTitle()).FontSize(t.FontBody + 3).Bold().TextColor(ui.Color{R: uint8(t.Foreground >> 24), G: uint8(t.Foreground >> 16), B: uint8(t.Foreground >> 8), A: uint8(t.Foreground)})
+				ui.Text(c, locales.RegistryEmptyNoLibraryDescription()).FontSize(t.FontBody).TextColor(ui.Color{R: uint8(t.MutedForeground >> 24), G: uint8(t.MutedForeground >> 16), B: uint8(t.MutedForeground >> 8), A: uint8(t.MutedForeground)})
 				b := uiapp.MKPrimaryButton(c, t, "Manage Libraries", uiapp.MKButtonOptions{}).Padding(6, 8)
 				if b.Clicked() && s.OnManageLibraries != nil {
 					s.OnManageLibraries()
@@ -174,34 +189,34 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		}
 		if s.ShellLayout {
 			ui.Row(c).FillWidth().Height(28).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Registry").FontSize(t.FontHeading).FontWeight(600)
-				ui.Text(c, "Forge Mod Directory").FontSize(t.FontSmall).TextColor(c.Theme().TextMuted)
+				ui.Text(c, locales.RegistryHeaderTitle()).FontSize(t.FontHeading).FontWeight(600)
+				ui.Text(c, locales.RegistryHeaderSubtitle()).FontSize(t.FontSmall).TextColor(c.Theme().TextMuted)
 			})
 		}
 		renderRegistryToolbar(c, t, s, workspace)
 		if s.Error != "" && s.Results != nil {
-			ui.Text(c, s.Error).TextColor(ui.Color{R: uint8(t.Danger >> 24), G: uint8(t.Danger >> 16), B: uint8(t.Danger >> 8), A: uint8(t.Danger)})
-			retry := ui.Button(c, "Retry").Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
+			ui.Text(c, registryErrorDetail(s.Error)).TextColor(ui.Color{R: uint8(t.Danger >> 24), G: uint8(t.Danger >> 16), B: uint8(t.Danger >> 8), A: uint8(t.Danger)})
+			retry := ui.Button(c, locales.CommonActionRetry()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
 			if retry.Clicked() {
 				s.retry(c)
 			}
 		}
 		if s.Offline {
-			uiapp.MKBadge(c, t, "Offline")
+			uiapp.MKBadge(c, t, locales.RegistryStatusOffline())
 		}
 		if s.Loading {
-			ui.Text(c, "Loading Registry…")
+			ui.Text(c, locales.RegistryStatusLoading())
 		}
 		if !s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil) {
-			ui.Text(c, "Forge rate limit reached. Retry after "+s.RateLimitedUntil.Format(time.Kitchen))
+			ui.Text(c, locales.RegistryStatusRetryAfter(s.RateLimitedUntil))
 		}
 		if s.Results == nil {
 			if s.Error != "" && !s.Loading {
 				ui.Column(c).FillWidth().Height(256).Gap(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Icon(c, registryErrorIcon).Size(32, 32).TextColor(c.Theme().TextMuted).Label("Search error")
-					ui.Text(c, "Forge search failed").FontWeight(600)
-					ui.Text(c, registrySearchErrorDescription(s.Error)).FontSize(t.FontSmall).TextColor(c.Theme().TextMuted).Tooltip(s.Error)
-					retry := ui.Button(c, "Retry Search").Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
+					ui.Icon(c, registryErrorIcon).Size(32, 32).TextColor(c.Theme().TextMuted).Label(locales.RegistryA11ySearchError())
+					ui.Text(c, locales.RegistryStatusSearchFailedTitle()).FontWeight(600)
+					ui.Text(c, registrySearchErrorDescription(s.Error)).FontSize(t.FontSmall).TextColor(c.Theme().TextMuted).Tooltip(registryErrorDetail(s.Error))
+					retry := ui.Button(c, locales.RegistryStatusRetrySearch()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
 					retryRendered = true
 					uiapp.JourneyTraceElementReady(c, "registry.retry-search", retry)
 					if retry.Clicked() {
@@ -209,23 +224,23 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 					}
 				})
 			} else {
-				uiapp.MKEmptyState(c, t, "Search the Registry", "Search Forge to find mods and add-ons.")
+				uiapp.MKEmptyState(c, t, locales.RegistryEmptySearchTitle(), locales.RegistryEmptySearchDescription())
 			}
 		} else {
 			if s.Results.Mods.Stale || s.Results.Addons.Stale {
-				ui.Text(c, "Showing cached Registry results. Install is unavailable until fresh results load.")
+				ui.Text(c, locales.RegistryStatusStaleCacheNotice())
 			}
 			width, _ := c.Size()
 			narrow := width <= 800 && s.Detail != nil
 			ui.Row(c).FillWidth().Grow(1).MinHeight(0).Gap(8).AlignItems(ui.Stretch).Children(func() {
 				if !narrow {
 					resultsRendered = true
-					ui.Scroll(c).Grow(1).MinWidth(0).Label("Registry results").Children(func() { renderResults(c, s) })
+					ui.Scroll(c).Grow(1).MinWidth(0).Label(locales.RegistryA11yResults()).Children(func() { renderResults(c, s) })
 				}
 				if s.Detail != nil {
 					inspectorRendered = true
 					panel := ui.Column(c).Width(width*.45).Shrink(0).MinHeight(0).Border(1, c.Theme().Border).Background(c.Theme().Surface).
-						Role(ui.RoleComplementary).Label("Registry details")
+						Role(ui.RoleComplementary).Label(locales.RegistryA11yDetails())
 					if narrow {
 						panel.Width(0).Grow(1).Shrink(1)
 					}
@@ -258,7 +273,7 @@ func (s *RegistryState) refreshBusyLibraryIDs() {
 }
 func (s *RegistryState) open(c *ui.Context, item models.ForgeSearchItem) {
 	if s.Backend == nil {
-		s.Error = "Registry service is not available."
+		s.Error = registryServiceUnavailable
 		s.retryOperation = registryRetryDetail
 		return
 	}
@@ -354,27 +369,27 @@ func (s *RegistryState) currentWorkspace() (*models.LibraryWorkspace, error) {
 }
 func parentRequirementStatus(item *models.ForgeSearchItem, workspace *models.LibraryWorkspace) string {
 	if item == nil || item.Kind != models.ForgeKindAddon || item.IsDetached != nil && *item.IsDetached {
-		return "Standalone add-on"
+		return locales.RegistryParentStandalone()
 	}
 	if item.ParentModID == nil || item.ParentModGUID == nil || item.ModVersionConstraint == nil || strings.TrimSpace(*item.ModVersionConstraint) == "" {
-		return "Parent requirement unverified"
+		return locales.RegistryParentRequirementUnverified()
 	}
 	if workspace == nil || workspace.ActiveLibraryID == nil {
-		return "Parent requirement unverified"
+		return locales.RegistryParentRequirementUnverified()
 	}
 	for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
 		if mod.ForgeID == nil || uint64(*mod.ForgeID) != uint64(*item.ParentModID) || mod.ForgeGUID == nil || *mod.ForgeGUID != *item.ParentModGUID {
 			continue
 		}
 		if mod.Version == nil || strings.TrimSpace(*mod.Version) == "" {
-			return "Parent version unverified"
+			return locales.RegistryParentVersionUnverified()
 		}
 		if logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: *item.ModVersionConstraint}, *mod.Version) {
-			return "Parent version does not satisfy requirement"
+			return locales.RegistryParentVersionMismatch()
 		}
-		return "Parent requirement satisfied"
+		return locales.RegistryParentRequirementSatisfied()
 	}
-	return "Required parent is not installed"
+	return locales.RegistryParentNotInstalled()
 }
 func (s *RegistryState) canInstall(v models.ForgeVersion, workspace *models.LibraryWorkspace) bool {
 	if workspace == nil || workspace.ActiveLibraryID == nil || s.Results == nil || s.Versions == nil || s.Results.Mods.Stale || s.Results.Addons.Stale || s.Versions.Stale || s.Offline || !s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil) {
@@ -445,11 +460,11 @@ func stringValue(value *string) string {
 
 func forgeVersionSize(bytes uint64) string {
 	if bytes == 0 {
-		return "—"
+		return locales.RegistryVersionSizeUnknown()
 	}
 	kb := float64(bytes) / 1024
 	if kb < 1024 {
-		return fmt.Sprintf("%.0f KB", kb)
+		return locales.RegistryVersionSizeKB(kb)
 	}
-	return fmt.Sprintf("%.1f MB", kb/1024)
+	return locales.RegistryVersionSizeMB(kb / 1024)
 }

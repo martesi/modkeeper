@@ -8,9 +8,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState, l *models.LibrarySummary, active bool) {
+	messages := locales.In(c.Locale())
 	if s.NameDrafts == nil {
 		s.NameDrafts = map[string]*string{}
 	}
@@ -19,9 +21,9 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 		s.NameDrafts[l.ID] = &name
 	}
 	name := s.NameDrafts[l.ID]
-	identity := "The display name for this library in your dashboard."
+	identity := messages.LibraryManageIdentityDescription()
 	if l.SPTVersion != nil && *l.SPTVersion != "" {
-		identity += " · SPT " + *l.SPTVersion
+		identity = messages.LibraryManageIdentityVersion(*l.SPTVersion)
 	}
 	idle := s.Idle
 	busy := s.Busy
@@ -43,16 +45,16 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 	} else {
 		manageLibraryBody(c.Key(l.ID)).Padding(libraryModalInset).Gap(16).Children(func() {
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, "Installation Paths").FontSize(12).FontWeight(600)
-				manageLibraryPath(c, b, s, "Game root", "game", l.GameRoot, l.Name)
-				manageLibraryPath(c, b, s, "Library root", "library", l.LibraryRoot, l.Name)
+				ui.Text(c, messages.LibraryManagePathsSection()).FontSize(12).FontWeight(600)
+				manageLibraryPath(c, b, s, messages.LibraryManageGameRootLabel(), messages.LibraryManageCopyGamePath(l.Name), messages.LibraryManageOpenGamePath(l.Name), l.GameRoot)
+				manageLibraryPath(c, b, s, messages.LibraryManageLibraryRootLabel(), messages.LibraryManageCopyLibraryPath(l.Name), messages.LibraryManageOpenLibraryPath(l.Name), l.LibraryRoot)
 			})
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.Text(c, "Library Identity").FontSize(12).FontWeight(600)
+				ui.Text(c, messages.LibraryManageIdentitySection()).FontSize(12).FontWeight(600)
 				ui.Row(c).FillWidth().Gap(8).Children(func() {
-					ui.TextInput(c, name).Label("Rename " + l.Name).Height(32).Grow(1).MinWidth(0)
+					ui.TextInput(c, name).Label(messages.LibraryManageRename(l.Name)).Height(32).Grow(1).MinWidth(0)
 					draft := strings.TrimSpace(*name)
-					if ui.Button(c, "Save").Label("Save name " + l.Name).Height(32).Disabled(draft == "" || draft == l.Name).Shrink(0).Clicked() {
+					if ui.Button(c, messages.LibraryManageSaveName()).Label(messages.LibraryManageSaveLibraryName(l.Name)).Height(32).Disabled(draft == "" || draft == l.Name).Shrink(0).Clicked() {
 						asyncManageLibraryAction(c, s, "rename", func() error {
 							_, err := b.RenameLibrary(models.RenameLibraryInput{LibraryID: l.ID, Name: draft})
 							return err
@@ -62,7 +64,7 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 				ui.Text(c, identity).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, "Game Runtime and Deployment").FontSize(12).FontWeight(600)
+				ui.Text(c, messages.LibraryManageDeploymentPolicySection()).FontSize(12).FontWeight(600)
 				manageLibraryPolicy(c, b, s, l, active, idle, busy)
 			})
 		})
@@ -70,17 +72,17 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 	confirmingDelete := s.ConfirmDelete && s.Selected == l.ID
 	libraryModalFooter(c).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c).Wrap().Gap(8).Children(func() {
-			rebuild := ui.ButtonBase(c).Label("Rebuild Cache").Tooltip("Rebuild cache").Disabled(!active || !idle || busy || confirmingDelete).Height(32).Width(140).Padding(6, 10).Radius(4).Border(1, c.Theme().Border).Background(c.Theme().Surface).TextColor(c.Theme().Text).Children(func() {
+			rebuild := ui.ButtonBase(c).Label(messages.LibraryManageRebuildCache()).Tooltip(messages.LibraryManageRebuildCacheTooltip()).Disabled(!active || !idle || busy || confirmingDelete).Height(32).Width(140).Padding(6, 10).Radius(4).Border(1, c.Theme().Border).Background(c.Theme().Surface).TextColor(c.Theme().Text).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, librarySyncIcon).Size(14, 14)
-					ui.Text(c, "Rebuild Cache")
+					ui.Text(c, messages.LibraryManageRebuildCache())
 				})
 			})
 			if rebuild.Clicked() {
 				input := models.RebuildLibraryCacheInput{LibraryID: l.ID, TaskID: fmt.Sprintf("rebuild-%d", time.Now().UnixNano())}
 				asyncManageLibraryAction(c, s, "rebuild", func() error { _, err := b.RebuildLibraryCache(input); return err })
 			}
-			deleteButton := ui.Button(c, "Delete Library").Label("Delete Library " + l.Name).Height(32).Disabled(confirmingDelete).TextColor(c.Theme().Danger)
+			deleteButton := ui.Button(c, messages.LibraryManageDeleteLibrary()).Label(messages.LibraryManageDeleteLibraryNamed(l.Name)).Height(32).Disabled(confirmingDelete).TextColor(c.Theme().Danger)
 			if cancelled {
 				deleteButton.Focus(ui.FocusOptions{PreventScroll: true})
 			}
@@ -89,22 +91,23 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 			}
 		})
 		if active {
-			ui.Text(c, "Active library").FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
+			ui.Text(c, messages.LibraryManageActiveLibrary()).FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
 		}
 	})
 }
 
 func manageLibraryDeleteConfirmation(c *ui.Context, b libraryManager, s *ManageLibraryState, l *models.LibrarySummary) bool {
+	messages := locales.In(c.Locale())
 	cancelled := false
 	manageLibraryBody(c.Key("delete-" + l.ID)).Padding(libraryModalInset).Gap(8).Children(func() {
-		ui.Text(c, "Delete "+l.Name+"?").Bold()
-		ui.Text(c, "The library entry is removed from Modkeeper.")
-		ui.Checkbox(c, &s.DeleteFiles, "Delete library files")
+		ui.Text(c, messages.LibraryManageDeleteLibraryTitle(l.Name)).Bold()
+		ui.Text(c, messages.LibraryManageDeleteLibraryDescription())
+		ui.Checkbox(c, &s.DeleteFiles, messages.LibraryManageDeleteLibraryFiles())
 		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-			if ui.Button(c, "Cancel library deletion").AutoFocus().Clicked() {
+			if ui.Button(c, messages.LibraryManageCancelDeletion()).AutoFocus().Clicked() {
 				s.ConfirmDelete, s.DeleteFiles, cancelled = false, false, true
 			}
-			if ui.Button(c, "Confirm library deletion").Clicked() {
+			if ui.Button(c, messages.LibraryManageConfirmDeletion()).Clicked() {
 				input := models.DeleteLibraryInput{LibraryID: l.ID, DeleteFiles: s.DeleteFiles}
 				asyncManageLibraryAction(c, s, "delete-library", func() error { _, err := b.DeleteLibrary(input); return err })
 				s.ConfirmDelete = false
@@ -114,7 +117,15 @@ func manageLibraryDeleteConfirmation(c *ui.Context, b libraryManager, s *ManageL
 	return cancelled
 }
 
+type policyOption struct {
+	value string
+	label string
+}
+
+var selectChevronIcon = libraryIcon(`<path d="m6 9 6 6 6-6"/>`)
+
 func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState, l *models.LibrarySummary, active, idle, busy bool) {
+	messages := locales.In(c.Locale())
 	known := !l.PolicyUncertain && l.TargetRuntime != "" && l.DeploymentMethod.Valid()
 	policyEnabled := active && idle && !busy && known
 	runtime, ok := s.RuntimeDrafts[l.ID]
@@ -125,17 +136,48 @@ func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState,
 		runtime = string(l.TargetRuntime)
 	}
 	if runtime == "" {
-		runtime = "linux"
+		runtime = string(models.TargetLinux)
 	}
-	policyField := func(label, accessLabel string, value *string, options []string) {
+	policyField := func(trace, label, accessLabel string, value *string, options []policyOption) {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
-			control := ui.Select(c, value, options).FillWidth().Height(32).Padding(0, 10).AlignItems(ui.Center).
-				FontSize(12).Disabled(!policyEnabled).Label(accessLabel)
-			uiapp.JourneyTraceElement("manage.policy."+strings.ToLower(strings.ReplaceAll(accessLabel, " ", "-")), control)
+			palette := c.Theme()
+			ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(palette.TextMuted)
+			selectField := ui.SelectBase(c, value)
+			selected := messages.LibraryManageUnknownPolicyOption()
+			for _, option := range options {
+				if option.value == *value {
+					selected = option.label
+					break
+				}
+			}
+			control := selectField.Trigger.FillWidth().Height(32).Padding(0, 10).
+				Radius(6).Border(1, palette.Border).Background(palette.Surface).
+				AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).
+				Disabled(!policyEnabled).Label(accessLabel).Value(selected)
+			if control.Focused() {
+				control.BorderColor(palette.Accent)
+			}
+			control.Children(func() {
+				ui.Text(c, selected).FontSize(12).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+				ui.Icon(c, selectChevronIcon).Size(12, 12).TextColor(palette.TextMuted).Shrink(0)
+			})
+			selectField.Popup(func(panel ui.Element) {
+				panel.Padding(4).Radius(6).Border(1, palette.Border).Background(palette.Surface)
+				for _, option := range options {
+					item := selectField.Item(option.value).Label(option.label).Padding(6, 10).Radius(4)
+					if item.Highlighted() {
+						item.Background(palette.Accent).TextColor(palette.AccentText)
+					}
+					item.Children(func() { ui.Text(c, option.label).FontSize(12).SingleLine() })
+				}
+			})
+			uiapp.JourneyTraceElement(trace, control)
 		})
 	}
-	policyField("Game runtime", "Target runtime", &runtime, []string{"windows", "linux"})
+	policyField("manage.policy.target-runtime", messages.LibraryManageGameRuntime(), messages.LibraryManageTargetRuntime(), &runtime, []policyOption{
+		{string(models.TargetWindows), messages.LibraryManageWindowsRuntime()},
+		{string(models.TargetLinux), messages.LibraryManageLinuxRuntime()},
+	})
 	s.RuntimeDrafts[l.ID] = runtime
 	method, ok := s.MethodDrafts[l.ID]
 	if s.MethodDrafts == nil {
@@ -145,19 +187,22 @@ func manageLibraryPolicy(c *ui.Context, b libraryManager, s *ManageLibraryState,
 		method = string(l.DeploymentMethod)
 	}
 	if method == "" {
-		method = "copy"
+		method = string(models.DeploymentMethodCopy)
 	}
-	methods := []string{"copy", "link"}
+	methods := []policyOption{
+		{string(models.DeploymentMethodCopy), messages.LibraryManageCopyMethod()},
+		{string(models.DeploymentMethodLink), messages.LibraryManageLinkMethod()},
+	}
 	if l.DeploymentMethod == models.DeploymentMethodCopyFirst {
-		methods = append(methods, string(models.DeploymentMethodCopyFirst))
+		methods = append(methods, policyOption{string(models.DeploymentMethodCopyFirst), messages.LibraryManageLegacyCopyFirst()})
 	}
-	policyField("Deployment method", "Deployment method", &method, methods)
+	policyField("manage.policy.deployment-method", messages.LibraryManageDeploymentMethodLabel(), messages.LibraryManageDeploymentMethodLabel(), &method, methods)
 	s.MethodDrafts[l.ID] = method
 	ui.Column(c).Gap(8).AlignItems(ui.Start).Children(func() {
 		if !policyEnabled {
-			ui.Text(c, "Deployment policy unavailable for this library state")
+			ui.Text(c, messages.LibraryManagePolicyUnavailable())
 		}
-		save := ui.Button(c, "Save deployment policy").Height(32).Disabled(!policyEnabled || (runtime == string(l.TargetRuntime) && method == string(l.DeploymentMethod)))
+		save := ui.Button(c, messages.LibraryManageSaveDeploymentPolicy()).Height(32).Disabled(!policyEnabled || (runtime == string(l.TargetRuntime) && method == string(l.DeploymentMethod)))
 		uiapp.JourneyTraceElement("manage.save-policy", save)
 		uiapp.JourneyTrace("manage.policy-state", map[string]any{
 			"hostRuntime": string(l.HostRuntime), "targetRuntime": string(l.TargetRuntime),

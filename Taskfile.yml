@@ -7,6 +7,25 @@ vars:
   SERVER_PORT: '{{.MODKEEPER_SERVER_PORT | default "8080"}}'
 
 tasks:
+  i18n:generate:
+    desc: Regenerates the Go messages with the MyGo version pinned in go.mod
+    cmds:
+      - |
+        set -eu
+        version=$(go list -m github.com/egoist/mygo | cut -d ' ' -f2)
+        go run "github.com/egoist/mygo/cmd/mygo@$version" generate .
+
+  i18n:check:
+    desc: Validates the catalog and checks that committed Go messages are current
+    cmds:
+      - |
+        set -eu
+        version=$(go list -m github.com/egoist/mygo | cut -d ' ' -f2)
+        go run "github.com/egoist/mygo/cmd/mygo@$version" i18n check .
+        task i18n:generate
+        git ls-files --error-unmatch uiapp/locales/catalog_gen.go >/dev/null
+        git diff --exit-code -- uiapp/locales/catalog_gen.go
+
   build:web:
     desc: Builds the MyGo browser application and WebAssembly runtime
     cmds:

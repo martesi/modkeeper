@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 // RootScreens are supplied by each entrypoint so the portable uiapp package
@@ -183,11 +184,11 @@ func newRootView(b Backend, bus *EventBus, systemDark func(*ui.Context) bool) fu
 		ready, loadError := model.ready, model.loadError
 		model.mu.Unlock()
 		if !ready {
-			ui.Text(c, "Connecting…")
+			ui.Text(c, locales.CommonConnecting())
 			return
 		}
 		if loadError != "" {
-			ui.Text(c, "Could not connect: "+loadError)
+			ui.Text(c, locales.CommonConnectFailed(loadError))
 			return
 		}
 		dark := false
@@ -317,7 +318,7 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 					m.mu.Lock()
 					m.dropError = ""
 					if err != nil {
-						m.dropError = "Archive drop rejected: " + err.Error()
+						m.dropError = err.Error()
 					}
 					invalidate := m.invalidate
 					m.mu.Unlock()
@@ -424,7 +425,7 @@ func (m *rootModel) openManageLibrary() {
 
 func (m *rootModel) manageDialog(c *ui.Context) {
 	ui.DialogBase(c, &m.showManage, func(backdrop, panel ui.Element) {
-		MKLibraryModalPanel(c, backdrop, panel, m.theme, "manage-library.dialog").Children(func() {
+		MKLibraryModalPanel(c, backdrop, panel, m.theme, locales.LibraryManageDialogA11y()).Children(func() {
 			m.mu.RLock()
 			manageError := m.manageError
 			m.mu.RUnlock()
@@ -434,7 +435,7 @@ func (m *rootModel) manageDialog(c *ui.Context) {
 			if m.screens.ManageLibrary != nil {
 				m.screens.ManageLibrary(c, m.theme)
 			}
-			close := MKLibraryModalClose(c, "Close manage library", false)
+			close := MKLibraryModalClose(c, locales.LibraryManageCloseDialog(), false)
 			JourneyTraceElement("manage.close", close)
 			if close.Clicked() {
 				m.showManage = false

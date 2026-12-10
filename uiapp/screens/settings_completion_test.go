@@ -244,7 +244,7 @@ func TestSettingsEndpointWrapperReportsBackendAndAppearanceErrors(t *testing.T) 
 				t.Fatal("endpoint error wrapper did not signal completion")
 			}
 			screen.mu.Lock()
-			got := screen.endpointErr
+			got := screen.endpointErr.text()
 			screen.mu.Unlock()
 			if got != test.wantErrorText {
 				t.Fatalf("endpoint error = %q, want %q", got, test.wantErrorText)

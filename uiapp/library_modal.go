@@ -1,6 +1,9 @@
 package uiapp
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/uiapp/locales"
+)
 
 var libraryDialogCloseIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>`))
 
@@ -17,7 +20,7 @@ func MKLibraryModalPanel(c *ui.Context, backdrop, panel ui.Element, theme MKThem
 
 // MKLibraryModalClose places the close action over the shared modal header.
 func MKLibraryModalClose(c *ui.Context, label string, disabled bool) ui.Element {
-	button := ui.ButtonBase(c).Label(label).Tooltip("Close").Absolute().Right(16).Top(14).
+	button := ui.ButtonBase(c).Label(label).Tooltip(locales.CommonActionClose()).Absolute().Right(16).Top(14).
 		Size(32, 32).Center().Radius(6).Disabled(disabled)
 	if button.Hovered() {
 		button.Background(c.Theme().SurfaceHover)

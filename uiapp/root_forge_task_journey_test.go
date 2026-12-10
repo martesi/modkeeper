@@ -87,12 +87,12 @@ func TestHeadlessTaskCenterHidesCancelForHeldRealForgeDownload(t *testing.T) {
 	if err := tester.Click("Tasks"); err != nil {
 		t.Fatal(err)
 	}
-	waitForRootText(t, tester, "forge_install · forge_download")
+	waitForRootText(t, tester, "Download · Downloading")
 	attempt := waitForTaskReceipt(t, tester, bus.SessionState(), "registry-1-2")
 	if attempt.Cancellable {
 		t.Fatal("real Forge service receipt advertised cancellation")
 	}
-	if tester.HasText("Cancel registry-1-2") {
+	if tester.HasText("Cancel Download") {
 		t.Fatalf("Task Center offered cancellation for a non-cancellable Forge download: %q", tester.Texts())
 	}
 

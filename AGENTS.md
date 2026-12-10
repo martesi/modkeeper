@@ -15,6 +15,12 @@
 - **Code Duplication**: Check for existing logic before adding new code, prefer extraction
 - **Gates**: `.github/workflows/test.yml` is the source of truth for automatic CI gates. CI runs the built Chromium shell journey. Broader browser journeys and browser-only WASM contract proofs remain manual. Web/WASM build outputs remain part of CI. The headless real-service Sync journeys and native-window Linux/Xvfb journey are automatic Linux CI gates; native diagnostics upload even when the journey fails.
 
+### UI localization
+- Keep app-owned labels, accessible names, errors, and complete messages in `uiapp/locales/en.json`.
+- Use MyGo's generated typed calls. Keep paths, dataset text, diagnostic logs, trace keys, and persisted values separate.
+- For a UI change, regenerate with `task i18n:generate`; commit the catalog and generated Go together.
+- The Manage Library locale test switches the real view to MyGo's en-XA pseudo-locale and verifies saved enum values.
+
 ### Local gates and CI
 - Local changes run only the gates the change touches: `gofmt` for Go files plus focused tests for the packages you changed. Use the browser-test scripts defined in `e2e/browser/package.json` for browser code. Do not run the full suite locally.
 - Push the branch to run the full suite. `.github/workflows/test.yml` triggers on every branch push and on pull requests into `main`; CI is the source of truth for full tests.

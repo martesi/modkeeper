@@ -1,6 +1,9 @@
 package uiapp
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/uiapp/locales"
+)
 
 func (m *rootModel) view(c *ui.Context) {
 	m.mu.RLock()
@@ -14,10 +17,10 @@ func (m *rootModel) view(c *ui.Context) {
 	registryRendered := false
 	content := func(c *ui.Context) {
 		if dropError != "" {
-			ui.Text(c, dropError).TextColor(color(m.theme.Danger))
+			ui.Text(c, locales.CommonArchiveDropRejected(dropError)).TextColor(color(m.theme.Danger))
 		}
 		if m.configWarning != "" {
-			ui.Text(c, "Warning: "+m.configWarning).TextColor(color(m.theme.Warning))
+			ui.Text(c, locales.CommonWarningDetail(m.configWarning)).TextColor(color(m.theme.Warning))
 		}
 		switch m.destination {
 		case MKLibrary:
@@ -30,13 +33,13 @@ func (m *rootModel) view(c *ui.Context) {
 				screens.Registry(c, m.theme)
 			}
 		case MKTasks:
-			ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("task-center.scroll").Children(func() {
+			ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.TaskCenterContent()).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-					ui.Column(c).Width(896).MaxWidthPercent(100).MinWidth(0).Label("task-center.page").Children(func() {
+					ui.Column(c).Width(896).MaxWidthPercent(100).MinWidth(0).Label(locales.TaskCenterPage()).Children(func() {
 						if screens.TaskCenter != nil {
 							screens.TaskCenter(c)
 						} else {
-							MKEmptyState(c, m.theme, "Task Center", "Tasks could not be loaded.")
+							MKEmptyState(c, m.theme, locales.TaskCenterTitle(), locales.TasksLoadFailed())
 						}
 					})
 				})
@@ -45,7 +48,7 @@ func (m *rootModel) view(c *ui.Context) {
 			if screens.Settings != nil {
 				screens.Settings(c, m.theme)
 			} else {
-				MKEmptyState(c, m.theme, "Settings unavailable", "Settings could not be loaded.")
+				MKEmptyState(c, m.theme, locales.SettingsUnavailable(), locales.SettingsLoadFailed())
 			}
 		}
 	}
@@ -59,11 +62,11 @@ func (m *rootModel) view(c *ui.Context) {
 			m.searchQuery = screens.LibrarySearchQuery()
 		}
 		searchValue = &m.searchQuery
-		searchPlaceholder = "Search mods…"
+		searchPlaceholder = locales.LibraryToolbarSearchPlaceholder()
 		onSearchChange = screens.SetSearchQuery
 	case MKRegistry:
 		searchValue = &m.registrySearchQuery
-		searchPlaceholder = "Search Forge mods and add-ons…"
+		searchPlaceholder = locales.RegistrySearchPlaceholder()
 		onSearchChange = screens.SetRegistrySearchQuery
 		onSearch = screens.SubmitRegistrySearch
 	}

@@ -66,8 +66,8 @@ func TestRootTaskCenterCancelsExactTaskAndClosesWithKeyboard(t *testing.T) {
 	if err := tester.Click("Tasks"); err != nil {
 		t.Fatal(err)
 	}
-	waitForRootText(t, tester, "Cancel "+taskID)
-	if err := tester.Click("Cancel " + taskID); err != nil {
+	waitForRootText(t, tester, "Cancel Sync")
+	if err := tester.Click("Cancel Sync"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -88,7 +88,7 @@ func TestRootTaskCenterCancelsExactTaskAndClosesWithKeyboard(t *testing.T) {
 	waitForRootText(t, tester, "Cancelled")
 	focusRootControl(t, tester, "Library")
 	tester.Key(0, ui.KeyEnter)
-	if _, ok := tester.Find("task-center.page"); ok {
+	if _, ok := tester.Find("Task Center page"); ok {
 		t.Fatalf("keyboard activation did not close Task Center: %q", tester.Texts())
 	}
 	if !tester.Focused("Library") {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 // The caller holds s.mu and the chooser must complete after this frame.
@@ -33,7 +35,7 @@ func (s *ManageLibraryState) browseNativeDirectory(invalidate func()) {
 			return
 		case err != nil:
 			log.Printf("modkeeper: select directory: %v", err)
-			s.BrowseError = "Could not open the directory chooser. Enter the game path or try Browse again."
+			s.BrowseError = locales.LibraryManageNativeBrowseFailed()
 		case selected != "":
 			s.GameRoot = selected
 		}

@@ -74,12 +74,12 @@ func TestRootManageLibraryOpensOneDialogAndCreateForm(t *testing.T) {
 	if got := countText(tester.Texts(), "Close manage library"); got != 1 {
 		t.Fatalf("manage dialogs = %d, want one: %q", got, tester.Texts())
 	}
-	if _, ok := tester.Find("manage-library.scroll"); !ok {
+	if _, ok := tester.Find("Library form"); !ok {
 		t.Fatal("Manage Library dialog is missing its scroll view")
 	}
 	const narrowWidth = 560
 	tester.SetSize(narrowWidth, 600)
-	dialog, ok := tester.Find("manage-library.dialog")
+	dialog, ok := tester.Find("Manage Library dialog")
 	if !ok || dialog.W != narrowWidth-48 || dialog.X < 0 || dialog.X+dialog.W > narrowWidth {
 		t.Fatalf("Manage Library dialog extends outside the resized window: %+v, present=%t", dialog, ok)
 	}
@@ -104,7 +104,7 @@ func TestRootManageLibraryOpensOneDialogAndCreateForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if _, stillOpen := tester.Find("manage-library.dialog"); stillOpen {
+	if _, stillOpen := tester.Find("Manage Library dialog"); stillOpen {
 		t.Fatal("close button did not dismiss the resized dialog")
 	}
 }
@@ -129,8 +129,8 @@ func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
 	}
 	assertVisibleFooter := func(label string) {
 		t.Helper()
-		dialog, dialogOK := tester.Find("manage-library.dialog")
-		body, bodyOK := tester.Find("manage-library.scroll")
+		dialog, dialogOK := tester.Find("Manage Library dialog")
+		body, bodyOK := tester.Find("Library form")
 		button, found := tester.AccessByRole(ui.RoleButton, label)
 		if !dialogOK || !bodyOK || !found || button.Offscreen || button.Disabled || button.Bounds.H < 32 ||
 			button.Bounds.Y < body.Y+body.H || button.Bounds.Y+button.Bounds.H > dialog.Y+dialog.H {
@@ -145,7 +145,7 @@ func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
 	tester.Key(0, ui.KeyEnter)
 	waitForRootText(t, tester, "Delete "+library.Name+"?")
 	confirm, found := tester.AccessByRole(ui.RoleButton, "Confirm library deletion")
-	body, _ := tester.Find("manage-library.scroll")
+	body, _ := tester.Find("Library form")
 	if !found || confirm.Offscreen || confirm.Bounds.Y < body.Y || confirm.Bounds.Y+confirm.Bounds.H > body.Y+body.H {
 		t.Fatalf("Delete confirmation must open visibly within the form body: body=%+v button=%+v found=%t", body, confirm, found)
 	}
@@ -166,9 +166,17 @@ func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
 	click(library.Name)
 	assertVisibleFooter("Rebuild Cache")
 	click("Rebuild Cache")
+	// Leave the Rebuild hover target before testing the dialog shortcut; a
+	// visible tooltip owns the first Escape independently of the dialog.
+	tester.Move(0, 0)
 	tester.Key(0, ui.KeyEscape)
-	if _, open := tester.Find("manage-library.dialog"); open {
-		t.Fatal("Escape did not close Manage Library")
+	for deadline := time.Now().Add(time.Second); ; tester.Frame() {
+		if _, open := tester.AccessByRole(ui.RoleDialog, "Manage Library dialog"); !open {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Escape did not close Manage Library")
+		}
 	}
 	click("Tasks")
 	deadline := time.Now().Add(3 * time.Second)

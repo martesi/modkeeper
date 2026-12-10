@@ -207,15 +207,14 @@ func TestLibraryPopulatedViewsKeepModControlsCompact(t *testing.T) {
 			if !found || title.W < 85 {
 				t.Fatalf("mod title bounds = %+v, found=%v; want room for mod name", title, found)
 			}
-			avatar, avatarFound := tester.Find("avatar." + name)
-			if !avatarFound || avatar.W != tc.avatar || avatar.H != tc.avatar {
-				t.Fatalf("avatar bounds = %+v, found=%v; want %.0fx%.0f", avatar, avatarFound, tc.avatar, tc.avatar)
-			}
 			if !checkFound || !switchFound || !check.Focusable || !on.Focusable ||
 				check.Bounds.W < 16 || check.Bounds.W > 32 || on.Bounds.W < 32 || on.Bounds.W > 48 {
 				t.Fatalf("want compact, focusable named controls, got check=%+v switch=%+v", check, on)
 			}
-			kind, found := tester.Find("server")
+			if gap := title.X - (check.Bounds.X + check.Bounds.W); gap != tc.avatar+24 {
+				t.Fatalf("space for the decorative avatar = %.0f; want %.0f with the row gaps", gap, tc.avatar+24)
+			}
+			kind, found := tester.Find("Server")
 			if !found || title.X+title.W > kind.X+1 || kind.X+kind.W > on.Bounds.X+1 {
 				t.Fatalf("card content overlaps: title=%+v type=%+v switch=%+v", title, kind, on.Bounds)
 			}
@@ -260,13 +259,13 @@ func TestLibraryListScrollsToLaterMods(t *testing.T) {
 	tester := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().FillHeight().Children(func() { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) })
 	}, 800, 700)
-	toolbar, found := tester.Find("library.toolbar.panel")
+	toolbar, found := tester.Find("Library toolbar")
 	if !found {
 		t.Fatal("toolbar missing before scroll")
 	}
 	tester.Scroll(400, 500, 0, 10000)
 	tester.Frame()
-	if after, found := tester.Find("library.toolbar.panel"); !found || after != toolbar {
+	if after, found := tester.Find("Library toolbar"); !found || after != toolbar {
 		t.Fatalf("toolbar moved with the scrolling cards: before=%+v after=%+v", toolbar, after)
 	}
 	if err := tester.Click("Select Mod 74"); err != nil {
@@ -523,7 +522,7 @@ func TestLibraryHiddenSelectionBulkScopeAndDeleteConfirmation(t *testing.T) {
 	s.Selection["m2"] = true
 	s.Search = "Mod 2"
 	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), s, nil, nil) }, 900, 700)
-	if !tester.HasText("1 hidden selections remain included in bulk actions") {
+	if !tester.HasText("1 hidden selection remains included in bulk actions") {
 		t.Fatalf("hidden selection indication missing: %q", tester.Texts())
 	}
 	if err := tester.Click("Bulk actions"); err != nil {
@@ -634,10 +633,8 @@ func TestLibraryMutationDoesNotHoldFrameStateLockDuringBackendCall(t *testing.T)
 	close(release)
 	deadline := time.Now().Add(time.Second)
 	for {
-		state.mu.Lock()
-		message := state.Error
-		state.mu.Unlock()
-		if message == "expected backend failure" {
+		message := state.errorMessage()
+		if message == "The library operation failed: expected backend failure" {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -710,7 +707,7 @@ func TestLibraryLocateFocusesModRow(t *testing.T) {
 		t.Fatal("locate request was not consumed")
 	}
 	tester.Frame()
-	if !tester.Focused("mod.mod") {
+	if !tester.Focused("Mod row: Example Mod") {
 		t.Fatalf("located mod row did not take focus: %q", tester.Texts())
 	}
 }

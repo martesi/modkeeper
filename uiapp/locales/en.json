@@ -1,0 +1,933 @@
+{
+  "@@locale": "en",
+  "@libraryCardEnabledMod": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryCardGroupName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryCardSelectMod": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryHeaderSummary": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@libraryHeaderSummaryVersion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryImportAddCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@libraryImportAddEntry": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryImportAddedEntry": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryImportItemCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@libraryImportQueuedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@libraryImportRemoveSelection": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryListRowName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageActionFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageCopyGamePath": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageCopyLibraryPath": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageDeleteLibraryNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageDeleteLibraryTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageIdentityVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageOpenFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageOpenGamePath": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageOpenLibraryPath": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageRemoveEntryPath": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageRename": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryManageSaveLibraryName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryTaskHistoryLog": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@libraryToolbarHiddenSelection": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@libraryToolbarSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@pickerOpenDirectory": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@pickerOpenFolder": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@pickerReadFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryA11yThumbnail": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryActionsInstallNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryActionsInstallVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryActionsReinstallNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryBadgeExtends": {
+    "placeholders": {
+      "parentName": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryBadgeSpt": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryDetailLocalModVersion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryDetailParentRequirement": {
+    "placeholders": {
+      "constraint": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryDetailVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryDetailVersionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@registryEmptyNoResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      },
+      "sptVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryEmptyNoResultsSimple": {
+    "placeholders": {
+      "sptVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryEmptyNoResultsUnknownSpt": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryItemTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryStatusRetryAfter": {
+    "placeholders": {
+      "retryAt": {
+        "type": "DateTime"
+      }
+    }
+  },
+  "@registryStatusSearchFailure": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryStatusSearchHTTP": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "@registryToolbarPageInfo": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@registryToolbarUnknownPageInfo": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      }
+    }
+  },
+  "@registryVersionSizeKB": {
+    "placeholders": {
+      "size": {
+        "type": "double"
+      }
+    }
+  },
+  "@registryVersionSizeMB": {
+    "placeholders": {
+      "size": {
+        "type": "double"
+      }
+    }
+  },
+  "@settingsErrorApplyAppearance": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsErrorRefresh": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsErrorRefreshForgeEndpoint": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsErrorSave": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsErrorSaveForgeEndpoint": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterActiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@taskCenterActiveStage": {
+    "placeholders": {
+      "operation": {
+        "type": "String"
+      },
+      "stage": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterArchiveError": {
+    "placeholders": {
+      "archive": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterCancelError": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterCancelTask": {
+    "placeholders": {
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterDateTime": {
+    "placeholders": {
+      "timestamp": {
+        "type": "DateTime"
+      }
+    }
+  },
+  "@taskCenterHideLog": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@taskCenterHistoryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@taskCenterHistoryEntryName": {
+    "description": "Accessible name for a recent task when more than one task has the same title.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "@taskCenterHistorySaveError": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterHistoryTitle": {
+    "placeholders": {
+      "operation": {
+        "type": "String"
+      },
+      "library": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterLogError": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterLogWarning": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterPercent": {
+    "placeholders": {
+      "ratio": {
+        "type": "double"
+      }
+    }
+  },
+  "@taskCenterRetryError": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterRetryTask": {
+    "placeholders": {
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "@taskCenterToggleLog": {
+    "placeholders": {
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "commonActionCancel": "Cancel",
+  "commonActionClose": "Close",
+  "commonActionInProgress": "Action in progress",
+  "commonActionPending": "{action}…",
+  "commonActionRetry": "Retry",
+  "commonAppName": "ModKeeper",
+  "commonArchiveDropRejected": "Archive drop rejected: {detail}",
+  "commonConnectFailed": "Could not connect: {detail}",
+  "commonConnecting": "Connecting…",
+  "commonNavCollapseNavigation": "Collapse navigation",
+  "commonNavExpandNavigation": "Expand navigation",
+  "commonNavHeading": "Navigation",
+  "commonNavPrimaryNavigation": "Main navigation",
+  "commonNavSearchArea": "Search bar",
+  "commonNavSettings": "Settings",
+  "commonNavTasks": "Tasks",
+  "commonWarningDetail": "Warning: {detail}",
+  "commonWindowTitle": "Modkeeper",
+  "commonWindowTitleBar": "Title bar",
+  "commonWorkspaceContent": "Workspace content",
+  "errorLibraryBusy": "A task is in progress. Retry when it finishes.",
+  "libraryActionsAddFolder": "Add Folder",
+  "libraryActionsAddMod": "Add Mod",
+  "libraryActionsManageLibraries": "Manage libraries",
+  "libraryActionsSync": "Sync",
+  "libraryBulkCancelDelete": "Cancel delete",
+  "libraryBulkConfirmDelete": "Confirm delete",
+  "libraryBulkDeleteModsQuestion": "Delete selected mods?",
+  "libraryBulkDeleteSelected": "Delete selected",
+  "libraryBulkDisableSelected": "Disable selected",
+  "libraryBulkEnableSelected": "Enable selected",
+  "libraryCardEnabledMod": "Enabled: {name}",
+  "libraryCardGroupName": "Mod details: {name}",
+  "libraryCardSelectMod": "Select {name}",
+  "libraryEmptyActivateBody": "Create or select a modding profile to start managing installed mods.",
+  "libraryEmptyActivateTitle": "Activate a library",
+  "libraryEmptyInstallBody": "Add an archive or mod folder to get started.",
+  "libraryEmptyNoMods": "No mods installed",
+  "libraryEmptyUnavailable": "Library unavailable",
+  "libraryHeaderSummary": "{name} · {count, plural, one {# mod installed} other {# mods installed}}",
+  "libraryHeaderSummaryVersion": "{name} · {count, plural, one {# mod installed} other {# mods installed}} · SPT {version}",
+  "libraryHeaderTitle": "Library",
+  "libraryImportAddCount": "{count, plural, one {Add # mod} other {Add # mods}}",
+  "libraryImportAddEntry": "Add {name}",
+  "libraryImportAddModDialog": "Add Mod",
+  "libraryImportAddedEntry": "Added {name}",
+  "libraryImportArchives": "Archives",
+  "libraryImportBrowseFiles": "Browse files and folders",
+  "libraryImportCloseAddMod": "Close Add Mod",
+  "libraryImportHostEntries": "Host import entries",
+  "libraryImportHostFailed": "Import failed. Check Tasks before retrying.",
+  "libraryImportInvalidReceipt": "The backend returned an invalid archive install receipt.",
+  "libraryImportItemCount": "{count, plural, one {# item} other {# items}}",
+  "libraryImportNoEntries": "No mod folders or archives",
+  "libraryImportNotAccepted": "The backend did not accept the archive install.",
+  "libraryImportOpenHostFailed": "Cannot open the host import folder. Check the path and try again.",
+  "libraryImportPickerDescription": "Select mod folders or archive files to add to your library.",
+  "libraryImportQueueAdd": "+ Add",
+  "libraryImportQueueAdded": "✓ Added",
+  "libraryImportQueuedCount": "{count, plural, one {# item selected to add} other {# items selected to add}}",
+  "libraryImportRemoveSelection": "Remove {path}",
+  "libraryImportSelectModArchives": "Select mod archives",
+  "libraryImportSelected": "Selected to add",
+  "libraryListLabel": "Mod list",
+  "libraryListRowName": "Mod row: {name}",
+  "libraryListTypeBoth": "Client + Server",
+  "libraryListTypeClient": "Client",
+  "libraryListTypeServer": "Server",
+  "libraryListTypeUnknown": "Unknown",
+  "libraryManageActionFailed": "The library operation failed: {detail}",
+  "libraryManageActiveLibrary": "Active library",
+  "libraryManageAddLibraryTab": "Add library",
+  "libraryManageBrowse": "Browse",
+  "libraryManageBrowseExpanded": "Browse ▴",
+  "libraryManageBrowseGamePath": "Browse game path",
+  "libraryManageCancelDeletion": "Cancel library deletion",
+  "libraryManageClose": "Close manage library",
+  "libraryManageCloseDialog": "Close manage library",
+  "libraryManageConfirmDeletion": "Confirm library deletion",
+  "libraryManageCopyGamePath": "Copy game path {name}",
+  "libraryManageCopyLibraryPath": "Copy library path {name}",
+  "libraryManageCopyMethod": "Copy",
+  "libraryManageCreateLibrary": "Create library",
+  "libraryManageCreateTitle": "Create a library",
+  "libraryManageDeleteLibrary": "Delete Library",
+  "libraryManageDeleteLibraryDescription": "The library entry is removed from Modkeeper.",
+  "libraryManageDeleteLibraryFiles": "Delete library files",
+  "libraryManageDeleteLibraryNamed": "Delete Library {name}",
+  "libraryManageDeleteLibraryTitle": "Delete {name}?",
+  "libraryManageDeploymentMethodLabel": "Deployment method",
+  "libraryManageDeploymentPolicySection": "Game Runtime and Deployment",
+  "libraryManageDialogA11y": "Manage Library dialog",
+  "libraryManageDialogDescription": "Configure paths for your modding libraries.",
+  "libraryManageDialogTitle": "Manage Library",
+  "libraryManageFormA11y": "Library form",
+  "libraryManageGamePath": "Game path",
+  "libraryManageGamePathRequired": "game path is required",
+  "libraryManageGameRootLabel": "Game root",
+  "libraryManageGameRuntime": "Game runtime",
+  "libraryManageIdentityDescription": "The display name for this library in your dashboard.",
+  "libraryManageIdentitySection": "Library Identity",
+  "libraryManageIdentityVersion": "The display name for this library in your dashboard. · SPT {version}",
+  "libraryManageLegacyCopyFirst": "Legacy copy-first (existing library)",
+  "libraryManageLibraries": "Libraries",
+  "libraryManageLibraryName": "Library name",
+  "libraryManageLibraryRootLabel": "Library root",
+  "libraryManageLinkMethod": "Symbolic link",
+  "libraryManageLinuxRuntime": "Linux",
+  "libraryManageNativeBrowseFailed": "Could not open the directory chooser. Enter the game path or try Browse again.",
+  "libraryManageNewTab": "+ New",
+  "libraryManageOpenFailed": "Could not load the libraries: {detail}",
+  "libraryManageOpenGamePath": "Open game path {name}",
+  "libraryManageOpenLibraryPath": "Open library path {name}",
+  "libraryManagePathUnreachable": "Path unreachable",
+  "libraryManagePathsSection": "Installation Paths",
+  "libraryManagePolicyUnavailable": "Deployment policy unavailable for this library state",
+  "libraryManageRebuildCache": "Rebuild Cache",
+  "libraryManageRebuildCacheTooltip": "Rebuild cache",
+  "libraryManageRemoveEntry": "Remove entry",
+  "libraryManageRemoveEntryPath": "Remove entry {path}",
+  "libraryManageRename": "Rename {name}",
+  "libraryManageSaveDeploymentPolicy": "Save deployment policy",
+  "libraryManageSaveLibraryName": "Save name {name}",
+  "libraryManageSaveName": "Save",
+  "libraryManageSelectDirectory": "Select directory",
+  "libraryManageTargetRuntime": "Target runtime",
+  "libraryManageUnknownPolicyOption": "Unknown",
+  "libraryManageUnreadable": "Unreadable library",
+  "libraryManageUnreadableDescription": "This registered library could not be read. It can only be removed from the list.",
+  "libraryManageWindowsRuntime": "Windows",
+  "librarySyncCauseDeployment": "Deployment failed. Check the game and library files.",
+  "librarySyncCauseDiscovery": "Could not discover the game layout. Check the game folder.",
+  "librarySyncCauseDiskStateUncertain": "Sync files may have changed, and the dirty state could not be restored. Check the game and library before syncing again.",
+  "librarySyncCauseFinalPersistence": "Could not save the sync state. Check library storage.",
+  "librarySyncCauseInitialPersistence": "Could not save the dirty state before sync. Check library storage.",
+  "libraryTaskHistoryDismiss": "Dismiss {operation} for {library}",
+  "libraryTaskHistoryEmptyState": "No events yet.",
+  "libraryTaskHistoryLog": "Show log ({count})",
+  "libraryTaskHistoryOperationCacheRebuild": "Cache rebuild",
+  "libraryTaskHistoryOperationDownload": "Download",
+  "libraryTaskHistoryOperationSync": "Sync",
+  "libraryTaskHistoryOperationUnknown": "Unknown task",
+  "libraryTaskHistoryOperationUpload": "Import",
+  "libraryTaskHistoryStatusCancelled": "Cancelled",
+  "libraryTaskHistoryStatusFailure": "Failed",
+  "libraryTaskHistoryStatusPartialFailure": "Completed with errors",
+  "libraryTaskHistoryStatusSuccess": "Completed",
+  "libraryTaskHistoryStatusUnknown": "Outcome unknown",
+  "libraryTaskResultUnknownArchive": "Unknown archive",
+  "libraryTaskStageCacheNormalize": "Preparing cache",
+  "libraryTaskStageCachePersist": "Saving cache",
+  "libraryTaskStageCacheScan": "Scanning library",
+  "libraryTaskStageCancelled": "Import cancelled",
+  "libraryTaskStageCompleted": "Finishing",
+  "libraryTaskStageFailed": "Finishing with an error",
+  "libraryTaskStageForgeDownload": "Downloading",
+  "libraryTaskStageForgeInstall": "Installing from Forge",
+  "libraryTaskStageForgeMetadata": "Reading Forge details",
+  "libraryTaskStageForgeParent": "Checking addon requirements",
+  "libraryTaskStageForgeSize": "Verifying download",
+  "libraryTaskStageForgeStage": "Preparing install",
+  "libraryTaskStageForgeVersions": "Checking versions",
+  "libraryTaskStageInstallArchive": "Installing archive",
+  "libraryTaskStageInstallArchives": "Preparing archives",
+  "libraryTaskStageInstallCommit": "Finishing import",
+  "libraryTaskStagePartialFailure": "Finishing with some errors",
+  "libraryTaskStageStarted": "Starting",
+  "libraryTaskStageSyncCleanup": "Cleaning up",
+  "libraryTaskStageSyncDeploy": "Deploying files",
+  "libraryTaskStageSyncPersist": "Saving sync results",
+  "libraryTaskStageSyncPlan": "Planning sync",
+  "libraryTaskStageSyncPreflight": "Checking files",
+  "libraryTaskStageUnknown": "Task update",
+  "libraryToolbarActionsLabel": "Bulk actions",
+  "libraryToolbarControls": "Library controls",
+  "libraryToolbarFilterAll": "All statuses",
+  "libraryToolbarFilterDisabled": "Disabled only",
+  "libraryToolbarFilterEnabled": "Enabled only",
+  "libraryToolbarFilterLabel": "Filter",
+  "libraryToolbarHiddenSelection": "{count, plural, one {# hidden selection remains included in bulk actions} other {# hidden selections remain included in bulk actions}}",
+  "libraryToolbarMoreOptions": "More library options",
+  "libraryToolbarPanel": "Library toolbar",
+  "libraryToolbarSearchLabel": "Search mods",
+  "libraryToolbarSearchPlaceholder": "Search mods…",
+  "libraryToolbarSelectAll": "Select all",
+  "libraryToolbarSelectAllVisible": "Select all visible",
+  "libraryToolbarSelectedCount": "{count, number} selected",
+  "libraryToolbarSortInstalledAsc": "Oldest installed",
+  "libraryToolbarSortInstalledDesc": "Newest installed",
+  "libraryToolbarSortLabel": "Sort",
+  "libraryToolbarSortNameAsc": "Name (A–Z)",
+  "libraryToolbarSortNameDesc": "Name (Z–A)",
+  "libraryToolbarSortUpdatedDesc": "Recently updated",
+  "libraryToolbarStatusLabel": "Status",
+  "libraryToolbarTypeFilterAll": "All types",
+  "libraryToolbarTypeFilterBoth": "Client and server",
+  "libraryToolbarTypeFilterClient": "Client mods",
+  "libraryToolbarTypeFilterLabel": "Mod type",
+  "libraryToolbarTypeFilterServer": "Server mods",
+  "libraryToolbarTypeFilterUnknown": "Unknown type",
+  "libraryToolbarTypeLabel": "Type",
+  "libraryToolbarViewModeGrid": "Grid view",
+  "libraryToolbarViewModeList": "List view",
+  "pickerCurrentPath": "Current path",
+  "pickerDirectoryListA11y": "Directory list",
+  "pickerLoadingDirectory": "Loading directory…",
+  "pickerLoadingFiles": "Loading files…",
+  "pickerNoFolders": "No folders",
+  "pickerOpenDirectory": "Open directory {name}",
+  "pickerOpenFolder": "Open folder {name}",
+  "pickerParentFolder": "Parent folder",
+  "pickerReadFailed": "Could not read the folder: {detail}",
+  "pickerReadTimeout": "Reading the folder timed out. Check the path and try again.",
+  "pickerSelectDirectory": "Select this directory",
+  "registryA11yCompass": "Compass",
+  "registryA11yControls": "Registry controls",
+  "registryA11yDetailContent": "Registry detail content",
+  "registryA11yDetails": "Registry details",
+  "registryA11yResults": "Registry results",
+  "registryA11ySearchError": "Search error",
+  "registryA11yThumbnail": "Thumbnail of {name}",
+  "registryActionsChooseVersion": "Choose install version",
+  "registryActionsInstall": "Install",
+  "registryActionsInstallNamed": "Install {name}",
+  "registryActionsInstallVersion": "Install {version}",
+  "registryActionsInstalled": "Installed",
+  "registryActionsMatch": "Match",
+  "registryActionsOpenInForge": "Open in Forge",
+  "registryActionsReinstall": "Reinstall",
+  "registryActionsReinstallNamed": "Reinstall {name}",
+  "registryActionsViewOnForge": "Open on Forge",
+  "registryBadgeAddon": "Add-on",
+  "registryBadgeExtends": "Extends {parentName}",
+  "registryBadgeFika": "Fika compatible",
+  "registryBadgeFikaIncompatible": "No Fika compatibility",
+  "registryBadgeMod": "Mod",
+  "registryBadgeSpt": "SPT {version}",
+  "registryBadgeStandalone": "Standalone",
+  "registryDetailAddonHeading": "ADD-ON DETAILS",
+  "registryDetailArchiveSafetyNote": "Archive structure and safety are verified locally upon download.",
+  "registryDetailArchiveSafetyTitle": "Archive safety",
+  "registryDetailClose": "Close details",
+  "registryDetailCompatibleOnly": "Compatible versions only",
+  "registryDetailLatestVersion": "Latest",
+  "registryDetailLocalModVersion": "{name} — v{version}",
+  "registryDetailMatchDescription": "Choose a local mod to record its Forge identity and version. This does not download or change files.",
+  "registryDetailMatchExistingInstallLabel": "Local mod",
+  "registryDetailMatchHeader": "MATCH EXISTING INSTALL",
+  "registryDetailMatchNoLocalMods": "No local mods to match.",
+  "registryDetailMatchSelectPlaceholder": "Select a local mod...",
+  "registryDetailModHeading": "MOD DETAILS",
+  "registryDetailParentRequiredLabel": "Required parent mod and version",
+  "registryDetailParentRequirement": "Requires: {name} ({constraint})",
+  "registryDetailParentRequirements": "Parent Mod Requirement",
+  "registryDetailParentStatusLabel": "Parent mod status",
+  "registryDetailVersion": "v{version}",
+  "registryDetailVersionCount": "{count, plural, one {# version} other {# versions}}",
+  "registryDetailVersionGroup": "Version {version}",
+  "registryDetailVersionsGroup": "Version and compatibility details",
+  "registryDetailVersionsHeader": "VERSIONS & COMPATIBILITY",
+  "registryEmptyNoLibraryDescription": "Select or create an SPT library to browse compatible mods.",
+  "registryEmptyNoLibraryTitle": "No Active SPT Library",
+  "registryEmptyNoResults": "No results for “{query}”. No matching mods were found for SPT {sptVersion}.",
+  "registryEmptyNoResultsBlankUnknownSpt": "No mods found. SPT compatibility is unknown.",
+  "registryEmptyNoResultsSimple": "No mods found. No matching mods were found for SPT {sptVersion}.",
+  "registryEmptyNoResultsUnknownSpt": "No results for “{query}”. SPT compatibility is unknown.",
+  "registryEmptyResultsTitle": "No Registry results",
+  "registryEmptySearchDescription": "Search Forge to find mods and add-ons.",
+  "registryEmptySearchTitle": "Search the Registry",
+  "registryEntityParentMod": "Parent Mod",
+  "registryHeaderSubtitle": "Forge Mod Directory",
+  "registryHeaderTitle": "Registry",
+  "registryInstallIncompatibleConfirm": "Install anyway",
+  "registryInstallIncompatiblePrompt": "This version may not support your SPT version. Install anyway?",
+  "registryInstallIncompatibleTitle": "Compatibility warning",
+  "registryItemTooltip": "{name} — {summary}",
+  "registryParentNotInstalled": "Required parent is not installed",
+  "registryParentRequirementSatisfied": "Parent requirement satisfied",
+  "registryParentRequirementUnverified": "Parent requirement unverified",
+  "registryParentStandalone": "Standalone add-on",
+  "registryParentVersionMismatch": "Parent version does not satisfy requirement",
+  "registryParentVersionUnverified": "Parent version unverified",
+  "registrySearchLabel": "Search Forge",
+  "registrySearchPlaceholder": "Search Forge mods and add-ons…",
+  "registryStatusLoading": "Loading Registry…",
+  "registryStatusOffline": "Offline",
+  "registryStatusRetryAfter": "Forge rate limit reached. Retry after {retryAt, time, short}",
+  "registryStatusRetrySearch": "Retry Search",
+  "registryStatusScopeBindingUnavailable": "Registry search cannot verify the active scope on this backend",
+  "registryStatusSearchFailedTitle": "Forge search failed",
+  "registryStatusSearchFailure": "Forge search failed: {detail}",
+  "registryStatusSearchHTTP": "Forge returned {status}. Retry the search in a moment.",
+  "registryStatusServiceUnavailable": "Registry service is not available.",
+  "registryStatusSptCompatibleBadge": "SPT Compatible",
+  "registryStatusSptIncompatibleBadge": "SPT Incompatible",
+  "registryStatusSptUnknown": "Compatibility unknown",
+  "registryStatusStaleCacheNotice": "Showing cached Registry results. Install is unavailable until fresh results load.",
+  "registryToolbarGridView": "Grid view",
+  "registryToolbarListView": "List view",
+  "registryToolbarNextPage": "Next page",
+  "registryToolbarPageInfo": "Page {current} of {total}",
+  "registryToolbarPrevPage": "Previous page",
+  "registryToolbarSortForgeDefault": "Forge default",
+  "registryToolbarSortLabel": "Sort Registry results",
+  "registryToolbarSortName": "Name (A–Z)",
+  "registryToolbarSptFilterLabel": "SPT filter",
+  "registryToolbarUnknownPageInfo": "Page {current} of ?",
+  "registryVersionSizeKB": "{size, number, integer} KB",
+  "registryVersionSizeMB": "{size, number, ::.0} MB",
+  "registryVersionSizeUnknown": "—",
+  "settingsA11yPanel": "Settings panel",
+  "settingsA11yScroll": "Settings scroll",
+  "settingsAccentBlue": "Blue",
+  "settingsAccentDefault": "Default",
+  "settingsAccentDescription": "Custom branding color",
+  "settingsAccentGreen": "Green",
+  "settingsAccentLabel": "Accent Color",
+  "settingsAccentOrange": "Orange",
+  "settingsAccentPink": "Pink",
+  "settingsAppearanceDark": "Dark",
+  "settingsAppearanceDescription": "Light, dark, or system preference",
+  "settingsAppearanceLabel": "App Theme",
+  "settingsAppearanceLight": "Light",
+  "settingsAppearanceSystem": "System",
+  "settingsErrorApplyAppearance": "Settings saved, but applying appearance failed: {detail}",
+  "settingsErrorRefresh": "Saved settings, but refreshing settings failed: {detail}",
+  "settingsErrorRefreshForgeEndpoint": "Saved Forge endpoint, but refreshing settings failed: {detail}",
+  "settingsErrorSave": "Could not save settings: {detail}",
+  "settingsErrorSaveForgeEndpoint": "Could not save Forge endpoint: {detail}",
+  "settingsHeaderSubtitle": "Configure application preferences",
+  "settingsHeaderTitle": "Settings",
+  "settingsInstallEnableDescription": "Newly installed mods are enabled automatically. Sync the library to deploy them.",
+  "settingsInstallEnableLabel": "Enable mods after installation",
+  "settingsLanguageDescription": "App display language",
+  "settingsLanguageLabel": "Interface Language",
+  "settingsLanguageSystem": "System",
+  "settingsLoadFailed": "Settings could not be loaded.",
+  "settingsRegistryWarnIncompatibleDescription": "Show a warning when a version does not support this library’s SPT version.",
+  "settingsRegistryWarnIncompatibleLabel": "Warn before installing incompatible Forge versions",
+  "settingsUnavailable": "Settings unavailable",
+  "settingsUnavailableDetail": "Settings unavailable: {detail}",
+  "taskCenterActive": "Active Tasks",
+  "taskCenterActiveCount": "{count, number, integer}",
+  "taskCenterActiveStage": "{operation} · {stage}",
+  "taskCenterArchiveError": "{archive}: {reason}",
+  "taskCenterArchiveFailed": "Install failed",
+  "taskCenterArchiveIO": "A file operation failed",
+  "taskCenterArchiveMissing": "File not found",
+  "taskCenterArchiveUnreadable": "Could not read the archive",
+  "taskCenterArchiveUnsupported": "Unsupported archive format",
+  "taskCenterCancelError": "Could not cancel task: {detail}",
+  "taskCenterCancelTask": "Cancel {task}",
+  "taskCenterClearHistory": "Clear history",
+  "taskCenterClearHistoryLabel": "Clear task history",
+  "taskCenterContent": "Task Center content",
+  "taskCenterDateTime": "{timestamp, date, medium}, {timestamp, time, short}",
+  "taskCenterDescription": "Background downloads, syncs, and recent activity",
+  "taskCenterHideLog": "Hide log ({count})",
+  "taskCenterHistoryCount": "{count, plural, one {# item} other {# items}}",
+  "taskCenterHistoryEntryName": "{title}, entry {position}",
+  "taskCenterHistorySaveError": "Could not save task history: {detail}",
+  "taskCenterHistoryTitle": "{operation} · Library: {library}",
+  "taskCenterLatestCompleted": "Latest task completed",
+  "taskCenterLogCompleted": "Operation completed",
+  "taskCenterLogError": "Error: {message}",
+  "taskCenterLogFailed": "Operation failed",
+  "taskCenterLogPartialFailure": "Operation completed with some failures",
+  "taskCenterLogWarning": "Warning: {message}",
+  "taskCenterNoActive": "No active tasks.",
+  "taskCenterPage": "Task Center page",
+  "taskCenterPercent": "{ratio, number, percent}",
+  "taskCenterProgressWorking": "Working",
+  "taskCenterRecentHistory": "Recent History",
+  "taskCenterRetryError": "Could not retry task: {detail}",
+  "taskCenterRetrySavingHistory": "Retry saving task history",
+  "taskCenterRetryTask": "Retry {task}",
+  "taskCenterTitle": "Task Center",
+  "taskCenterToggleLog": "Toggle task log {task}",
+  "tasksLoadFailed": "Tasks could not be loaded.",
+  "tasksUnavailableDetail": "Task Center unavailable: {detail}",
+  "webLoading": "Loading Modkeeper…",
+  "webStartFailed": "Modkeeper could not start. Check the server assets and reload."
+}

@@ -39,8 +39,8 @@ func TestHeadlessRootSyncRunsRealServiceAndPersistsDeployedData(t *testing.T) {
 	defer subscription.Close()
 
 	taskID, progress := startSyncAtBoundary(t, tester, subscription, *workspace.ActiveLibraryID, hookDir)
-	openTaskCenterForSync(t, tester, taskID)
-	if !tester.HasText("sync · sync_deploy") {
+	openTaskCenterForSync(t, tester)
+	if !tester.HasText("Sync · Deploying files") {
 		t.Fatalf("Task Center did not display deployment progress: %q", tester.Texts())
 	}
 	releaseSyncHook(t, hookDir)
@@ -79,11 +79,11 @@ func TestHeadlessTaskCenterCancelsRealSyncAtDeploymentBoundary(t *testing.T) {
 	defer subscription.Close()
 
 	taskID, progress := startSyncAtBoundary(t, tester, subscription, *workspace.ActiveLibraryID, hookDir)
-	openTaskCenterForSync(t, tester, taskID)
-	if !tester.HasText("sync · sync_deploy") {
+	openTaskCenterForSync(t, tester)
+	if !tester.HasText("Sync · Deploying files") {
 		t.Fatalf("Task Center did not display deployment progress: %q", tester.Texts())
 	}
-	if err := tester.Click("Cancel " + taskID); err != nil {
+	if err := tester.Click("Cancel Sync"); err != nil {
 		t.Fatal(err)
 	}
 	if !waitForHookMarker(t, filepath.Join(hookDir, "cancelled"), 5*time.Second) {
@@ -106,18 +106,18 @@ func TestHeadlessTaskCenterCancelsRealSyncAtDeploymentBoundary(t *testing.T) {
 	if !tester.HasText("Cancelled") {
 		t.Fatalf("Task Center did not display cancelled history: %q", tester.Texts())
 	}
-	assertVisibleTaskHistoryStatus(t, tester, taskID, "Cancelled")
+	assertVisibleTaskHistoryStatus(t, tester, taskID, "Sync · Library: "+activeLibrary(t, workspace).Name, "Cancelled")
 	focusRootControl(t, tester, "Library")
 	tester.Key(0, ui.KeyEnter)
-	if _, ok := tester.Find("task-center.page"); ok {
+	if _, ok := tester.Find("Task Center page"); ok {
 		t.Fatalf("Library navigation did not hide Task Center: %q", tester.Texts())
 	}
 	focusRootControl(t, tester, "Tasks")
 	tester.Key(0, ui.KeyEnter)
-	if _, ok := tester.Find("task-center.page"); !ok {
+	if _, ok := tester.Find("Task Center page"); !ok {
 		t.Fatalf("keyboard navigation did not reopen Task Center: %q", tester.Texts())
 	}
-	assertVisibleTaskHistoryStatus(t, tester, taskID, "Cancelled")
+	assertVisibleTaskHistoryStatus(t, tester, taskID, "Sync · Library: "+activeLibrary(t, workspace).Name, "Cancelled")
 	if err := waitForTaskHistory(t, tester, taskID, "cancelled"); err != nil {
 		t.Fatal(err)
 	}
@@ -342,12 +342,12 @@ func startSyncAtBoundary(t *testing.T, tester *ui.Tester, subscription *uiapp.Ev
 	}
 }
 
-func openTaskCenterForSync(t *testing.T, tester *ui.Tester, taskID string) {
+func openTaskCenterForSync(t *testing.T, tester *ui.Tester) {
 	t.Helper()
 	if err := tester.Click("Tasks"); err != nil {
 		t.Fatal(err)
 	}
-	waitForRootText(t, tester, "Cancel "+taskID)
+	waitForRootText(t, tester, "Cancel Sync")
 }
 
 func waitForSyncResult(t *testing.T, tester *ui.Tester, subscription *uiapp.EventSubscription, taskID, libraryID string) ([]models.TaskProgressEvent, models.WorkspaceEvent) {

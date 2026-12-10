@@ -80,17 +80,17 @@ func TestAccentSwatchesRenderAndSelect(t *testing.T) {
 }
 
 func TestWidgetCustomControls(t *testing.T) {
-	segmented, search, navClicks := "Light", "", 0
+	segmented, search, navClicks := 1, "", 0
 	tester := ui.NewTester(func(c *ui.Context) {
-		MKSegmented(c, MKLight(), []string{"System", "Light", "Dark"}, segmented, func(value string) { segmented = value })
+		MKSegmented(c, MKLight(), []string{"System", "Light", "Dark"}, segmented, func(value int) { segmented = value })
 		MKSearchField(c, MKLight(), "Search", "Ctrl K", &search)
 		MKNavRailItem(c, MKLight(), "Library", true, func() { navClicks++ })
 	}, 600, 240)
 	if !tester.HasText("Ctrl K") {
 		t.Fatal("shortcut badge missing")
 	}
-	if err := tester.Click("Dark"); err != nil || segmented != "Dark" {
-		t.Fatalf("segment selection=%q err=%v", segmented, err)
+	if err := tester.Click("Dark"); err != nil || segmented != 2 {
+		t.Fatalf("segment selection=%d err=%v", segmented, err)
 	}
 	if err := tester.Click("Search"); err != nil {
 		t.Fatal(err)

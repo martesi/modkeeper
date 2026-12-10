@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"html/template"
 	"io/fs"
 	"log"
 	"mime"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func runPlatform(appBackend *backend.App) { runServer(appBackend) }
@@ -65,7 +67,10 @@ func runServer(appBackend *backend.App) {
 		log.Printf("modkeeper: load embedded web assets: %v", err)
 		return
 	}
-	mux.Handle("/", http.FileServer(http.FS(static)))
+	if err := registerWebAssets(mux, static); err != nil {
+		log.Printf("modkeeper: load web bootstrap: %v", err)
+		return
+	}
 	options := serverOptions()
 	address := options.Host + ":" + strconv.Itoa(options.Port)
 	log.Printf("Server mode enabled; listening on %s", address)
@@ -95,6 +100,28 @@ func runServer(appBackend *backend.App) {
 func registerServerHandlers(api *http.ServeMux, uiBackend uiapp.Backend, bus *uiapp.EventBus, appBackend *backend.App) *uiapp.ServerLifecycle {
 	lifecycle := uiapp.RegisterWebHandlers(api, uiBackend, bus, appBackend.TaskWaiter())
 	return lifecycle
+}
+
+func registerWebAssets(mux *http.ServeMux, static fs.FS) error {
+	index, err := template.ParseFS(static, "index.html")
+	if err != nil {
+		return err
+	}
+	// The bootstrap runs before MyGo can resolve the browser's locale.
+	msgs := locales.In("")
+	data := struct{ Title, Loading, StartFailed string }{
+		msgs.CommonWindowTitle(), msgs.WebLoading(), msgs.WebStartFailed(),
+	}
+	serveIndex := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := index.Execute(w, data); err != nil {
+			log.Printf("modkeeper: render web bootstrap: %v", err)
+		}
+	}
+	mux.HandleFunc("GET /{$}", serveIndex)
+	mux.HandleFunc("GET /index.html", serveIndex)
+	mux.Handle("/", http.FileServer(http.FS(static)))
+	return nil
 }
 
 func webFS() (fs.FS, error) {

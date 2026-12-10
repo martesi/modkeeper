@@ -111,17 +111,17 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 		return strings.Contains(tree, `[button] "Tasks"`)
 	})
 	click(tree, `[button] "Tasks"`)
-	cancelControl := regexp.MustCompile(`\[button\] "Cancel (sync-[a-f0-9]{24})"`)
-	tree = waitManageRouteTree(t, cli, root, "Cancel control for the active real Sync", cancelControl.MatchString)
-	matches := cancelControl.FindAllStringSubmatch(tree, -1)
-	if len(matches) != 1 {
+	const cancelControl = `[button] "Cancel Sync"`
+	tree = waitManageRouteTree(t, cli, root, "Cancel control for the active real Sync", func(tree string) bool {
+		return strings.Contains(tree, cancelControl)
+	})
+	if strings.Count(tree, cancelControl) != 1 {
 		t.Fatalf("want exactly one real Sync cancellation target:\n%s", tree)
 	}
-	cancelID := matches[0][1]
-	click(tree, matches[0][0])
+	click(tree, cancelControl)
 	waitNativeSyncMarker(t, filepath.Join(hook, "cancelled"))
 	history := filepath.Join(root, "config", "Modkeeper", "task-history.json")
-	waitNativeSyncHistory(t, history, libraryID, cancelID, "cancelled")
+	cancelID := waitNativeSyncHistory(t, history, libraryID, "cancelled")
 	assertNativeSyncUnpublished(t, published)
 
 	tree = waitManageRouteTree(t, cli, root, "Cancelled result and Library navigation", func(tree string) bool {
@@ -129,7 +129,7 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	})
 	click(tree, `[button] "Library"`)
 	tree = waitManageRouteTree(t, cli, root, "Library after leaving Task Center", func(tree string) bool {
-		return strings.Contains(tree, `[button] "Sync"`) && !strings.Contains(tree, "task-center.page")
+		return strings.Contains(tree, `[button] "Sync"`) && !strings.Contains(tree, "Task Center page")
 	})
 	if err := os.Remove(filepath.Join(hook, "reached")); err != nil {
 		t.Fatal(err)
@@ -138,7 +138,9 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	waitNativeSyncMarker(t, filepath.Join(hook, "reached"))
 	assertNativeSyncUnpublished(t, published)
 	writeNativeSyncFile(t, filepath.Join(hook, "release"), "continue")
-	waitNativeSyncHistory(t, history, libraryID, cancelID, "success")
+	if successID := waitNativeSyncHistory(t, history, libraryID, "success"); successID == cancelID {
+		t.Fatalf("completed Sync reused cancelled attempt: %s", successID)
+	}
 	if data, err := os.ReadFile(published); err != nil || string(data) != "test archive" {
 		t.Fatalf("completed Sync did not publish fixture bytes: %q (%v)", data, err)
 	}
@@ -269,18 +271,26 @@ func assertNativeSyncUnpublished(t *testing.T, path string) {
 	}
 }
 
-func waitNativeSyncHistory(t *testing.T, history, libraryID, cancelID, status string) {
+func waitNativeSyncHistory(t *testing.T, history, libraryID, status string) string {
 	t.Helper()
+	taskID := regexp.MustCompile(`^sync-[a-f0-9]{24}$`)
 	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); time.Sleep(25 * time.Millisecond) {
 		var records []logic.TaskHistoryEntry
 		if data, err := os.ReadFile(history); err == nil && json.Unmarshal(data, &records) == nil {
+			var id string
 			for _, record := range records {
-				if record.LibraryID == libraryID && record.Operation == "sync" && record.Status == status &&
-					((status == "cancelled") == (record.TaskID == cancelID)) && strings.HasPrefix(record.TaskID, "sync-") {
-					return
+				if record.LibraryID == libraryID && record.Operation == "sync" && record.Status == status {
+					if id != "" || !taskID.MatchString(record.TaskID) {
+						t.Fatalf("want one valid Sync attempt with status %s: %+v", status, records)
+					}
+					id = record.TaskID
 				}
+			}
+			if id != "" {
+				return id
 			}
 		}
 	}
-	t.Fatalf("persisted Sync history did not report %s for the expected attempt", status)
+	t.Fatalf("persisted Sync history did not report %s", status)
+	return ""
 }

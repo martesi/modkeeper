@@ -307,7 +307,7 @@ func rootMixedArchiveDropJourneyChild(t *testing.T, root, nonce string) {
 	if !waitForDesktopRootText(t, tester, "Completed with errors") {
 		t.Fatalf("Task Center did not show real mixed archive completion: %q", tester.Texts())
 	}
-	failureDetail := corruptName + ".zip: " + models.UnhandledCompression
+	failureDetail := corruptName + ".zip: Unsupported archive format"
 	if !tester.HasText(failureDetail) {
 		t.Fatalf("Task Center did not show exact safe archive failure detail %q: %q", failureDetail, tester.Texts())
 	}
@@ -424,7 +424,7 @@ func waitForDesktopArchiveDropCard(t *testing.T, tester *ui.Tester, modID, modNa
 		lastErr = validateHiddenSelectionCardAccess(nodes, modID, modName, false, viewport)
 		lastCount = 0
 		for _, node := range nodes {
-			if node.Role == ui.RoleGroup && strings.HasPrefix(node.Name, "library.card.") {
+			if node.Role == ui.RoleGroup && strings.HasPrefix(node.Name, "Mod details: ") {
 				lastCount++
 			}
 		}

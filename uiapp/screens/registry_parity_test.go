@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func TestRegistrySearchFailureRetryAndToolbarSpacing(t *testing.T) {
@@ -43,7 +44,7 @@ func TestRegistrySearchFailureRetryAndToolbarSpacing(t *testing.T) {
 			if _, ok := tester.Find("Registry result type"); ok {
 				t.Fatal("separate kind control is visible")
 			}
-			toolbar, ok := tester.Find("registry.toolbar.panel")
+			toolbar, ok := tester.Find(locales.RegistryA11yControls())
 			if !ok {
 				t.Fatal("Registry toolbar is missing")
 			}

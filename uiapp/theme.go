@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
@@ -93,7 +94,7 @@ func MKAccentPalettes() []MKAccentPalette {
 		if swatch.Value == "default" {
 			continue
 		}
-		out = append(out, MKAccentPalette{Name: swatch.Name, Color: parseHexColor(swatch.Value)})
+		out = append(out, MKAccentPalette{Name: accentSwatchLabel(swatch.Value), Color: parseHexColor(swatch.Value)})
 	}
 	return out
 }
@@ -209,5 +210,20 @@ func Dark() Theme { return MKDark() }
 // list keeps the historical Default option; WithAccent("default") resolves it
 // from the current mode instead of using this light-mode display color.
 func AccentPalettes() []AccentPalette {
-	return append([]AccentPalette{{Name: "Default", Color: MKLight().Primary}}, MKAccentPalettes()...)
+	return append([]AccentPalette{{Name: locales.SettingsAccentDefault(), Color: MKLight().Primary}}, MKAccentPalettes()...)
+}
+
+func accentSwatchLabel(value string) string {
+	switch value {
+	case "#e91e63":
+		return locales.SettingsAccentPink()
+	case "#6c8ef5":
+		return locales.SettingsAccentBlue()
+	case "#3ecf8e":
+		return locales.SettingsAccentGreen()
+	case "#f5a35c":
+		return locales.SettingsAccentOrange()
+	default:
+		return locales.SettingsAccentDefault()
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -155,19 +156,19 @@ func assertTaskHistoryLogs(t *testing.T, tester *ui.Tester, taskIDs, openIDs []s
 	}
 }
 
-func toggleTaskHistoryLog(t *testing.T, tester *ui.Tester, taskID string, viewport ui.Rect) {
+func toggleTaskHistoryLog(t *testing.T, tester *ui.Tester, title string, viewport ui.Rect) {
 	t.Helper()
 	nodes := tester.AccessAll()
 	contentViewport, err := taskHistoryScrollViewport(nodes, viewport)
 	if err != nil {
 		t.Fatalf("Task Center scroll viewport is missing or clipped: %v; nodes=%+v", err, nodes)
 	}
-	button, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleButton, "Toggle task log "+taskID)
+	button, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleButton, "Toggle task log "+title)
 	if err != nil || !taskHistoryAccessNodeInside(button, viewport) || !taskHistoryAccessNodeInside(button, contentViewport) || button.Disabled {
-		t.Fatalf("task %q log toggle is missing, disabled, offscreen, or clipped: node=%+v err=%v viewport=%+v", taskID, button, err, viewport)
+		t.Fatalf("task %q log toggle is missing, disabled, offscreen, or clipped: node=%+v err=%v viewport=%+v", title, button, err, viewport)
 	}
 	if err := tester.Click(button.Name); err != nil {
-		t.Fatalf("click task %q log control at visible accessibility bounds %+v: %v", taskID, button.Bounds, err)
+		t.Fatalf("click task %q log control at visible accessibility bounds %+v: %v", title, button.Bounds, err)
 	}
 	tester.Frame()
 }
@@ -182,6 +183,11 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, titles m
 	}
 	controls := make(map[string]ui.AccessInfo, len(taskIDs))
 	rows := make(map[string]ui.AccessInfo, len(taskIDs))
+	titleCounts := make(map[string]int, len(titles))
+	for _, title := range titles {
+		titleCounts[title]++
+	}
+	seenTitlesInOrder := make(map[string]int, len(titles))
 	for _, taskID := range taskIDs {
 		if taskID == "" {
 			return fmt.Errorf("empty task ID in history identity set")
@@ -189,11 +195,29 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, titles m
 		if _, duplicate := controls[taskID]; duplicate {
 			return fmt.Errorf("duplicate task ID %q in history identity set", taskID)
 		}
-		button, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleButton, "Toggle task log "+taskID)
+		title := titles[taskID]
+		rowName := title
+		if titleCounts[title] > 1 {
+			// Identical visible titles are numbered by their order in history.
+			// The caller supplies those same-title task IDs in expected UI order.
+			var matches []ui.AccessInfo
+			for _, node := range nodes {
+				if node.Role == ui.RoleGroup && strings.HasPrefix(node.Name, title+", entry ") {
+					matches = append(matches, node)
+				}
+			}
+			sort.Slice(matches, func(i, j int) bool { return matches[i].Bounds.Y < matches[j].Bounds.Y })
+			if len(matches) != titleCounts[title] {
+				return fmt.Errorf("history groups for duplicate title %q = %d, want %d", title, len(matches), titleCounts[title])
+			}
+			rowName = matches[seenTitlesInOrder[title]].Name
+			seenTitlesInOrder[title]++
+		}
+		row, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleGroup, rowName)
 		if err != nil {
 			return err
 		}
-		row, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleGroup, "task-history."+taskID)
+		button, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleButton, "Toggle task log "+rowName)
 		if err != nil {
 			return err
 		}
@@ -306,7 +330,7 @@ func taskHistoryNamedNodes(nodes []ui.AccessInfo, role ui.Role, name string) []u
 }
 
 func taskHistoryScrollViewport(nodes []ui.AccessInfo, windowViewport ui.Rect) (ui.Rect, error) {
-	scroll, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleScroll, "task-center.scroll")
+	scroll, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleScroll, "Task Center content")
 	if err != nil {
 		return ui.Rect{}, err
 	}
@@ -347,15 +371,15 @@ func TestTaskHistoryAccessibilityAssociationPredicates(t *testing.T) {
 	ids := []string{"forge-task", "drop-task"}
 	titles := map[string]string{ids[0]: "Download · Library: Fixture", ids[1]: "Import · Library: Fixture"}
 	base := []ui.AccessInfo{
-		{Role: ui.RoleScroll, Name: "task-center.scroll", Bounds: ui.Rect{X: 40, Y: 80, W: 1120, H: 640}},
-		{Role: ui.RoleButton, Name: "Toggle task log forge-task", Bounds: ui.Rect{X: 80, Y: 210, W: 120, H: 18}},
-		{Role: ui.RoleButton, Name: "Toggle task log drop-task", Bounds: ui.Rect{X: 80, Y: 360, W: 120, H: 18}},
+		{Role: ui.RoleScroll, Name: "Task Center content", Bounds: ui.Rect{X: 40, Y: 80, W: 1120, H: 640}},
+		{Role: ui.RoleButton, Name: "Toggle task log " + titles[ids[0]], Bounds: ui.Rect{X: 80, Y: 210, W: 120, H: 18}},
+		{Role: ui.RoleButton, Name: "Toggle task log " + titles[ids[1]], Bounds: ui.Rect{X: 80, Y: 360, W: 120, H: 18}},
 		{Role: ui.RoleText, Name: titles[ids[0]], Bounds: ui.Rect{X: 80, Y: 150, W: 300, H: 20}},
 		{Role: ui.RoleText, Name: "Completed", Bounds: ui.Rect{X: 80, Y: 180, W: 100, H: 18}},
 		{Role: ui.RoleText, Name: titles[ids[1]], Bounds: ui.Rect{X: 80, Y: 300, W: 300, H: 20}},
 		{Role: ui.RoleText, Name: "Completed", Bounds: ui.Rect{X: 80, Y: 330, W: 100, H: 18}},
-		{Role: ui.RoleGroup, Name: "task-history.forge-task", Bounds: ui.Rect{X: 64, Y: 140, W: 400, H: 140}},
-		{Role: ui.RoleGroup, Name: "task-history.drop-task", Bounds: ui.Rect{X: 64, Y: 290, W: 400, H: 140}},
+		{Role: ui.RoleGroup, Name: titles[ids[0]], Bounds: ui.Rect{X: 64, Y: 140, W: 400, H: 140}},
+		{Role: ui.RoleGroup, Name: titles[ids[1]], Bounds: ui.Rect{X: 64, Y: 290, W: 400, H: 140}},
 	}
 	if err := validateTaskHistoryAccess(base, ids, titles, "Completed", nil, viewport); err != nil {
 		t.Fatalf("two closed, visible task rows should pass: %v", err)
@@ -372,6 +396,16 @@ func TestTaskHistoryAccessibilityAssociationPredicates(t *testing.T) {
 	})
 	if err := validateTaskHistoryAccess(twoOpen, ids, titles, "Completed", ids, viewport); err != nil {
 		t.Fatalf("both visible logs should map to their own rows: %v", err)
+	}
+
+	sameTitle := append([]ui.AccessInfo(nil), twoOpen...)
+	sameTitle[5].Name = sameTitle[3].Name
+	sameTitle[7].Name = sameTitle[3].Name + ", entry 1"
+	sameTitle[8].Name = sameTitle[3].Name + ", entry 2"
+	sameTitle[1].Name = "Toggle task log " + sameTitle[7].Name
+	sameTitle[2].Name = "Toggle task log " + sameTitle[8].Name
+	if err := validateTaskHistoryAccess(sameTitle, ids, map[string]string{ids[0]: sameTitle[3].Name, ids[1]: sameTitle[3].Name}, "Completed", ids, viewport); err != nil {
+		t.Fatalf("two identical titles should keep their own history groups and controls: %v", err)
 	}
 
 	misassociated := append([]ui.AccessInfo(nil), base...)

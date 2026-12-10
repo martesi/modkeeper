@@ -29,7 +29,7 @@ func TestSettingsThemeControlsVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester := ui.NewTester(screen.View, 900, 700)
-	for _, text := range []string{"Configure application preferences", "Enable mods after installation", "Newly installed mods are enabled automatically. Sync the library to deploy them.", "Warn before installing incompatible Forge versions", "Show a warning when a version does not support this library’s SPT version.", "System", "Light", "Dark", "App Theme", "Accent Color", "Custom branding color", "Interface Language", "App display language", "English (US)"} {
+	for _, text := range []string{"Configure application preferences", "Enable mods after installation", "Newly installed mods are enabled automatically. Sync the library to deploy them.", "Warn before installing incompatible Forge versions", "Show a warning when a version does not support this library’s SPT version.", "System", "Light", "Dark", "App Theme", "Accent Color", "Custom branding color", "Interface Language", "App display language"} {
 		if !tester.HasText(text) {
 			t.Errorf("missing %q from %q", text, tester.Texts())
 		}
@@ -200,20 +200,54 @@ func TestSettingsControlsStayInsideRootShell(t *testing.T) {
 	}
 }
 
+type settingsLocaleFixture struct {
+	chosen     string
+	selections []string
+}
+
+func (*settingsLocaleFixture) IsReady() bool          { return true }
+func (*settingsLocaleFixture) Languages() []string    { return []string{"en", "en-XA"} }
+func (f *settingsLocaleFixture) ChosenLocale() string { return f.chosen }
+func (f *settingsLocaleFixture) SetLocale(tag string) {
+	f.chosen = tag
+	f.selections = append(f.selections, tag)
+}
+
 func TestSettingsLanguageLabelStoresCanonicalCode(t *testing.T) {
 	f := testkit.NewFixture(t)
 	screen, err := NewSettings(uiapp.NewDesktopBackend(f.App, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
+	application := &settingsLocaleFixture{}
+	screen.localeApp = application
 	tester := ui.NewTester(screen.View, 1200, 700)
-	selected, ok := tester.Find("English (US)")
-	if !ok {
-		t.Fatal("English (US) language option is not visible")
+	label := "Interface Language"
+	current, ok := tester.AccessByRole(ui.RolePopUpButton, label)
+	if !ok || current.Value != "System" {
+		t.Fatalf("system selection missing: %+v", current)
 	}
-	tester.ClickAt(selected.X+selected.W/2, selected.Y+selected.H/2)
-	if _, ok := tester.Find("French"); ok {
-		t.Fatalf("unsupported language is offered before its catalog exists: %q", tester.Texts())
+	tester.ClickAt(current.Bounds.X+current.Bounds.W/2, current.Bounds.Y+current.Bounds.H/2)
+	if _, found := tester.AccessByRole(ui.RoleOption, "English"); !found {
+		t.Fatalf("configured English catalog not offered: %+v", tester.Texts())
+	}
+	if _, found := tester.AccessByRole(ui.RoleOption, "en-XA"); found {
+		t.Fatal("pseudo-locale is not a shipping choice")
+	}
+	if _, found := tester.AccessByRole(ui.RoleOption, "French"); found {
+		t.Fatal("language without a catalog is not a choice")
+	}
+	tester.Key(0, ui.KeyEnd)
+	tester.Key(0, ui.KeyEnter)
+	current, ok = tester.AccessByRole(ui.RolePopUpButton, label)
+	if !ok || current.Value != "English" || application.chosen != "en" {
+		t.Fatalf("English did not dispatch the catalog tag: %+v, %v", current, application.selections)
+	}
+	tester.ClickAt(current.Bounds.X+current.Bounds.W/2, current.Bounds.Y+current.Bounds.H/2)
+	tester.Key(0, ui.KeyHome)
+	tester.Key(0, ui.KeyEnter)
+	if len(application.selections) != 2 || application.selections[0] != "en" || application.selections[1] != "" {
+		t.Fatalf("language selector did not dispatch English then System: %v", application.selections)
 	}
 }
 

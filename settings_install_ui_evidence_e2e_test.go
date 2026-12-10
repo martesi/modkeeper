@@ -15,7 +15,7 @@ func validateSettingsInstallRenderedModAccess(nodes []ui.AccessInfo, modID, modN
 	if err != nil {
 		return err
 	}
-	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "library.card."+modID)
+	card, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "Mod details: "+modName)
 	if err != nil {
 		return err
 	}
@@ -34,11 +34,11 @@ func validateSettingsInstallRenderedModAccess(nodes []ui.AccessInfo, modID, modN
 		return fmt.Errorf("Mod list is not visible inside the test viewport: %+v viewport=%+v", list, viewport)
 	}
 	if !settingsInstallAccessRectInside(card, card.Bounds, list.Bounds) || !settingsInstallAccessRectInside(card, card.Bounds, viewport) {
-		return fmt.Errorf("allocated-ID card is not visible inside Mod list and test viewport: %+v list=%+v viewport=%+v", card, list.Bounds, viewport)
+		return fmt.Errorf("named card is not visible inside Mod list and test viewport: %+v list=%+v viewport=%+v", card, list.Bounds, viewport)
 	}
 	for label, node := range map[string]ui.AccessInfo{"fixture name text": name, "disabled switch": switchControl} {
 		if !settingsInstallAccessRectInside(node, node.Bounds, card.Bounds) || !settingsInstallAccessRectInside(node, node.Bounds, list.Bounds) || !settingsInstallAccessRectInside(node, node.Bounds, viewport) {
-			return fmt.Errorf("%s is not visible inside the allocated-ID card, Mod list, and test viewport: %+v card=%+v list=%+v viewport=%+v", label, node, card.Bounds, list.Bounds, viewport)
+			return fmt.Errorf("%s is not visible inside the named card, Mod list, and test viewport: %+v card=%+v list=%+v viewport=%+v", label, node, card.Bounds, list.Bounds, viewport)
 		}
 	}
 	return nil
@@ -85,7 +85,7 @@ func TestSettingsInstallRenderedModAccessAssociation(t *testing.T) {
 	viewport := ui.Rect{X: 0, Y: 0, W: 1200, H: 800}
 	baseNodes := []ui.AccessInfo{
 		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 20, Y: 100, W: 1160, H: 650}},
-		{Role: ui.RoleGroup, Name: "library.card." + modID, Bounds: ui.Rect{X: 40, Y: 120, W: 300, H: 180}},
+		{Role: ui.RoleGroup, Name: "Mod details: " + modName, Bounds: ui.Rect{X: 40, Y: 120, W: 300, H: 180}},
 		{Role: ui.RoleText, Name: modName, Bounds: ui.Rect{X: 60, Y: 140, W: 160, H: 24}},
 		{Role: ui.RoleSwitch, Name: "Enabled: " + modName, Bounds: ui.Rect{X: 260, Y: 150, W: 60, H: 32}},
 	}
@@ -98,7 +98,7 @@ func TestSettingsInstallRenderedModAccessAssociation(t *testing.T) {
 		nodes[1].Bounds = ui.Rect{X: 40, Y: 120, W: 300, H: 180}
 		nodes[2].Bounds = ui.Rect{X: 460, Y: 140, W: 160, H: 24}
 		nodes[3].Bounds = ui.Rect{X: 660, Y: 150, W: 60, H: 32}
-		nodes = append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "library.card.other-id", Bounds: ui.Rect{X: 440, Y: 120, W: 300, H: 180}})
+		nodes = append(nodes, ui.AccessInfo{Role: ui.RoleGroup, Name: "Mod details: Other mod", Bounds: ui.Rect{X: 440, Y: 120, W: 300, H: 180}})
 		if err := validateSettingsInstallRenderedModAccess(nodes, modID, modName, viewport); err == nil {
 			t.Fatal("separate ID and name/switch cards passed association validation")
 		}

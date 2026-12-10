@@ -10,7 +10,7 @@ import (
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
-	"github.com/martes/modkeeper/uiapp/i18n"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
@@ -27,7 +27,7 @@ type TaskCenter struct {
 	persistence         taskHistoryPersistence
 	stopEvents          func()
 	closeOnce           sync.Once
-	retryError          string
+	actionFailure       taskActionFailure
 	outcomes            map[string]taskWorkspaceOutcome
 	recorded            map[string]bool
 	logOpen             map[taskHistoryKey]bool
@@ -356,59 +356,74 @@ func (t *TaskCenter) retryHistoryRow(key taskHistoryKey) error {
 	}
 	t.dismissHistoryRow(key)
 	t.mu.Lock()
-	t.retryError = ""
+	t.actionFailure = taskActionFailure{}
 	t.mu.Unlock()
 	return nil
 }
 
 func (t *TaskCenter) setRetryError(err error) {
 	t.mu.Lock()
-	t.retryError = "Could not retry task: " + err.Error()
+	t.actionFailure = taskActionFailure{err: err}
 	t.mu.Unlock()
 }
 
-func taskOperationText(operation logic.TaskOperation) string {
+func taskOperationText(messages locales.Messages, operation logic.TaskOperation) string {
 	switch operation {
 	case "sync":
-		return i18n.T("library.task.history.operation.sync")
+		return messages.LibraryTaskHistoryOperationSync()
 	case "install":
-		return i18n.T("library.task.history.operation.upload")
+		return messages.LibraryTaskHistoryOperationUpload()
 	case "forge_install":
-		return i18n.T("library.task.history.operation.download")
+		return messages.LibraryTaskHistoryOperationDownload()
 	case "cache_rebuild":
-		return i18n.T("library.task.history.operation.cacheRebuild")
+		return messages.LibraryTaskHistoryOperationCacheRebuild()
 	default:
-		return i18n.T("library.task.history.operation.unknown")
+		return messages.LibraryTaskHistoryOperationUnknown()
 	}
 }
 
-func taskStatusText(status string) string {
+func taskStatusText(messages locales.Messages, status string) string {
 	switch status {
 	case "success":
-		return i18n.T("library.task.history.status.success")
+		return messages.LibraryTaskHistoryStatusSuccess()
 	case "partial_failure":
-		return i18n.T("library.task.history.status.partialFailure")
+		return messages.LibraryTaskHistoryStatusPartialFailure()
 	case "failure":
-		return i18n.T("library.task.history.status.failure")
+		return messages.LibraryTaskHistoryStatusFailure()
 	case "cancelled":
-		return i18n.T("library.task.history.status.cancelled")
+		return messages.LibraryTaskHistoryStatusCancelled()
 	default:
-		return i18n.T("library.task.history.status.unknown")
+		return messages.LibraryTaskHistoryStatusUnknown()
 	}
 }
 
-func taskCauseText(cause string) string {
-	key := map[string]string{
-		"discovery":            "library.sync.cause.discovery",
-		"initial_persistence":  "library.sync.cause.initialPersistence",
-		"deployment":           "library.sync.cause.deployment",
-		"final_persistence":    "library.sync.cause.finalPersistence",
-		"disk_state_uncertain": "library.sync.cause.diskStateUncertain",
-	}[cause]
-	if key == "" {
+type taskActionFailure struct {
+	err    error
+	cancel bool
+}
+
+func (failure taskActionFailure) text(messages locales.Messages) string {
+	if failure.cancel {
+		return messages.TaskCenterCancelError(failure.err.Error())
+	}
+	return messages.TaskCenterRetryError(failure.err.Error())
+}
+
+func taskCauseText(messages locales.Messages, cause string) string {
+	switch models.SyncCause(cause) {
+	case models.SyncCauseDiscovery:
+		return messages.LibrarySyncCauseDiscovery()
+	case models.SyncCauseInitialPersistence:
+		return messages.LibrarySyncCauseInitialPersistence()
+	case models.SyncCauseDeployment:
+		return messages.LibrarySyncCauseDeployment()
+	case models.SyncCauseFinalPersistence:
+		return messages.LibrarySyncCauseFinalPersistence()
+	case models.SyncCauseDiskStateUncertain:
+		return messages.LibrarySyncCauseDiskStateUncertain()
+	default:
 		return ""
 	}
-	return i18n.T(key)
 }
 
 func taskProgressLogs(items []models.TaskProgressLog) []logic.TaskProgressLog {
@@ -421,4 +436,70 @@ func taskProgressLogs(items []models.TaskProgressLog) []logic.TaskProgressLog {
 
 func cancellableTask(task uiapp.TaskAttempt) bool {
 	return task.CancellationKnown && task.Cancellable && !task.Completed && !task.Unknown && !isTerminalTaskStage(task.Stage)
+}
+
+func taskStageText(messages locales.Messages, stage models.TaskProgressStage) string {
+	switch stage {
+	case models.TaskStageTaskStarted:
+		return messages.LibraryTaskStageStarted()
+	case models.TaskStageTaskCompleted:
+		return messages.LibraryTaskStageCompleted()
+	case models.TaskStageTaskPartialFailure:
+		return messages.LibraryTaskStagePartialFailure()
+	case models.TaskStageTaskFailed:
+		return messages.LibraryTaskStageFailed()
+	case models.TaskStageTaskCancelled:
+		return messages.LibraryTaskStageCancelled()
+	case models.TaskStageSyncPlan:
+		return messages.LibraryTaskStageSyncPlan()
+	case models.TaskStageSyncPreflight:
+		return messages.LibraryTaskStageSyncPreflight()
+	case models.TaskStageSyncCleanup:
+		return messages.LibraryTaskStageSyncCleanup()
+	case models.TaskStageSyncDeploy:
+		return messages.LibraryTaskStageSyncDeploy()
+	case models.TaskStageSyncPersist:
+		return messages.LibraryTaskStageSyncPersist()
+	case models.TaskStageInstallArchives:
+		return messages.LibraryTaskStageInstallArchives()
+	case models.TaskStageInstallArchiveStage:
+		return messages.LibraryTaskStageInstallArchive()
+	case models.TaskStageInstallCommit:
+		return messages.LibraryTaskStageInstallCommit()
+	case models.TaskStageForgeMetadata:
+		return messages.LibraryTaskStageForgeMetadata()
+	case models.TaskStageForgeVersions:
+		return messages.LibraryTaskStageForgeVersions()
+	case models.TaskStageForgeDownload:
+		return messages.LibraryTaskStageForgeDownload()
+	case models.TaskStageForgeSizeVerification:
+		return messages.LibraryTaskStageForgeSize()
+	case models.TaskStageForgeParentValidation:
+		return messages.LibraryTaskStageForgeParent()
+	case models.TaskStageForgeStage:
+		return messages.LibraryTaskStageForgeStage()
+	case models.TaskStageForgeInstall:
+		return messages.LibraryTaskStageForgeInstall()
+	case models.TaskStageCacheNormalize:
+		return messages.LibraryTaskStageCacheNormalize()
+	case models.TaskStageCacheScan:
+		return messages.LibraryTaskStageCacheScan()
+	case models.TaskStageCachePersist:
+		return messages.LibraryTaskStageCachePersist()
+	default:
+		return messages.LibraryTaskStageUnknown()
+	}
+}
+
+func taskLogText(messages locales.Messages, code string) string {
+	switch code {
+	case "task_completed":
+		return messages.TaskCenterLogCompleted()
+	case "task_partial_failure":
+		return messages.TaskCenterLogPartialFailure()
+	case "task_failed":
+		return messages.TaskCenterLogFailed()
+	default:
+		return ""
+	}
 }
