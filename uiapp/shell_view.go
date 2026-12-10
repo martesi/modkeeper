@@ -21,6 +21,7 @@ const (
 	MKLibrary  MKDestination = "Library"
 	MKRegistry MKDestination = "Registry"
 	MKSettings MKDestination = "Settings"
+	MKTasks    MKDestination = "Tasks"
 )
 
 // MKShellOptions configures the shell and exposes navigation actions to its owner.
@@ -29,12 +30,12 @@ type MKShellOptions struct {
 	Title               string
 	Selected            MKDestination
 	OnNavigate          func(MKDestination)
-	OnOpenTaskCenter    func()
-	OnTaskCenterAnchor  func(ui.Element)
 	Content             func(*ui.Context)
 	SearchPlaceholder   string
 	SearchValue         *string
-	OnSearch            func(string)
+	OnSearchChange      func(string)
+	OnSubmitSearch      func(*ui.Context, string)
+	SearchShortcut      bool
 	ContentTopAligned   bool
 	ContentFullWidth    bool
 	NavigationCollapsed *bool
@@ -64,43 +65,42 @@ func MKShellView(c *ui.Context, options MKShellOptions) ui.Element {
 				if toggle.Clicked() && options.NavigationCollapsed != nil && !narrow {
 					*options.NavigationCollapsed = !*options.NavigationCollapsed
 				}
-				if shellWidth > 720 {
-					ui.Text(c, "Modkeeper").FontSize(theme.FontBody)
+				if shellWidth > 510 {
+					ui.Text(c, "ModKeeper").FontSize(theme.FontBody)
 				}
 			})
-			searchPlaceholder := options.SearchPlaceholder
-			if searchPlaceholder == "" {
-				searchPlaceholder = "Search mods…"
-			}
-			if options.Selected == MKSettings {
-				searchPlaceholder = "Search unavailable here"
-			}
-			searchWidth := float32(320)
-			searchOffset := float32(0)
-			if narrow {
-				searchWidth = 32
-			} else if shellWidth < 500 {
-				searchWidth = max(0, shellWidth-64)
-				searchOffset = 24
-			}
-			searchLabel := strings.TrimSuffix(searchPlaceholder, "…")
-			search := ui.ButtonBase(c).Key("shell.search-trigger").Label(searchLabel).Absolute().LeftPercent(50).Top(5).Translate(-searchWidth/2+searchOffset, 0).Width(searchWidth).Height(32).Padding(6, 10).Radius(theme.Radius).Disabled(options.Selected == MKSettings)
-			if !narrow {
-				search.Border(1, color(theme.Border))
-			}
-			if search.Clicked() && options.OnSearch != nil {
-				options.OnSearch("")
-			}
-			search.Children(func() {
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			if options.SearchValue != nil && (options.Selected == MKLibrary || options.Selected == MKRegistry) {
+				searchWidth := min(320, max(112, shellWidth-134))
+				search := ui.Row(c).Label("shell.search").Absolute().LeftPercent(50).Top(5).
+					Translate(-searchWidth/2, 0).Width(searchWidth).Height(32).Padding(0, 8).Gap(6).
+					AlignItems(ui.Center).Radius(theme.Radius).Border(1, color(theme.Border)).
+					Background(color(theme.Surface))
+				search.Children(func() {
 					ui.Icon(c, icons.Search).Size(16, 16).TextColor(color(theme.MutedForeground))
-					if !narrow {
-						ui.Text(c, searchPlaceholder).TextColor(color(theme.MutedForeground)).SingleLine()
-						ui.Box(c).Grow(1)
-						ui.Badge(c, "Ctrl K").Padding(2, 6).Radius(4).Background(color(theme.Muted)).TextColor(color(theme.MutedForeground))
+					before := *options.SearchValue
+					searchLabel := "Search mods"
+					if options.Selected == MKRegistry {
+						searchLabel = "Search Forge"
+					}
+					input := ui.TextInput(c.Key("shell.search-input."+string(options.Selected)), options.SearchValue).
+						Label(searchLabel).Placeholder(options.SearchPlaceholder).
+						Grow(1).MinWidth(0).Height(30).Border(0, color(theme.Border)).
+						Background(color(theme.Surface))
+					JourneyTraceElement("shell.search", input)
+					if options.Selected == MKRegistry {
+						JourneyTraceElementReady(c, "registry.search", input)
+					}
+					if options.SearchShortcut && !c.FocusTakesText() && c.Shortcut(ui.Cmd, ui.KeyF) {
+						input.Focus()
+					}
+					if before != *options.SearchValue && options.OnSearchChange != nil {
+						options.OnSearchChange(*options.SearchValue)
+					}
+					if options.OnSubmitSearch != nil && input.Submitted() {
+						options.OnSubmitSearch(c, *options.SearchValue)
 					}
 				})
-			})
+			}
 		})
 
 		ui.Row(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Children(func() {
@@ -109,20 +109,7 @@ func MKShellView(c *ui.Context, options MKShellOptions) ui.Element {
 				ui.Column(c).FillWidth().Grow(1).Padding(theme.SpaceUnit).Gap(theme.SpaceUnit).Children(func() {
 					shellNavItem(c, theme, MKLibrary, "Library", shellLibraryIcon, options.Selected == MKLibrary, collapsed, options.OnNavigate)
 					shellNavItem(c, theme, MKRegistry, "Registry", shellRegistryIcon, options.Selected == MKRegistry, collapsed, options.OnNavigate)
-				})
-				ui.Column(c).FillWidth().Gap(theme.SpaceUnit).Padding(theme.SpaceUnit).Children(func() {
-					var tasks ui.Element
-					tasks = shellRailItem(c, theme, "Tasks", shellTasksIcon, false, collapsed, func() {
-						if options.OnOpenTaskCenter != nil {
-							options.OnOpenTaskCenter()
-						}
-					})
-					if options.OnTaskCenterAnchor != nil {
-						options.OnTaskCenterAnchor(tasks)
-					}
-					// Preserve the older action alias for callers while the visible row remains compact.
-					tasks.Label("Task center")
-					JourneyTraceElement("shell.tasks", tasks)
+					shellNavItem(c, theme, MKTasks, "Tasks", shellTasksIcon, options.Selected == MKTasks, collapsed, options.OnNavigate)
 					shellNavItem(c, theme, MKSettings, "Settings", shellSettingsIcon, options.Selected == MKSettings, collapsed, options.OnNavigate)
 				})
 			})

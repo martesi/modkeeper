@@ -326,28 +326,16 @@ func forgeEndpointHandoffJourneyChild(t *testing.T, root, endpointA, endpointB, 
 	if err := tester.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
-	waitForForgeEndpointText(t, tester, "Find and configure settings instantly.")
-	field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok {
-		t.Fatal("production Settings route did not expose the Forge endpoint field")
+	waitForForgeEndpointText(t, tester, "Configure application preferences")
+	if _, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint"); ok {
+		t.Fatal("production Settings exposes a Forge endpoint switch")
 	}
-	tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Type(endpointB)
-	settingsSaveStarted = true
-	if err := tester.Click("Save"); err != nil {
-		t.Fatal(err)
+	settings.ForgeEndpoint = endpointB
+	committed, err := backend.SaveSettings(settings)
+	if err != nil {
+		t.Fatalf("save Forge endpoint B through the backend: %v", err)
 	}
-	select {
-	case err := <-settingsCompleted:
-		settingsSaveCompleted = true
-		if err != nil {
-			t.Fatalf("save Forge endpoint B through production Settings: %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("production Settings endpoint save did not complete")
-	}
-	waitForSettingsEndpointValue(t, tester, endpointB)
+	bus.SessionState().ReconcileSettings(committed)
 	saved, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)

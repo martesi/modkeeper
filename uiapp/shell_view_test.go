@@ -8,43 +8,30 @@ import (
 
 func TestShellNavigationAndSearch(t *testing.T) {
 	var navigated MKDestination
-	tasksOpened := false
-	search := ""
-	searchCalls := 0
+	search, changed := "", ""
 	tester := ui.NewTester(func(c *ui.Context) {
 		MKShellView(c, MKShellOptions{
 			Theme: MKLight(), Selected: MKLibrary, SearchValue: &search,
-			Content:          func(c *ui.Context) { ui.Text(c, "Wide main content") },
-			OnNavigate:       func(destination MKDestination) { navigated = destination },
-			OnOpenTaskCenter: func() { tasksOpened = true },
-			OnSearch:         func(query string) { searchCalls++; search = query },
+			SearchPlaceholder: "Search mods…",
+			Content:           func(c *ui.Context) { ui.Text(c, "Wide main content") },
+			OnNavigate:        func(destination MKDestination) { navigated = destination },
+			OnSearchChange:    func(query string) { changed = query },
 		})
 	}, 1440, 900)
-
-	for _, label := range []string{"Library", "Registry", "Tasks", "Settings", "Modkeeper", "Search mods…", "Ctrl K", "Wide main content"} {
-		if !tester.HasText(label) {
-			t.Errorf("shell is missing %q; rendered text: %q", label, tester.Texts())
-		}
-	}
 	if err := tester.Click("Search mods"); err != nil {
-		t.Fatalf("click search trigger: %v", err)
+		t.Fatal(err)
 	}
-	if searchCalls != 1 || search != "" {
-		t.Fatalf("search callback calls/query = %d/%q, want 1/empty query", searchCalls, search)
+	tester.Type("Fixture")
+	if search != "Fixture" || changed != search {
+		t.Fatalf("direct search = %q, callback = %q", search, changed)
 	}
-	for _, destination := range []MKDestination{MKLibrary, MKRegistry, MKSettings} {
+	for _, destination := range []MKDestination{MKLibrary, MKRegistry, MKSettings, MKTasks} {
 		if err := tester.Click(string(destination)); err != nil {
-			t.Fatalf("click %s: %v", destination, err)
+			t.Fatal(err)
 		}
 		if navigated != destination {
 			t.Errorf("navigation callback = %q, want %q", navigated, destination)
 		}
-	}
-	if err := tester.Click("Tasks"); err != nil {
-		t.Fatal(err)
-	}
-	if !tasksOpened {
-		t.Fatal("Tasks did not open task center")
 	}
 }
 
@@ -98,23 +85,20 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 }
 
 func TestShellSettingsSearchUnavailable(t *testing.T) {
-	searchCalls := 0
+	query := ""
 	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKSettings, OnSearch: func(string) { searchCalls++ }})
+		MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKSettings, SearchValue: &query})
 	}, 1200, 800)
-	if !tester.HasText("Search unavailable here") {
-		t.Fatalf("settings search placeholder missing: %q", tester.Texts())
-	}
-	_ = tester.Click("Search unavailable here")
-	if searchCalls != 0 {
-		t.Fatalf("settings search callback calls = %d, want 0", searchCalls)
+	if _, found := tester.Find("Search mods"); found {
+		t.Fatal("Settings renders the Library search")
 	}
 }
 
-func TestShellGeometryMatchesOriginal(t *testing.T) {
+func TestShellGeometry(t *testing.T) {
+	query := ""
 	tester := ui.NewTester(func(c *ui.Context) {
 		MKShellView(c, MKShellOptions{
-			Theme: MKLight(), Selected: MKLibrary,
+			Theme: MKLight(), Selected: MKLibrary, SearchValue: &query,
 			Content: func(c *ui.Context) { ui.Text(c, "Geometry content") },
 		})
 	}, 1440, 900)
@@ -137,7 +121,7 @@ func TestShellGeometryMatchesOriginal(t *testing.T) {
 	if rail.W != 184 || rail.Y != 44 || rail.H != window.H-44 {
 		t.Errorf("rail bounds = %+v, want width 184 below titlebar", rail)
 	}
-	search := find("Search mods")
+	search := find("shell.search")
 	if search.W != 320 || search.H != 32 || search.X+search.W/2 != window.W/2 {
 		t.Errorf("search trigger bounds = %+v, want centered 320x32 control", search)
 	}

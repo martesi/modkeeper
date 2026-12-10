@@ -304,7 +304,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	if err := tester.Click("Beta"); err != nil {
 		t.Fatal(err)
 	}
-	if !tester.HasText("Rename Beta") || !tester.HasText("Activate Beta") || !tester.HasText("Delete Library Beta") {
+	if !tester.HasText("Rename Beta") || !tester.HasText("Delete Library Beta") {
 		t.Fatalf("Manage did not show inactive Beta lifecycle actions: %q", tester.Texts())
 	}
 	if err := tester.Click("Rename Beta"); err != nil {
@@ -328,7 +328,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", alpha.ID, 2)
 	waitForRootText(t, tester, "Beta renamed")
 
-	if err := tester.Click("Activate Beta renamed"); err != nil {
+	if err := tester.Click("Close manage library"); err != nil {
 		t.Fatal(err)
 	}
 	activated := awaitManageLifecycleBackendResult(t, recorder.results, "activate")
@@ -344,7 +344,10 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", beta.ID, 2)
 	// The completion observer runs after Invalidate, but the tester still needs
 	// to render the new session snapshot before active-state text changes.
-	waitForManageLifecycleTexts(t, tester, []string{"Alpha", "Beta renamed", "Activated"}, nil)
+	if err := tester.Click("Manage Library"); err != nil {
+		t.Fatal(err)
+	}
+	waitForManageLifecycleTexts(t, tester, []string{"Alpha", "Beta renamed", "Active library"}, nil)
 
 	if err := tester.Click("Alpha"); err != nil {
 		t.Fatal(err)

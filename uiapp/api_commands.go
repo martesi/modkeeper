@@ -11,7 +11,7 @@ import (
 
 func isLongRunningCommand(name string) bool {
 	switch name {
-	case CommandForgeDownloadVersion, CommandSyncMods, CommandInstallModArchives, CommandRebuildLibraryCache:
+	case CommandForgeDownloadVersion, CommandSyncMods, CommandInstallModArchives, CommandRebuildLibraryCache, commandInstallHostModPaths:
 		return true
 	default:
 		return false
@@ -173,6 +173,27 @@ func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMes
 			return nil, err
 		}
 		return marshal(b.SetDeploymentPolicy(arg))
+	case commandListHostImportDirectory:
+		var path string
+		if err := decode(&path); err != nil {
+			return nil, err
+		}
+		importer, ok := b.(HostImportBackend)
+		if !ok {
+			return marshal(HostImportDirectory{}, nil)
+		}
+		return marshal(importer.ListHostImportDirectory(path))
+	case commandInstallHostModPaths:
+		var input models.InstallModArchivesInput
+		if err := decode(&input); err != nil {
+			return nil, err
+		}
+		importer, ok := b.(HostImportBackend)
+		if !ok {
+			return nil, models.Fail(models.ParseError, "host import is not configured")
+		}
+		input.ExecutionID = ""
+		return marshal(importer.InstallHostModPaths(input))
 	case CommandInstallModArchives:
 		var arg models.InstallModArchivesInput
 		if err := decode(&arg); err != nil {

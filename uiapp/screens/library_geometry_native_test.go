@@ -92,7 +92,7 @@ func TestNativeHeadlessActiveEmptyLibraryFitsResponsiveWidths(t *testing.T) {
 						LibraryViewWithActions(c, backend, theme, NewLibraryState(), nil, func() {}, func() {})
 					})
 				}, size.width, size.height)
-				for _, label := range []string{"No mods installed", "Import mod archives or Sync to discover mods.", "Select archives", "Manage Library", "Sync", "Import archives"} {
+				for _, label := range []string{"No mods installed", "Add an archive or mod folder to get started.", "Manage Library", "Sync", "Add Mod"} {
 					box, found := tester.Find(label)
 					if !found || box.W <= 0 || box.H <= 0 || box.X < float32(size.left) || box.X+box.W > float32(size.width-16)+1 {
 						t.Errorf("%q does not fit the Library pane: found=%v bounds=%+v", label, found, box)

@@ -125,11 +125,11 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	assertNativeSyncUnpublished(t, published)
 
 	tree = waitManageRouteTree(t, cli, root, "Cancelled result and Task Center close control", func(tree string) bool {
-		return strings.Contains(tree, "Cancelled") && strings.Contains(tree, `[button] "Close task center"`)
+		return strings.Contains(tree, "Cancelled") && strings.Contains(tree, `[button] "Library"`)
 	})
-	click(tree, `[button] "Close task center"`)
+	click(tree, `[button] "Library"`)
 	tree = waitManageRouteTree(t, cli, root, "Library after closing Task Center", func(tree string) bool {
-		return strings.Contains(tree, `[button] "Sync"`) && !strings.Contains(tree, "task-center.popover")
+		return strings.Contains(tree, `[button] "Sync"`) && !strings.Contains(tree, "task-center.page")
 	})
 	if err := os.Remove(filepath.Join(hook, "reached")); err != nil {
 		t.Fatal(err)

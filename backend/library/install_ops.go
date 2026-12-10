@@ -15,6 +15,18 @@ import (
 )
 
 func (s *Service) InstallModArchives(in models.InstallModArchivesInput, progress func(models.TaskProgressEvent) error) (*models.OperationAccepted, error) {
+	return s.installModPaths(in, progress, "")
+}
+
+// InstallHostModPaths shares install admission and task progress, but never opens an unscoped path.
+func (s *Service) InstallHostModPaths(in models.InstallModArchivesInput, hostRoot string) (*models.OperationAccepted, error) {
+	if hostRoot == "" {
+		return nil, models.Fail(models.ParseError, "host import is not configured")
+	}
+	return s.installModPaths(in, nil, hostRoot)
+}
+
+func (s *Service) installModPaths(in models.InstallModArchivesInput, progress func(models.TaskProgressEvent) error, hostRoot string) (*models.OperationAccepted, error) {
 	if progress != nil {
 		s.sendProgress = progress
 	}
@@ -38,7 +50,13 @@ func (s *Service) InstallModArchives(in models.InstallModArchivesInput, progress
 				return ctx.Err()
 			}
 			e.Progress(models.TaskStageInstallArchives, task_progress.ArchiveCountPercent(i, len(in.ArchivePaths)))
-			staged, stageErr := stager.Resolve([]string{path}, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins", nil)
+			var staged []stager.StagedMod
+			var stageErr error
+			if hostRoot == "" {
+				staged, stageErr = stager.Resolve([]string{path}, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins", nil)
+			} else {
+				staged, stageErr = stager.ResolveHostPath(hostRoot, path, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins")
+			}
 			if stageErr != nil {
 				failures = append(failures, models.ArchiveFailure{ArchivePath: path, Error: archiveError(stageErr)})
 				continue

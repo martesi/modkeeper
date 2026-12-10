@@ -9,6 +9,7 @@ import (
 var (
 	libraryManageIcon = icons.Settings2
 	librarySyncIcon   = icons.RefreshCW
+	libraryFolderIcon = libraryIcon(`<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
 	libraryAddIcon    = libraryIcon(`<path d="M12 5v14M5 12h14"/>`)
 	librarySortIcon   = libraryIcon(`<path d="m3 8 4-4 4 4M7 4v16m6-4 4 4 4-4m-4 4V4"/>`)
 	libraryFilterIcon = libraryIcon(`<path d="M3 6h18M6 12h12M10 18h4"/>`)
@@ -21,6 +22,34 @@ var (
 
 func libraryIcon(body string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + body + `</svg>`))
+}
+
+func libraryHeaderAction(c *ui.Context, label string, icon *ui.SVG, primary, disabled bool) ui.Element {
+	theme := c.Theme()
+	width, _ := c.Size()
+	if width < 650 {
+		return libraryControl(c, label, icon, false, primary, disabled)
+	}
+	button := ui.ButtonBase(c).Label(label).Tooltip(label).Height(32).Padding(6, 10).Radius(6).Shrink(0).
+		Border(1, theme.Border).Disabled(disabled)
+	ink := theme.Text
+	if disabled {
+		ink = theme.TextMuted
+	} else if primary {
+		button.Background(theme.Accent)
+		ink = theme.AccentText
+	} else if button.Hovered() {
+		button.Background(theme.SurfaceHover)
+	} else {
+		button.Background(theme.Surface)
+	}
+	button.Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icon).Size(16, 16).TextColor(ink)
+			ui.Text(c, label).SingleLine().TextColor(ink)
+		})
+	})
+	return button
 }
 
 func libraryControl(c *ui.Context, label string, icon *ui.SVG, selected, primary, disabled bool) ui.Element {

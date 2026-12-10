@@ -213,6 +213,19 @@ func (s *RegistryState) setQueryLocked(query string) {
 	}
 }
 
+// SubmitSearch retries only the current search, never a failed install or detail load.
+func (s *RegistryState) SubmitSearch(c *ui.Context, query string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.setQueryLocked(query)
+	if s.Loading || (s.debounceDeadline.IsZero() && s.retryOperation != registryRetrySearch) ||
+		(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil)) {
+		return
+	}
+	s.debounceDeadline = time.Time{}
+	s.search(c)
+}
+
 func (s *RegistryState) SearchDue(now time.Time) bool {
 	if s.debounceDeadline.IsZero() || now.Before(s.debounceDeadline) {
 		return false

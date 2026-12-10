@@ -65,7 +65,7 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 	ui.Column(c).FillWidth().Gap(21).Background(asColor(theme.Background)).Children(func() {
 		content := ui.Column(c).FillWidth().Gap(12)
 		content.Children(func() {
-			ui.Text(c, "Find and configure settings instantly.").TextColor(asColor(mkTheme.MutedForeground))
+			uiapp.MKSectionHeader(c, mkTheme, "Settings", "Configure application preferences")
 			panel := ui.Column(c).FillWidth().Gap(0).Radius(mkTheme.Radius).Background(asColor(mkTheme.Surface)).Border(1, asColor(mkTheme.Border)).Label("Settings panel")
 			panel.Children(func() {
 				hasPreviousRow := false
@@ -109,26 +109,6 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 						s.save(c.Invalidate, func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = value })
 					}
 				})
-				row("Forge endpoint", "Leave empty to use the default Forge endpoint.", func() {
-					ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-						before := s.endpoint
-						ui.TextInput(c, &s.endpoint).Label("Forge endpoint").Placeholder("Default Forge endpoint").Width(288).Height(38)
-						if s.endpoint != before {
-							s.endpointRevision++
-							if s.endpoint == s.settings.ForgeEndpoint {
-								s.endpointErr = ""
-							}
-						}
-						if ui.Button(c, "Save").Height(32).Disabled(s.endpointSaving || s.endpoint == s.settings.ForgeEndpoint).Clicked() {
-							s.endpointSaving = true
-							s.endpointErr = ""
-							s.saveEndpoint(c.Invalidate, s.endpoint, s.endpointRevision)
-						}
-					})
-				})
-				if s.endpointErr != "" {
-					ui.Text(c, s.endpointErr).FillWidth().Padding(0, 16, 8).TextColor(asColor(mkTheme.Danger))
-				}
 				row("App Theme", "Light, dark, or system preference", func() {
 					selected := map[config.ThemeMode]string{config.ThemeSystem: "System", config.ThemeLight: "Light", config.ThemeDark: "Dark"}[s.settings.Theme]
 					control := uiapp.MKSegmented(c, mkTheme, []string{"System", "Light", "Dark"}, selected, func(value string) {

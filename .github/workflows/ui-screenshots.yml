@@ -80,7 +80,7 @@ jobs:
           go run ./scripts/ui-review-diff "$root/before" "$root/after" "$root/diff" >> "$GITHUB_OUTPUT"
 
           prefix="$root/upload/modkeeper-ui-review-$REVIEW_ATTEMPT"
-          for scene in command-palette manage-library-picker; do
+          for scene in library manage-library-picker; do
             if [ -f "$root/diff/$scene.png" ]; then
               for kind in before after diff; do
                 cp "$root/$kind/$scene.png" "$prefix-$scene-$kind.png"
@@ -90,29 +90,29 @@ jobs:
           cp "$root/diff/complete.txt" "$prefix-complete.txt"
           CAPTURE
 
-      - name: Upload command-palette before
-        if: steps.compare.outputs.command_palette == 'true'
+      - name: Upload library before
+        if: steps.compare.outputs.library == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-command-palette-before.png
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-before.png
           archive: false
           retention-days: 14
           if-no-files-found: error
 
-      - name: Upload command-palette after
-        if: steps.compare.outputs.command_palette == 'true'
+      - name: Upload library after
+        if: steps.compare.outputs.library == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-command-palette-after.png
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-after.png
           archive: false
           retention-days: 14
           if-no-files-found: error
 
-      - name: Upload command-palette diff
-        if: steps.compare.outputs.command_palette == 'true'
+      - name: Upload library diff
+        if: steps.compare.outputs.library == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-command-palette-diff.png
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-diff.png
           archive: false
           retention-days: 14
           if-no-files-found: error

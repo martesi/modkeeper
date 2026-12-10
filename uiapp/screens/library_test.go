@@ -121,7 +121,7 @@ func TestLibraryEmptyState(t *testing.T) {
 		if text == "Manage libraries" {
 			manageActions++
 		}
-		if text == "Import archives" || text == "Sync" {
+		if text == "Add Mod" || text == "Sync" {
 			t.Errorf("unexpected empty-state action %q", text)
 		}
 	}
@@ -271,7 +271,7 @@ func TestLibraryActiveEmptyHasImportAndSync(t *testing.T) {
 	id := "lib"
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: {}}}}
 	tester := ui.NewTester(func(c *ui.Context) { LibraryView(c, b, uiapp.Light()) }, 800, 600)
-	if !tester.HasText("No mods installed") || !tester.HasText("Import archives") || !tester.HasText("Sync") {
+	if !tester.HasText("No mods installed") || !tester.HasText("Add Mod") || !tester.HasText("Sync") {
 		t.Fatalf("active empty state missing actions: %q", tester.Texts())
 	}
 }
@@ -314,7 +314,7 @@ func TestLibraryImportActionInvokesBrowserImportCallback(t *testing.T) {
 			installs++
 		}, func() { syncs++ })
 	}, 800, 600)
-	if err := tester.Click("Import archives"); err != nil {
+	if err := tester.Click("Add Mod"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Sync"); err != nil {
@@ -461,7 +461,7 @@ func TestLibraryControlsMatchOriginalOrder(t *testing.T) {
 		LibraryViewWithState(c, b, uiapp.Light(), s, func() {}, nil)
 	}, 1200, 800)
 	for _, names := range [][]string{
-		{"Manage Library", "Sync", "Import archives"},
+		{"Manage Library", "Sync", "Add Mod"},
 		{"Select all visible", "Sort", "Filter", "Mod type", "Bulk actions", "List view", "Grid view", "Icons view"},
 	} {
 		var x float32 = -1

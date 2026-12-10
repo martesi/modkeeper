@@ -86,13 +86,13 @@ func TestRootTaskCenterCancelsExactTaskAndClosesWithKeyboard(t *testing.T) {
 	}
 	installedTaskCenter.ProcessPending()
 	waitForRootText(t, tester, "Cancelled")
-	focusRootControl(t, tester, "Close task center")
+	focusRootControl(t, tester, "Library")
 	tester.Key(0, ui.KeyEnter)
-	if _, ok := tester.Find("task-center.popover"); ok {
+	if _, ok := tester.Find("task-center.page"); ok {
 		t.Fatalf("keyboard activation did not close Task Center: %q", tester.Texts())
 	}
-	if !tester.Focused("Tasks") {
-		t.Fatalf("keyboard close did not return focus to launcher: %q", tester.Texts())
+	if !tester.Focused("Library") {
+		t.Fatalf("keyboard navigation did not put focus on Library: %q", tester.Texts())
 	}
 }
 

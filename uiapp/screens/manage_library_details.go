@@ -149,16 +149,10 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 				s.Selected, s.ConfirmDelete, s.DeleteFiles = l.ID, true, false
 			}
 		})
-		label := "Activate"
 		if active {
-			label = "Activated"
+			ui.Text(c, "Active library").FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
 		}
-		if ui.Button(c, label).Label("Activate " + l.Name).Height(32).Disabled(active).Clicked() {
-			asyncManageLibraryAction(c, s, "activate", func() error {
-				_, err := b.ActivateLibrary(models.ActivateLibraryInput{LibraryID: l.ID})
-				return err
-			})
-		}
+
 	})
 	if s.ConfirmDelete && s.Selected == l.ID {
 		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border)

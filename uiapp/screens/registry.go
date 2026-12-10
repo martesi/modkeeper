@@ -164,6 +164,9 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			s.debounceQuery = s.Query
 			s.search(c)
 		}
+		if s.ShellLayout {
+			uiapp.MKSectionHeader(c, t, "Registry", "Forge Mod Directory")
+		}
 		renderRegistryToolbar(c, t, s, workspace)
 		if s.Error != "" && s.Results != nil {
 			ui.Text(c, s.Error).TextColor(ui.Color{R: uint8(t.Danger >> 24), G: uint8(t.Danger >> 16), B: uint8(t.Danger >> 8), A: uint8(t.Danger)})

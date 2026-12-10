@@ -153,7 +153,7 @@ func (t *TaskCenter) View(c *ui.Context) {
 			Label("task-center.history").Children(func() {
 			ui.Row(c).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "Recent tasks").FontWeight(500)
-				if len(history) > 0 && ui.PrimaryButton(c, "Clear all").Label("Clear task history").Clicked() {
+				if len(history) > 0 && ui.PrimaryButton(c, "Clear history").Label("Clear task history").Clicked() {
 					t.ClearHistory()
 				}
 			})

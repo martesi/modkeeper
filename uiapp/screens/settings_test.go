@@ -29,17 +29,15 @@ func TestSettingsThemeControlsVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester := ui.NewTester(screen.View, 900, 700)
-	for _, text := range []string{"Find and configure settings instantly.", "Enable mods after installation", "Newly installed mods are enabled automatically. Sync the library to deploy them.", "Warn before installing incompatible Forge versions", "Show a warning when a version does not support this library’s SPT version.", "Forge endpoint", "Leave empty to use the default Forge endpoint.", "System", "Light", "Dark", "App Theme", "Accent Color", "Custom branding color", "Interface Language", "App display language", "English (US)"} {
+	for _, text := range []string{"Configure application preferences", "Enable mods after installation", "Newly installed mods are enabled automatically. Sync the library to deploy them.", "Warn before installing incompatible Forge versions", "Show a warning when a version does not support this library’s SPT version.", "System", "Light", "Dark", "App Theme", "Accent Color", "Custom branding color", "Interface Language", "App display language", "English (US)"} {
 		if !tester.HasText(text) {
 			t.Errorf("missing %q from %q", text, tester.Texts())
 		}
 	}
-	for _, text := range tester.Texts() {
-		if text == "Settings" {
-			t.Fatal("Settings heading should not be shown in the panel")
-		}
+	if tester.HasText("Forge endpoint") {
+		t.Fatal("Settings exposes a Forge endpoint switch")
 	}
-	rowLabels := []string{"Enable mods after installation", "Warn before installing incompatible Forge versions", "Forge endpoint", "App Theme", "Accent Color", "Interface Language"}
+	rowLabels := []string{"Enable mods after installation", "Warn before installing incompatible Forge versions", "App Theme", "Accent Color", "Interface Language"}
 	var previousY float32 = -1
 	for _, label := range rowLabels {
 		bounds, ok := tester.Find(label)
@@ -51,28 +49,13 @@ func TestSettingsThemeControlsVisible(t *testing.T) {
 		}
 		previousY = bounds.Y
 	}
-	subtitle, ok := tester.Find("Find and configure settings instantly.")
+	subtitle, ok := tester.Find("Configure application preferences")
 	if !ok {
 		t.Fatal("settings subtitle is missing")
 	}
 	firstRow, _ := tester.Find(rowLabels[0])
 	if subtitle.Y >= firstRow.Y {
 		t.Fatalf("subtitle must appear above the panel rows: subtitle=%+v first row=%+v", subtitle, firstRow)
-	}
-	endpoint, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok {
-		t.Fatal("Forge endpoint field is not accessible")
-	}
-	save, ok := tester.Find("Save")
-	if !ok || save.X <= endpoint.Bounds.X || endpoint.Bounds.W < 288 {
-		t.Fatalf("Save must be to the right of the 288px endpoint field: save=%+v endpoint=%+v found=%v", save, endpoint.Bounds, ok)
-	}
-	panel, ok := tester.Find("Settings panel")
-	if !ok {
-		t.Fatal("settings panel is missing")
-	}
-	if save.X+save.W > panel.X+panel.W {
-		t.Fatalf("Save must stay within the settings panel: save=%+v panel=%+v", save, panel)
 	}
 	for _, label := range rowLabels[:2] {
 		switchControl, ok := tester.AccessByRole(ui.RoleSwitch, label)
@@ -122,14 +105,6 @@ func TestSettingsNarrowRowsWrapControlsInsidePanel(t *testing.T) {
 	if !ok {
 		t.Fatal("settings panel is missing in the narrow shell")
 	}
-	endpoint, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok {
-		t.Fatal("Forge endpoint field is not accessible")
-	}
-	save, ok := tester.AccessByRole(ui.RoleButton, "Save")
-	if !ok {
-		t.Fatal("Save is not accessible")
-	}
 	theme, ok := tester.Find("App Theme")
 	if !ok {
 		t.Fatal("App Theme label is missing")
@@ -147,22 +122,11 @@ func TestSettingsNarrowRowsWrapControlsInsidePanel(t *testing.T) {
 			t.Errorf("%s is clipped out of the narrow panel: %+v panel=%+v", name, box, panel)
 		}
 	}
-	inside("Forge endpoint", endpoint.Bounds)
-	inside("Save", save.Bounds)
 	inside("System", system.Bounds)
 	inside("App Theme", theme)
 	inside("Accent Color", accent)
-	if save.Bounds.Y < endpoint.Bounds.Y+endpoint.Bounds.H {
-		t.Fatalf("Save must wrap below the endpoint field: save=%+v endpoint=%+v", save.Bounds, endpoint.Bounds)
-	}
-	if theme.Y <= save.Bounds.Y+save.Bounds.H || accent.Y <= theme.Y || system.Bounds.Y <= theme.Y {
-		t.Fatalf("narrow settings rows must stay ordered: save=%+v theme=%+v system=%+v accent=%+v", save.Bounds, theme, system.Bounds, accent)
-	}
-	tester.ClickAt(endpoint.Bounds.X+endpoint.Bounds.W/2, endpoint.Bounds.Y+endpoint.Bounds.H/2)
-	tester.Type("https://forge.example/api")
-	tester.Key(0, ui.KeyTab)
-	if !tester.Focused("Save") {
-		t.Fatalf("Tab from the endpoint field did not reach Save: focused=%+v", tester.AccessAll())
+	if accent.Y <= theme.Y {
+		t.Fatalf("narrow settings rows must stay ordered: theme=%+v system=%+v accent=%+v", theme, system.Bounds, accent)
 	}
 }
 
@@ -188,12 +152,12 @@ func TestSettingsDrawsDividersBetweenRowsOnly(t *testing.T) {
 			dividers++
 		}
 	}
-	if dividers != 5 {
-		t.Fatalf("settings panel has %d interior dividers; want 5 between the 6 rows", dividers)
+	if dividers != 4 {
+		t.Fatalf("settings panel has %d interior dividers; want 4 between the 5 rows", dividers)
 	}
 }
 
-func TestSettingsSaveStaysInsidePanelInRootShell(t *testing.T) {
+func TestSettingsControlsStayInsideRootShell(t *testing.T) {
 	f := testkit.NewFixture(t)
 	backend := uiapp.NewDesktopBackend(f.App, nil)
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, _ *uiapp.EventBus, _ func()) uiapp.RootScreens {
@@ -217,43 +181,20 @@ func TestSettingsSaveStaysInsidePanelInRootShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	var panel, save ui.Rect
-	stableFrames := 0
-	for stableFrames < 2 {
-		if time.Now().After(deadline) {
-			t.Fatalf("settings panel and Save did not settle before deadline: panel=%+v save=%+v", panel, save)
-		}
+	for !tester.HasText("Settings panel") && time.Now().Before(deadline) {
 		tester.Frame()
-		nextPanel, panelOK := tester.Find("Settings panel")
-		nextSave, saveOK := tester.Find("Save")
-		if panelOK && saveOK && nextPanel == panel && nextSave == save {
-			stableFrames++
-		} else {
-			stableFrames = 0
-		}
-		panel, save = nextPanel, nextSave
-		if stableFrames < 2 {
-			tester.Advance(time.Millisecond)
-		}
+		tester.Advance(time.Millisecond)
 	}
-	if _, ok := tester.Find("Settings panel"); !ok {
-		t.Fatal("settings panel is missing in the root shell")
+	panel, ok := tester.Find("Settings panel")
+	if !ok {
+		t.Fatal("Settings panel is missing")
 	}
-	if _, ok := tester.Find("Save"); !ok {
-		t.Fatal("Save is missing in the root shell")
+	if _, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint"); ok {
+		t.Fatal("Settings exposes a Forge endpoint switch")
 	}
-	if save.X+save.W > panel.X+panel.W {
-		t.Fatalf("Save must stay within the settings panel in the root shell: save=%+v panel=%+v", save, panel)
-	}
-	// The shell uses the original full-width content area: window minus the
-	// 184px rail and 16px margins on each side (1440-184-32 = 1224).
-	if panel.W < 1220 || panel.W > 1228 {
-		t.Fatalf("settings panel width = %v, want about 1224px in the root shell", panel.W)
-	}
-	// Same-frame target is Wails y84–454 (370px). Headless metrics now match
-	// closely; guard against a collapse or an overshoot beyond that target.
-	if panel.H < 355 || panel.H > 380 {
-		t.Fatalf("headless settings panel height = %v, want 355–380px", panel.H)
+	switchNode, ok := tester.AccessByRole(ui.RoleSwitch, "Enable mods after installation")
+	if !ok || switchNode.Bounds.X+switchNode.Bounds.W > panel.X+panel.W {
+		t.Fatalf("settings switch is outside the panel: %+v panel=%+v", switchNode, panel)
 	}
 }
 
@@ -431,14 +372,6 @@ func TestSettingsNarrowRowsStackAndControlsFit(t *testing.T) {
 	}
 	const width, height = 560, 600
 	tester := ui.NewTester(screen.View, width, height)
-	field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok || field.Bounds.X < 0 || field.Bounds.X+field.Bounds.W > width || field.Bounds.W < 140 {
-		t.Fatalf("narrow endpoint field must fit: %+v, found=%v", field.Bounds, ok)
-	}
-	save, ok := tester.AccessByRole(ui.RoleButton, "Save")
-	if !ok || save.Bounds.X < 0 || save.Bounds.X+save.Bounds.W > width || save.Bounds.Y+save.Bounds.H > height {
-		t.Fatalf("narrow Save button must fit: %+v, found=%v", save.Bounds, ok)
-	}
 	label, found := tester.Find("Enable mods after installation")
 	control, hasControl := tester.AccessByRole(ui.RoleSwitch, "Enable mods after installation")
 	if !found || !hasControl || control.Bounds.Y < label.Y+label.H {
@@ -457,18 +390,6 @@ func TestSettingsNarrowRowsGroupLabelAndControl(t *testing.T) {
 	if !ok {
 		t.Fatal("settings panel is missing")
 	}
-	endpointLabel, ok := tester.Find("Forge endpoint")
-	if !ok {
-		t.Fatal("Forge endpoint label is missing")
-	}
-	endpoint, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok {
-		t.Fatal("Forge endpoint field is not accessible")
-	}
-	save, ok := tester.AccessByRole(ui.RoleButton, "Save")
-	if !ok {
-		t.Fatal("Save is not accessible")
-	}
 	theme, ok := tester.Find("App Theme")
 	if !ok {
 		t.Fatal("App Theme label is missing")
@@ -481,10 +402,8 @@ func TestSettingsNarrowRowsGroupLabelAndControl(t *testing.T) {
 	if !ok {
 		t.Fatal("Accent Color label is missing")
 	}
-	if endpoint.Bounds.Y < endpointLabel.Y || save.Bounds.X+save.Bounds.W > panel.X+panel.W {
-		t.Fatalf("endpoint group must stay with its label inside the panel: label=%+v field=%+v save=%+v panel=%+v", endpointLabel, endpoint.Bounds, save.Bounds, panel)
-	}
-	if theme.Y <= endpoint.Bounds.Y || system.Bounds.Y+system.Bounds.H <= theme.Y || accent.Y <= theme.Y {
-		t.Fatalf("narrow settings groups must stay ordered: field=%+v theme=%+v system=%+v accent=%+v", endpoint.Bounds, theme, system.Bounds, accent)
+	if system.Bounds.X < panel.X || system.Bounds.X+system.Bounds.W > panel.X+panel.W ||
+		accent.Y <= theme.Y {
+		t.Fatalf("narrow settings groups must stay ordered and inside the panel: theme=%+v system=%+v accent=%+v", theme, system.Bounds, accent)
 	}
 }

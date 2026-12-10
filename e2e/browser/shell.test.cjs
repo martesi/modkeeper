@@ -111,6 +111,8 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
       "system",
       "startup GetSettings did not return fresh fixture settings",
     );
+    await waitFor(async () => (await indicatorX(page)) === 40);
+    await page.mouse.click(24, 22);
     await waitFor(async () => (await indicatorX(page)) === 176);
     await page.mouse.click(24, 22);
     await waitFor(async () => (await indicatorX(page)) === 40);

@@ -8,39 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func assertTaskCenterCloseTooltip(t *testing.T, tester *ui.Tester, wantVisible bool) {
-	t.Helper()
-	var closeButton, tooltip ui.AccessInfo
-	var closeCount, tooltipCount int
-	for _, element := range tester.AccessAll() {
-		if element.Role == ui.RoleButton && element.Name == "Close task center" {
-			closeButton = element
-			closeCount++
-		}
-		if element.Role == ui.RoleTooltip && element.Name == "Close task center" {
-			tooltip = element
-			tooltipCount++
-		}
-	}
-	if closeCount != 1 || !closeButton.Focused {
-		t.Fatalf("found %d Close task center buttons; want one semantically focused button: %+v", closeCount, closeButton)
-	}
-	wantTooltipCount := 0
-	if wantVisible {
-		wantTooltipCount = 1
-	}
-	if tooltipCount != wantTooltipCount {
-		t.Fatalf("found %d Close task center tooltips, want %d (button=%+v tooltip=%+v)",
-			tooltipCount, wantTooltipCount, closeButton, tooltip)
-	}
-	if wantVisible && (tooltip.Bounds.W <= 0 || tooltip.Bounds.H <= 0 ||
-		tooltip.Bounds.X < 0 || tooltip.Bounds.Y < 0 ||
-		tooltip.Bounds.X+tooltip.Bounds.W > 1200 || tooltip.Bounds.Y+tooltip.Bounds.H > 800 ||
-		tooltip.Bounds.Y+tooltip.Bounds.H > closeButton.Bounds.Y) {
-		t.Fatalf("Close task center tooltip is not visibly bounded above its button: %+v", tooltip)
-	}
-}
-
 func assertVisibleTaskHistoryStatus(t *testing.T, tester *ui.Tester, taskID, status string) {
 	t.Helper()
 	// Tester exposes label bounds but not parent-child relations, so prove the

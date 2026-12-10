@@ -39,6 +39,7 @@ type LibraryState struct {
 	ConfirmDelete                    bool
 	ManageOpen                       bool
 	TitlebarSearch                   bool
+	PickModFolder                    func()
 	LocateModID                      string
 	openMenus                        [5]bool
 	ManageState                      *ManageLibraryState
@@ -153,15 +154,22 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	})
 	state.prune(lid, mods)
 	state.prepareLocateMod(mods)
-	ui.Row(c).FillWidth().Margin(0, 0, 12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-		ui.Text(c, fmt.Sprintf("%d mods installed", len(mods))).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			manage := libraryControl(c, "Manage Library", libraryManageIcon, false, false, false)
+	ui.Row(c).FillWidth().Wrap().Gap(8).Margin(0, 0, 12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+		ui.Column(c).Gap(4).Children(func() {
+			ui.Text(c, "Library").FontSize(theme.FontHeading).Bold()
+			summary := fmt.Sprintf("%s · %d mods installed", activeLibraryName(w, lid), len(mods))
+			if version := activeSPTVersion(w); version != "" {
+				summary += " · SPT " + version
+			}
+			ui.Text(c, summary).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+		})
+		ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+			manage := libraryHeaderAction(c, "Manage Library", libraryManageIcon, false, false)
 			uiapp.JourneyTraceElement("library.manage", manage)
 			if manage.Clicked() {
 				openManage()
 			}
-			sync := libraryControl(c, "Sync", librarySyncIcon, false, false, false)
+			sync := libraryHeaderAction(c, "Sync", librarySyncIcon, false, false)
 			uiapp.JourneyTraceElement("library.sync", sync)
 			if sync.Clicked() {
 				if onSync != nil {
@@ -173,8 +181,12 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 					})
 				}
 			}
-			if libraryControl(c, "Import archives", libraryAddIcon, false, true, onImport == nil).Clicked() && onImport != nil {
+			add := libraryHeaderAction(c, "Add Mod", libraryAddIcon, true, onImport == nil)
+			if add.Clicked() && onImport != nil {
 				onImport()
+			}
+			if state.PickModFolder != nil && libraryHeaderAction(c, "Add Folder", libraryFolderIcon, false, false).Clicked() {
+				state.PickModFolder()
 			}
 		})
 	})
@@ -182,10 +194,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		uiapp.MKPanel(c, theme, func() {
 			ui.Column(c).FillWidth().MinHeight(220).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 2).Children(func() {
 				ui.Text(c, "No mods installed").FontSize(theme.FontHeading).Bold()
-				ui.Text(c, "Import mod archives or Sync to discover mods.").FillWidth().MinWidth(0).TextAlign(ui.Center).TextColor(asColor(theme.MutedForeground))
-				if ui.PrimaryButton(c, "Select archives").Disabled(onImport == nil).Clicked() && onImport != nil {
-					onImport()
-				}
+				ui.Text(c, "Add an archive or mod folder to get started.").FillWidth().MinWidth(0).TextAlign(ui.Center).TextColor(asColor(theme.MutedForeground))
 			})
 		})
 		if state.ManageOpen {

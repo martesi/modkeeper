@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -56,7 +57,36 @@ func (s *ManageLibraryState) Open() {
 	s.DeleteFiles = false
 	s.ConfirmDelete = false
 	s.Selected = ""
+	s.Profile = ""
 	s.Adding = false
+}
+
+// Close activates the selected saved tab. New and unreadable tabs never switch libraries.
+func (s *ManageLibraryState) Close(b libraryManager, done func(error)) {
+	s.CancelNativeBrowse()
+	s.mu.Lock()
+	profile, adding, complete := s.Profile, s.Adding, s.completionHook
+	s.mu.Unlock()
+	if adding || profile == "" {
+		return
+	}
+	go func() {
+		workspace, err := b.GetLibraryWorkspace()
+		if err == nil && workspace != nil && (workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != profile) {
+			for _, item := range workspace.Libraries {
+				if item.Summary != nil && item.Summary.ID == profile {
+					_, err = b.ActivateLibrary(models.ActivateLibraryInput{LibraryID: profile})
+					if complete != nil {
+						complete("activate", err)
+					}
+					break
+				}
+			}
+		}
+		if err != nil && done != nil {
+			done(err)
+		}
+	}()
 }
 
 // ManageLibraryView exposes durable library controls only. Tool configuration is intentionally absent.
@@ -69,6 +99,7 @@ func ManageLibraryView(c *ui.Context, b libraryManager, theme uiapp.Theme) {
 // the only frame around the content. Its caller must call state.Open only on
 // the false-to-true transition; that resets the destructive file choice.
 func ManageLibraryDialog(c *ui.Context, b libraryManager, theme uiapp.Theme, open *bool, state *ManageLibraryState) {
+	wasOpen := *open
 	ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
 		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.4))
 		surface := ui.Color{R: uint8(theme.Surface >> 24), G: uint8(theme.Surface >> 16), B: uint8(theme.Surface >> 8), A: 0xff}
@@ -80,6 +111,9 @@ func ManageLibraryDialog(c *ui.Context, b libraryManager, theme uiapp.Theme, ope
 			}
 		})
 	})
+	if wasOpen && !*open {
+		state.Close(b, nil)
+	}
 }
 
 func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
@@ -164,8 +198,11 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 			name := "Unreadable library"
 			if entry.Summary != nil {
 				name = entry.Summary.Name
+				if entry.Summary.ID == activeID {
+					name += " · Active"
+				}
 			}
-			button := ui.Button(c.Key(libraryProfileKey(entry)), name).Padding(4, 12).Height(32).MaxWidth(224).Tooltip(name).Role(ui.RoleTab).AccessSelected(!s.Adding && selected == i)
+			button := ui.Button(c.Key(libraryProfileKey(entry)), name).Padding(4, 12).Height(32).MaxWidth(224).Tooltip(name).Label(strings.TrimSuffix(name, " · Active")).Role(ui.RoleTab).AccessSelected(!s.Adding && selected == i)
 			if !s.Adding && selected == i {
 				button.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
 			}

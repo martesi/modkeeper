@@ -49,7 +49,7 @@ func TestRootAppliesTaskResetWorkspaceSnapshot(t *testing.T) {
 	installRootScreens(new(uiapp.Theme))
 	tester := ui.NewTester(uiapp.NewRootView(backend, bus), 1200, 800)
 	waitForRoot(t, tester)
-	if !tester.HasText("Import archives") {
+	if !tester.HasText("Add Mod") {
 		t.Fatal("fixture should start with an active library")
 	}
 
@@ -66,7 +66,7 @@ func TestRootAppliesTaskResetWorkspaceSnapshot(t *testing.T) {
 	if !tester.HasText("Activate a library") {
 		t.Fatalf("root Library did not apply reset workspace snapshot: %q", tester.Texts())
 	}
-	if tester.HasText("Import archives") {
+	if tester.HasText("Add Mod") {
 		t.Fatalf("root actions still use pre-reset workspace: %q", tester.Texts())
 	}
 }
@@ -92,7 +92,7 @@ func TestRootResetDuringInitializationIsNotOverwritten(t *testing.T) {
 	}
 	close(settingsBackend.release)
 	waitForRoot(t, tester)
-	if !tester.HasText("Import archives") {
+	if !tester.HasText("Add Mod") {
 		t.Fatalf("older reset replaced the newer checkpoint workspace: %q", tester.Texts())
 	}
 	if !tester.HasText("Manage Library") {
@@ -109,7 +109,7 @@ func TestRootUsesBackendWorkspaceWhenOnlyOlderResetExists(t *testing.T) {
 	registerLibraryOnlyRootScreens()
 	tester := ui.NewTester(uiapp.NewRootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), 1200, 800)
 	waitForRoot(t, tester)
-	if !tester.HasText("Import archives") {
+	if !tester.HasText("Add Mod") {
 		t.Fatalf("older reset replaced the fetched active workspace: %q", tester.Texts())
 	}
 	if !tester.HasText("Manage Library") {
@@ -225,7 +225,7 @@ func assertRootWorkspaceReset(t *testing.T, tester *ui.Tester) {
 	if !tester.HasText("Activate a library") {
 		t.Fatalf("root did not retain reset workspace: %q", tester.Texts())
 	}
-	if tester.HasText("Import archives") {
+	if tester.HasText("Add Mod") {
 		t.Fatalf("initial workspace overwrote reset in root or screen backend: %q", tester.Texts())
 	}
 }

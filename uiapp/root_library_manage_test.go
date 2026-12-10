@@ -31,10 +31,10 @@ func TestRootLibraryActionsReachHostCallbacks(t *testing.T) {
 			t.Fatalf("%q actions = %d, want one: %q", action, got, tester.Texts())
 		}
 	}
-	if !tester.HasText("Import archives") || !tester.HasText("Select archives") {
+	if !tester.HasText("Add Mod") {
 		t.Fatalf("active empty library is missing header and import-card actions: %q", tester.Texts())
 	}
-	if err := tester.Click("Import archives"); err != nil {
+	if err := tester.Click("Add Mod"); err != nil {
 		t.Fatal(err)
 	}
 	if !imported {

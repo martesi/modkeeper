@@ -2,7 +2,7 @@ const marker = "<!-- modkeeper:ui-screenshots:v1 -->";
 const rankPattern = /^<!-- ui-screenshot-run:(\d+)\.(\d+) -->$/m;
 const producerPath = ".github/workflows/ui-screenshots.yml";
 const scenes = {
-  "command-palette": "Command palette",
+  "library": "Library",
   "manage-library-picker": "Manage Library picker",
 };
 const kinds = ["before", "after", "diff"];

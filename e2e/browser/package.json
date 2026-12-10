@@ -3,7 +3,6 @@
   "scripts": {
     "test:shell": "node --test shell.test.cjs",
     "test:network-guard": "node --test network-guard.test.cjs image-redirect.test.cjs",
-    "test:palette-trace": "node --test palette-trace.test.cjs",
     "test:library-pair-diagnostics": "node --test library-pair-diagnostics.test.cjs"
   },
   "devDependencies": {

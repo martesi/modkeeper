@@ -3,7 +3,6 @@
 package uiapp_test
 
 import (
-	"math"
 	"testing"
 	"time"
 
@@ -142,13 +141,13 @@ func TestRootNavigationAndResolvedTheme(t *testing.T) {
 			if err := tester.Click("Settings"); err != nil {
 				t.Fatal(err)
 			}
-			if !tester.HasText("Search unavailable here") {
-				t.Fatalf("Settings search placeholder missing: %q", tester.Texts())
+			if _, found := tester.Find("Search mods"); found {
+				t.Fatalf("Settings showed Library search: %q", tester.Texts())
 			}
-			if !tester.HasText("Find and configure settings instantly.") {
+			if !tester.HasText("Configure application preferences") {
 				t.Fatalf("Settings missing: %q", tester.Texts())
 			}
-			settingsIntro, ok := tester.Find("Find and configure settings instantly.")
+			settingsIntro, ok := tester.Find("Configure application preferences")
 			if !ok || settingsIntro.Y < 44 || settingsIntro.Y > 90 {
 				t.Fatalf("Settings intro bounds = %+v, found=%v; want near the titlebar at y=44-90", settingsIntro, ok)
 			}
@@ -161,7 +160,7 @@ func TestRootNavigationAndResolvedTheme(t *testing.T) {
 			if !tester.HasText("Registry") {
 				t.Fatalf("Registry missing: %q", tester.Texts())
 			}
-			if !tester.HasText("Search Forge mods & addons…") {
+			if !tester.HasText("Search Forge") {
 				t.Fatalf("Registry search placeholder missing: %q", tester.Texts())
 			}
 
@@ -196,13 +195,9 @@ func TestRootTaskCenterEmptyLayout(t *testing.T) {
 		}
 		return rect
 	}
-	anchor, panel := bounds("Task center"), bounds("task-center.popover")
-	if gap := panel.X - anchor.X - anchor.W; gap < 4 || gap > 16 || math.Abs(float64(panel.Y+panel.H-anchor.Y-anchor.H)) > 2 {
-		t.Fatalf("task popover %+v is not beside and bottom-aligned with Tasks %+v", panel, anchor)
-	}
-	title, close := bounds("task-center.title"), bounds("Close task center")
-	if close.X <= title.X+title.W || math.Abs(float64(close.Y+close.H/2-title.Y-title.H/2)) > 2 || close.W > 32 {
-		t.Fatalf("close control %+v is not compact and inline with title %+v", close, title)
+	panel, title := bounds("task-center.page"), bounds("task-center.title")
+	if panel.W < 700 || title.X < panel.X || title.Y < panel.Y {
+		t.Fatalf("Task Center did not fill the destination: %+v, title %+v", panel, title)
 	}
 	if bounds("task-center.history").Y <= title.Y || !tester.HasText("Recent tasks") || !tester.HasText("No events yet.") {
 		t.Fatalf("task popover lacks the empty history card: %q", tester.Texts())
@@ -228,8 +223,8 @@ func TestRootTaskCenterCanBeDismissed(t *testing.T) {
 	if _, ok := tester.Find("task-center.title"); !ok {
 		t.Fatalf("task center did not open: %q", tester.Texts())
 	}
-	if _, ok := tester.Find("task-center.popover"); !ok {
-		t.Fatal("task center is not rendered in its rail-anchored popover")
+	if _, ok := tester.Find("task-center.page"); !ok {
+		t.Fatal("task center is not rendered in its navigation destination")
 	}
 	if _, ok := tester.Find("task-center.scroll"); !ok {
 		t.Fatal("task center content is not scrollable")
@@ -240,13 +235,13 @@ func TestRootTaskCenterCanBeDismissed(t *testing.T) {
 	if len(tasks.History()) != 0 {
 		t.Fatalf("task dismissal left history: %+v", tasks.History())
 	}
-	if err := tester.Click("Close task center"); err != nil {
+	if err := tester.Click("Library"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := tester.Find("task-center.popover"); ok {
+	if _, ok := tester.Find("task-center.page"); ok {
 		t.Fatalf("task center did not close: %q", tester.Texts())
 	}
-	if !tester.Focused("Tasks") {
+	if !tester.Focused("Library") {
 		t.Fatalf("closing Task Center did not restore focus to its launcher: %q", tester.Texts())
 	}
 }

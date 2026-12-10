@@ -32,11 +32,13 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 	}
 	panel := uiapp.MKPanel(c, t, func() {
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Label("Registry controls").Children(func() {
-			query := s.Query
-			search := ui.SearchField(c, &query).MinWidth(192).Width(searchWidth).MaxWidth(searchWidth).Height(32).Grow(1).Label("Search Forge").Placeholder("Search mods and add-ons…")
-			uiapp.JourneyTraceElementReady(c, "registry.search", search)
-			if query != s.Query {
-				s.setQueryLocked(query)
+			if !s.ShellLayout {
+				query := s.Query
+				search := ui.SearchField(c, &query).MinWidth(192).Width(searchWidth).MaxWidth(searchWidth).Height(32).Grow(1).Label("Search Forge").Placeholder("Search mods and add-ons…")
+				uiapp.JourneyTraceElementReady(c, "registry.search", search)
+				if query != s.Query {
+					s.setQueryLocked(query)
+				}
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 				values := [...]string{"All", "Mods", "Add-ons"}
@@ -137,6 +139,10 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 		sptVersion = activeSPTVersion(workspace)
 	}
 	row := func(item models.ForgeSearchItem) {
+		if s.ShellLayout {
+			renderRegistryCard(c, s, item, endpoint, sptVersion)
+			return
+		}
 		selected := s.SelectedItem != nil && s.SelectedItem.Kind == item.Kind && s.SelectedItem.ID == item.ID
 		e := ui.ButtonBase(c).Label(item.Name).FillWidth().Shrink(0).MinWidth(0)
 		uiapp.JourneyTraceElement("registry.item."+item.Name, e)
@@ -224,7 +230,7 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 	case "grid":
 		width, _ := c.Size()
 		if s.ShellLayout {
-			width = min(width-216, 1300)
+			width = min(max(228, width-80), 1300)
 		}
 		if s.Detail != nil {
 			viewport, _ := c.Size()
@@ -245,6 +251,51 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 			}
 		})
 	}
+}
+
+func renderRegistryCard(c *ui.Context, s *RegistryState, item models.ForgeSearchItem, endpoint, sptVersion string) {
+	theme, t := c.Theme(), s.Theme
+	installLabel := "Install"
+	workspace, _ := s.currentWorkspace()
+	if workspace != nil && workspace.ActiveLibraryID != nil {
+		for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
+			if mod.ForgeID != nil && *mod.ForgeID == uint64(item.ID) &&
+				mod.ForgeKind != nil && *mod.ForgeKind == item.Kind {
+				installLabel = "Reinstall"
+				break
+			}
+		}
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 12).Gap(6).Radius(8).
+		Background(theme.Surface).Border(1, theme.Border).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(9).AlignItems(ui.Center).Children(func() {
+			registryAvatar(c, item.Name, item.Kind, item.Thumbnail, endpoint, 32)
+			activate := ui.ButtonBase(c).Label(item.Name).Tooltip("Choose install version").Grow(1).MinWidth(0)
+			activate.Children(func() { ui.Text(c, item.Name).FontSize(t.FontBody).FontWeight(600).SingleLine() })
+			install := ui.Button(c, installLabel).Label(installLabel + " " + item.Name).Height(30)
+			uiapp.JourneyTraceElement("registry.item."+item.Name, install)
+			if activate.Clicked() || install.Clicked() {
+				s.open(c, item)
+			}
+		})
+		if item.Teaser != nil && *item.Teaser != "" {
+			ui.Text(c, *item.Teaser).FontSize(t.FontSmall).TextColor(theme.TextMuted).FillWidth()
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			if item.Kind == models.ForgeKindAddon {
+				uiapp.MKBadge(c, t, "Add-on")
+				if item.ParentModName != nil && *item.ParentModName != "" {
+					ui.Text(c, "Extends "+*item.ParentModName).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+				}
+			}
+			if sptVersion != "" {
+				ui.Text(c, registryItemCompatibility(item, s.Versions, sptVersion)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+			}
+			if item.DetailURL != nil && allowedRegistryThumbnail(*item.DetailURL, endpoint) {
+				ui.Link(c, "Open in Forge", *item.DetailURL).FontSize(t.FontSmall)
+			}
+		})
+	})
 }
 
 func registryItemCompatibility(item models.ForgeSearchItem, page *models.ForgeVersionsPage, activeSPTVersion string) string {
@@ -356,6 +407,9 @@ func renderRegistryInspector(c *ui.Context, s *RegistryState, workspace *models.
 		kind := "MOD DETAILS"
 		if s.Detail.Kind == models.ForgeKindAddon {
 			kind = "ADD-ON DETAILS"
+		}
+		if s.ShellLayout {
+			kind = "Install " + s.Detail.Name
 		}
 		ui.Text(c, kind).FontSize(s.Theme.FontSmall).FontWeight(600).TextColor(theme.TextMuted)
 		close := libraryControl(c, "Close details", registryCloseIcon, false, false, false)

@@ -16,7 +16,7 @@ func TestCompareScenesEmitsOnlyChangedPixels(t *testing.T) {
 			t.Fatal(err)
 		}
 		after := image.NewNRGBA(img.Bounds())
-		if scene.name == "command-palette" {
+		if scene.name == "library" {
 			after.SetNRGBA(1, 1, color.NRGBA{R: 8, A: 255})
 		}
 		if err := writePNG(filepath.Join(head, scene.name+".png"), after); err != nil {
@@ -29,7 +29,7 @@ func TestCompareScenesEmitsOnlyChangedPixels(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(out, "manage-library-picker.png")); !os.IsNotExist(err) {
 		t.Fatalf("unchanged scene has a diff: %v", err)
 	}
-	diff, err := readPNG(filepath.Join(out, "command-palette.png"))
+	diff, err := readPNG(filepath.Join(out, "library.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
