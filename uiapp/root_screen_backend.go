@@ -1,6 +1,7 @@
 package uiapp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -284,4 +285,28 @@ func (b *rootScreenBackend) updateSettings(settings config.AppSettings) {
 	b.mu.Lock()
 	b.settings = settings
 	b.mu.Unlock()
+}
+
+func (b *rootScreenBackend) ListDirectoryContext(ctx context.Context, path string) ([]DirectoryEntry, error) {
+	if reader, ok := b.Backend.(interface {
+		ListDirectoryContext(context.Context, string) ([]DirectoryEntry, error)
+	}); ok {
+		return reader.ListDirectoryContext(ctx, path)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return b.ListDirectory(path)
+}
+
+func (b *rootScreenBackend) HomeDirectoryContext(ctx context.Context) (string, error) {
+	if reader, ok := b.Backend.(interface {
+		HomeDirectoryContext(context.Context) (string, error)
+	}); ok {
+		return reader.HomeDirectoryContext(ctx)
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return b.HomeDirectory()
 }

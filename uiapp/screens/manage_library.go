@@ -44,6 +44,7 @@ type ManageLibraryState struct {
 	BrowseError        string
 	BrowseLoading      bool
 	browseRequest      uint64
+	cancelWebRead      context.CancelFunc
 	cancelNativeBrowse context.CancelFunc
 	Error              string
 	completionHook     func(string, error)

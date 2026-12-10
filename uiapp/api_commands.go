@@ -1,6 +1,7 @@
 package uiapp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +19,7 @@ func isLongRunningCommand(name string) bool {
 	}
 }
 
-func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMessage, error) {
+func dispatchCommand(ctx context.Context, b Backend, name string, input json.RawMessage) (json.RawMessage, error) {
 	decode := func(target any) error {
 		if len(input) == 0 || string(input) == "null" {
 			return nil
@@ -182,7 +183,7 @@ func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMes
 		if !ok {
 			return marshal(HostImportDirectory{}, nil)
 		}
-		return marshal(importer.ListHostImportDirectory(path))
+		return marshal(importer.ListHostImportDirectory(ctx, path))
 	case commandInstallHostModPaths:
 		var input models.InstallModArchivesInput
 		if err := decode(&input); err != nil {
@@ -224,6 +225,9 @@ func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMes
 		}
 		return marshal(b.SaveSettings(arg))
 	case CommandListDirectory:
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		var arg struct {
 			Path string `json:"path"`
 		}
@@ -232,6 +236,9 @@ func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMes
 		}
 		return marshal(b.ListDirectory(arg.Path))
 	case CommandHomeDirectory:
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return marshal(b.HomeDirectory())
 	case CommandLog:
 		var arg struct {

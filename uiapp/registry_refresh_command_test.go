@@ -37,7 +37,7 @@ func TestRegistryRefreshCommandRequiresMatchingPaginationProof(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return dispatchCommand(backend, commandRefreshForgeSearch, raw)
+		return dispatchCommand(t.Context(), backend, commandRefreshForgeSearch, raw)
 	}
 	for _, tc := range []struct {
 		name string

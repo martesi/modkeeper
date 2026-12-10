@@ -2,11 +2,15 @@
 
 package uiapp
 
-import "github.com/martes/modkeeper/backend/models"
+import (
+	"context"
 
-func (b *WebBackend) ListHostImportDirectory(path string) (HostImportDirectory, error) {
+	"github.com/martes/modkeeper/backend/models"
+)
+
+func (b *WebBackend) ListHostImportDirectory(ctx context.Context, path string) (HostImportDirectory, error) {
 	var result HostImportDirectory
-	err := b.command(commandListHostImportDirectory, path, &result)
+	err := b.commandContext(ctx, commandListHostImportDirectory, path, &result)
 	return result, err
 }
 

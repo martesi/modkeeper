@@ -1,9 +1,15 @@
 package screens
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"fmt"
+	"log"
+	"net/url"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,12 +20,12 @@ import (
 
 type fixtureHostPicker struct {
 	submitted chan models.InstallModArchivesInput
-	list      func(string) (uiapp.HostImportDirectory, error)
+	list      func(context.Context, string) (uiapp.HostImportDirectory, error)
 }
 
-func (b fixtureHostPicker) ListHostImportDirectory(path string) (uiapp.HostImportDirectory, error) {
+func (b fixtureHostPicker) ListHostImportDirectory(ctx context.Context, path string) (uiapp.HostImportDirectory, error) {
 	if b.list != nil {
-		return b.list(path)
+		return b.list(ctx, path)
 	}
 	if path == "" {
 		path = "home"
@@ -116,7 +122,8 @@ func TestHostPickerDisplayPath(t *testing.T) {
 }
 
 func TestHostPickerTypedPathsKeepQueueAndRejectObsoleteListings(t *testing.T) {
-	oldStarted, releaseOld, oldFinished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	oldStarted := make(chan context.Context, 1)
+	releaseOld, oldFinished := make(chan struct{}), make(chan struct{})
 	defer func() {
 		select {
 		case <-releaseOld:
@@ -126,12 +133,12 @@ func TestHostPickerTypedPathsKeepQueueAndRejectObsoleteListings(t *testing.T) {
 	}()
 	backend := fixtureHostPicker{
 		submitted: make(chan models.InstallModArchivesInput, 1),
-		list: func(directory string) (uiapp.HostImportDirectory, error) {
+		list: func(ctx context.Context, directory string) (uiapp.HostImportDirectory, error) {
 			switch directory {
 			case "":
 				return uiapp.HostImportDirectory{Available: true, Root: "/", Path: "home", Entries: []uiapp.DirectoryEntry{{Name: "mods", IsDir: true}, {Name: "extra.zip"}}}, nil
 			case "home/old":
-				close(oldStarted)
+				oldStarted <- ctx
 				<-releaseOld
 				close(oldFinished)
 				return uiapp.HostImportDirectory{Available: true, Root: "/", Path: directory, Entries: []uiapp.DirectoryEntry{{Name: "obsolete.zip"}}}, nil
@@ -173,12 +180,21 @@ func TestHostPickerTypedPathsKeepQueueAndRejectObsoleteListings(t *testing.T) {
 	click("Add extra.zip")
 	typePath("/home/old")
 	tester.Key(0, ui.KeyEnter)
+	var oldCtx context.Context
 	select {
-	case <-oldStarted:
+	case oldCtx = <-oldStarted:
 	case <-time.After(time.Second):
 		t.Fatal("old listing did not start")
 	}
+	if deadline, ok := oldCtx.Deadline(); !ok || time.Until(deadline) > webPickerReadTimeout {
+		t.Fatal("Add Mod listing has no bounded deadline")
+	}
 	typePath("/home/mods")
+	select {
+	case <-oldCtx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("typing did not cancel the old Add Mod request")
+	}
 	tester.Key(0, ui.KeyEnter)
 	waitText("Open folder unpacked")
 	close(releaseOld)
@@ -226,5 +242,57 @@ func TestHostPickerDirectoryUsesCurrentFolderAndHostVolume(t *testing.T) {
 		if got, ok := hostPickerDirectory(tc.root, tc.cwd, tc.input); got != tc.want || ok != (tc.want != "") {
 			t.Errorf("host %q, current %q, typed %q: path=%q valid=%t; want %q", tc.root, tc.cwd, tc.input, got, ok, tc.want)
 		}
+	}
+}
+
+func TestHostPickerDiagnosticsExcludeExpectedFailuresAndSensitiveText(t *testing.T) {
+	var logged bytes.Buffer
+	original := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(original) })
+	const private = "/private/testing/secret"
+	for _, expected := range []error{context.Canceled, context.DeadlineExceeded, models.Fail(models.ParseError, private), models.Fail(models.IOError, private)} {
+		msg := hostBrowseError(expected)
+		if strings.Contains(msg, private) || !strings.Contains(msg, "try again") {
+			t.Fatalf("folder error did not stay safe and actionable: %q", msg)
+		}
+	}
+	if logged.Len() != 0 {
+		t.Fatalf("expected folder failure logged: %q", logged.String())
+	}
+	hostBrowseError(&url.Error{Op: "POST", URL: "http://test.invalid" + private, Err: fmt.Errorf("failed at %s", private)})
+	hostBrowseError(models.Fail(models.Unexpected, private))
+	logHostPickerFailure("start import", errors.New("broken "+private))
+	got := logged.String()
+	if !strings.Contains(got, "list import folder failed (*errors.errorString)") ||
+		!strings.Contains(got, "list import folder failed (Unexpected)") ||
+		!strings.Contains(got, "start import failed") || strings.Contains(got, private) {
+		t.Fatalf("unexpected failure lost its safe diagnostic or leaked details: %q", got)
+	}
+}
+
+func TestHostPickerCloseCancelsInitialRead(t *testing.T) {
+	started := make(chan context.Context, 1)
+	backend := fixtureHostPicker{list: func(ctx context.Context, _ string) (uiapp.HostImportDirectory, error) {
+		started <- ctx
+		<-ctx.Done()
+		return uiapp.HostImportDirectory{}, ctx.Err()
+	}}
+	picker := &HostPicker{Backend: backend}
+	picker.Open("fixture-library", func() {})
+	tester := ui.NewTester(func(c *ui.Context) { picker.View(c, uiapp.Light()) }, 1000, 800)
+	select {
+	case ctx := <-started:
+		tester.Key(0, ui.KeyEscape)
+		select {
+		case <-ctx.Done():
+			if !errors.Is(ctx.Err(), context.Canceled) {
+				t.Fatalf("close ended the request with %v", ctx.Err())
+			}
+		case <-time.After(time.Second):
+			t.Fatal("closing Add Mod did not cancel the initial listing")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("initial listing did not start")
 	}
 }

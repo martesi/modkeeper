@@ -1,10 +1,15 @@
 package backend
 
 import (
+	"bytes"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -35,5 +40,26 @@ func TestHostImportStartsHomeAndCanBrowseItsParent(t *testing.T) {
 	_, _, entries, err = (&App{}).ListHostImportDirectory(path.Dir(current))
 	if err != nil || !slices.Contains(entries, DirectoryEntry{Name: "home", IsDir: true}) {
 		t.Fatalf("home absent from parent: %+v, err=%v", entries, err)
+	}
+}
+
+func TestHostImportReadDiagnosticKeepsErrnoButNotPath(t *testing.T) {
+	var logged bytes.Buffer
+	prior := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(prior) })
+	const private = "/private/testing/secret"
+	for _, cause := range []error{fs.ErrNotExist, fs.ErrPermission, syscall.ENOTDIR} {
+		_ = hostImportReadError("list test host folder", "cannot read directory", &fs.PathError{Op: "open", Path: private, Err: cause})
+	}
+	if strings.Contains(logged.String(), "list test host folder") {
+		t.Fatalf("expected folder error reached diagnostics: %q", logged.String())
+	}
+	clientErr := hostImportReadError("list test host folder", "cannot read directory", &fs.PathError{Op: "open", Path: private, Err: syscall.EIO})
+	if got := logged.String(); !strings.Contains(got, "list test host folder") || !strings.Contains(got, "errno=") || strings.Contains(got, private) {
+		t.Fatalf("unexpected folder error lost its cause or leaked the path: %q", got)
+	}
+	if strings.Contains(clientErr.Error(), private) {
+		t.Fatalf("client error leaked the path: %q", clientErr)
 	}
 }

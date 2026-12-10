@@ -2,9 +2,16 @@
 
 package uiapp
 
-import "github.com/martes/modkeeper/backend/models"
+import (
+	"context"
 
-func (b *desktopBackend) ListHostImportDirectory(path string) (HostImportDirectory, error) {
+	"github.com/martes/modkeeper/backend/models"
+)
+
+func (b *desktopBackend) ListHostImportDirectory(ctx context.Context, path string) (HostImportDirectory, error) {
+	if err := ctx.Err(); err != nil {
+		return HostImportDirectory{}, err
+	}
 	root, current, entries, err := b.app.ListHostImportDirectory(path)
 	result := HostImportDirectory{Available: err == nil, Root: root, Path: current}
 	for _, entry := range entries {

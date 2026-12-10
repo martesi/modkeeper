@@ -1,9 +1,13 @@
 package screens
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp"
 )
+
+const webPickerReadTimeout = 10 * time.Second
 
 func webPickerPathInput(c *ui.Context, label string, draft *string) ui.Element {
 	return ui.TextInput(c, draft).Label(label).Font("monospace").FontSize(12).MinWidth(0).Height(32).Padding(0, 12)

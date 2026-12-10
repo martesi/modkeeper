@@ -3,6 +3,7 @@
 package screens
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -147,9 +148,13 @@ func TestManageLibraryIgnoresObsoleteDirectoryConfirmation(t *testing.T) {
 					close(release)
 				}
 			}()
-			backend := &directoryLibraryBackend{
-				libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{}},
-				started:        started, release: release,
+			contexts := make(chan context.Context, 1)
+			backend := &observedManageDirectoryRead{
+				directoryLibraryBackend: &directoryLibraryBackend{
+					libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{}},
+					started:        started, release: release,
+				},
+				contexts: contexts,
 			}
 			done := make(chan string, 1)
 			state.SetAsyncCompletionHookForTesting(func(operation string, _ error) { done <- operation })
@@ -165,6 +170,10 @@ func TestManageLibraryIgnoresObsoleteDirectoryConfirmation(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("directory check did not start")
 			}
+			read := <-contexts
+			if deadline, ok := read.Deadline(); !ok || time.Until(deadline) > webPickerReadTimeout {
+				t.Fatal("Manage directory check has no bounded deadline")
+			}
 			switch action {
 			case "edit":
 				typeManageGamePath(t, tester, "/latest")
@@ -177,6 +186,11 @@ func TestManageLibraryIgnoresObsoleteDirectoryConfirmation(t *testing.T) {
 				if open {
 					t.Fatal("Escape did not close Manage")
 				}
+			}
+			select {
+			case <-read.Done():
+			case <-time.After(time.Second):
+				t.Fatal("superseded Manage directory check was not canceled")
 			}
 			close(release)
 			select {
@@ -197,6 +211,16 @@ func TestManageLibraryIgnoresObsoleteDirectoryConfirmation(t *testing.T) {
 			}
 		})
 	}
+}
+
+type observedManageDirectoryRead struct {
+	*directoryLibraryBackend
+	contexts chan context.Context
+}
+
+func (b *observedManageDirectoryRead) ListDirectoryContext(ctx context.Context, path string) ([]uiapp.DirectoryEntry, error) {
+	b.contexts <- ctx
+	return b.ListDirectory(path) // Intentionally returns late to test the stale-result guard too.
 }
 
 func typeManageGamePath(t *testing.T, tester *ui.Tester, value string) {

@@ -58,12 +58,12 @@ func (b *rootScreenBackend) UploadArchive(ctx context.Context, filename string, 
 
 // LibraryIdle reports only session-authoritative task state. Unknown outcomes
 // remain busy until a recovery or terminal event resolves them.
-func (b *rootScreenBackend) ListHostImportDirectory(path string) (HostImportDirectory, error) {
+func (b *rootScreenBackend) ListHostImportDirectory(ctx context.Context, path string) (HostImportDirectory, error) {
 	importer, ok := b.Backend.(HostImportBackend)
 	if !ok {
 		return HostImportDirectory{}, nil
 	}
-	return importer.ListHostImportDirectory(path)
+	return importer.ListHostImportDirectory(ctx, path)
 }
 
 func (b *rootScreenBackend) InstallHostModPaths(input models.InstallModArchivesInput) (*models.OperationAccepted, error) {

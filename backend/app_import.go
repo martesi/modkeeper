@@ -1,10 +1,14 @@
 package backend
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/stager"
@@ -12,7 +16,10 @@ import (
 
 func hostImportHome() (root, home string, err error) {
 	directory, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(directory) {
+	if err != nil {
+		return "", "", hostImportReadError("find host import home", "host home folder is unavailable", err)
+	}
+	if !filepath.IsAbs(directory) {
 		return "", "", models.Fail(models.IOError, "host home folder is unavailable")
 	}
 	root = filepath.VolumeName(directory) + string(filepath.Separator)
@@ -33,12 +40,12 @@ func (a *App) ListHostImportDirectory(path string) (string, string, []DirectoryE
 	}
 	root, err := os.OpenRoot(volume)
 	if err != nil {
-		return "", "", nil, models.Fail(models.IOError, "host import root is unavailable")
+		return "", "", nil, hostImportReadError("open host import root", "host import root is unavailable", err)
 	}
 	defer root.Close()
 	items, err := fs.ReadDir(root.FS(), path)
 	if err != nil {
-		return "", "", nil, models.Fail(models.IOError, "cannot read import directory")
+		return "", "", nil, hostImportReadError("list host import directory", "cannot read import directory", err)
 	}
 	entries := make([]DirectoryEntry, 0, len(items))
 	for _, item := range items {
@@ -50,6 +57,23 @@ func (a *App) ListHostImportDirectory(path string) (string, string, []DirectoryE
 		}
 	}
 	return filepath.ToSlash(volume), path, entries, nil
+}
+
+func hostImportReadError(operation, message string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) ||
+		errors.Is(err, fs.ErrInvalid) || errors.Is(err, syscall.ENOTDIR) {
+		return models.Fail(models.IOError, message)
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		slog.Warn(operation, "errno", int(errno))
+	} else {
+		for cause := errors.Unwrap(err); cause != nil; cause = errors.Unwrap(err) {
+			err = cause
+		}
+		slog.Warn(operation, "cause", fmt.Sprintf("%T", err))
+	}
+	return models.Fail(models.IOError, message)
 }
 
 func (a *App) InstallHostModPaths(in models.InstallModArchivesInput) (*models.OperationAccepted, error) {

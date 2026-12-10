@@ -1,9 +1,12 @@
 package screens
 
 import (
+	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"path"
 	"slices"
 	"strings"
@@ -26,6 +29,7 @@ type HostPicker struct {
 	directory     string
 	pathDraft     string
 	browseRequest uint64
+	cancelRead    context.CancelFunc
 	root          string
 	libraryID     string
 	errorText     string
@@ -46,16 +50,21 @@ func (p *HostPicker) Open(libraryID string, invalidate func()) {
 }
 
 func (p *HostPicker) browse(directory string, invalidate func()) {
-	p.browseRequest++
+	p.cancelBrowse()
 	request := p.browseRequest
+	ctx, cancel := context.WithTimeout(context.Background(), webPickerReadTimeout)
+	p.cancelRead = cancel
 	p.loading, p.errorText = true, ""
 	go func() {
-		result, err := p.Backend.ListHostImportDirectory(directory)
+		result, err := p.Backend.ListHostImportDirectory(ctx, directory)
+		err = webBrowseResultError(ctx, err)
 		p.mu.Lock()
 		if !p.open || p.browseRequest != request {
 			p.mu.Unlock()
 			return
 		}
+		p.cancelRead = nil
+		cancel()
 		p.loading = false
 		if err == nil && result.Available {
 			p.directory = result.Path
@@ -63,7 +72,7 @@ func (p *HostPicker) browse(directory string, invalidate func()) {
 			p.pathDraft = hostPickerDisplayPath(p.root, p.directory)
 			p.entries = result.Entries
 		} else {
-			p.errorText = "Cannot open the host import folder"
+			p.errorText = hostBrowseError(err)
 		}
 		p.mu.Unlock()
 		invalidate()
@@ -72,6 +81,10 @@ func (p *HostPicker) browse(directory string, invalidate func()) {
 
 func (p *HostPicker) cancelBrowse() {
 	p.browseRequest++
+	if p.cancelRead != nil {
+		p.cancelRead()
+		p.cancelRead = nil
+	}
 	p.loading = false
 }
 
@@ -207,7 +220,7 @@ func (p *HostPicker) explorerView(c *ui.Context) {
 			if directory, ok := hostPickerDirectory(p.root, p.directory, p.pathDraft); ok {
 				p.browse(directory, c.Invalidate)
 			} else {
-				p.errorText = "Cannot open the host import folder"
+				p.errorText = hostBrowseError(nil)
 			}
 		}
 		var parent func()
@@ -270,9 +283,49 @@ func (p *HostPicker) submit(invalidate func()) {
 			p.cancelBrowse()
 			p.selected = nil
 		} else {
+			logHostPickerFailure("start import", err)
 			p.errorText = "Import failed. Check Tasks before retrying."
 		}
 		p.mu.Unlock()
 		invalidate()
 	}()
+}
+
+func hostBrowseError(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "Reading the folder timed out. Check the path and try again."
+	}
+	var coded *models.Error
+	if !errors.As(err, &coded) || coded.Code != models.IOError {
+		// The host reports unexpected filesystem causes before returning its safe I/O error.
+		logHostPickerFailure("list import folder", err)
+	}
+	return "Cannot open the host import folder. Check the path and try again."
+}
+
+// Report types and known codes only. Error strings can include a path, URL, or server body.
+func logHostPickerFailure(operation string, err error) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrInvalid) {
+		return
+	}
+	var httpFailure interface{ HTTPStatus() int }
+	if errors.As(err, &httpFailure) {
+		log.Printf("modkeeper: %s failed (HTTP %d)", operation, httpFailure.HTTPStatus())
+		return
+	}
+	var coded *models.Error
+	if errors.As(err, &coded) {
+		switch coded.Code {
+		case models.ParseError, models.FileOrDirectoryNotFound, models.LibraryBusy, models.NoActiveLibrary, models.InvalidLibrary:
+			return
+		case models.IOError, models.Unexpected, models.AsyncRuntimeError:
+			log.Printf("modkeeper: %s failed (%s)", operation, coded.Code)
+			return
+		}
+	}
+	for cause := errors.Unwrap(err); cause != nil; cause = errors.Unwrap(err) {
+		err = cause
+	}
+	log.Printf("modkeeper: %s failed (%T)", operation, err)
 }

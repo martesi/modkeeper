@@ -1,6 +1,10 @@
 package uiapp
 
-import "github.com/martes/modkeeper/backend/models"
+import (
+	"context"
+
+	"github.com/martes/modkeeper/backend/models"
+)
 
 const (
 	commandListHostImportDirectory = "listHostImportDirectory"
@@ -15,6 +19,6 @@ type HostImportDirectory struct {
 }
 
 type HostImportBackend interface {
-	ListHostImportDirectory(path string) (HostImportDirectory, error)
+	ListHostImportDirectory(ctx context.Context, path string) (HostImportDirectory, error)
 	InstallHostModPaths(input models.InstallModArchivesInput) (*models.OperationAccepted, error)
 }

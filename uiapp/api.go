@@ -242,7 +242,13 @@ func registerHandlers(mux *http.ServeMux, b Backend, bus *EventBus, waitTasks fu
 			if scoped, ok := b.(interface{ forHTTPRequest(context.Context) Backend }); ok {
 				dispatch = scoped.forHTTPRequest(r.Context())
 			}
-			result, err = dispatchCommand(dispatch, request.Name, request.Input)
+			result, err = dispatchCommand(r.Context(), dispatch, request.Name, request.Input)
+			switch request.Name {
+			case CommandHomeDirectory, CommandListDirectory, commandListHostImportDirectory:
+				if r.Context().Err() != nil {
+					return
+				}
+			}
 		}
 		if request.Name == CommandGetLibraryWorkspace {
 			var workspace models.LibraryWorkspace

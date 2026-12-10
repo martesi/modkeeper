@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -80,7 +82,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 				if browsing && input.Changed() {
 					s.BrowseError = ""
 					if s.BrowseLoading {
-						s.browseRequest++
+						s.cancelWebBrowseRead()
 						s.BrowseLoading = false
 						s.BrowsePath, s.BrowseEntries = "", nil
 					}
@@ -105,17 +107,14 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 					if entered := strings.TrimSpace(*draft); entered != "" {
 						asyncBrowseDirectory(c, s, browser, entered)
 					} else if home, ok := b.(interface{ HomeDirectory() (string, error) }); ok {
-						s.webBrowseOpen = true
-						s.BrowseLoading = true
-						s.BrowseError = ""
-						s.browseRequest++
-						request := s.browseRequest
+						ctx, request := s.beginWebBrowseRead()
 						go func() {
-							path, homeErr := home.HomeDirectory()
+							path, homeErr := manageHomeDirectory(ctx, home)
 							var entries []uiapp.DirectoryEntry
 							if homeErr == nil {
-								entries, homeErr = browser.ListDirectory(path)
+								entries, homeErr = manageListDirectory(ctx, browser, path)
 							}
+							homeErr = webBrowseResultError(ctx, homeErr)
 							setBrowseResult(c, s, request, path, entries, homeErr, false)
 							s.notifyAsyncCompletionForTesting("home-browse", homeErr)
 						}()
@@ -215,7 +214,7 @@ func manageLibraryDirectoryList(c *ui.Context, s *ManageLibraryState, browser ma
 }
 
 func (s *ManageLibraryState) closeWebBrowse() {
-	s.browseRequest++
+	s.cancelWebBrowseRead()
 	s.webBrowseOpen, s.webPathDraft = false, nil
 	s.BrowsePath, s.browsePathDraft, s.BrowseError = "", "", ""
 	s.BrowseEntries = nil
@@ -227,14 +226,11 @@ func asyncBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser manageDi
 }
 
 func startBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser manageDirectoryBrowser, path string, confirm bool) {
-	s.webBrowseOpen = true
-	s.browseRequest++
-	request := s.browseRequest
+	ctx, request := s.beginWebBrowseRead()
 	s.BrowsePath, s.browsePathDraft = path, path
-	s.BrowseLoading = true
-	s.BrowseError = ""
 	go func() {
-		entries, err := browser.ListDirectory(path)
+		entries, err := manageListDirectory(ctx, browser, path)
+		err = webBrowseResultError(ctx, err)
 		setBrowseResult(c, s, request, path, entries, err, confirm)
 		operation := "browse"
 		if confirm {
@@ -244,12 +240,61 @@ func startBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser manageDi
 	}()
 }
 
+func (s *ManageLibraryState) cancelWebBrowseRead() {
+	s.browseRequest++
+	if s.cancelWebRead != nil {
+		s.cancelWebRead()
+		s.cancelWebRead = nil
+	}
+}
+
+func (s *ManageLibraryState) beginWebBrowseRead() (context.Context, uint64) {
+	s.cancelWebBrowseRead()
+	ctx, cancel := context.WithTimeout(context.Background(), webPickerReadTimeout)
+	s.cancelWebRead = cancel
+	s.webBrowseOpen, s.BrowseLoading, s.BrowseError = true, true, ""
+	return ctx, s.browseRequest
+}
+
+func manageHomeDirectory(ctx context.Context, b interface{ HomeDirectory() (string, error) }) (string, error) {
+	if reader, ok := b.(interface {
+		HomeDirectoryContext(context.Context) (string, error)
+	}); ok {
+		return reader.HomeDirectoryContext(ctx)
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return b.HomeDirectory()
+}
+
+func manageListDirectory(ctx context.Context, b manageDirectoryBrowser, path string) ([]uiapp.DirectoryEntry, error) {
+	if reader, ok := b.(interface {
+		ListDirectoryContext(context.Context, string) ([]uiapp.DirectoryEntry, error)
+	}); ok {
+		return reader.ListDirectoryContext(ctx, path)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return b.ListDirectory(path)
+}
+
+func webBrowseResultError(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	return err
+}
+
 func setBrowseResult(c *ui.Context, s *ManageLibraryState, request uint64, path string, entries []uiapp.DirectoryEntry, err error, confirm bool) {
 	s.mu.Lock()
 	if request != s.browseRequest {
 		s.mu.Unlock()
 		return
 	}
+	s.cancelWebRead()
+	s.cancelWebRead = nil
 	if confirm && err == nil {
 		s.GameRoot = path
 		s.closeWebBrowse()
@@ -257,7 +302,9 @@ func setBrowseResult(c *ui.Context, s *ManageLibraryState, request uint64, path 
 		s.BrowsePath, s.browsePathDraft = path, path
 		s.BrowseEntries = entries
 		s.BrowseLoading = false
-		if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			s.BrowseError = "Reading the folder timed out. Check the path and try again."
+		} else if err != nil {
 			s.BrowseError = err.Error()
 		} else {
 			s.BrowseError = ""
