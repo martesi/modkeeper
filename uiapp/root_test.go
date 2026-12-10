@@ -28,9 +28,10 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		var taskCenterErr error
 		installedTaskCenter, taskCenterErr = screens.NewTaskCenter(bus, nil, b)
-		registry := &screens.RegistryState{Backend: b}
+		registry := &screens.RegistryState{Backend: b, ShellLayout: true, TitlebarSearch: true}
 		registry.OnManageLibraries = manage
 		library := screens.NewLibraryState()
+		library.TitlebarSearch = true
 		manageState := screens.NewManageLibraryState()
 		installedLibraryState, installedRegistryState, installedManageState = library, registry, manageState
 		settings, settingsErr := screens.NewSettings(b)
@@ -58,6 +59,7 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 				}
 			},
 			OnManageOpen:  manageState.Open,
+			OnManageClose: func() { manageState.Close(b, library.SetError) },
 			ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 			TaskCenter: func(c *ui.Context) {
 				if taskCenterErr != nil {
@@ -68,8 +70,10 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 			},
 			SetSearchQuery: func(query string) {
 				library.Search = query
-				registry.Query = query
 			},
+			LibrarySearchQuery:     func() string { return library.Search },
+			SetRegistrySearchQuery: registry.SetQuery,
+			SubmitRegistrySearch:   registry.SubmitSearch,
 			RegisterTask: func(taskID, libraryID string, operation models.TaskOperation) {
 				if installedTaskCenter != nil {
 					installedTaskCenter.Register(taskID, libraryID, operation)

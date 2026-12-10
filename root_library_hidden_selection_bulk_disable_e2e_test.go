@@ -343,16 +343,17 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root, nonce string, scenario hi
 	assertHiddenBulkSelectAllState(t, tester, false, true)
 	assertHiddenBulkActionsEnabled(t, tester, true)
 	assertHiddenSelectionWarning(t, tester, false)
-	tester.Key(ui.Cmd, ui.KeyK)
+	if err := tester.Click("Search mods"); err != nil {
+		t.Fatal(err)
+	}
 	tester.Type(scenario.filter)
-	tester.Key(0, ui.KeyEscape)
 	if scenario.selectAllVisible {
 		waitForHiddenBulkFilteredSelection(t, tester, scenario, ids, true, false)
 		assertHiddenSelectionWarning(t, tester, true)
 		assertHiddenBulkSelectAllState(t, tester, false, true)
 		assertHiddenBulkActionsEnabled(t, tester, true)
 		if !tester.HasText(scenario.alphaName) || !tester.HasText(scenario.gammaName) || tester.HasText(scenario.betaName) {
-			t.Fatalf("palette filter should show visible A/C and hide B: %q", tester.Texts())
+			t.Fatalf("Library search should show visible A/C and hide B: %q", tester.Texts())
 		}
 		if err := tester.Click("Select all visible"); err != nil {
 			t.Fatalf("select all filtered A/C: %v; UI=%q", err, tester.Texts())
@@ -369,7 +370,7 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root, nonce string, scenario hi
 	} else {
 		waitForHiddenSelectionFilter(t, tester, ids[scenario.alphaName], scenario.alphaName, ids[scenario.betaName])
 		if !tester.HasText(scenario.alphaName) || tester.HasText(scenario.betaName) || tester.HasText(scenario.gammaName) {
-			t.Fatalf("legacy palette filter should show only visible A and hide B/C: %q", tester.Texts())
+			t.Fatalf("legacy Library search should show only visible A and hide B/C: %q", tester.Texts())
 		}
 		assertHiddenBulkSelectAllState(t, tester, true, false)
 	}
@@ -409,7 +410,7 @@ func hiddenBulkDisableJourneyChild(t *testing.T, root, nonce string, scenario hi
 	finalStates := assertHiddenBulkRootReconciliation(t, bus, libraryID, ids[scenario.alphaName], ids[scenario.betaName], ids[scenario.gammaName], scenario.enabledAfterAction)
 	assertEmptyHiddenSelectionRecoveryRoots(t, libraryRoot)
 	assertEmptyHiddenBulkDeploymentRoots(t, fixture.Env.GameRoot)
-	clearDesktopPaletteLibrarySearch(t, tester)
+	clearDesktopLibrarySearch(t, tester)
 	waitForHiddenBulkAllVisibleSelection(t, tester, scenario, ids, scenario.selectedAfterAction)
 	assertHiddenSelectionWarning(t, tester, false)
 	assertHiddenBulkSelectionCheckboxes(t, tester, scenario, ids, scenario.selectedAfterAction)

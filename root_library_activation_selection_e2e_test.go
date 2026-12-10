@@ -306,11 +306,11 @@ func activateLibraryFromManage(t *testing.T, tester *ui.Tester, name, libraryID 
 	if !profileFound || !profile.Selected {
 		t.Fatalf("Manage profile selection for %s = %+v found=%t; want selected tab", name, profile, profileFound)
 	}
-	button, found := tester.AccessByRole(ui.RoleButton, "Activate "+name)
+	button, found := tester.AccessByRole(ui.RoleButton, "Close manage library")
 	if !found || button.Disabled {
 		t.Fatalf("Manage activation control for %s = %+v found=%t; want enabled", name, button, found)
 	}
-	if err := tester.Click("Activate " + name); err != nil {
+	if err := tester.Click("Close manage library"); err != nil {
 		t.Fatalf("activate %s from Manage: %v; UI=%q", name, err, tester.Texts())
 	}
 
@@ -326,10 +326,6 @@ func activateLibraryFromManage(t *testing.T, tester *ui.Tester, name, libraryID 
 	}
 	activeWorkspace := bus.SessionState().Workspace()
 	assertActivationSelectionWorkspace(t, activeWorkspace, libraryID, alphaID, betaID, baseline)
-	waitForActivationSelectionManageState(t, tester, name)
-	if err := tester.Click("Close manage library"); err != nil {
-		t.Fatalf("close Manage after %s activation: %v; UI=%q", name, err, tester.Texts())
-	}
 	waitForActivationSelectionVisibleLibrary(t, tester, name)
 }
 
@@ -362,19 +358,6 @@ func awaitActivationSelectionCompletion(t *testing.T, completions <-chan activat
 	case <-timer.C:
 		return fmt.Errorf("timed out waiting for post-invalidation Manage completion")
 	}
-}
-
-func waitForActivationSelectionManageState(t *testing.T, tester *ui.Tester, name string) {
-	t.Helper()
-	deadline := time.Now().Add(activationSelectionManageLimit)
-	for time.Now().Before(deadline) {
-		tester.Frame()
-		if tester.HasText("Activated") {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("Manage did not render %s as activated after completion: %q", name, tester.Texts())
 }
 
 func waitForActivationSelectionVisibleLibrary(t *testing.T, tester *ui.Tester, name string) {

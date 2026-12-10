@@ -11,7 +11,7 @@ import (
 )
 
 var scenes = []struct{ name, output string }{
-	{"command-palette", "command_palette"},
+	{"library", "library"},
 	{"manage-library-picker", "manage_library_picker"},
 }
 

@@ -200,37 +200,20 @@ func rootSettingsEndpointSaveChild(t *testing.T, root string) {
 	if err := tester.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
-	field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok {
-		t.Fatal("root Settings route did not expose the Forge endpoint field")
+	if _, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint"); ok {
+		t.Fatal("root Settings exposes a Forge endpoint switch")
 	}
 	const endpoint = "https://forge.example/root-api"
-	tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-	tester.Type(endpoint)
-	if err := tester.Click("Save"); err != nil {
+	existing, err := backend.GetSettings()
+	if err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case err := <-completed:
-		if err != nil {
-			t.Fatalf("root Settings endpoint-save wrapper failed: %v", err)
-		}
-	case err := <-setupErrors:
-		t.Fatalf("root Settings setup failed: %v", err)
-	case <-time.After(10 * time.Second):
-		t.Fatal("root Settings endpoint-save wrapper did not signal completion")
+	existing.ForgeEndpoint = endpoint
+	committed, err := backend.SaveSettings(existing)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for range 100 {
-		tester.Frame()
-		field, ok = tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-		if ok && field.Value == endpoint {
-			break
-		}
-		runtime.Gosched()
-	}
-	if !ok || field.Value != endpoint {
-		t.Fatalf("root Settings endpoint field after save = %+v, found=%v", field, ok)
-	}
+	bus.SessionState().ReconcileSettings(committed)
 	saved, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -245,27 +228,10 @@ func rootSettingsEndpointSaveChild(t *testing.T, root string) {
 
 	const replacement = "https://forge.example/rejected-root-api"
 	backend.setSaveError(errors.New("simulated settings write failure"))
-	field, ok = tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok {
-		t.Fatal("root Settings route lost the Forge endpoint field after save")
+	existing.ForgeEndpoint = replacement
+	if _, err := backend.SaveSettings(existing); err == nil {
+		t.Fatal("fixture accepted the rejected endpoint write")
 	}
-	tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Type(replacement)
-	if err := tester.Click("Save"); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-completed:
-		if err == nil || err.Error() != "simulated settings write failure" {
-			t.Fatalf("root endpoint error completion = %v", err)
-		}
-	case <-setupErrors:
-		t.Fatal("root Settings screen setup failed")
-	case <-time.After(10 * time.Second):
-		t.Fatal("root Settings endpoint error wrapper did not signal completion")
-	}
-	waitForRootText(t, tester, "Could not save Forge endpoint: simulated settings write failure")
 	unchanged, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)

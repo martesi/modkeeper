@@ -426,7 +426,6 @@ func TestOverlayDismissalAndFocusRestoration(t *testing.T) {
 
 func TestShellNavigationAndCallbacks(t *testing.T) {
 	var selected MKDestination
-	tasksOpened := false
 	tester := ui.NewTester(func(c *ui.Context) {
 		MKShellView(c, MKShellOptions{
 			Theme:    MKLight(),
@@ -435,7 +434,6 @@ func TestShellNavigationAndCallbacks(t *testing.T) {
 			OnNavigate: func(destination MKDestination) {
 				selected = destination
 			},
-			OnOpenTaskCenter: func() { tasksOpened = true },
 		})
 	}, 1000, 700)
 	for _, destination := range []string{"Library", "Registry", "Settings"} {
@@ -455,7 +453,7 @@ func TestShellNavigationAndCallbacks(t *testing.T) {
 	if err := tester.Click("Tasks"); err != nil {
 		t.Fatal(err)
 	}
-	if !tasksOpened {
+	if selected != MKTasks {
 		t.Fatal("task-center callback was not called")
 	}
 }

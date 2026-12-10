@@ -132,17 +132,6 @@ func awaitRegistrySwitchStaleManageCompletion(t *testing.T, completions <-chan r
 	}
 }
 
-func registrySwitchStaleCloseSearchPaletteIfOpen(t *testing.T, tester *ui.Tester) {
-	t.Helper()
-	if !tester.HasText("Registry query") {
-		return
-	}
-	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Close search")
-	if tester.HasText("Registry query") {
-		t.Fatalf("Registry search palette remained open after its explicit close action: UI=%q", tester.Texts())
-	}
-}
-
 func registrySwitchStaleClickAccess(t *testing.T, tester *ui.Tester, role ui.Role, name string) {
 	t.Helper()
 	node, err := registrySwitchStaleUniqueAccessNode(tester.AccessAll(), role, name)

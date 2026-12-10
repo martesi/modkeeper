@@ -52,6 +52,7 @@ type RegistryState struct {
 	debounceQuery                                         string
 	sortOpen                                              bool
 	ShellLayout                                           bool
+	TitlebarSearch                                        bool
 	OnInstall                                             func(string, models.ForgeVersion)
 	OnManageLibraries                                     func()
 	matchCompletionHookForTesting                         func(error)
@@ -99,11 +100,18 @@ func (s *RegistryState) ConfirmInstall(c *ui.Context, workspace *models.LibraryW
 func RegistryView(c *ui.Context, s *RegistryState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.View != "list" && (s.ShellLayout || s.View != "") {
+		s.View = "grid"
+	}
 	t := s.Theme
 	if t.FontBody == 0 {
 		t = uiapp.Light()
 	}
-	root := ui.Column(c).FillWidth().FillHeight().Grow(1).Gap(t.SpaceUnit * 2)
+	gap := t.SpaceUnit * 2
+	if s.ShellLayout {
+		gap = t.SpaceUnit * 4
+	}
+	root := ui.Column(c).FillWidth().FillHeight().Grow(1).Gap(gap)
 	root.Children(func() {
 		inspectorRendered, retryRendered, resultsRendered := false, false, false
 		defer func() {
@@ -163,6 +171,12 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		if s.Results == nil && !s.Loading && s.Error == "" && s.debounceDeadline.IsZero() {
 			s.debounceQuery = s.Query
 			s.search(c)
+		}
+		if s.ShellLayout {
+			ui.Row(c).FillWidth().Height(28).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "Registry").FontSize(t.FontHeading).FontWeight(600)
+				ui.Text(c, "Forge Mod Directory").FontSize(t.FontSmall).TextColor(c.Theme().TextMuted)
+			})
 		}
 		renderRegistryToolbar(c, t, s, workspace)
 		if s.Error != "" && s.Results != nil {

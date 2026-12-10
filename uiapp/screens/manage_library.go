@@ -38,10 +38,13 @@ type ManageLibraryState struct {
 	SelectDirectory    func(context.Context, func(string, error))
 	BrowsePath         string
 	browsePathDraft    string
+	webPathDraft       *string
+	webBrowseOpen      bool
 	BrowseEntries      []uiapp.DirectoryEntry
 	BrowseError        string
 	BrowseLoading      bool
 	browseRequest      uint64
+	cancelWebRead      context.CancelFunc
 	cancelNativeBrowse context.CancelFunc
 	Error              string
 	completionHook     func(string, error)
@@ -56,7 +59,37 @@ func (s *ManageLibraryState) Open() {
 	s.DeleteFiles = false
 	s.ConfirmDelete = false
 	s.Selected = ""
+	s.Profile = ""
 	s.Adding = false
+}
+
+// Close activates the selected saved tab. New and unreadable tabs never switch libraries.
+func (s *ManageLibraryState) Close(b libraryManager, done func(error)) {
+	s.CancelNativeBrowse()
+	s.mu.Lock()
+	s.closeWebBrowse()
+	profile, adding, complete := s.Profile, s.Adding, s.completionHook
+	s.mu.Unlock()
+	if adding || profile == "" {
+		return
+	}
+	go func() {
+		workspace, err := b.GetLibraryWorkspace()
+		if err == nil && workspace != nil && (workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != profile) {
+			for _, item := range workspace.Libraries {
+				if item.Summary != nil && item.Summary.ID == profile {
+					_, err = b.ActivateLibrary(models.ActivateLibraryInput{LibraryID: profile})
+					if complete != nil {
+						complete("activate", err)
+					}
+					break
+				}
+			}
+		}
+		if err != nil && done != nil {
+			done(err)
+		}
+	}()
 }
 
 // ManageLibraryView exposes durable library controls only. Tool configuration is intentionally absent.
@@ -69,17 +102,18 @@ func ManageLibraryView(c *ui.Context, b libraryManager, theme uiapp.Theme) {
 // the only frame around the content. Its caller must call state.Open only on
 // the false-to-true transition; that resets the destructive file choice.
 func ManageLibraryDialog(c *ui.Context, b libraryManager, theme uiapp.Theme, open *bool, state *ManageLibraryState) {
+	wasOpen := *open
 	ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
-		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.4))
-		surface := ui.Color{R: uint8(theme.Surface >> 24), G: uint8(theme.Surface >> 16), B: uint8(theme.Surface >> 8), A: 0xff}
-		panel.Width(manageLibraryWidth(c)).MaxHeight(manageLibraryHeight(c)).MinHeight(134).Gap(16).Radius(theme.Radius).Background(surface).Border(1, ui.Color{R: uint8(theme.Border >> 24), G: uint8(theme.Border >> 16), B: uint8(theme.Border >> 8), A: uint8(theme.Border)}).Label("manage-library.dialog").Children(func() {
-			scroll := ui.Scroll(c).Grow(1).FillWidth()
-			scroll.Children(func() { ManageLibraryViewWithState(c, b, theme, state) })
-			if ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(8).Top(6).Size(32, 32).Center().Children(func() { ui.Text(c, "×") }).Clicked() {
+		uiapp.MKLibraryModalPanel(c, backdrop, panel, theme, "manage-library.dialog").Children(func() {
+			ManageLibraryViewWithState(c, b, theme, state)
+			if uiapp.MKLibraryModalClose(c, "Close manage library", false).Clicked() {
 				*open = false
 			}
 		})
 	})
+	if wasOpen && !*open {
+		state.Close(b, nil)
+	}
 }
 
 func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
@@ -90,7 +124,6 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 		uiapp.MKEmptyState(c, theme, "Manage Library", err.Error())
 		return
 	}
-	width, _ := c.Size()
 	var entries []models.LibraryEntry
 	var activeID string
 	if w != nil {
@@ -110,41 +143,10 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 		"error": s.Error, "browseError": s.BrowseError,
 		"browseEntries": browseEntries, "browseLayoutKey": s.browseLayoutKey(),
 	})
-	empty := len(entries) == 0
-	headerTop, headerBottom := float32(20), float32(4)
-	spacer := float32(0)
-	if width >= 768 && !empty {
-		headerTop = 24
+	libraryModalHeader(c, "Manage Library", "Configure paths for your modding libraries.")
+	if s.Error != "" {
+		ui.Text(c, s.Error).FillWidth().Padding(8, libraryModalInset).TextColor(c.Theme().Danger)
 	}
-	if empty {
-		headerTop, headerBottom = 20, 4
-		spacer = 6
-		if width < 700 {
-			spacer = 17
-		} else if width < 768 {
-			spacer = 19
-		}
-	}
-	header := ui.Column(c).FillWidth().Padding(headerTop, 24, headerBottom, 24)
-	if width < 700 {
-		header.AlignItems(ui.Center)
-	}
-	header.Children(func() {
-		if width < 700 {
-			ui.Text(c, "Manage Library").FontSize(theme.FontHeading).FontWeight(500).TextAlign(ui.Center)
-			ui.Text(c, "Configure paths for your modding libraries.").FontSize(theme.FontBody).TextAlign(ui.Center)
-		} else if width >= 768 {
-			ui.Column(c).FillWidth().Gap(19).Children(func() {
-				ui.Text(c, "Manage Library").FontSize(theme.FontHeading).FontWeight(500).TextColor(asColor(theme.Foreground))
-				ui.Text(c, "Configure paths for your modding libraries.").FontSize(theme.FontBody).TextColor(asColor(theme.MutedForeground))
-			})
-		} else {
-			uiapp.MKSectionHeader(c, theme, "Manage Library", "Configure paths for your modding libraries.")
-		}
-		if s.Error != "" {
-			ui.Text(c, s.Error)
-		}
-	})
 	selected := -1
 	for i, entry := range entries {
 		if libraryProfileKey(entry) == s.Profile {
@@ -155,25 +157,25 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 			selected = i
 		}
 	}
-	controlsTop := float32(16)
-	if empty {
-		controlsTop += spacer
-	}
-	ui.Row(c).FillWidth().Padding(controlsTop, 24, 4, 24).Wrap().Gap(8).Role(ui.RoleTabList).Label("Libraries").Children(func() {
+	chrome := c.Theme()
+	ui.Row(c).FillWidth().Shrink(0).Padding(10, libraryModalInset, 0, libraryModalInset).Wrap().Gap(4).
+		Background(chrome.Text.Alpha(.015)).BorderWidth(0, 0, 1, 0).BorderColor(chrome.Border).
+		Role(ui.RoleTabList).Label("Libraries").Children(func() {
 		for i, entry := range entries {
 			name := "Unreadable library"
 			if entry.Summary != nil {
 				name = entry.Summary.Name
 			}
-			button := ui.Button(c.Key(libraryProfileKey(entry)), name).Padding(4, 12).Height(32).MaxWidth(224).Tooltip(name).Role(ui.RoleTab).AccessSelected(!s.Adding && selected == i)
-			if !s.Adding && selected == i {
-				button.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
-			}
+			button := manageLibraryTab(c.Key(libraryProfileKey(entry)), name, !s.Adding && selected == i).
+				Role(ui.RoleTab).AccessSelected(!s.Adding && selected == i)
 			if button.Clicked() {
+				if s.webBrowseOpen {
+					s.closeWebBrowse()
+				}
 				selected, s.Profile, s.Adding, s.ConfirmDelete = i, libraryProfileKey(entry), false, false
 			}
 		}
-		add := libraryControl(c, "Add library", libraryAddIcon, s.Adding, false, false).Border(1, c.Theme().Border)
+		add := manageLibraryTab(c, "+ New", s.Adding).Label("Add library")
 		uiapp.JourneyTraceElement("manage.add", add)
 		if add.Clicked() {
 			s.Adding, s.ConfirmDelete = true, false
@@ -181,7 +183,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 	})
 	switch {
 	case s.Adding:
-		ui.Column(c).FillWidth().Gap(8).Padding(16, 24, 20, 24).Children(func() { manageLibraryCreate(c, b, theme, s) })
+		manageLibraryCreate(c, b, theme, s)
 	case selected >= 0:
 		entry := entries[selected]
 		if entry.Summary != nil {
@@ -192,14 +194,24 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 	}
 }
 
-func manageLibraryWidth(c *ui.Context) float32 {
-	width, _ := c.Size()
-	return min(1080, max(0, width-48))
+func manageLibraryBody(c *ui.Context) ui.Element {
+	return ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("manage-library.scroll")
 }
 
-func manageLibraryHeight(c *ui.Context) float32 {
-	_, height := c.Size()
-	return height * .88
+func manageLibraryTab(c *ui.Context, name string, selected bool) ui.Element {
+	theme := c.Theme()
+	tab := ui.ButtonBase(c).Label(name).Tooltip(name).Height(32).MaxWidth(224).Padding(4, 14).Radius(6).Selected(selected)
+	palette := theme.TextMuted
+	if selected {
+		palette = theme.Accent
+		tab.Background(theme.Surface).BorderWidth(1, 1, 0, 1).BorderColor(theme.Border)
+	} else if tab.Hovered() {
+		tab.Background(theme.SurfaceHover)
+	}
+	tab.Children(func() {
+		ui.Text(c, name).FontSize(12).FontWeight(600).SingleLine().Ellipsis("…").TextColor(palette)
+	})
+	return tab
 }
 
 func libraryProfileKey(entry models.LibraryEntry) string {
@@ -213,7 +225,7 @@ func libraryProfileKey(entry models.LibraryEntry) string {
 }
 
 func manageLibraryStub(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState, path string) {
-	ui.Column(c).FillWidth().Padding(20, 24).Gap(12).Children(func() {
+	manageLibraryBody(c.Key(path)).Padding(libraryModalInset).Gap(12).Children(func() {
 		uiapp.MKPanel(c, theme, func() {
 			ui.Text(c, "Path unreachable").Bold()
 			ui.Text(c, path).SingleLine().Tooltip(path)
@@ -236,15 +248,18 @@ var (
 )
 
 func manageLibraryPath(c *ui.Context, b libraryManager, s *ManageLibraryState, label, kind, path, name string) {
-	ui.Row(c).FillWidth().MinWidth(0).Height(36).Padding(2, 12).Gap(8).AlignItems(ui.Center).Radius(6).Background(c.Theme().SurfaceHover).Border(1, c.Theme().Border).Children(func() {
-		ui.Text(c, label).FontSize(12).Shrink(0)
-		ui.Text(c, path).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(path)
-		if libraryControl(c, "Copy "+kind+" path "+name, manageCopyIcon, false, false, false).Size(26, 26).Clicked() {
-			c.WriteClipboard(path)
-		}
-		if s.SupportsOpenPath && libraryControl(c, "Open "+kind+" path "+name, manageFolderIcon, false, false, false).Size(26, 26).Clicked() {
-			asyncManageLibraryAction(c, s, "open-path", func() error { return b.OpenPath(path) })
-		}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
+		ui.Row(c).FillWidth().MinWidth(0).Height(36).Padding(1, 4, 1, 12).Gap(8).AlignItems(ui.Center).
+			Radius(6).Background(c.Theme().SurfaceHover).Border(1, c.Theme().Border).Children(func() {
+			ui.Text(c, path).Font("monospace").FontSize(12).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(path)
+			if libraryControl(c, "Copy "+kind+" path "+name, manageCopyIcon, false, false, false).Size(32, 32).Clicked() {
+				c.WriteClipboard(path)
+			}
+			if s.SupportsOpenPath && libraryControl(c, "Open "+kind+" path "+name, manageFolderIcon, false, false, false).Size(32, 32).Clicked() {
+				asyncManageLibraryAction(c, s, "open-path", func() error { return b.OpenPath(path) })
+			}
+		})
 	})
 }
 

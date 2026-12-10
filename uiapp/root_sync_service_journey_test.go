@@ -107,19 +107,15 @@ func TestHeadlessTaskCenterCancelsRealSyncAtDeploymentBoundary(t *testing.T) {
 		t.Fatalf("Task Center did not display cancelled history: %q", tester.Texts())
 	}
 	assertVisibleTaskHistoryStatus(t, tester, taskID, "Cancelled")
-	focusRootControl(t, tester, "Close task center")
-	assertTaskCenterCloseTooltip(t, tester, true)
-	tester.Key(0, ui.KeyEscape)
-	tester.Frame()
-	if _, ok := tester.Find("task-center.popover"); ok {
-		t.Fatalf("Escape did not close Task Center from its focused Close button: %q", tester.Texts())
-	}
-	if !tester.Focused("Tasks") {
-		t.Fatalf("Escape did not return focus to Tasks launcher: %q", tester.Texts())
-	}
+	focusRootControl(t, tester, "Library")
 	tester.Key(0, ui.KeyEnter)
-	if _, ok := tester.Find("task-center.popover"); !ok {
-		t.Fatalf("Enter from Tasks launcher did not reopen Task Center: %q", tester.Texts())
+	if _, ok := tester.Find("task-center.page"); ok {
+		t.Fatalf("Library navigation did not hide Task Center: %q", tester.Texts())
+	}
+	focusRootControl(t, tester, "Tasks")
+	tester.Key(0, ui.KeyEnter)
+	if _, ok := tester.Find("task-center.page"); !ok {
+		t.Fatalf("keyboard navigation did not reopen Task Center: %q", tester.Texts())
 	}
 	assertVisibleTaskHistoryStatus(t, tester, taskID, "Cancelled")
 	if err := waitForTaskHistory(t, tester, taskID, "cancelled"); err != nil {

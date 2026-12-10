@@ -21,21 +21,23 @@ import (
 // RootScreens are supplied by each entrypoint so the portable uiapp package
 // does not import its screens subpackage (which itself uses uiapp contracts).
 type RootScreens struct {
-	Library            func(*ui.Context, Theme)
-	ImportArchives     func()
-	Registry           func(*ui.Context, Theme)
-	Settings           func(*ui.Context, Theme)
-	ManageLibrary      func(*ui.Context, Theme)
-	OnManageOpen       func()
-	OnManageClose      func()
-	TaskCenter         func(*ui.Context)
-	SetSearchQuery     func(string)
-	LibrarySearchQuery func() string
-	LocateMod          func(string)
-	RegisterTask       func(string, string, models.TaskOperation)
-	SetSettingsChanged func(func(config.AppSettings))
-	HandleFileDrop     func([]string) error
-	SyncSessionState   func(*SessionState)
+	Library                func(*ui.Context, Theme)
+	ImportArchives         func()
+	Registry               func(*ui.Context, Theme)
+	Settings               func(*ui.Context, Theme)
+	ManageLibrary          func(*ui.Context, Theme)
+	OnManageOpen           func()
+	OnManageClose          func()
+	TaskCenter             func(*ui.Context)
+	SetSearchQuery         func(string)
+	SetRegistrySearchQuery func(string)
+	SubmitRegistrySearch   func(*ui.Context, string)
+	LibrarySearchQuery     func() string
+	LocateMod              func(string)
+	RegisterTask           func(string, string, models.TaskOperation)
+	SetSettingsChanged     func(func(config.AppSettings))
+	HandleFileDrop         func([]string) error
+	SyncSessionState       func(*SessionState)
 }
 
 type RootScreensFactory func(Backend, *EventBus, func()) RootScreens
@@ -56,6 +58,22 @@ func (b *rootScreenBackend) UploadArchive(ctx context.Context, filename string, 
 
 // LibraryIdle reports only session-authoritative task state. Unknown outcomes
 // remain busy until a recovery or terminal event resolves them.
+func (b *rootScreenBackend) ListHostImportDirectory(ctx context.Context, path string) (HostImportDirectory, error) {
+	importer, ok := b.Backend.(HostImportBackend)
+	if !ok {
+		return HostImportDirectory{}, nil
+	}
+	return importer.ListHostImportDirectory(ctx, path)
+}
+
+func (b *rootScreenBackend) InstallHostModPaths(input models.InstallModArchivesInput) (*models.OperationAccepted, error) {
+	importer, ok := b.Backend.(HostImportBackend)
+	if !ok {
+		return nil, models.Fail(models.ParseError, "host import is not configured")
+	}
+	return importer.InstallHostModPaths(input)
+}
+
 func (b *rootScreenBackend) LibraryIdle(libraryID string) bool {
 	for _, attempt := range b.state.TaskAttempts() {
 		if attempt.LibraryID == libraryID && !attempt.Completed {
@@ -120,14 +138,13 @@ type rootModel struct {
 	systemDark          bool
 	screens             RootScreens
 	screenBackend       *rootScreenBackend
-	showTasks           bool
 	navigationCollapsed bool
 	showManage          bool
 	manageRoot          string
 	manageGame          string
 	manageError         string
 	searchQuery         string
-	palette             *Palette
+	registrySearchQuery string
 	dropError           string
 }
 
@@ -143,7 +160,7 @@ func NewRootViewWithSystemPreference(b Backend, bus *EventBus, systemDark bool) 
 }
 
 func newRootView(b Backend, bus *EventBus, systemDark func(*ui.Context) bool) func(*ui.Context) {
-	model := &rootModel{backend: b, bus: bus, destination: MKLibrary, theme: Light(), palette: NewPalette()}
+	model := &rootModel{backend: b, bus: bus, destination: MKLibrary, theme: Light(), navigationCollapsed: true}
 	if bus != nil {
 		model.state = bus.SessionState()
 		bus.Observe(func(Event) {
@@ -406,24 +423,18 @@ func (m *rootModel) openManageLibrary() {
 }
 
 func (m *rootModel) manageDialog(c *ui.Context) {
-	width, height := c.Size()
-	panelWidth := min(1080, max(0, width-48))
 	ui.DialogBase(c, &m.showManage, func(backdrop, panel ui.Element) {
-		backdrop.FillWidth().FillHeight().Background(ui.RGBA(0, 0, 0, 0.4))
-		surface := color(m.theme.Surface)
-		surface.A = 0xff
-		panel.Width(panelWidth).MaxHeight(height*.88).MinHeight(134).Radius(m.theme.Radius).Background(surface).Border(1, color(m.theme.Border)).Label("manage-library.dialog").Children(func() {
+		MKLibraryModalPanel(c, backdrop, panel, m.theme, "manage-library.dialog").Children(func() {
 			m.mu.RLock()
 			manageError := m.manageError
 			m.mu.RUnlock()
 			if manageError != "" {
-				ui.Text(c, manageError).TextColor(color(m.theme.Danger))
+				ui.Text(c, manageError).FillWidth().Padding(8, 20).TextColor(color(m.theme.Danger))
 			}
 			if m.screens.ManageLibrary != nil {
-				scroll := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label("manage-library.scroll")
-				scroll.Children(func() { m.screens.ManageLibrary(c, m.theme) })
+				m.screens.ManageLibrary(c, m.theme)
 			}
-			close := ui.ButtonBase(c).Label("Close manage library").Tooltip("Close").Absolute().Right(8).Top(6).Size(32, 32).Center().Children(func() { ui.Text(c, "×") })
+			close := MKLibraryModalClose(c, "Close manage library", false)
 			JourneyTraceElement("manage.close", close)
 			if close.Clicked() {
 				m.showManage = false

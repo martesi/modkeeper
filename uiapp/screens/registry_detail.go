@@ -35,7 +35,7 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 					}
 				}
 			})
-			if d.DetailURL != nil {
+			if d.DetailURL != nil && safeRegistryPage(*d.DetailURL) {
 				ui.Link(c, "Open on Forge", *d.DetailURL)
 			}
 		})
@@ -63,7 +63,7 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 			ui.Row(c).Label("registry.parent.require").Children(func() {
 				ui.Text(c, "Requires: "+parentName+" ("+constraint+")").FontSize(t.FontSmall).TextColor(theme.TextMuted)
 			})
-			if d.Parent != nil && d.Parent.DetailURL != nil && *d.Parent.DetailURL != "" {
+			if d.Parent != nil && d.Parent.DetailURL != nil && safeRegistryPage(*d.Parent.DetailURL) {
 				ui.Link(c, "Extends "+parentName, *d.Parent.DetailURL)
 			} else {
 				ui.Row(c).Label("registry.parent.link").Children(func() {
@@ -230,17 +230,25 @@ func renderDetail(c *ui.Context, s *RegistryState, workspace *models.LibraryWork
 			}
 		})
 	}
-	if s.ConfirmIncompatible && s.SelectedVersion != nil {
-		ui.Text(c, "This version may not support your SPT version. Install anyway?")
-		confirm := uiapp.MKPrimaryButton(c, t, "Install anyway", uiapp.MKButtonOptions{})
-		if confirm.Clicked() {
-			s.ConfirmInstall(c, workspace)
-		}
-		cancel := ui.Button(c, "Cancel")
-		if cancel.Clicked() {
-			s.ConfirmIncompatible = false
-			s.SelectedVersion = nil
-			s.PendingLibraryID = ""
-		}
+}
+
+func renderRegistryWarning(c *ui.Context, s *RegistryState, workspace *models.LibraryWorkspace) {
+	if !s.ConfirmIncompatible || s.SelectedVersion == nil {
+		return
 	}
+	theme := c.Theme()
+	ui.Column(c).FillWidth().Shrink(0).Padding(theme.Space(3)).Gap(theme.Space(2)).
+		Background(theme.SurfaceHover).Border(1, theme.Border).Role(ui.RoleGroup).Label("Compatibility warning").Children(func() {
+		ui.Text(c, "This version may not support your SPT version. Install anyway?").FillWidth()
+		ui.Row(c).FillWidth().Wrap().Gap(theme.Space(2)).Children(func() {
+			if uiapp.MKPrimaryButton(c, s.Theme, "Install anyway", uiapp.MKButtonOptions{}).Clicked() {
+				s.ConfirmInstall(c, workspace)
+			}
+			if ui.Button(c, "Cancel").Clicked() {
+				s.ConfirmIncompatible = false
+				s.SelectedVersion = nil
+				s.PendingLibraryID = ""
+			}
+		})
+	})
 }

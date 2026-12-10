@@ -13,14 +13,20 @@ import (
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/internal/testnetwork"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
 var (
-	registryPreviousIcon = libraryIcon(`<path d="m15 18-6-6 6-6"/>`)
-	registryNextIcon     = libraryIcon(`<path d="m9 18 6-6-6-6"/>`)
-	registryCloseIcon    = libraryIcon(`<path d="m6 6 12 12M18 6 6 18"/>`)
-	registrySortOptions  = []libraryOption{{"Relevance", "Forge default"}, {"Name", "Name (A–Z)"}}
+	registryCloseIcon   = libraryIcon(`<path d="m6 6 12 12M18 6 6 18"/>`)
+	registrySortOptions = []libraryOption{{"Relevance", "Forge default"}, {"Name", "Name (A–Z)"}}
+	registryViews       = []struct {
+		value, label string
+		icon         *ui.SVG
+	}{
+		{"list", "List view", icons.MaterialList},
+		{"grid", "Grid view", icons.MaterialGrid},
+	}
 )
 
 func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, workspace *models.LibraryWorkspace) {
@@ -32,55 +38,38 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 	}
 	panel := uiapp.MKPanel(c, t, func() {
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Label("Registry controls").Children(func() {
-			query := s.Query
-			search := ui.SearchField(c, &query).MinWidth(192).Width(searchWidth).MaxWidth(searchWidth).Height(32).Grow(1).Label("Search Forge").Placeholder("Search mods and add-ons…")
-			uiapp.JourneyTraceElementReady(c, "registry.search", search)
-			if query != s.Query {
-				s.setQueryLocked(query)
+			if !s.TitlebarSearch {
+				query := s.Query
+				search := ui.SearchField(c, &query).MinWidth(192).Width(searchWidth).MaxWidth(searchWidth).Height(32).Grow(1).Label("Search Forge").Placeholder("Search Forge mods and add-ons…")
+				uiapp.JourneyTraceElementReady(c, "registry.search", search)
+				if query != s.Query {
+					s.setQueryLocked(query)
+				}
+			}
+			label := "SPT filter"
+			if version := activeSPTVersion(workspace); version != "" {
+				label = "SPT " + version
+			}
+			badge := ui.Row(c).Height(28).Padding(0, 10).Gap(6).Shrink(0).AlignItems(ui.Center).
+				Radius(6).Background(theme.Surface).Border(1, theme.Border).Label(label)
+			badge.Children(func() {
+				ui.Icon(c, icons.MaterialSell).Size(14, 14).TextColor(theme.Accent)
+				ui.Text(c, label).FontSize(t.FontSmall).FontWeight(500).SingleLine()
+			})
+			uiapp.JourneyTraceElementReady(c, "registry.spt-filter", badge)
+
+			if viewportWidth >= cardGridBreakpoint && s.ShellLayout {
+				ui.Box(c).Grow(1).MinWidth(0)
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-				values := [...]string{"All", "Mods", "Add-ons"}
-				labels := [...]string{"All items", "Mods", "Add-ons"}
-				choice := 0
-				for i, value := range values {
-					if value == s.Kind {
-						choice = i
-					}
+				sort := libraryOptions(c, "Sort Registry results", icons.MaterialSort, &s.sortOpen, &s.Sort, registrySortOptions)
+				sort.Border(1, theme.Border)
+				if !s.sortOpen && !sort.Hovered() {
+					sort.Background(theme.Surface)
 				}
-				busy := s.Loading || time.Now().Before(s.RateLimitedUntil)
-				parts := ui.SegmentedBase(c, &choice, len(values))
-				parts.Track.Padding(2).Gap(2).Border(1, theme.Border).Radius(6).Label("Registry result type").Children(func() {
-					for i, label := range labels {
-						button := parts.Segment(i).Height(28).Padding(4, 9).Radius(4).Label(label).Disabled(busy)
-						if i == choice {
-							button.Background(theme.SurfaceHover)
-						}
-						button.Children(func() { ui.Text(c, label).FontSize(t.FontSmall).SingleLine() })
-						uiapp.JourneyTraceElementReady(c, "registry.filter."+label, button)
-					}
-				})
-				if !busy && parts.Track.Changed() && s.Kind != values[choice] {
-					s.Kind = values[choice]
-					if s.Page > 1 {
-						s.Page = 1
-						if s.debounceDeadline.IsZero() {
-							s.search(c)
-						}
-					}
-				}
-				version := activeSPTVersion(workspace)
-				label := "SPT filter"
-				if version != "" {
-					label = "SPT " + version
-				}
-				badge := ui.Badge(c, label).TextColor(theme.Accent).Background(theme.Accent.Alpha(.10)).Border(1, theme.Accent.Alpha(.28)).Padding(4, 8)
-				uiapp.JourneyTraceElementReady(c, "registry.spt-filter", badge)
-			})
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-				libraryOptions(c, "Sort Registry results", librarySortIcon, &s.sortOpen, &s.Sort, registrySortOptions)
-				ui.Row(c).Gap(2).Padding(2).Radius(6).Border(1, theme.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
-					for _, option := range libraryViews {
-						control := libraryControl(c, option.label, option.icon, s.View == option.value, false, false)
+				ui.Row(c).Gap(2).Padding(1).Radius(6).Background(theme.SurfaceHover).Border(1, theme.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
+					for _, option := range registryViews {
+						control := registryToolButton(c, option.icon, option.label, 28, s.View == option.value, false)
 						uiapp.JourneyTraceElement("registry.view."+option.value, control)
 						if control.Clicked() {
 							s.View = option.value
@@ -94,6 +83,24 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 	uiapp.JourneyTraceElementReady(c, "registry.toolbar", panel)
 }
 
+func registryToolButton(c *ui.Context, icon *ui.SVG, label string, width float32, selected, disabled bool) ui.Element {
+	theme := c.Theme()
+	button := ui.ButtonBase(c).Label(label).Tooltip(label).Selected(selected).Disabled(disabled).
+		Size(width, 28).Shrink(0).Radius(4).Center()
+	ink := theme.TextMuted
+	if selected {
+		button.Background(theme.Surface).Border(1, theme.Border)
+		ink = theme.Accent
+	} else if button.Hovered() && !disabled {
+		button.Background(theme.SurfaceHover)
+	}
+	if disabled {
+		ink = ink.Alpha(.65)
+	}
+	button.Children(func() { ui.Icon(c, icon).Size(16, 16).TextColor(ink) })
+	return button
+}
+
 func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
 	last, lastKnown := uint32(1), true
 	if s.Results != nil {
@@ -103,30 +110,28 @@ func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
 			last, lastKnown = 0, false
 		}
 	}
-	total := uint32(0)
-	if s.Results != nil {
-		mods, addons := s.Results.Mods, s.Results.Addons
-		total = value(mods.Pagination.Total, 0) + value(addons.Pagination.Total, 0)
-	}
 	page := max(s.Page, 1)
-	if libraryControl(c, "Previous page", registryPreviousIcon, false, false, s.Loading || page <= 1).Clicked() {
-		s.Page = page - 1
-		s.search(c)
-	}
-	pageLabel := fmt.Sprintf("Page %d of %d", page, last)
-	if s.Results != nil && !lastKnown {
-		pageLabel = fmt.Sprintf("Page %d of ?", page)
-	}
-	ui.Text(c, pageLabel).FontSize(t.FontSmall).SingleLine()
-	next := libraryControl(c, "Next page", registryNextIcon, false, false, s.Loading || s.Results == nil || lastKnown && uint32(page) >= last)
-	uiapp.JourneyTraceElementReady(c, "registry.next-page", next)
-	if next.Clicked() {
-		s.Page = page + 1
-		s.search(c)
-	}
-	if total > 0 {
-		ui.Text(c, fmt.Sprintf("(%d)", total)).FontSize(t.FontSmall).TextColor(c.Theme().TextMuted).SingleLine()
-	}
+	theme := c.Theme()
+	ui.Row(c).Height(32).Padding(0, 10).Gap(4).AlignItems(ui.Center).Shrink(0).
+		Background(theme.Surface).Border(1, theme.Border).Radius(6).Children(func() {
+		previous := registryToolButton(c, icons.MaterialPrevious, "Previous page", 16, false, s.Loading || page <= 1)
+		uiapp.JourneyTraceElementReady(c, "registry.previous-page", previous)
+		if previous.Clicked() {
+			s.Page = page - 1
+			s.search(c)
+		}
+		pageLabel := fmt.Sprintf("Page %d of %d", page, last)
+		if s.Results != nil && !lastKnown {
+			pageLabel = fmt.Sprintf("Page %d of ?", page)
+		}
+		ui.Text(c, pageLabel).FontSize(t.FontSmall).FontWeight(500).SingleLine().Padding(0, 4)
+		next := registryToolButton(c, icons.MaterialNext, "Next page", 16, false, s.Loading || s.Results == nil || lastKnown && uint32(page) >= last)
+		uiapp.JourneyTraceElementReady(c, "registry.next-page", next)
+		if next.Clicked() {
+			s.Page = page + 1
+			s.search(c)
+		}
+	})
 }
 
 func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSearchItem) {
@@ -136,6 +141,18 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 		endpoint = workspace.Settings.ForgeEndpoint
 		sptVersion = activeSPTVersion(workspace)
 	}
+	if s.ShellLayout {
+		width, _ := c.Size()
+		if s.Detail != nil {
+			width *= .55
+		}
+		cardLayout(c, s.View, width).Children(func() {
+			for _, item := range items {
+				renderRegistryCard(c.Key(fmt.Sprintf("%s-%d", item.Kind, item.ID)), s, item, endpoint, sptVersion)
+			}
+		})
+		return
+	}
 	row := func(item models.ForgeSearchItem) {
 		selected := s.SelectedItem != nil && s.SelectedItem.Kind == item.Kind && s.SelectedItem.ID == item.ID
 		e := ui.ButtonBase(c).Label(item.Name).FillWidth().Shrink(0).MinWidth(0)
@@ -144,8 +161,6 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 			s.open(c, item)
 		}
 		switch s.View {
-		case "icons":
-			e.Size(142, 142).Radius(8).Padding(8).Center()
 		case "grid":
 			e.Height(70).Radius(8).Padding(8, 10)
 		default:
@@ -182,13 +197,6 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 			})
 		}
 		e.Children(func() {
-			if s.View == "icons" {
-				ui.Column(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-					registryAvatar(c, item.Name, item.Kind, item.Thumbnail, endpoint, 48)
-					ui.Text(c, item.Name).FontSize(t.FontBody).SingleLine().MinWidth(0)
-				})
-				return
-			}
 			size := float32(24)
 			if s.View == "grid" {
 				size = 32
@@ -215,17 +223,8 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 		})
 	}
 	switch s.View {
-	case "icons":
-		ui.Row(c).FillWidth().Wrap().Gap(12).Children(func() {
-			for _, item := range items {
-				row(item)
-			}
-		})
 	case "grid":
 		width, _ := c.Size()
-		if s.ShellLayout {
-			width = min(width-216, 1300)
-		}
 		if s.Detail != nil {
 			viewport, _ := c.Size()
 			width -= viewport*.45 + 8
@@ -247,9 +246,57 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 	}
 }
 
+func renderRegistryCard(c *ui.Context, s *RegistryState, item models.ForgeSearchItem, endpoint, sptVersion string) {
+	theme, t := c.Theme(), s.Theme
+	installLabel := "Install"
+	workspace, _ := s.currentWorkspace()
+	if workspace != nil && workspace.ActiveLibraryID != nil {
+		for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
+			if mod.ForgeID != nil && *mod.ForgeID == uint64(item.ID) &&
+				mod.ForgeKind != nil && *mod.ForgeKind == item.Kind {
+				installLabel = "Reinstall"
+				break
+			}
+		}
+	}
+	ui.Column(c).FillWidth().MinWidth(0).MinHeight(94).Shrink(0).Padding(16).Gap(10).Radius(t.Radius).
+		Background(theme.Surface).Border(1, theme.Border).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
+			registryAvatar(c, item.Name, item.Kind, item.Thumbnail, endpoint, 32)
+			activate := ui.ButtonBase(c).Label(item.Name).Tooltip("Choose install version").Grow(1).MinWidth(0).Justify(ui.Start)
+			activate.Children(func() {
+				ui.Text(c, item.Name).FontSize(t.FontBody).FontWeight(600).MinWidth(0).
+					Shrink(1).SingleLine().Ellipsis("…").Tooltip(item.Name)
+			})
+			install := libraryHeaderAction(c, installLabel, icons.MaterialDownload, installLabel == "Install", false).Label(installLabel + " " + item.Name)
+			uiapp.JourneyTraceElement("registry.item."+item.Name, install)
+			if activate.Clicked() || install.Clicked() {
+				s.open(c, item)
+			}
+		})
+		if item.Teaser != nil && *item.Teaser != "" {
+			ui.Text(c, *item.Teaser).FontSize(t.FontSmall).TextColor(theme.TextMuted).Margin(0, 0, 0, 44).FillWidth().MinWidth(0)
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(8).Margin(0, 0, 0, 44).AlignItems(ui.Center).Children(func() {
+			if item.Kind == models.ForgeKindAddon {
+				uiapp.MKBadge(c, t, "Add-on")
+				if item.ParentModName != nil && *item.ParentModName != "" {
+					ui.Text(c, "Extends "+*item.ParentModName).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+				}
+			}
+			if sptVersion != "" {
+				ui.Text(c, registryItemCompatibility(item, s.Versions, sptVersion)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+			}
+			if item.DetailURL != nil && safeRegistryPage(*item.DetailURL) {
+				ui.Link(c, "Open in Forge", *item.DetailURL).FontSize(t.FontSmall)
+			}
+		})
+	})
+}
+
 func registryItemCompatibility(item models.ForgeSearchItem, page *models.ForgeVersionsPage, activeSPTVersion string) string {
 	if page == nil || page.Stale || page.Kind != item.Kind || page.ItemID != item.ID || strings.TrimSpace(activeSPTVersion) == "" || len(page.Versions) == 0 {
-		return "Untested"
+		return "Compatibility unknown"
 	}
 	incompatible := 0
 	unknown := false
@@ -274,7 +321,7 @@ func registryItemCompatibility(item models.ForgeSearchItem, page *models.ForgeVe
 	if completeUnfilteredPage && !unknown && incompatible == len(page.Versions) {
 		return "SPT Incompatible"
 	}
-	return "Untested"
+	return "Compatibility unknown"
 }
 
 func init() {
@@ -320,18 +367,20 @@ func registryAvatar(c *ui.Context, name string, kind models.ForgeKind, thumbnail
 		}
 	}
 	theme := c.Theme()
-	letter := "?"
-	if runes := []rune(name); len(runes) > 0 {
-		letter = strings.ToUpper(string(runes[0]))
-	}
 	background, foreground := theme.SurfaceHover, theme.TextMuted
 	if kind == models.ForgeKindAddon {
 		background, foreground = theme.Accent.Alpha(.12), theme.Accent
 	}
 	avatar := ui.Box(c).Size(size, size).Shrink(0).Radius(4).Background(background).Center().Label("registry.thumbnail.fallback").Children(func() {
-		ui.Text(c, letter).FontSize(size * .58).TextColor(foreground)
+		ui.Icon(c, icons.MaterialExtension).Size(size/2, size/2).TextColor(foreground)
 	})
 	uiapp.JourneyTraceElementReady(c, "registry.thumbnail."+name, avatar)
+}
+
+func safeRegistryPage(raw string) bool {
+	link, err := url.Parse(raw)
+	return err == nil && link.Hostname() != "" && link.User == nil &&
+		(link.Scheme == "http" || link.Scheme == "https")
 }
 
 func allowedRegistryThumbnail(raw, endpoint string) bool {
@@ -357,6 +406,9 @@ func renderRegistryInspector(c *ui.Context, s *RegistryState, workspace *models.
 		if s.Detail.Kind == models.ForgeKindAddon {
 			kind = "ADD-ON DETAILS"
 		}
+		if s.ShellLayout {
+			kind = "Install " + s.Detail.Name
+		}
 		ui.Text(c, kind).FontSize(s.Theme.FontSmall).FontWeight(600).TextColor(theme.TextMuted)
 		close := libraryControl(c, "Close details", registryCloseIcon, false, false, false)
 		uiapp.JourneyTraceElementReady(c, "registry.detail-close", close)
@@ -378,5 +430,6 @@ func renderRegistryInspector(c *ui.Context, s *RegistryState, workspace *models.
 		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Padding(pad).Label("Registry detail content").Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space(5)).Children(func() { renderDetail(c, s, workspace) })
 		})
+		renderRegistryWarning(c, s, workspace)
 	}
 }

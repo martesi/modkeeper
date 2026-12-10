@@ -8,43 +8,30 @@ import (
 
 func TestShellNavigationAndSearch(t *testing.T) {
 	var navigated MKDestination
-	tasksOpened := false
-	search := ""
-	searchCalls := 0
+	search, changed := "", ""
 	tester := ui.NewTester(func(c *ui.Context) {
 		MKShellView(c, MKShellOptions{
 			Theme: MKLight(), Selected: MKLibrary, SearchValue: &search,
-			Content:          func(c *ui.Context) { ui.Text(c, "Wide main content") },
-			OnNavigate:       func(destination MKDestination) { navigated = destination },
-			OnOpenTaskCenter: func() { tasksOpened = true },
-			OnSearch:         func(query string) { searchCalls++; search = query },
+			SearchPlaceholder: "Search mods…",
+			Content:           func(c *ui.Context) { ui.Text(c, "Wide main content") },
+			OnNavigate:        func(destination MKDestination) { navigated = destination },
+			OnSearchChange:    func(query string) { changed = query },
 		})
 	}, 1440, 900)
-
-	for _, label := range []string{"Library", "Registry", "Tasks", "Settings", "Modkeeper", "Search mods…", "Ctrl K", "Wide main content"} {
-		if !tester.HasText(label) {
-			t.Errorf("shell is missing %q; rendered text: %q", label, tester.Texts())
-		}
-	}
 	if err := tester.Click("Search mods"); err != nil {
-		t.Fatalf("click search trigger: %v", err)
+		t.Fatal(err)
 	}
-	if searchCalls != 1 || search != "" {
-		t.Fatalf("search callback calls/query = %d/%q, want 1/empty query", searchCalls, search)
+	tester.Type("Fixture")
+	if search != "Fixture" || changed != search {
+		t.Fatalf("direct search = %q, callback = %q", search, changed)
 	}
-	for _, destination := range []MKDestination{MKLibrary, MKRegistry, MKSettings} {
+	for _, destination := range []MKDestination{MKLibrary, MKRegistry, MKSettings, MKTasks} {
 		if err := tester.Click(string(destination)); err != nil {
-			t.Fatalf("click %s: %v", destination, err)
+			t.Fatal(err)
 		}
 		if navigated != destination {
 			t.Errorf("navigation callback = %q, want %q", navigated, destination)
 		}
-	}
-	if err := tester.Click("Tasks"); err != nil {
-		t.Fatal(err)
-	}
-	if !tasksOpened {
-		t.Fatal("Tasks did not open task center")
 	}
 }
 
@@ -98,23 +85,20 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 }
 
 func TestShellSettingsSearchUnavailable(t *testing.T) {
-	searchCalls := 0
+	query := ""
 	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKSettings, OnSearch: func(string) { searchCalls++ }})
+		MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKSettings, SearchValue: &query})
 	}, 1200, 800)
-	if !tester.HasText("Search unavailable here") {
-		t.Fatalf("settings search placeholder missing: %q", tester.Texts())
-	}
-	_ = tester.Click("Search unavailable here")
-	if searchCalls != 0 {
-		t.Fatalf("settings search callback calls = %d, want 0", searchCalls)
+	if _, found := tester.Find("Search mods"); found {
+		t.Fatal("Settings renders the Library search")
 	}
 }
 
-func TestShellGeometryMatchesOriginal(t *testing.T) {
+func TestShellGeometry(t *testing.T) {
+	query := ""
 	tester := ui.NewTester(func(c *ui.Context) {
 		MKShellView(c, MKShellOptions{
-			Theme: MKLight(), Selected: MKLibrary,
+			Theme: MKLight(), Selected: MKLibrary, SearchValue: &query,
 			Content: func(c *ui.Context) { ui.Text(c, "Geometry content") },
 		})
 	}, 1440, 900)
@@ -137,13 +121,13 @@ func TestShellGeometryMatchesOriginal(t *testing.T) {
 	if rail.W != 184 || rail.Y != 44 || rail.H != window.H-44 {
 		t.Errorf("rail bounds = %+v, want width 184 below titlebar", rail)
 	}
-	search := find("Search mods")
-	if search.W != 320 || search.H != 32 || search.X+search.W/2 != window.W/2 {
-		t.Errorf("search trigger bounds = %+v, want centered 320x32 control", search)
+	search := find("shell.search")
+	if search.W != 384 || search.H != 28 || search.X+search.W/2 != window.W/2 || search.Y != 8 {
+		t.Errorf("search bounds = %+v, want centered 384x28 control", search)
 	}
 	indicator := find("shell.selected-indicator")
-	if indicator.W != 3 || indicator.H != 16 || indicator.X < rail.X+rail.W-8 {
-		t.Errorf("selected indicator bounds = %+v, want 3x16 at rail right edge", indicator)
+	if indicator != (ui.Rect{X: 6, Y: 98, W: 3, H: 20}) {
+		t.Errorf("selected indicator bounds = %+v, want 3x20 at the left edge of Library", indicator)
 	}
 	content := find("shell.content-panel")
 	if content.W != 1000 || content.X < rail.X+rail.W || content.X+content.W > window.W {
@@ -156,8 +140,8 @@ func TestShellGeometryMatchesOriginal(t *testing.T) {
 			t.Errorf("navigation icon for %q not found", label)
 			continue
 		}
-		if icon.W != 20 || icon.H != 20 {
-			t.Errorf("navigation icon for %q bounds = %+v, want 20x20", label, icon)
+		if icon.W != 16 || icon.H != 16 {
+			t.Errorf("navigation icon for %q bounds = %+v, want 16x16", label, icon)
 		}
 	}
 }
@@ -168,11 +152,10 @@ func TestShellNavigationRowGeometry(t *testing.T) {
 		width     int
 		collapsed bool
 		rowWidth  float32
-		iconX     float32
 	}{
-		{"expanded", 1200, false, 175, 16},
-		{"compact", 1200, true, 39, 13.5},
-		{"narrow", 350, false, 39, 13.5},
+		{"expanded", 1200, false, 171},
+		{"compact", 1200, true, 35},
+		{"narrow", 350, false, 35},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			collapsed := tc.collapsed
@@ -180,17 +163,16 @@ func TestShellNavigationRowGeometry(t *testing.T) {
 				MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &collapsed})
 			}, tc.width, 800)
 			for i, name := range []string{"Library", "Registry", "Tasks", "Settings"} {
-				label := name
-				if name == "Tasks" {
-					label = "Task center"
+				y := float32(92 + i*36)
+				if name == "Settings" {
+					y = 760
 				}
-				y := []float32{48, 88, 720, 760}[i]
-				row, ok := tester.Find(label)
-				if !ok || row != (ui.Rect{X: 4, Y: y, W: tc.rowWidth, H: 36}) {
+				row, ok := tester.Find(name)
+				if !ok || row != (ui.Rect{X: 6, Y: y, W: tc.rowWidth, H: 32}) {
 					t.Errorf("%s row = %+v, found=%v", name, row, ok)
 				}
 				icon, ok := tester.Find("shell.icon." + name)
-				if !ok || icon != (ui.Rect{X: tc.iconX, Y: y + 8, W: 20, H: 20}) {
+				if !ok || icon != (ui.Rect{X: 16, Y: y + 8, W: 16, H: 16}) {
 					t.Errorf("%s icon = %+v, found=%v", name, icon, ok)
 				}
 			}
@@ -216,7 +198,7 @@ func TestShellNavigationRowHoverMatchesSelectedSurface(t *testing.T) {
 				rowColor := func(label string) (ui.Rect, ui.Color) {
 					t.Helper()
 					row, ok := tester.Find(label)
-					if !ok || row.W < 30 || row.H != 36 {
+					if !ok || row.W < 30 || row.H != 32 {
 						t.Fatalf("%s row missing or clipped: %+v, found=%t", label, row, ok)
 					}
 					pixel := tester.Image().RGBAAt(int(row.X+row.W)-8, int(row.Y+row.H/2))
@@ -226,8 +208,8 @@ func TestShellNavigationRowHoverMatchesSelectedSurface(t *testing.T) {
 					t.Fatalf("selected row surface = %v; want %v", got, color(theme.mk.SurfaceHover))
 				}
 				settings, idle := rowColor("Settings")
-				if idle != color(theme.mk.Background) {
-					t.Fatalf("idle row surface = %v; want %v", idle, color(theme.mk.Background))
+				if idle == color(theme.mk.SurfaceHover) {
+					t.Fatalf("idle Settings must be visually distinct from selected and hovered rows: %v", idle)
 				}
 				icon, ok := tester.Find("shell.icon.Settings")
 				if !ok || icon.X < settings.X || icon.X+icon.W > settings.X+settings.W ||
@@ -267,16 +249,17 @@ func TestShellLibraryContentUsesAvailableWidth(t *testing.T) {
 		})
 	}, 1440, 900)
 	content, ok := tester.Find("shell.full-width-content")
-	if !ok || content.X != 200 || content.Y != 56 || content.W != 1224 {
-		t.Fatalf("full-width content bounds = %+v, found=%v; want original 16 px side and 12 px top margins", content, ok)
+	if !ok || content.X != 204 || content.Y != 64 || content.W != 1216 {
+		t.Fatalf("full-width content bounds = %+v, found=%v; want 20 px workspace margins", content, ok)
 	}
 }
 
 func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 	selected := MKLibrary
 	collapsed := false
+	query := ""
 	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{
+		MKShellView(c, MKShellOptions{SearchValue: &query,
 			Theme: MKDark(), Selected: selected, NavigationCollapsed: &collapsed,
 			OnNavigate: func(destination MKDestination) { selected = destination },
 		})
@@ -286,13 +269,10 @@ func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 		if _, ok := tester.AccessByRole(ui.RoleNavigation, "Main navigation"); !ok {
 			t.Fatal("main navigation landmark not exposed")
 		}
-		for _, label := range []string{toggle, "Task center"} {
-			button, ok := tester.AccessByRole(ui.RoleButton, label)
-			if !ok || button.Current != ui.CurrentNone {
-				t.Fatalf("shell action %q not exposed as a non-page button: %+v", label, button)
-			}
+		if button, ok := tester.AccessByRole(ui.RoleButton, toggle); !ok || button.Current != ui.CurrentNone {
+			t.Fatalf("rail toggle %q not exposed as a non-page button: %+v", toggle, button)
 		}
-		for _, page := range []MKDestination{MKLibrary, MKRegistry, MKSettings} {
+		for _, page := range []MKDestination{MKLibrary, MKRegistry, MKTasks, MKSettings} {
 			button, ok := tester.AccessByRole(ui.RoleButton, string(page))
 			want := ui.CurrentNone
 			if page == selected {
@@ -303,12 +283,13 @@ func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 			}
 		}
 		label := "Search mods"
-		if selected == MKSettings {
-			label = "Search unavailable here"
+		if selected == MKRegistry {
+			label = "Search Forge"
 		}
-		search, ok := tester.AccessByRole(ui.RoleButton, label)
-		if !ok || search.Disabled != (selected == MKSettings) || search.Current != ui.CurrentNone {
-			t.Fatalf("search %q not exposed with the expected state: %+v", label, search)
+		search, ok := tester.AccessByRole(ui.RoleTextField, label)
+		wantSearch := selected == MKLibrary || selected == MKRegistry
+		if ok != wantSearch || ok && (search.Disabled || search.Current != ui.CurrentNone) {
+			t.Fatalf("search %q presence=%v; want %v: %+v", label, ok, wantSearch, search)
 		}
 	}
 	click := func(label string) {
@@ -320,6 +301,8 @@ func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 	assertPage("Collapse navigation")
 	click("Collapse navigation")
 	click("Registry")
+	assertPage("Expand navigation")
+	click("Tasks")
 	assertPage("Expand navigation")
 	click("Settings")
 	assertPage("Expand navigation")

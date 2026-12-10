@@ -243,9 +243,11 @@ func TestSettingsEndpointWrapperReportsBackendAndAppearanceErrors(t *testing.T) 
 			case <-time.After(2 * time.Second):
 				t.Fatal("endpoint error wrapper did not signal completion")
 			}
-			tester := ui.NewTester(screen.View, 900, 700)
-			if test.wantErrorText != "" && !tester.HasText(test.wantErrorText) {
-				t.Fatalf("save error absent on the next frame: want %q", test.wantErrorText)
+			screen.mu.Lock()
+			got := screen.endpointErr
+			screen.mu.Unlock()
+			if got != test.wantErrorText {
+				t.Fatalf("endpoint error = %q, want %q", got, test.wantErrorText)
 			}
 		})
 	}

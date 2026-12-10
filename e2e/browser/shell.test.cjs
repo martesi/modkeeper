@@ -111,16 +111,18 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
       "system",
       "startup GetSettings did not return fresh fixture settings",
     );
-    await waitFor(async () => (await indicatorX(page)) === 176);
-    await page.mouse.click(24, 22);
-    await waitFor(async () => (await indicatorX(page)) === 40);
+    await waitFor(() => navigationMatches(page, false));
+    await page.mouse.click(24, 68);
+    await waitFor(() => navigationMatches(page, true));
+    await page.mouse.click(24, 68);
+    await waitFor(() => navigationMatches(page, false));
     const focusedElement = await page.evaluate(() => {
       const active = document.activeElement;
       return active && `${active.tagName}#${active.id}.${active.className}`;
     });
     assert.ok(focusedElement, "collapse click left no active element");
     await page.setViewportSize({ width: 350, height: 800 });
-    await waitFor(async () => (await indicatorX(page)) === 40);
+    await waitFor(() => navigationMatches(page, false));
     assert.ok(
       await page.evaluate(() => {
         const active = document.activeElement;
@@ -131,7 +133,7 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.waitForTimeout(500);
     await page.keyboard.press("Enter");
-    await waitFor(async () => (await indicatorX(page)) === 176);
+    await waitFor(() => navigationMatches(page, true));
     assert.deepEqual(
       blockedNetworkRequests,
       [],
@@ -157,19 +159,17 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     });
 });
 
-async function indicatorX(page) {
+async function navigationMatches(page, expanded) {
   const image = PNG.sync.read(await page.screenshot());
-  for (let x = 0; x < 190; x++) {
-    const i = (66 * image.width + x) * 4;
-    if (
-      image.data[i] < 30 &&
-      image.data[i + 1] > 75 &&
-      image.data[i + 1] < 160 &&
-      image.data[i + 2] > 160
-    )
-      return x;
-  }
-  return -1;
+  const pixel = (x) => {
+    const i = (108 * image.width + x) * 4;
+    return image.data.subarray(i, i + 3);
+  };
+  const [r, g, b] = pixel(7);
+  return (
+    r < 30 && g > 75 && g < 160 && b > 160 &&
+    pixel(12).equals(pixel(150)) === expanded
+  );
 }
 
 async function waitFor(predicate) {

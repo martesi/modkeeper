@@ -225,9 +225,10 @@ func librarySortRouteJourneyChild(t *testing.T, root string) {
 
 	selectLibraryNaturalSort(t, tester, "Name (Z–A)")
 	assertLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortOther], modSortOther}, {ids[modSortTen], modSortTen}, {ids[modSortTwo], modSortTwo}})
-	tester.Key(ui.Cmd, ui.KeyK)
+	if err := tester.Click("Search mods"); err != nil {
+		t.Fatal(err)
+	}
 	tester.Type("sort-mod")
-	tester.Key(0, ui.KeyEscape)
 	waitForLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortTen], modSortTen}, {ids[modSortTwo], modSortTwo}})
 
 	if err := tester.Click("Settings"); err != nil {
@@ -242,7 +243,7 @@ func librarySortRouteJourneyChild(t *testing.T, root string) {
 	waitForLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortTen], modSortTen}, {ids[modSortTwo], modSortTwo}})
 	assertLibraryNaturalSortSelected(t, tester, "Name (Z–A)")
 
-	clearDesktopPaletteLibrarySearch(t, tester)
+	clearDesktopLibrarySearch(t, tester)
 	waitForLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortOther], modSortOther}, {ids[modSortTen], modSortTen}, {ids[modSortTwo], modSortTwo}})
 	assertLibraryNaturalSortSelected(t, tester, "Name (Z–A)")
 }

@@ -15,12 +15,17 @@ type archiveInstaller interface {
 // InstallArchivesWithAdmission registers an archive task before dispatch and
 // adopts the server receipt so progress belongs to this UI session.
 func InstallArchivesWithAdmission(state *uiapp.SessionState, backend archiveInstaller, input models.InstallModArchivesInput) error {
+	return InstallPathsWithAdmission(state, backend.InstallModArchives, input)
+}
+
+// InstallPathsWithAdmission applies the same task rules to the native and host pickers.
+func InstallPathsWithAdmission(state *uiapp.SessionState, install func(models.InstallModArchivesInput) (*models.OperationAccepted, error), input models.InstallModArchivesInput) error {
 	attempt, err := state.BeginTask(input.TaskID, input.LibraryID, models.TaskOperationInstall)
 	if err != nil {
 		return err
 	}
 	input.ClientAttemptID = attempt.ClientAttemptID
-	receipt, err := backend.InstallModArchives(input)
+	receipt, err := install(input)
 	if err != nil {
 		var coded *models.Error
 		if errors.As(err, &coded) {

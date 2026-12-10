@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -37,14 +38,23 @@ func TestTaskCenterProgressUsesCurrentThemeAndShowsHalfCompletion(t *testing.T) 
 				t.Fatalf("progress did not expose half completion: %+v", progress)
 			}
 			image := tester.Image()
-			pixel := func(x float32) ui.Color {
-				p := image.RGBAAt(int(progress.Bounds.X+progress.Bounds.W*x), int(progress.Bounds.Y+progress.Bounds.H/2))
-				return ui.Color{R: p.R, G: p.G, B: p.B, A: p.A}
-			}
-			fill, track := pixel(0.25), pixel(0.75)
-			if fill != theme.value.Accent || track != theme.value.Border || fill == track {
-				t.Fatalf("rendered progress fill/track = %v / %v, want %v / %v", fill, track, theme.value.Accent, theme.value.Border)
+			y := int(progress.Bounds.Y + progress.Bounds.H/2)
+			left := int(progress.Bounds.X + progress.Bounds.W*0.25)
+			right := int(progress.Bounds.X + progress.Bounds.W*0.75)
+			fill, track := image.RGBAAt(left, y), image.RGBAAt(right, y)
+			before := image.RGBAAt(right, int(progress.Bounds.Y+progress.Bounds.H)+1)
+			if fill != (color.RGBA{R: theme.value.Accent.R, G: theme.value.Accent.G, B: theme.value.Accent.B, A: 255}) ||
+				!taskPixelMatchesOverlay(track, before, theme.value.Border) || fill == track {
+				t.Fatalf("rendered progress fill/track = %v / %v, want %v / %v over %v", fill, track, theme.value.Accent, theme.value.Border, before)
 			}
 		})
 	}
+}
+
+func taskPixelMatchesOverlay(actual, base color.RGBA, overlay ui.Color) bool {
+	matches := func(pixel, background, top uint8) bool {
+		expected := (int(top)*int(overlay.A) + int(background)*(255-int(overlay.A)) + 127) / 255
+		return int(pixel) >= expected-1 && int(pixel) <= expected+1
+	}
+	return matches(actual.R, base.R, overlay.R) && matches(actual.G, base.G, overlay.G) && matches(actual.B, base.B, overlay.B)
 }

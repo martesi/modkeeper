@@ -112,7 +112,7 @@ func (s *SessionState) Generation() uint64 {
 	return s.generation
 }
 
-// SetRegistryQuery and RegistryQuery synchronize palette updates with registry
+// SetRegistryQuery and RegistryQuery synchronize Registry search updates with registry
 // rendering and search scheduling.
 func (s *SessionState) SetRegistryQuery(query string) {
 	s.mu.Lock()

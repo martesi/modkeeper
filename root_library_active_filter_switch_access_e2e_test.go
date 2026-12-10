@@ -162,7 +162,7 @@ func TestLibraryActiveFilterSingleToggleAccessEvidence(t *testing.T) {
 
 // MyGo reports ButtonBase.Selected through AccessInfo.Checked; AccessInfo.Selected is for tabs and chosen list items.
 func validateLibraryActiveFilterViewSelection(nodes []ui.AccessInfo, expectedName, actualView string, viewport ui.Rect) error {
-	viewValues := map[string]string{"List view": "list", "Grid view": "grid", "Icons view": "icons"}
+	viewValues := map[string]string{"List view": "list", "Grid view": "grid"}
 	expectedValue, ok := viewValues[expectedName]
 	if !ok {
 		return fmt.Errorf("unknown expected Library view %q", expectedName)
@@ -174,7 +174,7 @@ func validateLibraryActiveFilterViewSelection(nodes []ui.AccessInfo, expectedNam
 		return fmt.Errorf("invalid Library view test viewport: %+v", viewport)
 	}
 	checkedCount := 0
-	for _, label := range []string{"List view", "Grid view", "Icons view"} {
+	for _, label := range []string{"List view", "Grid view"} {
 		button, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleButton, label)
 		if err != nil {
 			return err
@@ -197,7 +197,7 @@ func validateLibraryActiveFilterViewSelection(nodes []ui.AccessInfo, expectedNam
 }
 
 func libraryActiveFilterViewButtonsFixture(checkedView string) []ui.AccessInfo {
-	labels := []string{"List view", "Grid view", "Icons view"}
+	labels := []string{"List view", "Grid view"}
 	nodes := make([]ui.AccessInfo, 0, len(labels))
 	for index, label := range labels {
 		nodes = append(nodes, ui.AccessInfo{

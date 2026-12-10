@@ -213,6 +213,19 @@ func (s *RegistryState) setQueryLocked(query string) {
 	}
 }
 
+// SubmitSearch retries only the current search, never a failed install or detail load.
+func (s *RegistryState) SubmitSearch(c *ui.Context, query string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.setQueryLocked(query)
+	if s.Loading || (s.debounceDeadline.IsZero() && s.retryOperation != registryRetrySearch) ||
+		(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil)) {
+		return
+	}
+	s.debounceDeadline = time.Time{}
+	s.search(c)
+}
+
 func (s *RegistryState) SearchDue(now time.Time) bool {
 	if s.debounceDeadline.IsZero() || now.Before(s.debounceDeadline) {
 		return false
@@ -450,7 +463,7 @@ func renderResults(c *ui.Context, s *RegistryState) {
 	uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
 	if len(items) == 0 {
 		copy := logic.ResolveRegistryNoResults(s.Query, s.Results.SPTVersion)
-		message := "No mods or add-ons match your filters."
+		message := "No mods found."
 		if strings.TrimSpace(copy.Query) != "" {
 			message = "No results for “" + copy.Query + "”."
 		}

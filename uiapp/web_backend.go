@@ -3,7 +3,6 @@
 package uiapp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,36 +42,11 @@ func (b *WebBackend) WaitForStartupCheckpoint() error {
 }
 
 func (b *WebBackend) command(name string, input, output any) error {
-	requestBody, err := json.Marshal(struct {
-		Name  string `json:"name"`
-		Input any    `json:"input"`
-	}{Name: name, Input: input})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequest(http.MethodPost, b.baseURL+"/api/command", bytes.NewReader(requestBody))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Modkeeper-Request", "1")
-	response, err := b.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return fmt.Errorf("API request failed (%s): %s", response.Status, strings.TrimSpace(string(body)))
-	}
-	result, err := decodeAPIResponse(response.Body)
-	if err != nil {
-		return err
-	}
-	if output == nil || len(result) == 0 || string(result) == "null" {
-		return nil
-	}
-	return json.Unmarshal(result, output)
+	return b.commandContext(context.Background(), name, input, output)
+}
+
+func (b *WebBackend) commandContext(ctx context.Context, name string, input, output any) error {
+	return doWebCommand(ctx, b.client, b.baseURL, name, input, output)
 }
 
 func (b *WebBackend) ApplyWindowEffect(isDark *bool) error {
@@ -238,15 +212,23 @@ func (b *WebBackend) SaveSettings(settings config.AppSettings) (config.AppSettin
 	return result, err
 }
 func (b *WebBackend) ListDirectory(path string) ([]DirectoryEntry, error) {
+	return b.ListDirectoryContext(context.Background(), path)
+}
+
+func (b *WebBackend) ListDirectoryContext(ctx context.Context, path string) ([]DirectoryEntry, error) {
 	var result []DirectoryEntry
-	err := b.command(CommandListDirectory, struct {
+	err := b.commandContext(ctx, CommandListDirectory, struct {
 		Path string `json:"path"`
 	}{path}, &result)
 	return result, err
 }
 func (b *WebBackend) HomeDirectory() (string, error) {
+	return b.HomeDirectoryContext(context.Background())
+}
+
+func (b *WebBackend) HomeDirectoryContext(ctx context.Context) (string, error) {
 	var result string
-	err := b.command(CommandHomeDirectory, nil, &result)
+	err := b.commandContext(ctx, CommandHomeDirectory, nil, &result)
 	return result, err
 }
 func (b *WebBackend) Log(message string) error {

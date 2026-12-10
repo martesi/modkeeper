@@ -8,7 +8,7 @@ const bot = { login: "github-actions[bot]", type: "Bot" };
 const head = { repo, ref: "fix/ui", sha: "a".repeat(40) };
 const base = { repo, ref: "main", sha: "b".repeat(40) };
 
-function fixture(changed = ["command-palette"]) {
+function fixture(changed = ["library"]) {
   const pr = { number: 7, state: "open", head: { ...head }, base };
   const event = {
     id: 100, workflow_id: 34, run_number: 50, run_attempt: 2,
@@ -52,7 +52,7 @@ test("links only changed scenes from the current attempt and creates one comment
   const [comment] = f.writes;
   assert.equal(comment.action, "create");
   assert.equal(comment.issue_number, 7);
-  assert.match(comment.body, /Command palette.*before.*after.*diff/);
+  assert.match(comment.body, /Library.*before.*after.*diff/);
   assert.match(comment.body, /github\.com\/martesi\/modkeeper\/actions\/runs\/100\/artifacts\/1001/);
   assert.doesNotMatch(comment.body, /Manage Library/);
 

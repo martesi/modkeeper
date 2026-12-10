@@ -27,7 +27,7 @@ const (
 	hiddenSelectionNameB    = "selection-fixture-beta"
 )
 
-func TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation(t *testing.T) {
+func TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesSearchAndNavigation(t *testing.T) {
 	root := os.Getenv(hiddenSelectionRootEnv)
 	if root == "" {
 		root = t.TempDir()
@@ -63,7 +63,7 @@ func runHiddenSelectionChild(t *testing.T, root, nonce string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation$", "-test.count=1")
+	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesSearchAndNavigation$", "-test.count=1")
 	cmd.Dir = root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -162,14 +162,15 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	bus := uiapp.NewEventBus()
 	uiapp.RegisterRootScreens(desktopRootScreens)
 	tester := ui.NewTester(RootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), 1200, 800)
-	waitForDesktopPaletteLibrary(t, tester, bus)
+	waitForDesktopRootWorkspace(t, tester, bus)
 	if err := tester.Click("Select all visible"); err != nil {
 		t.Fatalf("select all fixture mods: %v", err)
 	}
 	assertAllHiddenSelectionCardsSelected(t, tester, idA, hiddenSelectionNameA, idB, hiddenSelectionNameB)
-	tester.Key(ui.Cmd, ui.KeyK)
+	if err := tester.Click("Search mods"); err != nil {
+		t.Fatal(err)
+	}
 	tester.Type(hiddenSelectionNameA)
-	tester.Key(0, ui.KeyEscape)
 	waitForHiddenSelectionFilter(t, tester, idA, hiddenSelectionNameA, idB)
 	assertHiddenSelectionWarning(t, tester, true)
 
@@ -184,7 +185,7 @@ func hiddenSelectionJourneyChild(t *testing.T, root string) {
 	}
 	waitForHiddenSelectionFilter(t, tester, idA, hiddenSelectionNameA, idB)
 	assertHiddenSelectionWarning(t, tester, true)
-	clearDesktopPaletteLibrarySearch(t, tester)
+	clearDesktopLibrarySearch(t, tester)
 	waitForHiddenSelectionFilterCleared(t, tester, idA, hiddenSelectionNameA, idB, hiddenSelectionNameB)
 	assertHiddenSelectionWarning(t, tester, false)
 	session := bus.SessionState()
@@ -395,7 +396,7 @@ func waitForHiddenSelectionFilter(t *testing.T, tester *ui.Tester, visibleID, vi
 		time.Sleep(10 * time.Millisecond)
 	}
 	nodes := tester.AccessAll()
-	t.Fatalf("palette filter did not retain the selected exact ID card %q and hide %q: %v; nodes=%+v", visibleID, hiddenID, validateHiddenSelectionFilter(nodes, visibleID, visibleName, hiddenID, viewport), nodes)
+	t.Fatalf("Library search did not retain the selected exact ID card %q and hide %q: %v; nodes=%+v", visibleID, hiddenID, validateHiddenSelectionFilter(nodes, visibleID, visibleName, hiddenID, viewport), nodes)
 }
 
 func waitForHiddenSelectionFilterCleared(t *testing.T, tester *ui.Tester, idA, nameA, idB, nameB string) {
@@ -411,15 +412,16 @@ func waitForHiddenSelectionFilterCleared(t *testing.T, tester *ui.Tester, idA, n
 		time.Sleep(10 * time.Millisecond)
 	}
 	nodes := tester.AccessAll()
-	t.Fatalf("clearing palette filter did not restore both exact selected ID cards: alpha=%v beta=%v; nodes=%+v", validateHiddenSelectionCardAccess(nodes, idA, nameA, true, viewport), validateHiddenSelectionCardAccess(nodes, idB, nameB, true, viewport), nodes)
+	t.Fatalf("clearing Library search did not restore both exact selected ID cards: alpha=%v beta=%v; nodes=%+v", validateHiddenSelectionCardAccess(nodes, idA, nameA, true, viewport), validateHiddenSelectionCardAccess(nodes, idB, nameB, true, viewport), nodes)
 }
 
-func clearDesktopPaletteLibrarySearch(t *testing.T, tester *ui.Tester) {
+func clearDesktopLibrarySearch(t *testing.T, tester *ui.Tester) {
 	t.Helper()
-	tester.Key(ui.Cmd, ui.KeyK)
+	if err := tester.Click("Search mods"); err != nil {
+		t.Fatal(err)
+	}
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Key(0, ui.KeyBackspace)
-	tester.Key(0, ui.KeyEscape)
 }
 
 func TestHiddenSelectionPreflightRejectsSymlinkDescendants(t *testing.T) {

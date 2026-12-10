@@ -12,6 +12,8 @@ var (
 	shellRegistryIcon = icons.Compass
 	shellTasksIcon    = icons.ListTodo
 	shellSettingsIcon = icons.Settings
+	shellMarkIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>`))
+	shellMenuIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>`))
 )
 
 // MKDestination identifies one of the app's top-level destinations.
@@ -21,6 +23,7 @@ const (
 	MKLibrary  MKDestination = "Library"
 	MKRegistry MKDestination = "Registry"
 	MKSettings MKDestination = "Settings"
+	MKTasks    MKDestination = "Tasks"
 )
 
 // MKShellOptions configures the shell and exposes navigation actions to its owner.
@@ -29,12 +32,12 @@ type MKShellOptions struct {
 	Title               string
 	Selected            MKDestination
 	OnNavigate          func(MKDestination)
-	OnOpenTaskCenter    func()
-	OnTaskCenterAnchor  func(ui.Element)
 	Content             func(*ui.Context)
 	SearchPlaceholder   string
 	SearchValue         *string
-	OnSearch            func(string)
+	OnSearchChange      func(string)
+	OnSubmitSearch      func(*ui.Context, string)
+	SearchShortcut      bool
 	ContentTopAligned   bool
 	ContentFullWidth    bool
 	NavigationCollapsed *bool
@@ -44,94 +47,126 @@ type MKShellOptions struct {
 func MKShellView(c *ui.Context, options MKShellOptions) ui.Element {
 	theme := options.Theme
 	c.SetTheme(MKMyGoTheme(theme))
-	shellWidth, _ := c.Size()
+	shellWidth, shellHeight := c.Size()
 	narrow := shellWidth <= 360
 	collapsed := narrow || (options.NavigationCollapsed != nil && *options.NavigationCollapsed)
 	railWidth := float32(184)
 	if collapsed {
 		railWidth = 48
 	}
+	titlebarFill, railFill := color(theme.Surface), color(theme.Background)
 	shell := ui.Column(c).Grow(1).Background(color(theme.Background))
+	if !theme.Dark {
+		titlebarFill, railFill = ui.RGBA(255, 255, 255, 0.60), ui.RGBA(255, 255, 255, 0.50)
+		shell.Gradient(color(theme.Background), ui.Hex("#eff1f5"), 180)
+	}
 	shell.Children(func() {
-		ui.Row(c).FillWidth().Height(44).BorderWidth(0, 0, 1, 0).BorderColor(color(theme.Border)).Label("shell.titlebar").Children(func() {
-			ui.Row(c).Width(184).Height(44).Padding(6, 8).Gap(12).AlignItems(ui.Center).Children(func() {
-				label, icon := "Collapse navigation", icons.PanelLeftClose
-				if collapsed {
-					label, icon = "Expand navigation", icons.PanelLeftOpen
-				}
-				toggle := ui.ButtonBase(c).Key("shell.navigation-toggle").Label(label).Tooltip(label).Size(32, 32).Center().Radius(theme.Radius).Disabled(narrow || options.NavigationCollapsed == nil)
-				toggle.Children(func() { ui.Icon(c, icon).Size(16, 16).TextColor(color(theme.MutedForeground)) })
-				if toggle.Clicked() && options.NavigationCollapsed != nil && !narrow {
-					*options.NavigationCollapsed = !*options.NavigationCollapsed
-				}
-				if shellWidth > 720 {
-					ui.Text(c, "Modkeeper").FontSize(theme.FontBody)
+		if !theme.Dark {
+			micaRadius := max(shellWidth, shellHeight) * 0.5
+			for _, tint := range []struct {
+				center ui.Point
+				paint  ui.Color
+			}{
+				{ui.Point{X: 0.15, Y: 0.15}, ui.RGBA(219, 234, 254, 0.45)},
+				{ui.Point{X: 0.85, Y: 0.85}, ui.RGBA(243, 232, 255, 0.30)},
+			} {
+				ui.Box(c).Absolute().Top(0).Right(0).Bottom(0).Left(0).ZIndex(-1).PassThrough().
+					RadialGradient(ui.RadialGradient{
+						Center: tint.center, Radius: micaRadius,
+						Stops: []ui.GradientStop{{Color: tint.paint}, {Color: tint.paint.Alpha(0), At: 1}},
+					})
+			}
+		}
+		ui.Row(c).FillWidth().Height(44).Shrink(0).Background(titlebarFill).
+			BorderWidth(0, 0, 1, 0).BorderColor(color(theme.Border)).Label("shell.titlebar").Children(func() {
+			ui.Row(c).Height(44).Padding(0, 12).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(24, 24).Radius(6).Center().Background(ui.Hex("#18181b")).Children(func() {
+					ui.Icon(c, shellMarkIcon).Size(15, 15).TextColor(ui.Hex("#ffffff"))
+				})
+				if shellWidth > 510 {
+					title := options.Title
+					if title == "" {
+						title = "ModKeeper"
+					}
+					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine()
 				}
 			})
-			searchPlaceholder := options.SearchPlaceholder
-			if searchPlaceholder == "" {
-				searchPlaceholder = "Search mods…"
-			}
-			if options.Selected == MKSettings {
-				searchPlaceholder = "Search unavailable here"
-			}
-			searchWidth := float32(320)
-			searchOffset := float32(0)
-			if narrow {
-				searchWidth = 32
-			} else if shellWidth < 500 {
-				searchWidth = max(0, shellWidth-64)
-				searchOffset = 24
-			}
-			searchLabel := strings.TrimSuffix(searchPlaceholder, "…")
-			search := ui.ButtonBase(c).Key("shell.search-trigger").Label(searchLabel).Absolute().LeftPercent(50).Top(5).Translate(-searchWidth/2+searchOffset, 0).Width(searchWidth).Height(32).Padding(6, 10).Radius(theme.Radius).Disabled(options.Selected == MKSettings)
-			if !narrow {
-				search.Border(1, color(theme.Border))
-			}
-			if search.Clicked() && options.OnSearch != nil {
-				options.OnSearch("")
-			}
-			search.Children(func() {
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.Search).Size(16, 16).TextColor(color(theme.MutedForeground))
-					if !narrow {
-						ui.Text(c, searchPlaceholder).TextColor(color(theme.MutedForeground)).SingleLine()
-						ui.Box(c).Grow(1)
-						ui.Badge(c, "Ctrl K").Padding(2, 6).Radius(4).Background(color(theme.Muted)).TextColor(color(theme.MutedForeground))
+			if options.SearchValue != nil && (options.Selected == MKLibrary || options.Selected == MKRegistry) {
+				searchWidth := min(384, max(112, shellWidth-134))
+				search := ui.Row(c).Label("shell.search").Absolute().LeftPercent(50).Top(8).
+					Translate(-searchWidth/2, 0).Width(searchWidth).Height(28).Padding(0, 10).Gap(8).
+					AlignItems(ui.Center).Radius(6).Border(1, color(theme.Border)).
+					Background(color(theme.Surface))
+				search.Children(func() {
+					ui.Icon(c, icons.Search).Size(15, 15).TextColor(color(theme.MutedForeground))
+					before := *options.SearchValue
+					searchLabel := "Search mods"
+					if options.Selected == MKRegistry {
+						searchLabel = "Search Forge"
+					}
+					input := ui.TextInput(c.Key("shell.search-input."+string(options.Selected)), options.SearchValue).
+						Label(searchLabel).Placeholder(options.SearchPlaceholder).
+						Grow(1).MinWidth(0).Height(26).FontSize(theme.FontSmall).
+						Border(0, ui.Transparent).Background(ui.Transparent)
+					JourneyTraceElement("shell.search", input)
+					if options.Selected == MKRegistry {
+						JourneyTraceElementReady(c, "registry.search", input)
+					}
+					if options.SearchShortcut && !c.FocusTakesText() && c.Shortcut(ui.Cmd, ui.KeyF) {
+						input.Focus()
+					}
+					if before != *options.SearchValue && options.OnSearchChange != nil {
+						options.OnSearchChange(*options.SearchValue)
+					}
+					if options.OnSubmitSearch != nil && input.Submitted() {
+						options.OnSubmitSearch(c, *options.SearchValue)
 					}
 				})
-			})
+			}
 		})
 
 		ui.Row(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Children(func() {
-			rail := ui.Column(c).Width(railWidth).Shrink(0).Grow(0).FillHeight().Background(color(theme.Background)).BorderWidth(0, 1, 0, 0).BorderColor(color(theme.Border)).Role(ui.RoleNavigation).Label("Main navigation")
+			rail := ui.Column(c).Width(railWidth).Shrink(0).FillHeight().Padding(8, 6).Justify(ui.SpaceBetween).
+				Background(railFill).BorderWidth(0, 1, 0, 0).BorderColor(color(theme.Border)).
+				Role(ui.RoleNavigation).Label("Main navigation")
 			rail.Children(func() {
-				ui.Column(c).FillWidth().Grow(1).Padding(theme.SpaceUnit).Gap(theme.SpaceUnit).Children(func() {
-					shellNavItem(c, theme, MKLibrary, "Library", shellLibraryIcon, options.Selected == MKLibrary, collapsed, options.OnNavigate)
-					shellNavItem(c, theme, MKRegistry, "Registry", shellRegistryIcon, options.Selected == MKRegistry, collapsed, options.OnNavigate)
-				})
-				ui.Column(c).FillWidth().Gap(theme.SpaceUnit).Padding(theme.SpaceUnit).Children(func() {
-					var tasks ui.Element
-					tasks = shellRailItem(c, theme, "Tasks", shellTasksIcon, false, collapsed, func() {
-						if options.OnOpenTaskCenter != nil {
-							options.OnOpenTaskCenter()
+				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					label := "Collapse navigation"
+					if collapsed {
+						label = "Expand navigation"
+					}
+					toggle := ui.ButtonBase(c).Key("shell.navigation-toggle").Label(label).Tooltip(label).
+						FillWidth().Height(32).Padding(0, 10).Gap(10).Radius(6).
+						Justify(ui.Start).AlignItems(ui.Center).Disabled(narrow || options.NavigationCollapsed == nil)
+					if toggle.Hovered() {
+						toggle.Background(color(theme.SurfaceHover))
+					}
+					toggle.Children(func() {
+						ui.Icon(c, shellMenuIcon).Size(16, 16).TextColor(color(theme.MutedForeground))
+						if !collapsed {
+							ui.Text(c, "Navigation").FontSize(theme.FontSmall).FontWeight(500)
 						}
 					})
-					if options.OnTaskCenterAnchor != nil {
-						options.OnTaskCenterAnchor(tasks)
+					if toggle.Clicked() && !narrow && options.NavigationCollapsed != nil {
+						*options.NavigationCollapsed = !*options.NavigationCollapsed
 					}
-					// Preserve the older action alias for callers while the visible row remains compact.
-					tasks.Label("Task center")
-					JourneyTraceElement("shell.tasks", tasks)
+					ui.Column(c).FillWidth().Gap(4).Children(func() {
+						shellNavItem(c, theme, MKLibrary, "Library", shellLibraryIcon, options.Selected == MKLibrary, collapsed, options.OnNavigate)
+						shellNavItem(c, theme, MKRegistry, "Registry", shellRegistryIcon, options.Selected == MKRegistry, collapsed, options.OnNavigate)
+						shellNavItem(c, theme, MKTasks, "Tasks", shellTasksIcon, options.Selected == MKTasks, collapsed, options.OnNavigate)
+					})
+				})
+				ui.Column(c).FillWidth().Padding(8, 0, 0, 0).
+					BorderWidth(1, 0, 0, 0).BorderColor(color(theme.Border)).Children(func() {
 					shellNavItem(c, theme, MKSettings, "Settings", shellSettingsIcon, options.Selected == MKSettings, collapsed, options.OnNavigate)
 				})
 			})
 
-			main := ui.Column(c).Grow(1).MinWidth(0).FillHeight().Background(color(theme.Background))
+			main := ui.Column(c).Grow(1).MinWidth(0).FillHeight()
 			main.Children(func() {
 				contentRow := ui.Row(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Justify(ui.Center)
 				if options.ContentFullWidth {
-					contentRow.Padding(12, 16).Justify(ui.Start).AlignItems(ui.Stretch)
+					contentRow.Padding(theme.SpaceUnit * 5).Justify(ui.Start).AlignItems(ui.Stretch)
 				} else if options.ContentTopAligned {
 					contentRow.Padding(theme.SpaceUnit*2, 0).AlignItems(ui.Start)
 				} else {
@@ -169,28 +204,26 @@ func shellNavItem(c *ui.Context, theme MKTheme, destination MKDestination, label
 }
 
 func shellRailItem(c *ui.Context, theme MKTheme, label string, icon *ui.SVG, selected, collapsed bool, onClick func()) ui.Element {
-	e := ui.ButtonBase(c).Label(label).Tooltip(label).FillWidth().Height(36).Radius(theme.Radius)
-	if collapsed {
-		e.Padding(8, 0, 8, 9.5)
-	} else {
-		e.Padding(8, 0, 8, 12)
-	}
-	foreground := color(theme.MutedForeground)
+	e := ui.ButtonBase(c).Label(label).Tooltip(label).FillWidth().Height(32).Radius(6).Padding(0, 10)
+	foreground, iconColor := color(theme.MutedForeground), color(theme.MutedForeground)
 	if selected || e.Hovered() {
 		e.Background(color(theme.SurfaceHover))
-		foreground = color(theme.Foreground)
+		foreground, iconColor = color(theme.Foreground), color(theme.Foreground)
+	}
+	if selected {
+		iconColor = color(theme.Primary)
 	}
 	if e.Clicked() && onClick != nil {
 		onClick()
 	}
 	e.Children(func() {
-		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icon).Size(20, 20).TextColor(foreground).Label("shell.icon." + label)
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icon).Size(16, 16).TextColor(iconColor).Label("shell.icon." + label)
 			if !collapsed {
-				ui.Text(c, label).FontWeight(600).TextColor(foreground)
+				ui.Text(c, label).FontSize(theme.FontSmall).FontWeight(500).TextColor(foreground)
 			}
 		})
-		indicator := ui.Box(c).Absolute().Right(0).Top(10).Width(3).Height(16).Radius(2).Label("shell.selected-indicator")
+		indicator := ui.Box(c).Absolute().Left(0).Top(6).Width(3).Height(20).Radius(2).Label("shell.selected-indicator")
 		if selected {
 			indicator.Background(color(theme.Primary))
 		}

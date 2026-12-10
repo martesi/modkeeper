@@ -1,6 +1,7 @@
 package uiapp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,14 +12,14 @@ import (
 
 func isLongRunningCommand(name string) bool {
 	switch name {
-	case CommandForgeDownloadVersion, CommandSyncMods, CommandInstallModArchives, CommandRebuildLibraryCache:
+	case CommandForgeDownloadVersion, CommandSyncMods, CommandInstallModArchives, CommandRebuildLibraryCache, commandInstallHostModPaths:
 		return true
 	default:
 		return false
 	}
 }
 
-func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMessage, error) {
+func dispatchCommand(ctx context.Context, b Backend, name string, input json.RawMessage) (json.RawMessage, error) {
 	decode := func(target any) error {
 		if len(input) == 0 || string(input) == "null" {
 			return nil
@@ -173,6 +174,27 @@ func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMes
 			return nil, err
 		}
 		return marshal(b.SetDeploymentPolicy(arg))
+	case commandListHostImportDirectory:
+		var path string
+		if err := decode(&path); err != nil {
+			return nil, err
+		}
+		importer, ok := b.(HostImportBackend)
+		if !ok {
+			return marshal(HostImportDirectory{}, nil)
+		}
+		return marshal(importer.ListHostImportDirectory(ctx, path))
+	case commandInstallHostModPaths:
+		var input models.InstallModArchivesInput
+		if err := decode(&input); err != nil {
+			return nil, err
+		}
+		importer, ok := b.(HostImportBackend)
+		if !ok {
+			return nil, models.Fail(models.ParseError, "host import is not configured")
+		}
+		input.ExecutionID = ""
+		return marshal(importer.InstallHostModPaths(input))
 	case CommandInstallModArchives:
 		var arg models.InstallModArchivesInput
 		if err := decode(&arg); err != nil {
@@ -203,6 +225,9 @@ func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMes
 		}
 		return marshal(b.SaveSettings(arg))
 	case CommandListDirectory:
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		var arg struct {
 			Path string `json:"path"`
 		}
@@ -211,6 +236,9 @@ func dispatchCommand(b Backend, name string, input json.RawMessage) (json.RawMes
 		}
 		return marshal(b.ListDirectory(arg.Path))
 	case CommandHomeDirectory:
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return marshal(b.HomeDirectory())
 	case CommandLog:
 		var arg struct {

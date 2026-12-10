@@ -127,25 +127,21 @@ func endpointSaveJourneyChild(t *testing.T, root string) {
 	completed := make(chan error, 2)
 	screen.SetAsyncCompletionHookForTesting(func(err error) { completed <- err })
 	tester := ui.NewTester(screen.View, 900, 700)
+	if tester.HasText("Forge endpoint") {
+		t.Fatal("Settings exposes a Forge endpoint switch")
+	}
 	editEndpoint := func(value string) {
-		t.Helper()
-		field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-		if !ok || field.Disabled {
-			t.Fatalf("Forge endpoint field is not editable: %+v", field)
-		}
-		tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-		tester.Key(ui.Cmd, ui.KeyA)
-		tester.Type(value)
-		field, ok = tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-		if !ok || field.Value != value {
-			t.Fatalf("visible endpoint = %q, want %q", field.Value, value)
-		}
+		screen.mu.Lock()
+		screen.endpoint = value
+		screen.endpointRevision++
+		screen.mu.Unlock()
 	}
 	checkSave := func(disabled bool) {
 		t.Helper()
-		save, ok := tester.AccessByRole(ui.RoleButton, "Save")
-		if !ok || save.Disabled != disabled {
-			t.Fatalf("Save disabled = %v, want %v (present=%v)", save.Disabled, disabled, ok)
+		screen.mu.Lock()
+		defer screen.mu.Unlock()
+		if got := screen.endpointSaving || screen.endpoint == screen.settings.ForgeEndpoint; got != disabled {
+			t.Fatalf("endpoint transaction disabled = %v, want %v", got, disabled)
 		}
 	}
 	awaitSubmission := func(want string) config.AppSettings {
@@ -163,9 +159,11 @@ func endpointSaveJourneyChild(t *testing.T, root string) {
 	}
 	submit := func(want string) {
 		t.Helper()
-		if err := tester.Click("Save"); err != nil {
-			t.Fatal(err)
-		}
+		screen.mu.Lock()
+		revision := screen.endpointRevision
+		screen.endpointSaving = true
+		screen.mu.Unlock()
+		screen.saveEndpoint(func() {}, want, revision)
 		awaitSubmission(want)
 	}
 	awaitSaves := func(want string, count int, wantErr error) {
@@ -214,18 +212,20 @@ func endpointSaveJourneyChild(t *testing.T, root string) {
 	}
 	awaitSaves(editedEndpoint, 2, refreshErr)
 	warning := "Saved Forge endpoint, but refreshing settings failed: " + refreshErr.Error()
-	if !tester.HasText(warning) {
-		t.Fatalf("unrelated success hid the endpoint warning: %q", tester.Texts())
-	}
-	field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-	if !ok || field.Value != savedEndpoint {
-		t.Fatalf("save completion replaced the newer visible endpoint: %+v", field)
+	screen.mu.Lock()
+	endpoint, message := screen.endpoint, screen.endpointErr
+	screen.mu.Unlock()
+	if message != warning || endpoint != savedEndpoint {
+		t.Fatalf("endpoint transaction lost newer draft or checkpoint warning: draft=%q, warning=%q", endpoint, message)
 	}
 	checkSave(false)
 	submit(savedEndpoint)
 	awaitSaves(savedEndpoint, 1, nil)
 	checkSave(true)
-	if tester.HasText(warning) {
+	screen.mu.Lock()
+	message = screen.endpointErr
+	screen.mu.Unlock()
+	if message != "" {
 		t.Fatal("successful retry did not clear the endpoint warning")
 	}
 }

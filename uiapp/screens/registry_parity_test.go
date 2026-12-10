@@ -40,13 +40,19 @@ func TestRegistrySearchFailureRetryAndToolbarSpacing(t *testing.T) {
 			if tester.HasText("Forge search failed") {
 				t.Fatal("search failure remained after retry succeeded")
 			}
-			track, ok := tester.Find("Registry result type")
-			if !ok {
-				t.Fatal("result type control is missing")
+			if _, ok := tester.Find("Registry result type"); ok {
+				t.Fatal("separate kind control is visible")
 			}
-			addon, ok := tester.Find("Add-ons")
-			if !ok || track.X+track.W-(addon.X+addon.W) > 6 {
-				t.Fatalf("blank segmented control slot: track=%+v add-ons=%+v", track, addon)
+			toolbar, ok := tester.Find("registry.toolbar.panel")
+			if !ok {
+				t.Fatal("Registry toolbar is missing")
+			}
+			for _, label := range []string{"SPT filter", "Sort Registry results", "List view", "Grid view", "Previous page", "Next page"} {
+				node, found := tester.Find(label)
+				if !found || node.X < toolbar.X || node.X+node.W > toolbar.X+toolbar.W+1 ||
+					node.Y < toolbar.Y || node.Y+node.H > toolbar.Y+toolbar.H+1 {
+					t.Fatalf("%s escapes the Registry toolbar: control=%+v toolbar=%+v", label, node, toolbar)
+				}
 			}
 			sort, _ := tester.Access("Sort Registry results")
 			list, _ := tester.Access("List view")
@@ -80,7 +86,7 @@ func TestRegistryRetryBoundsInShell(t *testing.T) {
 			bounds := accessible.Bounds
 			tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
 			waitForText(t, tester, "No Registry results")
-			if !tester.HasText("No mods or add-ons match your filters.") || tester.HasText("No results for “”") {
+			if !tester.HasText("No mods found.") || tester.HasText("No results for “”") {
 				t.Fatalf("blank search displayed query-specific empty-state copy: %q", tester.Texts())
 			}
 		})
@@ -98,7 +104,7 @@ func TestRegistrySearchErrorDescriptionKeepsActionableDetails(t *testing.T) {
 	}
 }
 
-func TestRegistryKindFilterReturnsToFirstSharedPage(t *testing.T) {
+func TestRegistrySharedCatalogReturnsToFirstPage(t *testing.T) {
 	requested := make(chan [2]uint32, 4)
 	backend := &registryBackend{search: func(_ string, mods, addons, _ uint32) (*models.ForgeSearchResponse, error) {
 		requested <- [2]uint32{mods, addons}
@@ -120,19 +126,23 @@ func TestRegistryKindFilterReturnsToFirstSharedPage(t *testing.T) {
 	state := registryState(backend)
 	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 900, 700)
 	waitForText(t, tester, "First mod")
+	waitForText(t, tester, "First add-on")
+	if _, found := tester.Access("Registry result type"); found {
+		t.Fatal("Registry exposed a separate kind selector")
+	}
 	if err := tester.Click("Next page"); err != nil {
 		t.Fatal(err)
 	}
 	waitForText(t, tester, "Second page mod")
 	if tester.HasText("First add-on") {
-		t.Fatal("the exhausted add-on category appeared on page two")
+		t.Fatal("the exhausted add-on page appeared again on page two")
 	}
-	if err := tester.Click("Add-ons"); err != nil {
+	if err := tester.Click("Previous page"); err != nil {
 		t.Fatal(err)
 	}
 	waitForText(t, tester, "First add-on")
-	if !tester.HasText("Page 1 of 2") || tester.HasText("Second page mod") || tester.HasText("First mod") {
-		t.Fatalf("category change kept the old page or category: %q", tester.Texts())
+	if !tester.HasText("Page 1 of 2") || !tester.HasText("First mod") || tester.HasText("Second page mod") {
+		t.Fatalf("previous page did not restore the combined catalog: %q", tester.Texts())
 	}
 	for _, want := range [][2]uint32{{1, 1}, {2, 1}, {1, 1}} {
 		select {

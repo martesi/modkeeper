@@ -11,7 +11,6 @@ const {
   verifyTraceAsset,
 } = require("./library-pair-fixture.cjs");
 const {
-  assertStatusAlignment,
   saveFailure,
   differentPixels,
   verifySandbox,
@@ -30,7 +29,7 @@ async function main() {
     await stop(initial);
     throw error;
   });
-  const fixture = await seed(initial, state, command, headers, waitFor).finally(
+  const fixture = await seed(initial, state, command, waitFor).finally(
     () => stop(initial),
   );
   const versions = [
@@ -87,7 +86,6 @@ async function verifyWorkspace(server, fixture, version) {
 }
 
 async function compare(browser, state, fixture, versions, emptyState) {
-  const targets = {};
   for (const theme of ["light", "dark"]) {
     const settingsServer = await startServer(current, state);
     await (async () => {
@@ -96,7 +94,7 @@ async function compare(browser, state, fixture, versions, emptyState) {
     })().finally(() => stop(settingsServer));
     for (const [version, binary] of versions) {
       const server = await startServer(binary, state);
-      await capture(browser, server, fixture, version, theme, targets).finally(
+      await capture(browser, server, fixture, version, theme).finally(
         () => stop(server),
       );
     }
@@ -154,7 +152,7 @@ async function captureEmpty(browser, server, version, theme) {
     .finally(() => context.close());
 }
 
-async function capture(browser, server, fixture, version, theme, targets) {
+async function capture(browser, server, fixture, version, theme) {
   const context = await browser.connection.newContext({
     viewport: { width: 1664, height: 1105 },
     deviceScaleFactor: 1,
@@ -221,27 +219,7 @@ async function capture(browser, server, fixture, version, theme, targets) {
         );
       } else {
         const key = `${theme}-${size}`;
-        let target;
-        if (version === "after") {
-          await waitFor(async () => {
-            target = await page.evaluate(
-              () => globalThis.__modkeeperLibraryGeometry?.["view.list"],
-            );
-            return (
-              target?.width > 0 &&
-              target.height > 0 &&
-              target.x >= 0 &&
-              target.y >= 0 &&
-              target.x + target.width <= width &&
-              target.y + target.height <= height
-            );
-          }, `${key} list button bounds`);
-          targets[key] = target;
-        } else {
-          target = targets[key];
-          assert.ok(target, `missing current list target for ${key}`);
-          if (width < 700) target = { ...target, x: target.x + 12 };
-        }
+        const target = await getViewTarget(page, "list", width, height, key);
         await page.evaluate(() => {
           delete globalThis.__modkeeperLibraryGeometry;
         });
@@ -257,34 +235,24 @@ async function capture(browser, server, fixture, version, theme, targets) {
             geometry = await page.evaluate(
               () => globalThis.__modkeeperLibraryGeometry,
             );
-            return (
-              geometry?.["header.type"]?.width > 0 &&
-              geometry?.[`row.${name}`]?.height > 0
-            );
+            return geometry?.[`row.${name}`]?.height > 0;
           }, `${key} rendered list`);
-          const header = geometry["header.type"],
-            type = geometry[`type.${name}`];
-          const statusHeader = geometry["header.status"],
-            status = geometry[`status.${name}`];
-          const nameHeader = geometry["header.name"],
-            nameCell = geometry[`name.${name}`];
-          assert.ok(
-            Math.abs(nameHeader.x - nameCell.x) <= 1,
-            `${key} name misaligned: ${JSON.stringify({ nameHeader, nameCell })}`,
-          );
-          assert.ok(
-            Math.abs(header.x - type.x) <= 1,
-            `${key} type misaligned: ${JSON.stringify({ header, type })}`,
-          );
-          assertStatusAlignment(key, statusHeader, status);
-          const row = geometry[`row.${name}`],
-            check = geometry[`check.${name}`];
-          assert.ok(
-            check.x >= row.x && check.x + check.width <= row.x + row.width,
-            `${key} check outside row`,
-          );
+          const row = geometry[`row.${name}`];
+          const check = geometry[`check.${name}`];
+          const title = geometry[`name.${name}`];
+          const type = geometry[`type.${name}`];
+          const status = geometry[`status.${name}`];
+          for (const rect of [check, title, type, status]) {
+            assert.ok(
+              rect.width > 0 && rect.x >= row.x && rect.x + rect.width <= row.x + row.width + 1 &&
+                rect.y >= row.y && rect.y + rect.height <= row.y + row.height + 1,
+              `${key} control outside card: ${JSON.stringify({ row, rect })}`,
+            );
+          }
+          assert.ok(title.x + title.width <= type.x + 1 && type.x + type.width <= status.x + 1,
+            `${key} name, type, and toggle overlap`);
           const toolbar = geometry.toolbar;
-          for (const view of ["list", "grid", "icons"]) {
+          for (const view of ["list", "grid"]) {
             const button = geometry[`view.${view}`];
             assert.ok(
               button.x >= toolbar.x &&
@@ -315,18 +283,10 @@ async function capture(browser, server, fixture, version, theme, targets) {
         path: path.join(output, `${version}-${theme}-${size}-scrolled.png`),
       });
       if (version === "wails") await selectWailsView(page, "grid", waitFor);
-      else if (version === "after") {
-        const target = await page.evaluate(
-          () => globalThis.__modkeeperLibraryGeometry["view.grid"],
-        );
+      else {
+        const target = await getViewTarget(page, "grid", width, height, `${theme}-${size}`);
         await page.mouse.click(
           target.x + target.width / 2,
-          target.y + target.height / 2,
-        );
-      } else {
-        const target = targets[`${theme}-${size}`];
-        await page.mouse.click(
-          target.x + (width < 700 ? 12 : 0) + target.width * 1.5,
           target.y + target.height / 2,
         );
       }
@@ -338,6 +298,17 @@ async function capture(browser, server, fixture, version, theme, targets) {
       throw error;
     })
     .finally(() => context.close());
+}
+
+async function getViewTarget(page, view, width, height, key) {
+  let target;
+  await waitFor(async () => {
+    target = await page.evaluate(view => globalThis.__modkeeperLibraryGeometry?.[`view.${view}`], view);
+    return target?.width > 0 && target.height > 0 &&
+      target.x + target.width / 2 >= 0 && target.x + target.width / 2 < width &&
+      target.y + target.height / 2 >= 0 && target.y + target.height / 2 < height;
+  }, `${key} ${view} button bounds`);
+  return target;
 }
 
 async function startBrowser() {

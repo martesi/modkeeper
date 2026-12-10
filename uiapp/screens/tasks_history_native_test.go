@@ -367,7 +367,7 @@ func TestTaskHistoryStorageIsBoundedAndSanitized(t *testing.T) {
 	}
 }
 
-func TestTaskCenterExpandedHistoryReferenceHeight(t *testing.T) {
+func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
 	entries := []logic.TaskHistoryEntry{{
 		TaskID: "fixture-sync", LibraryID: "lib", Timestamp: "2026-11-18T10:01:00.000Z",
 		Operation: "sync", Status: "partial_failure", Cause: "deployment",
@@ -377,10 +377,9 @@ func TestTaskCenterExpandedHistoryReferenceHeight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The reference panel is 371px wide at 1200 and 355px at 560. Wrap the
-	// bare Task Center in that column so entry geometry matches the rooted
-	// view without depending on the shell.
-	for _, tc := range []struct{ width, panel int }{{1200, 371}, {560, 355}} {
+	// The task workspace caps at 896px and otherwise uses the room left
+	// after the collapsed rail and page margins.
+	for _, tc := range []struct{ width, panel int }{{1280, 896}, {560, 472}} {
 		t.Run(strconv.Itoa(tc.width), func(t *testing.T) {
 			store := NewDesktopTaskHistoryStore(t.TempDir())
 			if err := os.WriteFile(store.path, raw, 0600); err != nil {
@@ -411,17 +410,24 @@ func TestTaskCenterExpandedHistoryReferenceHeight(t *testing.T) {
 			if !ok {
 				t.Fatalf("expanded entry missing: %q", tester.Texts())
 			}
-			// Wails measures the expanded sync entry at 159px at both widths.
-			// Allow a tester rounding margin; lock the disclosure's own pitch
-			// so the added height comes from the wrapped log content.
-			if expanded.H < 157 || expanded.H > 162 {
-				t.Fatalf("expanded entry height = %v, want ~159: %+v", expanded.H, expanded)
+			logline, ok := tester.Find("task.logline.0")
+			if !ok || logline.X < expanded.X || logline.X+logline.W > expanded.X+expanded.W ||
+				logline.Y < control.Bounds.Y+control.Bounds.H || logline.Y+logline.H > expanded.Y+expanded.H {
+				t.Fatalf("disclosed log is clipped or outside its entry: log=%+v expanded=%+v control=%+v", logline, expanded, control.Bounds)
 			}
-			if expanded.H-collapsed.H < 36 {
-				t.Fatalf("disclosure did not add the wrapped log row: collapsed=%+v expanded=%+v", collapsed, expanded)
+			if expanded.H <= collapsed.H || expanded.W != collapsed.W {
+				t.Fatalf("disclosure did not expand its row in place: collapsed=%+v expanded=%+v", collapsed, expanded)
 			}
 			if !tester.HasText("Warning: Operation completed with some failures") {
 				t.Fatalf("safe log missing after disclosure: %q", tester.Texts())
+			}
+			if err := tester.Click("Toggle task log fixture-sync"); err != nil {
+				t.Fatal(err)
+			}
+			tester.Frame()
+			closed, ok := tester.Find("task-history.fixture-sync")
+			if !ok || closed != collapsed || tester.HasText("Warning: Operation completed with some failures") {
+				t.Fatalf("closing the disclosure did not restore the compact row: closed=%+v collapsed=%+v", closed, collapsed)
 			}
 			if len(center.History()) != 1 || center.History()[0].Cause != "deployment" {
 				t.Fatalf("history changed by disclosure: %+v", center.History())

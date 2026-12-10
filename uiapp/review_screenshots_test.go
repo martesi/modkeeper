@@ -58,10 +58,8 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 	tt := ui.NewTester(view, 1200, 800)
 	waitForRoot(t, tt)
 
-	tt.Key(ui.Cmd, ui.KeyK)
-	requirePaintedReviewText(t, tt, "Locate")
-	saveReviewScreenshot(t, tt, out, "command-palette")
-	tt.Key(0, ui.KeyEscape)
+	requirePaintedReviewText(t, tt, "Quest Tracker")
+	saveReviewScreenshot(t, tt, out, "library")
 
 	for _, label := range []string{"Manage Library", "Add library", "Browse game path"} {
 		if err := tt.Click(label); err != nil {

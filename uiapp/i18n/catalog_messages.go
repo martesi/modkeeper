@@ -169,7 +169,7 @@ var englishMessages = map[string]string{
 	"library.task.history.operation.download":        "Download",
 	"library.task.history.operation.sync":            "Sync",
 	"library.task.history.operation.unknown":         "Unknown task",
-	"library.task.history.operation.upload":          "Upload",
+	"library.task.history.operation.upload":          "Import",
 	"library.task.history.status.cancelled":          "Cancelled",
 	"library.task.history.status.failure":            "Failed",
 	"library.task.history.status.partialFailure":     "Completed with errors",

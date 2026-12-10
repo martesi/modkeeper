@@ -129,7 +129,7 @@ func TestRegistryToolbarAndInspectorParity(t *testing.T) {
 	bindRegistryTestResultsScope(state)
 	state.Detail = &models.ForgeDetail{Name: "Demo details"}
 	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 600, 650)
-	for _, label := range []string{"Search Forge", "Sort Registry results", "Grid view", "List view", "Icons view", "Previous page", "Next page", "Close details"} {
+	for _, label := range []string{"Search Forge", "Sort Registry results", "Grid view", "List view", "Previous page", "Next page", "Close details"} {
 		node, ok := tester.Access(label)
 		if !ok || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > 600 {
 			t.Errorf("%s missing or outside the window: %+v", label, node.Bounds)
@@ -141,12 +141,12 @@ func TestRegistryToolbarAndInspectorParity(t *testing.T) {
 	if !tester.HasText("Demo result") || tester.HasText("Demo details") {
 		t.Fatalf("close should restore results, got %q", tester.Texts())
 	}
-	if err := tester.Click("Icons view"); err != nil {
+	if err := tester.Click("Grid view"); err != nil {
 		t.Fatal(err)
 	}
 	item, ok := tester.AccessByRole(ui.RoleButton, "Demo result")
-	if !ok || item.Bounds.W != 142 || item.Bounds.H != 142 {
-		t.Fatalf("icon result has the wrong bounds: %+v (present=%v)", item.Bounds, ok)
+	if !ok || item.Bounds.W <= 0 || item.Bounds.H != 70 {
+		t.Fatalf("grid result has the wrong bounds: %+v (present=%v)", item.Bounds, ok)
 	}
 }
 

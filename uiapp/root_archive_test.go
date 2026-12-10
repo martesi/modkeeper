@@ -155,19 +155,19 @@ func TestBrowserRootArchiveImportCanReselectAfterFailedInstall(t *testing.T) {
 	if _, ok := selectedBackend.(uiapp.ArchiveUploader); !ok {
 		t.Fatal("root passed a backend without browser upload capability to screen factory")
 	}
-	if err := tester.Click("Import archives"); err != nil {
+	if err := tester.Click("Add Mod"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Tasks"); err != nil {
 		t.Fatal(err)
 	}
-	if !tester.HasText("Upload · Library: game") || !tester.HasText("Outcome unknown") {
+	if !tester.HasText("Import · Library: game") || !tester.HasText("Outcome unknown") {
 		t.Fatalf("ambiguous browser install was not immediately visible as unknown: %q", tester.Texts())
 	}
-	if err := tester.Click("Close task center"); err != nil {
+	if err := tester.Click("Library"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.Click("Import archives"); err != nil {
+	if err := tester.Click("Add Mod"); err != nil {
 		t.Fatal(err)
 	}
 	if selectionCount != 2 || backend.installs != 1 {

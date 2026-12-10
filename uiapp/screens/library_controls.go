@@ -9,6 +9,7 @@ import (
 var (
 	libraryManageIcon = icons.Settings2
 	librarySyncIcon   = icons.RefreshCW
+	libraryFolderIcon = libraryIcon(`<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
 	libraryAddIcon    = libraryIcon(`<path d="M12 5v14M5 12h14"/>`)
 	librarySortIcon   = libraryIcon(`<path d="m3 8 4-4 4 4M7 4v16m6-4 4 4 4-4m-4 4V4"/>`)
 	libraryFilterIcon = libraryIcon(`<path d="M3 6h18M6 12h12M10 18h4"/>`)
@@ -16,11 +17,38 @@ var (
 	libraryBulkIcon   = libraryIcon(`<path d="m3 6 2 2 4-4M12 6h9m-18 6 2 2 4-4m3 2h9m-18 6 2 2 4-4m3 2h9"/>`)
 	libraryListIcon   = libraryIcon(`<path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/>`)
 	libraryGridIcon   = libraryIcon(`<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>`)
-	libraryIconsIcon  = libraryIcon(`<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>`)
 )
 
 func libraryIcon(body string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + body + `</svg>`))
+}
+
+func libraryHeaderAction(c *ui.Context, label string, icon *ui.SVG, primary, disabled bool) ui.Element {
+	theme := c.Theme()
+	width, _ := c.Size()
+	if width < 650 {
+		return libraryControl(c, label, icon, false, primary, disabled)
+	}
+	button := ui.ButtonBase(c).Label(label).Tooltip(label).Height(32).Padding(6, 10).Radius(6).Shrink(0).
+		Border(1, theme.Border).Disabled(disabled)
+	ink := theme.Text
+	if disabled {
+		ink = theme.TextMuted
+	} else if primary {
+		button.Background(theme.Accent)
+		ink = theme.AccentText
+	} else if button.Hovered() {
+		button.Background(theme.SurfaceHover)
+	} else {
+		button.Background(theme.Surface)
+	}
+	button.Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icon).Size(16, 16).TextColor(ink)
+			ui.Text(c, label).SingleLine().TextColor(ink)
+		})
+	})
+	return button
 }
 
 func libraryControl(c *ui.Context, label string, icon *ui.SVG, selected, primary, disabled bool) ui.Element {
@@ -45,13 +73,13 @@ func libraryControl(c *ui.Context, label string, icon *ui.SVG, selected, primary
 
 type libraryOption struct{ value, label string }
 
-func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, current *string, options []libraryOption) {
+func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, current *string, options []libraryOption) ui.Element {
 	anchor := libraryControl(c, label, icon, *open, false, false)
 	if anchor.Clicked() {
 		*open = !*open
 	}
 	if !*open {
-		return
+		return anchor
 	}
 	ui.Popover(c, anchor, open, func() {
 		ui.Column(c).MinWidth(176).Gap(2).Children(func() {
@@ -67,6 +95,7 @@ func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, curre
 			}
 		})
 	})
+	return anchor
 }
 
 var (
@@ -77,7 +106,7 @@ var (
 		value, label string
 		icon         *ui.SVG
 	}{
-		{"list", "List view", libraryListIcon}, {"grid", "Grid view", libraryGridIcon}, {"icons", "Icons view", libraryIconsIcon},
+		{"list", "List view", libraryListIcon}, {"grid", "Grid view", libraryGridIcon},
 	}
 )
 

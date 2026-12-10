@@ -30,7 +30,7 @@ async function captureRegistryScreen(browser, base, width, state, tools) {
     assert.ok((await page.goto(base, { waitUntil: "load" })).ok(), "server startup failed");
     await page.locator("canvas").waitFor();
     const response = await search("shell.nav.registry");
-    await assertFilterBounds(page, waitForTrace, width);
+    await assertRegistryControlBounds(page, waitForTrace, width);
     if (state === "empty") {
       assert.equal(response.error || "", "");
       await waitForResults("All", 0);
@@ -57,14 +57,17 @@ async function captureRegistryScreen(browser, base, width, state, tools) {
       if (state === "populated") {
         await clickBounds(page, await waitForTrace(page, "registry.next-page"));
         await waitForResults("All", 1, 2);
-        const reset = await search("registry.filter.Add-ons");
-        assert.equal(reset.error || "", "");
-        await waitForResults("Add-ons", 1);
-        await clickBounds(page, await waitForTrace(page, "registry.filter.Mods"));
-        await waitForResults("Mods", 2);
+        const previous = await search("registry.previous-page");
+        assert.equal(previous.error || "", "");
+        await waitForResults("All", 3);
+        await clickBounds(page, await waitForTrace(page, "registry.view.list"));
+        await waitFor(async () => (await traceValue(page, "registry.state"))?.view === "list",
+          "Registry List layout");
+        await waitForResults("All", 3);
+        await save("populated-list");
       }
     }
-    console.log(`Registry ${width}px ${state}: rendered results and filter bounds verified`);
+    console.log(`Registry ${width}px ${state}: rendered results and toolbar bounds verified`);
   } catch (error) {
     console.error("Registry trace", await traceValue(page, "registry.state").catch(() => null),
       await traceValue(page, "registry.results").catch(() => null));
@@ -75,21 +78,18 @@ async function captureRegistryScreen(browser, base, width, state, tools) {
   }
 }
 
-async function assertFilterBounds(page, waitForTrace, width) {
+async function assertRegistryControlBounds(page, waitForTrace, width) {
   const panel = await waitForTrace(page, "registry.toolbar");
-  const keys = ["search", "filter.All items", "filter.Mods", "filter.Add-ons", "spt-filter"];
-  const controls = await Promise.all(keys.map((key) => waitForTrace(page, `registry.${key}`)));
-  for (const [i, control] of controls.entries()) {
+  const search = await waitForTrace(page, "registry.search");
+  assert.ok(search.x >= 0 && search.x + search.width <= width + 1,
+    `search clipped at ${width}px: ${JSON.stringify(search)}`);
+  const keys = ["spt-filter", "view.list", "view.grid", "previous-page", "next-page"];
+  for (const key of keys) {
+    const control = await waitForTrace(page, `registry.${key}`);
     assert.ok(control.x >= panel.x && control.y >= panel.y &&
       control.x + control.width <= Math.min(width, panel.x + panel.width) + 1 &&
       control.y + control.height <= panel.y + panel.height + 1,
-    `${keys[i]} clipped at ${width}px: ${JSON.stringify({ control, panel })}`);
-  }
-  const [, all, mods, addons, spt] = controls;
-  for (const [first, second] of [[all, mods], [mods, addons], [addons, spt]]) {
-    const gap = second.x - (first.x + first.width);
-    assert.ok(gap >= 0 && gap <= 16 && Math.abs(first.y - second.y) <= 8,
-      `Registry filter controls overlap or leave a blank slot at ${width}px: ${gap}px`);
+    `${key} clipped at ${width}px: ${JSON.stringify({ control, panel })}`);
   }
 }
 
@@ -99,12 +99,12 @@ async function assertAvatarPixels(page, waitForTrace, waitFor, readPNG) {
   await waitFor(async () => {
     const raster = readPNG(await page.screenshot());
     const [image, failed, missing] = bounds.map((rect) => avatarPixels(raster, rect));
-    // The differentiated fixture image is solid red. Each initials fallback
+    // The differentiated fixture image is solid red. Each icon fallback
     // must retain both its background and a visible non-red glyph.
     return image.red > image.total * 0.9 && [failed, missing].every((sample) =>
       sample.red === 0 && sample.colors >= 2,
     );
-  }, "red Registry image plus painted initials for failed and missing thumbnails");
+  }, "red Registry image plus painted icons for failed and missing thumbnails");
 }
 
 function avatarPixels(png, bounds) {

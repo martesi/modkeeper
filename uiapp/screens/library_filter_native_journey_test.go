@@ -123,10 +123,7 @@ func TestNativeHeadlessLibraryFiltersSwitchesViewsAndUpdatesMod(t *testing.T) {
 	}
 	view.ClickWhenVisible(t, "List view")
 	requireLibraryVisibleIDs(t, view, allIDs, allIDs...)
-	view.ClickWhenVisible(t, "Icons view")
-	if state.View != "icons" {
-		t.Fatalf("selected Library view = %q, want icons", state.View)
-	}
+	view.ClickWhenVisible(t, "Grid view")
 	for _, mod := range mods {
 		view.RequireVisible(t, "library.card."+mod.ID)
 	}

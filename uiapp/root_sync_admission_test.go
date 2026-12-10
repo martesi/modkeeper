@@ -256,9 +256,9 @@ func rootSyncCommandJourneyChild(t *testing.T, root, mode string) {
 	installRootScreens(new(uiapp.Theme))
 	tester := ui.NewTester(uiapp.NewRootView(backend, bus), 1200, 800)
 	waitForRoot(t, tester)
-	tester.Key(ui.Cmd, ui.KeyK)
-	tester.Type("Sync")
-	tester.Key(0, ui.KeyEnter)
+	if err := tester.Click("Sync"); err != nil {
+		t.Fatal(err)
+	}
 	if mode == "hang" {
 		select {
 		case <-backend.started:
@@ -278,7 +278,7 @@ func rootSyncCommandAdmitsAndPropagatesClientAttemptBody(t *testing.T, tester *u
 	select {
 	case submitted = <-backend.submissions:
 	case <-time.After(5 * time.Second):
-		t.Fatal("root Sync palette command did not reach the backend adapter")
+		t.Fatal("root Sync toolbar action did not reach the backend adapter")
 	}
 	if submitted.input.TaskID == "" || submitted.input.LibraryID != libraryID || submitted.input.ClientAttemptID == "" {
 		t.Fatalf("root Sync command submitted incomplete identity: %+v", submitted.input)

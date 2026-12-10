@@ -19,26 +19,18 @@ async function seedEmpty(server, state, command) {
   return id;
 }
 
-async function seed(server, state, command, headers, waitFor) {
+async function seed(server, state, command, waitFor) {
   const id = await seedEmpty(server, state, command);
+  const home = await command(server, "listHostImportDirectory", "");
+  assert.ok(home.available, "fixture home is not available");
   const archivePaths = [];
   for (let i = 0; i < 75; i++) {
     const name = `Mod${String(i).padStart(2, "0")}${i === 0 ? "-A-very-long-name-for-testing-list-overflow-and-column-alignment" : ""}`;
-    const form = new FormData();
-    form.append("file", new Blob([archive(name)]), `${name}.zip`);
-    const response = await fetch(`${server.url}/api/archive`, {
-      method: "POST",
-      headers: headers(server),
-      body: form,
-    });
-    const upload = await response.json();
-    assert.ok(
-      response.ok && upload.path,
-      `upload ${name}: ${JSON.stringify(upload)}`,
-    );
-    archivePaths.push(upload.path);
+    const filename = `${name}.zip`;
+    await fs.writeFile(path.join(state, filename), archive(name));
+    archivePaths.push(path.posix.join(home.path, filename));
   }
-  const receipt = await command(server, "InstallModArchives", {
+  const receipt = await command(server, "installHostModPaths", {
     taskId: "library-pair-fixture",
     libraryId: id,
     archivePaths,

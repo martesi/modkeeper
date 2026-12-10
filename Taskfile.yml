@@ -71,9 +71,9 @@ tasks:
       - go test ./...
 
   test:headless-sync-e2e:
-    desc: Runs headless real-service Settings/install, Sync, archive-drop, Registry pagination with a synthetic Forge fixture, retry, navigation, and palette journeys
+    desc: Runs headless real-service Settings/install, Sync, archive-drop, Registry pagination with a synthetic Forge fixture, retry, and navigation journeys
     cmds:
-       - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|RetriesTransientForgeFailure|UnevenPaginationAndNameSort|TwoPageCategoryClamping|StalePaginationTokenRecovers|RefreshesWarmCacheAfterPageShrink)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootPaletteLocatesInstalledMods|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestTaskHistoryAccessibilityAssociationPredicates|TestProductionRootSync(PathWithin|JournalFixtures)|TestRegistryPagination(ForgeFixtureRejectsOutOfRangePages|ForgeFixtureSyntheticOutOfRangePagesAreEmpty|ForgeFixtureRejectsMalformedRequests|FixturePreflightRejectsExistingAndSymlinkRoots|SandboxRejectsInvalidProofBoundaries)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
+       - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|RetriesTransientForgeFailure|UnevenPaginationAndNameSort|TwoPageCategoryClamping|StalePaginationTokenRecovers|RefreshesWarmCacheAfterPageShrink)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterHidesCancelForHeldRealForgeDownload)|TestTaskHistoryAccessibilityAssociationPredicates|TestProductionRootSync(PathWithin|JournalFixtures)|TestRegistryPagination(ForgeFixtureRejectsOutOfRangePages|ForgeFixtureSyntheticOutOfRangePagesAreEmpty|ForgeFixtureRejectsMalformedRequests|FixturePreflightRejectsExistingAndSymlinkRoots|SandboxRejectsInvalidProofBoundaries)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
 
   test:headless-archive-drop-e2e:
     desc: Runs mixed-success desktop archive-drop and sandbox/result/history safety regressions
@@ -83,7 +83,7 @@ tasks:
   test:headless-library-selection-e2e:
     desc: Runs focused fixture-safety checks and the production-root hidden-selection journey
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesPaletteAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesSearchAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
 
   test:headless-library-hidden-bulk-disable-e2e:
     desc: Runs production-root hidden-selection bulk actions and disable/enable roundtrip journeys, sandbox contract checks, and ID-associated regressions
@@ -94,12 +94,6 @@ tasks:
     desc: Runs the production-root Enabled-only single-toggle journey and focused ID-associated access regressions
     cmds:
       - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibrarySingleToggleSurvivesActiveStatusFilters|TestLibraryActiveFilterSingleToggle(Access|Warning)Evidence)$'
-
-  test:headless-library-palette-locate-e2e:
-    desc: Runs production desktop offscreen/filtered palette locate, sandbox snapshot/focus, archive artifact, and focused Library locate regressions
-    cmds:
-      - go test -tags e2e -count=1 . ./uiapp ./uiapp/screens -run '^(TestDesktopPalette(ExactFocusDoesNotInheritAncestorFocus|FilterArtifactCheckerAccepts(ArchiveInstalledServer|OffscreenArchiveIdentities)|FilterChildResultRequiresParentExpectedOffscreenIdentities|OffscreenGeometry(RejectsInvalidEvidence|FitsShortViewport))|TestDesktopPaletteSandboxSnapshot(SkipsOnlyFontconfigContents|IgnoresRuntimeDirectoryPresenceTransitions|RejectsSymlinksOutsideFontconfig|RejectsCacheOrFontconfigSymlinks|RejectsRootSymlink|RejectsNonDirectoryCachePaths)|TestHeadlessProductionDesktopRootPaletteLocates(HiddenInstalledModWithSelectiveFilters|OffscreenInstalledMods)|TestLibraryLocate(FocusesExactModRow|ResetsOnlyFiltersThatHideTarget|IgnoresMissingModID|ClearsMissingIDWhenNoLibraryIsActive|PreservesMatchingFilters|ClearsOnlySearchThatHidesTarget)|TestPaletteDismissalReturnsFocus)$'
-
   test:headless-library-activation-selection-e2e:
     desc: Runs activation preflight regressions and the production-root selection-reset journey, including real busy-Sync activation
     cmds:

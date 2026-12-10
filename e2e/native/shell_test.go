@@ -113,9 +113,11 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	if !strings.Contains(initial, `"Library"`) || !strings.Contains(initial, `"Registry"`) || !strings.Contains(initial, `"Settings"`) {
 		t.Fatalf("initial navigation destinations missing:\n%s", initial)
 	}
-	expandedLibraryBounds := semanticBounds(t, initial, `[button] "Library"`)
 	windowID := xdotoolWindow(t, xserver, app.Process.Pid)
 	t.Logf("verified_display=%s xvfb_pid=%d selected_window=%s _NET_WM_PID=%d", xserver.display, xserver.pid, windowID, app.Process.Pid)
+	clickSemantic(t, xserver, app.Process.Pid, windowID, initial, `key=shell.navigation-toggle`)
+	initial = assert(`"Collapse navigation"`, "expand compact navigation")
+	expandedLibraryBounds := semanticBounds(t, initial, `[button] "Library"`)
 	initialIndicator := assertNativeSelectedIndicator(t, windowID, root, expandedLibraryBounds)
 	startup := time.Since(started)
 	t.Log(initialIndicator)
@@ -168,29 +170,21 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	if err := xserver.verify(); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("startup_to_painted_shell_ready=%s native_collapse_resize_expand=%s peak_test_app_xvfb_tree_rss_before_palette_kib=%d", startup, nativeCollapseResizeExpand, peak)
+	t.Logf("startup_to_painted_shell_ready=%s native_collapse_resize_expand=%s peak_test_app_xvfb_tree_rss_before_search_kib=%d", startup, nativeCollapseResizeExpand, peak)
 
-	// In the same built window, use X11 keys; automation only observes focus.
-	const paletteInput = `[textField] "Library mods"`
-	assertFocused(t, library, libraryNav, "before opening palette")
-	waitPalette := func(stage string, ready func(string) bool) {
-		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, err := waitSemanticTree(ctx, stage, ready, func(ctx context.Context) (string, error) {
-			return runBoundedAutomationCommand(ctx, cli, root, "snapshot", "-i", "--full")
-		}); err != nil {
-			t.Fatal(err)
-		}
+	// Use the actual local keyboard input; automation only observes focus.
+	const librarySearch = `[textField] "Search mods"`
+	assertFocused(t, library, libraryNav, "before focusing Library search")
+	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+f")
+	searchCtx, searchCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer searchCancel()
+	if _, err := waitSemanticTree(searchCtx, "Ctrl+F focuses Library search", func(tree string) bool {
+		return semanticFocused(tree, librarySearch)
+	}, func(ctx context.Context) (string, error) {
+		return runBoundedAutomationCommand(ctx, cli, root, "snapshot", "-i", "--full")
+	}); err != nil {
+		t.Fatal(err)
 	}
-	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+k")
-	waitPalette("Ctrl+K focuses palette input", func(tree string) bool {
-		return semanticFocused(tree, paletteInput)
-	})
-	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "Escape")
-	waitPalette("Escape closes palette and restores Library focus", func(tree string) bool {
-		return !strings.Contains(tree, paletteInput) && semanticFocused(tree, libraryNav)
-	})
 	if os.Getenv("MYGO_FRAME_STATS") == "all" {
 		t.Logf("native_app_output_with_MYGO_FRAME_STATS=all:\n%s", appOutput.String())
 	}
@@ -218,10 +212,10 @@ func (b *synchronizedBuffer) String() string {
 func assertNativeSelectedIndicator(t *testing.T, windowID, root string, row semanticRect) string {
 	t.Helper()
 	shot := filepath.Join(root, "native-shell.png")
-	// Match the browser canvas check: sample the center of the selected 3x16
-	// primary-color rail indicator, using window-relative coordinates.
-	x := int(row.x + row.width - 2)
-	y := int(row.y + 18)
+	// Match the browser canvas check: sample the center of the selected 3x20
+	// primary-color indicator at the left of the rail row.
+	x := int(row.x + 1)
+	y := int(row.y + row.height/2)
 	deadline := time.Now().Add(5 * time.Second)
 	var lastRGB string
 	for time.Now().Before(deadline) {

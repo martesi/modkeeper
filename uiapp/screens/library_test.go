@@ -121,7 +121,7 @@ func TestLibraryEmptyState(t *testing.T) {
 		if text == "Manage libraries" {
 			manageActions++
 		}
-		if text == "Import archives" || text == "Sync" {
+		if text == "Add Mod" || text == "Sync" {
 			t.Errorf("unexpected empty-state action %q", text)
 		}
 	}
@@ -182,9 +182,8 @@ func TestLibraryPopulatedViewsKeepModControlsCompact(t *testing.T) {
 		view, title string
 		avatar      float32
 	}{
-		{"grid", name, 48},
-		{"list", name, 24},
-		{"icons", name, 64},
+		{"grid", name, 32},
+		{"list", name, 32},
 	} {
 		t.Run(tc.view, func(t *testing.T) {
 			id := "lib"
@@ -216,41 +215,15 @@ func TestLibraryPopulatedViewsKeepModControlsCompact(t *testing.T) {
 				check.Bounds.W < 16 || check.Bounds.W > 32 || on.Bounds.W < 32 || on.Bounds.W > 48 {
 				t.Fatalf("want compact, focusable named controls, got check=%+v switch=%+v", check, on)
 			}
-			if tc.view == "list" {
-				kind, found := tester.Find("server")
-				if !found || kind.W < 80 || kind.W > 120 || kind.H > 24 {
-					t.Fatalf("list type column = %+v, found=%v; want a narrow separate column", kind, found)
-				}
-				if header, ok := tester.Find("mod-list-header"); !ok || header.H <= 0 {
-					t.Fatal("list view must show the Name/Type/Enabled header")
-				}
-				nameHeader, _ := tester.Find("Name")
-				typeHeader, _ := tester.Find("Type")
-				statusHeader, _ := tester.Find("Enabled")
-				if abs32(nameHeader.X-title.X) > 1 || abs32(typeHeader.X-kind.X) > 1 || abs32(statusHeader.X-on.Bounds.X+8) > 1 {
-					t.Fatalf("list columns misaligned: name=%+v/%+v type=%+v/%+v status=%+v/%+v", nameHeader, title, typeHeader, kind, statusHeader, on.Bounds)
-				}
-			} else if _, found := tester.Find("mod-list-header"); found {
-				t.Fatal("grid and icons views must not show the list header")
-			}
-			if tc.view == "grid" {
-				kind, found := tester.Find("server")
-				if !found || kind.W < 35 || kind.H > 24 {
-					t.Fatalf("mod type bounds = %+v, found=%v; want one readable line", kind, found)
-				}
+			kind, found := tester.Find("server")
+			if !found || title.X+title.W > kind.X+1 || kind.X+kind.W > on.Bounds.X+1 {
+				t.Fatalf("card content overlaps: title=%+v type=%+v switch=%+v", title, kind, on.Bounds)
 			}
 			if err := tester.Click("Select " + name); err != nil || !state.Selection["mod"] {
 				t.Fatalf("select control did not select the mod: %v", err)
 			}
 		})
 	}
-}
-
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 func TestLibraryOpensManageLibraryDialog(t *testing.T) {
@@ -271,7 +244,7 @@ func TestLibraryActiveEmptyHasImportAndSync(t *testing.T) {
 	id := "lib"
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: {}}}}
 	tester := ui.NewTester(func(c *ui.Context) { LibraryView(c, b, uiapp.Light()) }, 800, 600)
-	if !tester.HasText("No mods installed") || !tester.HasText("Import archives") || !tester.HasText("Sync") {
+	if !tester.HasText("No mods installed") || !tester.HasText("Add Mod") || !tester.HasText("Sync") {
 		t.Fatalf("active empty state missing actions: %q", tester.Texts())
 	}
 }
@@ -287,14 +260,14 @@ func TestLibraryListScrollsToLaterMods(t *testing.T) {
 	tester := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().FillHeight().Children(func() { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) })
 	}, 800, 700)
-	header, found := tester.Find("mod-list-header")
+	toolbar, found := tester.Find("library.toolbar.panel")
 	if !found {
-		t.Fatal("list header missing before scroll")
+		t.Fatal("toolbar missing before scroll")
 	}
-	tester.Scroll(400, 500, 0, 5000)
+	tester.Scroll(400, 500, 0, 10000)
 	tester.Frame()
-	if after, found := tester.Find("mod-list-header"); !found || after != header {
-		t.Fatalf("header moved with the scrolling rows: before=%+v after=%+v", header, after)
+	if after, found := tester.Find("library.toolbar.panel"); !found || after != toolbar {
+		t.Fatalf("toolbar moved with the scrolling cards: before=%+v after=%+v", toolbar, after)
 	}
 	if err := tester.Click("Select Mod 74"); err != nil {
 		t.Fatalf("later list row was not reachable after scrolling: %v (%q)", err, tester.Texts())
@@ -314,7 +287,7 @@ func TestLibraryImportActionInvokesBrowserImportCallback(t *testing.T) {
 			installs++
 		}, func() { syncs++ })
 	}, 800, 600)
-	if err := tester.Click("Import archives"); err != nil {
+	if err := tester.Click("Add Mod"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Sync"); err != nil {
@@ -453,7 +426,7 @@ func populatedBackend() *libraryBackend {
 }
 func strPtr(v string) *string { return &v }
 
-func TestLibraryControlsMatchOriginalOrder(t *testing.T) {
+func TestLibraryControlsMatchDesignOrder(t *testing.T) {
 	b := populatedBackend()
 	s := NewLibraryState()
 	s.TitlebarSearch = true
@@ -461,8 +434,8 @@ func TestLibraryControlsMatchOriginalOrder(t *testing.T) {
 		LibraryViewWithState(c, b, uiapp.Light(), s, func() {}, nil)
 	}, 1200, 800)
 	for _, names := range [][]string{
-		{"Manage Library", "Sync", "Import archives"},
-		{"Select all visible", "Sort", "Filter", "Mod type", "Bulk actions", "List view", "Grid view", "Icons view"},
+		{"Manage Library", "Sync", "Add Mod"},
+		{"Select all visible", "Bulk actions", "Sort", "Filter", "Mod type", "List view", "Grid view"},
 	} {
 		var x float32 = -1
 		for _, name := range names {
@@ -531,12 +504,12 @@ func TestLibrarySearchFiltersAndViewSwitch(t *testing.T) {
 	if !tester.HasText("Mod 2") {
 		t.Fatalf("list view not rendered: %q", tester.Texts())
 	}
-	if err := tester.Click("Icons view"); err != nil {
+	if err := tester.Click("Grid view"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
 	if !tester.HasText("Mod 2") {
-		t.Fatalf("icon view not rendered: %q", tester.Texts())
+		t.Fatalf("grid view not rendered: %q", tester.Texts())
 	}
 	tester.Wheel(450, 350, 0, 600)
 	tester.Frame()

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -56,7 +57,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 	if len(taskCenterReady) > 0 {
 		taskCenterReady[0](tasks)
 	}
-	registry := &screens.RegistryState{Backend: b, ShellLayout: true}
+	registry := &screens.RegistryState{Backend: b, ShellLayout: true, TitlebarSearch: true}
 	if registryHook != nil {
 		registryHook(registry)
 	}
@@ -78,62 +79,52 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 	if settingsErr == nil && settingsHook != nil {
 		settingsHook(settings)
 	}
+	install := func(paths []string, libraryID string, err error) {
+		refresh := invalidate
+		if err != nil && err != context.Canceled {
+			libraryState.SetError(fmt.Errorf("Open mod picker: %w", err))
+			if refresh != nil {
+				refresh()
+			}
+		} else if len(paths) != 0 && libraryID != "" {
+			go func() {
+				input := models.InstallModArchivesInput{
+					TaskID: "import-" + rand.Text(), LibraryID: libraryID, ArchivePaths: paths,
+				}
+				if err := screens.InstallArchivesWithAdmission(bus.SessionState(), b, input); err != nil {
+					libraryState.SetError(fmt.Errorf("Import mods: %w", err))
+					if refresh != nil {
+						refresh()
+					}
+				}
+			}()
+		}
+	}
+	if manageState.SelectDirectory != nil {
+		libraryState.PickModFolder = func() {
+			libraryID := libraryState.LibraryID
+			manageState.SelectDirectory(context.Background(), func(path string, err error) {
+				if path == "" {
+					install(nil, libraryID, err)
+				} else {
+					install([]string{path}, libraryID, err)
+				}
+			})
+		}
+	}
 	return uiapp.RootScreens{
 		Library: func(c *ui.Context, theme uiapp.Theme) {
 			invalidate = c.Invalidate
 			screens.LibraryViewWithActions(c, b, theme, libraryState, manage, func() {
-				// Preserve the desktop archive picker and installer path.
-				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Import mod archives", Multiple: true, Filters: []mygo.FileFilter{{Name: "Archives", Extensions: []string{"zip", "7z", "rar"}}}})
-				if err != nil {
-					log.Printf("modkeeper: select mod archives: %v", err)
-					return
-				}
-				workspace, err := b.GetLibraryWorkspace()
-				if err != nil || workspace == nil || workspace.ActiveLibraryID == nil {
-					log.Printf("modkeeper: load library for archive import: %v", err)
-					return
-				}
-				var taskID [12]byte
-				if _, err := rand.Read(taskID[:]); err != nil {
-					log.Printf("modkeeper: create archive task ID: %v", err)
-					return
-				}
-				id := "import-" + hex.EncodeToString(taskID[:])
-				if tasks != nil {
-					tasks.Register(id, *workspace.ActiveLibraryID, models.TaskOperationInstall)
-				}
-				if _, err := b.InstallModArchives(models.InstallModArchivesInput{TaskID: id, LibraryID: *workspace.ActiveLibraryID, ArchivePaths: paths}); err != nil {
-					log.Printf("modkeeper: import mod archives: %v", err)
-				}
+				libraryID := libraryState.LibraryID
+				mygo.App.WhenReady(func() {
+					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+						Title: "Select mod archives", Multiple: true,
+						Filters: []mygo.FileFilter{{Name: "Archives", Extensions: []string{"zip", "7z"}}},
+					})
+					install(paths, libraryID, err)
+				})
 			}, func() { go syncActiveLibrary(b, tasks) })
-		},
-		ImportArchives: func() {
-			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Import mod archives", Multiple: true, Filters: []mygo.FileFilter{{Name: "Archives", Extensions: []string{"zip", "7z", "rar"}}}})
-			if err != nil {
-				log.Printf("modkeeper: select mod archives: %v", err)
-				return
-			}
-			workspace, err := b.GetLibraryWorkspace()
-			if err != nil {
-				log.Printf("modkeeper: load library for archive import: %v", err)
-				return
-			}
-			if workspace == nil || workspace.ActiveLibraryID == nil {
-				log.Printf("modkeeper: cannot import archives without an active library")
-				return
-			}
-			var taskID [12]byte
-			if _, err := rand.Read(taskID[:]); err != nil {
-				log.Printf("modkeeper: create archive task ID: %v", err)
-				return
-			}
-			id := "import-" + hex.EncodeToString(taskID[:])
-			if tasks != nil {
-				tasks.Register(id, *workspace.ActiveLibraryID, models.TaskOperationInstall)
-			}
-			if _, err := b.InstallModArchives(models.InstallModArchivesInput{TaskID: id, LibraryID: *workspace.ActiveLibraryID, ArchivePaths: paths}); err != nil {
-				log.Printf("modkeeper: import mod archives: %v", err)
-			}
 		},
 		Registry: func(c *ui.Context, theme uiapp.Theme) {
 			invalidate = c.Invalidate
@@ -144,6 +135,8 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 		},
 		SetSearchQuery: func(query string) {
 			libraryState.Search = query
+		},
+		SetRegistrySearchQuery: func(query string) {
 			registryMu.Lock()
 			registry.SetQuery(query)
 			registryMu.Unlock()
@@ -153,6 +146,11 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 			if invalidate != nil {
 				invalidate()
 			}
+		},
+		SubmitRegistrySearch: func(c *ui.Context, query string) {
+			registryMu.Lock()
+			defer registryMu.Unlock()
+			registry.SubmitSearch(c, query)
 		},
 		LibrarySearchQuery: func() string { return libraryState.Search },
 		LocateMod: func(id string) {
@@ -170,8 +168,17 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				settings.OnSettingsChanged = changed
 			}
 		},
-		OnManageOpen:  manageState.Open,
-		OnManageClose: manageState.CancelNativeBrowse,
+		OnManageOpen: manageState.Open,
+		OnManageClose: func() {
+			refresh := invalidate
+			manageState.Close(b, func(err error) {
+				libraryState.SetError(fmt.Errorf("Switch library: %w", err))
+				if refresh != nil {
+					refresh()
+				}
+			})
+		},
+
 		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {

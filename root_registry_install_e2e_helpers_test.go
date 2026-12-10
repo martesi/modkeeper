@@ -181,6 +181,7 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, titles m
 		return err
 	}
 	controls := make(map[string]ui.AccessInfo, len(taskIDs))
+	rows := make(map[string]ui.AccessInfo, len(taskIDs))
 	for _, taskID := range taskIDs {
 		if taskID == "" {
 			return fmt.Errorf("empty task ID in history identity set")
@@ -192,10 +193,15 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, titles m
 		if err != nil {
 			return err
 		}
-		if button.Disabled || !taskHistoryAccessNodeInside(button, viewport) || !taskHistoryAccessNodeInside(button, contentViewport) {
-			return fmt.Errorf("task %q log control is disabled, offscreen, or clipped: %+v viewport=%+v", taskID, button, viewport)
+		row, err := uniqueTaskHistoryAccessNode(nodes, ui.RoleGroup, "task-history."+taskID)
+		if err != nil {
+			return err
 		}
-		controls[taskID] = button
+		if !taskHistoryAccessNodeInside(row, viewport) || !taskHistoryAccessNodeInside(row, contentViewport) ||
+			button.Disabled || !taskHistoryAccessNodeInside(button, row.Bounds) {
+			return fmt.Errorf("task %q row or log control is disabled, offscreen, or clipped: row=%+v control=%+v", taskID, row, button)
+		}
+		controls[taskID], rows[taskID] = button, row
 	}
 
 	open := make(map[string]bool, len(openIDs))
@@ -218,11 +224,11 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, titles m
 		}
 	}
 	statuses := taskHistoryNamedNodes(nodes, ui.RoleText, status)
-	titlesByTask, err := taskHistoryGroupNodes("title", titleNodes, controls, len(taskIDs), viewport, contentViewport)
+	titlesByTask, err := taskHistoryGroupNodes("title", titleNodes, rows, len(taskIDs), viewport, contentViewport)
 	if err != nil {
 		return err
 	}
-	statusesByTask, err := taskHistoryGroupNodes("status", statuses, controls, len(taskIDs), viewport, contentViewport)
+	statusesByTask, err := taskHistoryGroupNodes("status", statuses, rows, len(taskIDs), viewport, contentViewport)
 	if err != nil {
 		return err
 	}
@@ -231,7 +237,7 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, titles m
 	if len(logLines) != len(open) {
 		return fmt.Errorf("visible completed log lines=%d, want %d for open task IDs %v", len(logLines), len(open), openIDs)
 	}
-	logsByTask, err := taskHistoryGroupNodes("log line", logLines, controls, len(open), viewport, contentViewport)
+	logsByTask, err := taskHistoryGroupNodes("log line", logLines, rows, len(open), viewport, contentViewport)
 	if err != nil {
 		return err
 	}
@@ -255,7 +261,7 @@ func validateTaskHistoryAccess(nodes []ui.AccessInfo, taskIDs []string, titles m
 	return nil
 }
 
-func taskHistoryGroupNodes(label string, candidates []ui.AccessInfo, controls map[string]ui.AccessInfo, want int, viewport, contentViewport ui.Rect) (map[string]ui.AccessInfo, error) {
+func taskHistoryGroupNodes(label string, candidates []ui.AccessInfo, rows map[string]ui.AccessInfo, want int, viewport, contentViewport ui.Rect) (map[string]ui.AccessInfo, error) {
 	if len(candidates) != want {
 		return nil, fmt.Errorf("visible %s nodes=%d, want %d: %+v", label, len(candidates), want, candidates)
 	}
@@ -264,43 +270,29 @@ func taskHistoryGroupNodes(label string, candidates []ui.AccessInfo, controls ma
 		if !taskHistoryAccessNodeInside(candidate, viewport) || !taskHistoryAccessNodeInside(candidate, contentViewport) {
 			return nil, fmt.Errorf("%s is offscreen, clipped, or outside Task Center/window viewport: %+v TaskCenter=%+v window=%+v", label, candidate, contentViewport, viewport)
 		}
-		owner, err := taskHistoryNearestControl(candidate, controls)
-		if err != nil {
-			return nil, fmt.Errorf("associate %s with its task log control: %w", label, err)
+		var owner string
+		for taskID, row := range rows {
+			if !taskHistoryAccessNodeInside(candidate, row.Bounds) {
+				continue
+			}
+			if owner != "" {
+				return nil, fmt.Errorf("%s lies in overlapping task rows %q and %q: %+v", label, owner, taskID, candidate)
+			}
+			owner = taskID
+		}
+		if owner == "" {
+			return nil, fmt.Errorf("%s is outside its task row: %+v", label, candidate)
 		}
 		if _, duplicate := owners[owner]; duplicate {
-			return nil, fmt.Errorf("multiple %s nodes are closest to task %q; nodes=%+v controls=%+v", label, owner, candidates, controls)
+			return nil, fmt.Errorf("multiple %s nodes in task row %q: %+v", label, owner, candidates)
 		}
 		owners[owner] = candidate
-	}
-	if len(owners) != want {
-		return nil, fmt.Errorf("visible %s nodes map to %d task rows, want %d: owners=%+v", label, len(owners), want, owners)
 	}
 	return owners, nil
 }
 
 func taskHistoryCenterY(node ui.AccessInfo) float64 {
 	return float64(node.Bounds.Y + node.Bounds.H/2)
-}
-
-func taskHistoryNearestControl(node ui.AccessInfo, controls map[string]ui.AccessInfo) (string, error) {
-	centerY := taskHistoryCenterY(node)
-	nearestID := ""
-	nearestDistance := math.Inf(1)
-	tied := false
-	for taskID, control := range controls {
-		controlCenterY := taskHistoryCenterY(control)
-		distance := math.Abs(centerY - controlCenterY)
-		if distance < nearestDistance {
-			nearestID, nearestDistance, tied = taskID, distance, false
-		} else if distance == nearestDistance {
-			tied = true
-		}
-	}
-	if nearestID == "" || tied {
-		return "", fmt.Errorf("no unique nearest task log control for node %+v", node)
-	}
-	return nearestID, nil
 }
 
 func taskHistoryNamedNodes(nodes []ui.AccessInfo, role ui.Role, name string) []ui.AccessInfo {
@@ -353,7 +345,7 @@ func taskHistoryValidRect(rect ui.Rect) bool {
 func TestTaskHistoryAccessibilityAssociationPredicates(t *testing.T) {
 	viewport := ui.Rect{W: 1200, H: 800}
 	ids := []string{"forge-task", "drop-task"}
-	titles := map[string]string{ids[0]: "Download · Library: Fixture", ids[1]: "Upload · Library: Fixture"}
+	titles := map[string]string{ids[0]: "Download · Library: Fixture", ids[1]: "Import · Library: Fixture"}
 	base := []ui.AccessInfo{
 		{Role: ui.RoleScroll, Name: "task-center.scroll", Bounds: ui.Rect{X: 40, Y: 80, W: 1120, H: 640}},
 		{Role: ui.RoleButton, Name: "Toggle task log forge-task", Bounds: ui.Rect{X: 80, Y: 210, W: 120, H: 18}},
@@ -362,6 +354,8 @@ func TestTaskHistoryAccessibilityAssociationPredicates(t *testing.T) {
 		{Role: ui.RoleText, Name: "Completed", Bounds: ui.Rect{X: 80, Y: 180, W: 100, H: 18}},
 		{Role: ui.RoleText, Name: titles[ids[1]], Bounds: ui.Rect{X: 80, Y: 300, W: 300, H: 20}},
 		{Role: ui.RoleText, Name: "Completed", Bounds: ui.Rect{X: 80, Y: 330, W: 100, H: 18}},
+		{Role: ui.RoleGroup, Name: "task-history.forge-task", Bounds: ui.Rect{X: 64, Y: 140, W: 400, H: 140}},
+		{Role: ui.RoleGroup, Name: "task-history.drop-task", Bounds: ui.Rect{X: 64, Y: 290, W: 400, H: 140}},
 	}
 	if err := validateTaskHistoryAccess(base, ids, titles, "Completed", nil, viewport); err != nil {
 		t.Fatalf("two closed, visible task rows should pass: %v", err)

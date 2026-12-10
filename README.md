@@ -8,7 +8,7 @@ Modkeeper does not install SPT or the game. It works with an SPT installation yo
 
 - **Keeps mods apart from the game.** Your mods live in a library folder. Modkeeper links or copies only the active mods into the game folder.
 - **Runs several libraries.** Use one library for each playthrough or server setup, and switch between them.
-- **Installs mods from archives.** Import ZIP and 7z files. Modkeeper finds whether each mod is for the client, the server, or both.
+- **Installs mods from archives or folders.** Import ZIP, 7z, or an unpacked mod with the same layout.
 - **Warns about conflicts.** If two mods change the same file, Modkeeper shows the conflict before it deploys.
 - **Protects existing mods.** If an update fails, Modkeeper restores the previous version.
 - **Checks the SPT version.** It reads the installed server data to confirm that a mod matches your SPT version.
@@ -18,6 +18,8 @@ Modkeeper does not install SPT or the game. It works with an SPT installation yo
 
 - **Desktop:** run `task build`, then `./build/bin/modkeeper`.
 - **Server:** run `task build:server`, then `./build/bin/modkeeper-server`.
+  The default listener is loopback. The web picker reads mod paths on the host, starting in the host account's home.
+  Bind outside loopback only behind access controls you manage; ModKeeper has no server authentication.
 - **Browser:** run `task build:web` to build the browser assets.
 
 ## Get it

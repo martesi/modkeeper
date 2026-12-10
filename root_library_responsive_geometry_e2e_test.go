@@ -4,17 +4,12 @@ package main
 
 import (
 	"fmt"
-	"math"
 	"reflect"
 	"sort"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
-
-func responsiveAbsFloat32(value float32) float32 {
-	return float32(math.Abs(float64(value)))
-}
 
 type libraryResponsiveMod struct {
 	ID, Name, Type string
@@ -68,7 +63,7 @@ func assertLibraryResponsiveListSettled(t *testing.T, tester *ui.Tester, width, 
 }
 
 func validateLibraryResponsiveToolbar(nodes []ui.AccessInfo, toolbar, viewport ui.Rect, wantSelectedView string) error {
-	if wantSelectedView != "List view" && wantSelectedView != "Grid view" && wantSelectedView != "Icons view" {
+	if wantSelectedView != "List view" && wantSelectedView != "Grid view" {
 		return fmt.Errorf("unknown expected selected Library view %q", wantSelectedView)
 	}
 	if !settingsInstallValidAccessRect(toolbar) || !settingsInstallValidAccessRect(viewport) {
@@ -78,7 +73,7 @@ func validateLibraryResponsiveToolbar(nodes []ui.AccessInfo, toolbar, viewport u
 		return fmt.Errorf("actual Library toolbar is outside viewport: toolbar=%+v viewport=%+v", toolbar, viewport)
 	}
 	selectedCount := 0
-	for _, label := range []string{"List view", "Grid view", "Icons view"} {
+	for _, label := range []string{"List view", "Grid view"} {
 		button, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleButton, label)
 		if err != nil {
 			return err
@@ -193,30 +188,6 @@ func validateLibraryResponsiveList(nodes []ui.AccessInfo, mods []libraryResponsi
 	if !settingsInstallAccessRectInside(list, list.Bounds, viewport) {
 		return fmt.Errorf("actual Mod list scroll is offscreen or outside viewport: list=%+v viewport=%+v", list, viewport)
 	}
-	header, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "mod-list-header")
-	if err != nil {
-		return err
-	}
-	if !settingsInstallAccessRectInside(header, header.Bounds, viewport) {
-		return fmt.Errorf("List header is offscreen or outside viewport: header=%+v viewport=%+v", header, viewport)
-	}
-	nameHeader, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleText, "Name")
-	if err != nil {
-		return err
-	}
-	typeHeader, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleText, "Type")
-	if err != nil {
-		return err
-	}
-	statusHeader, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleText, "Enabled")
-	if err != nil {
-		return err
-	}
-	for label, node := range map[string]ui.AccessInfo{"Name header": nameHeader, "Type header": typeHeader, "Enabled header": statusHeader} {
-		if !settingsInstallAccessRectInside(node, node.Bounds, header.Bounds) || !settingsInstallAccessRectInside(node, node.Bounds, viewport) {
-			return fmt.Errorf("%s is not positively visible inside List header and viewport: node=%+v header=%+v viewport=%+v", label, node, header.Bounds, viewport)
-		}
-	}
 	for _, mod := range mods {
 		row, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, "mod."+mod.ID)
 		if err != nil {
@@ -232,18 +203,12 @@ func validateLibraryResponsiveList(nodes []ui.AccessInfo, mods []libraryResponsi
 		if err := requireResponsiveCellVisible(nameCell, row, list, viewport); err != nil {
 			return fmt.Errorf("row %q name cell: %w", mod.ID, err)
 		}
-		if delta := responsiveAbsFloat32(nameHeader.Bounds.X - nameCell.Bounds.X); delta > 1 {
-			return fmt.Errorf("name header/cell x differs by %g DIP for row %q: header=%+v cell=%+v", delta, mod.ID, nameHeader, nameCell)
-		}
 		typeCell, err := uniqueResponsiveTextWithinRow(nodes, mod.Type, row)
 		if err != nil {
 			return fmt.Errorf("row %q type cell: %w", mod.ID, err)
 		}
 		if err := requireResponsiveCellVisible(typeCell, row, list, viewport); err != nil {
 			return fmt.Errorf("row %q type cell: %w", mod.ID, err)
-		}
-		if delta := responsiveAbsFloat32(typeHeader.Bounds.X - typeCell.Bounds.X); delta > 1 {
-			return fmt.Errorf("type header/cell x differs by %g DIP for row %q: header=%+v cell=%+v", delta, mod.ID, typeHeader, typeCell)
 		}
 		checkbox, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleCheckBox, "Select "+mod.Name)
 		if err != nil {
@@ -259,8 +224,9 @@ func validateLibraryResponsiveList(nodes []ui.AccessInfo, mods []libraryResponsi
 		if !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, row.Bounds) || !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, list.Bounds) || !settingsInstallAccessRectInside(switchNode, switchNode.Bounds, viewport) {
 			return fmt.Errorf("switch for %q is not positively visible inside exact ID row, Mod list, and viewport: switch=%+v row=%+v list=%+v viewport=%+v", mod.ID, switchNode, row.Bounds, list.Bounds, viewport)
 		}
-		if delta := responsiveAbsFloat32(switchNode.Bounds.X - statusHeader.Bounds.X - 8); delta > 1 {
-			return fmt.Errorf("enabled switch inset differs from production 8 DIP relation by %g for row %q: header=%+v switch=%+v", delta, mod.ID, statusHeader, switchNode)
+		if nameCell.Bounds.X+nameCell.Bounds.W > typeCell.Bounds.X+1 ||
+			typeCell.Bounds.X+typeCell.Bounds.W > switchNode.Bounds.X+1 {
+			return fmt.Errorf("name, type chip, or switch overlaps in card %q: name=%+v type=%+v switch=%+v", mod.ID, nameCell, typeCell, switchNode)
 		}
 	}
 	return nil
@@ -309,7 +275,6 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 	viewButtons := []ui.AccessInfo{
 		{Role: ui.RoleButton, Name: "List view", Bounds: ui.Rect{X: 230, Y: 72, W: 30, H: 32}},
 		{Role: ui.RoleButton, Name: "Grid view", Bounds: ui.Rect{X: 264, Y: 72, W: 30, H: 32}, Checked: true},
-		{Role: ui.RoleButton, Name: "Icons view", Bounds: ui.Rect{X: 298, Y: 72, W: 30, H: 32}},
 	}
 	if err := validateLibraryResponsiveToolbar(viewButtons, toolbar, viewport, "Grid view"); err != nil {
 		t.Fatalf("valid initial Grid selection rejected: %v", err)
@@ -345,10 +310,6 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 	mods := []libraryResponsiveMod{{ID: "geometry-id", Name: "geometry-name", Type: "server"}}
 	base := []ui.AccessInfo{
 		{Role: ui.RoleScroll, Name: "Mod list", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 500}},
-		{Role: ui.RoleGroup, Name: "mod-list-header", Bounds: ui.Rect{X: 64, Y: 160, W: 270, H: 32}},
-		{Role: ui.RoleText, Name: "Name", Bounds: ui.Rect{X: 112, Y: 164, W: 40, H: 20}},
-		{Role: ui.RoleText, Name: "Type", Bounds: ui.Rect{X: 160, Y: 164, W: 40, H: 20}},
-		{Role: ui.RoleText, Name: "Enabled", Bounds: ui.Rect{X: 264, Y: 164, W: 60, H: 20}},
 		{Role: ui.RoleGroup, Name: "mod.geometry-id", Bounds: ui.Rect{X: 64, Y: 200, W: 270, H: 48}},
 		{Role: ui.RoleCheckBox, Name: "Select geometry-name", Bounds: ui.Rect{X: 64, Y: 210, W: 16, H: 16}},
 		{Role: ui.RoleText, Name: "geometry-name", Bounds: ui.Rect{X: 112, Y: 210, W: 48, H: 20}},
@@ -356,7 +317,7 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 		{Role: ui.RoleSwitch, Name: "Enabled: geometry-name", Bounds: ui.Rect{X: 272, Y: 208, W: 52, H: 28}},
 	}
 	if err := validateLibraryResponsiveList(base, mods, viewport); err != nil {
-		t.Fatalf("valid production-column relationship predicate rejected: %v", err)
+		t.Fatalf("valid card relationship predicate rejected: %v", err)
 	}
 	for _, tc := range []struct {
 		name   string
@@ -382,28 +343,24 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 		mutate func([]ui.AccessInfo) []ui.AccessInfo
 	}{
 		{name: "checkbox escapes exact row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[6].Bounds.X = 30
+			nodes[2].Bounds.X = 30
 			return nodes
 		}},
 		{name: "row clipped by Mod list scroll", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[5].Bounds.Y = 680
+			nodes[1].Bounds.Y = 680
 			return nodes
 		}},
 		{name: "offscreen name cell", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[7].Offscreen = true
+			nodes[3].Offscreen = true
 			return nodes
 		}},
-		{name: "duplicate exact ID row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[5]) }},
-		{name: "name column x mismatch", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[7].Bounds.X += 2
+		{name: "duplicate exact ID row", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo { return append(nodes, nodes[1]) }},
+		{name: "name overlaps type chip", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[3].Bounds.W += 8
 			return nodes
 		}},
-		{name: "type column x mismatch", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[8].Bounds.X += 2
-			return nodes
-		}},
-		{name: "enabled switch inset mismatch", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
-			nodes[9].Bounds.X += 2
+		{name: "type chip overlaps switch", mutate: func(nodes []ui.AccessInfo) []ui.AccessInfo {
+			nodes[4].Bounds.W += 40
 			return nodes
 		}},
 	} {
@@ -411,7 +368,7 @@ func TestLibraryResponsiveGeometryPredicates(t *testing.T) {
 			nodes := append([]ui.AccessInfo(nil), base...)
 			nodes = tc.mutate(nodes)
 			if err := validateLibraryResponsiveList(nodes, mods, viewport); err == nil {
-				t.Fatal("invalid responsive row/header/cell evidence passed validation")
+				t.Fatal("invalid responsive card evidence passed validation")
 			}
 		})
 	}

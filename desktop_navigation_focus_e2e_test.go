@@ -120,7 +120,11 @@ func desktopNavigationJourneyChild(t *testing.T, root string) {
 		}
 	}
 
-	initial := assertToggle("Collapse navigation", true, false)
+	assertToggle("Expand navigation", true, false)
+	if err := tester.Click("Expand navigation"); err != nil {
+		t.Fatal(err)
+	}
+	initial := assertToggle("Collapse navigation", true, true)
 	if initial.Role != ui.RoleButton || initial.Name != "Collapse navigation" {
 		t.Fatalf("initial toggle accessibility = %+v", initial)
 	}

@@ -39,8 +39,8 @@ func TestNativeHeadlessLibraryListGeometryAtResponsiveWidths(t *testing.T) {
 					})
 				}, size.width, size.height)
 				labels := []string{
-					"Name", "Type", "Enabled", "mod-list-header", "mod." + mod.ID, "Select " + mod.Name,
-					"Enabled: " + mod.Name, "library.toolbar.panel", "List view", "Grid view", "Icons view",
+					"mod." + mod.ID, "Select " + mod.Name,
+					"Enabled: " + mod.Name, "library.toolbar.panel", "List view", "Grid view",
 					string(mod.Type), mod.Name,
 				}
 				var previous []ui.Rect
@@ -80,6 +80,51 @@ func TestNativeHeadlessLibraryListGeometryAtResponsiveWidths(t *testing.T) {
 	}
 }
 
+func TestNativeHeadlessLibraryCardDensity(t *testing.T) {
+	id := "library"
+	mods := []models.ModSummary{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}, {ID: "c", Name: "C"}}
+	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: mods}}}
+	for _, tc := range []struct {
+		width   int
+		view    string
+		columns int
+	}{
+		{1280, "grid", 2},
+		{700, "grid", 1},
+		{1280, "list", 1},
+		{1280, "icons", 2},
+	} {
+		t.Run(fmt.Sprintf("%s/%d", tc.view, tc.width), func(t *testing.T) {
+			state := NewLibraryState()
+			state.View = tc.view
+			state.TitlebarSearch = true
+			tester := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).FillWidth().FillHeight().Children(func() { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) })
+			}, tc.width, 1024)
+			prefix := "library.card."
+			if tc.view == "list" {
+				prefix = "mod."
+			}
+			rects := make([]ui.Rect, len(mods))
+			for i, mod := range mods {
+				box, found := tester.Find(prefix + mod.ID)
+				if !found || box.W <= 0 || box.H <= 0 {
+					t.Fatalf("card %q missing or empty: %+v", mod.ID, box)
+				}
+				rects[i] = box
+			}
+			a, b, c := rects[0], rects[1], rects[2]
+			if tc.columns == 2 {
+				if a.Y != b.Y || b.X < a.X+a.W || c.X != a.X || c.Y < a.Y+a.H {
+					t.Fatalf("want two columns; got %+v", rects)
+				}
+			} else if a.X != b.X || b.X != c.X || b.Y < a.Y+a.H || c.Y < b.Y+b.H {
+				t.Fatalf("want stacked cards; got %+v", rects)
+			}
+		})
+	}
+}
+
 func TestNativeHeadlessActiveEmptyLibraryFitsResponsiveWidths(t *testing.T) {
 	id := "empty-library"
 	backend := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id}}
@@ -92,7 +137,7 @@ func TestNativeHeadlessActiveEmptyLibraryFitsResponsiveWidths(t *testing.T) {
 						LibraryViewWithActions(c, backend, theme, NewLibraryState(), nil, func() {}, func() {})
 					})
 				}, size.width, size.height)
-				for _, label := range []string{"No mods installed", "Import mod archives or Sync to discover mods.", "Select archives", "Manage Library", "Sync", "Import archives"} {
+				for _, label := range []string{"No mods installed", "Add an archive or mod folder to get started.", "Manage Library", "Sync", "Add Mod"} {
 					box, found := tester.Find(label)
 					if !found || box.W <= 0 || box.H <= 0 || box.X < float32(size.left) || box.X+box.W > float32(size.width-16)+1 {
 						t.Errorf("%q does not fit the Library pane: found=%v bounds=%+v", label, found, box)
@@ -120,42 +165,19 @@ func equalLibraryRects(a, b []ui.Rect) bool {
 
 func assertLibraryListGeometry(t *testing.T, width, height int, mod models.ModSummary, bounds map[string]ui.Rect) {
 	t.Helper()
-	nameHeader, nameCell := bounds["Name"], bounds[mod.Name]
-	typeHeader, typeCell := bounds["Type"], bounds[string(mod.Type)]
-	if delta := absFloat32(nameHeader.X - nameCell.X); delta > 1 {
-		t.Errorf("%dx%d name header/cell x differs by %g: header=%+v cell=%+v", width, height, delta, nameHeader, nameCell)
-	}
-	if delta := absFloat32(typeHeader.X - typeCell.X); delta > 1 {
-		t.Errorf("%dx%d type header/cell x differs by %g: header=%+v cell=%+v", width, height, delta, typeHeader, typeCell)
-	}
-	// This 8 px offset is a MyGo layout relation, not a Wails parity measurement.
-	statusHeader, enabled := bounds["Enabled"], bounds["Enabled: "+mod.Name]
-	if delta := absFloat32(enabled.X - statusHeader.X - 8); delta > 1 {
-		t.Errorf("%dx%d MyGo enabled-switch inset differs by %g: header=%+v switch=%+v", width, height, delta, statusHeader, enabled)
-	}
-	row, checkbox := bounds["mod."+mod.ID], bounds["Select "+mod.Name]
-	header := bounds["mod-list-header"]
-	// The Wails first row starts about 31 px below the top of the list.
-	if delta := row.Y - header.Y; absFloat32(delta-31) > 1 || absFloat32(row.H-36) > 1 {
-		t.Errorf("%dx%d want a 31 px header band and 36 px row: header=%+v row=%+v", width, height, header, row)
-	}
-	// Wails pads the selection cell by 8 px before its checkbox.
-	if delta := absFloat32(checkbox.X - header.X - 8); delta > 1 {
-		t.Errorf("%dx%d checkbox lacks the 8 px selection inset: header=%+v checkbox=%+v", width, height, header, checkbox)
-	}
-	if nameCell.W < 56 || nameCell.X+nameCell.W > typeCell.X {
-		t.Errorf("%dx%d the long name has no readable, separate column: name=%+v type=%+v", width, height, nameCell, typeCell)
+	nameCell, typeCell := bounds[mod.Name], bounds[string(mod.Type)]
+	enabled, checkbox := bounds["Enabled: "+mod.Name], bounds["Select "+mod.Name]
+	row := bounds["mod."+mod.ID]
+	if row.H < 90 || nameCell.W <= 0 || nameCell.X+nameCell.W > typeCell.X+1 || typeCell.X+typeCell.W > enabled.X+1 {
+		t.Errorf("%dx%d card contents overlap or break the design height: card=%+v name=%+v type=%+v switch=%+v", width, height, row, nameCell, typeCell, enabled)
 	}
 	for _, cell := range []ui.Rect{checkbox, enabled, typeCell, nameCell} {
-		if absFloat32(cell.Y+cell.H/2-row.Y-row.H/2) > 1 || cell.X < row.X || cell.X+cell.W > row.X+row.W+1 {
-			t.Errorf("%dx%d row contents do not fit or center: row=%+v cell=%+v", width, height, row, cell)
+		if cell.X < row.X || cell.X+cell.W > row.X+row.W+1 || cell.Y < row.Y || cell.Y+cell.H > row.Y+row.H+1 {
+			t.Errorf("%dx%d contents escape card: card=%+v cell=%+v", width, height, row, cell)
 		}
 	}
-	if checkbox.X < row.X || checkbox.X+checkbox.W > row.X+row.W {
-		t.Errorf("%dx%d selection checkbox escapes row: row=%+v checkbox=%+v", width, height, row, checkbox)
-	}
 	toolbar := bounds["library.toolbar.panel"]
-	for _, label := range []string{"List view", "Grid view", "Icons view"} {
+	for _, label := range []string{"List view", "Grid view"} {
 		button := bounds[label]
 		if button.X < toolbar.X || button.X+button.W > toolbar.X+toolbar.W+1 || button.Y < toolbar.Y || button.Y+button.H > toolbar.Y+toolbar.H+1 {
 			t.Errorf("%dx%d %q escapes toolbar: toolbar=%+v button=%+v", width, height, label, toolbar, button)
@@ -164,11 +186,4 @@ func assertLibraryListGeometry(t *testing.T, width, height int, mod models.ModSu
 			t.Errorf("%dx%d %q escapes viewport: button=%+v", width, height, label, button)
 		}
 	}
-}
-
-func absFloat32(value float32) float32 {
-	if value < 0 {
-		return -value
-	}
-	return value
 }

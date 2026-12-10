@@ -103,78 +103,110 @@ func (t *TaskCenter) View(c *ui.Context) {
 		"active": traceTasks, "history": traceHistory, "latest": latest,
 	})
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Gap(theme.Space(3)).Children(func() {
-		if len(active) > 0 {
-			ui.Text(c, fmt.Sprintf("Active tasks (%d)", len(active))).FontWeight(500)
-		}
-		if latest != "" {
-			ui.Text(c, "Latest task completed")
-		}
-		for _, task := range active {
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, string(task.Operation)+" · "+string(task.Stage))
-				if cancellableTask(task) {
-					cancel := ui.Button(c, "Cancel "+task.TaskID)
-					uiapp.JourneyTraceElement("tasks.cancel."+task.TaskID, cancel)
-					if cancel.Clicked() {
-						go func(task uiapp.TaskAttempt) {
-							if t.backend != nil {
-								if err := t.backend.CancelTask(task.TaskID, task.LibraryID); err != nil {
-									t.mu.Lock()
-									t.retryError = "Could not cancel task: " + err.Error()
-									t.mu.Unlock()
-								}
-							}
-							c.Invalidate()
-						}(task)
+	ui.Column(c).FillWidth().Gap(16).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Justify(ui.SpaceBetween).Label("task-center.title").Children(func() {
+			ui.Row(c).Wrap().Gap(10).Grow(1).MinWidth(0).AlignItems(ui.Baseline).Children(func() {
+				ui.Text(c, "Task Center").FontSize(uiapp.Light().FontHeading).FontWeight(600)
+				ui.Text(c, "Background downloads, syncs, and recent activity").FontSize(uiapp.Light().FontSmall).TextColor(theme.TextMuted)
+			})
+			if len(history) > 0 && ui.Button(c, "Clear history").Label("Clear task history").Height(32).Shrink(0).Clicked() {
+				t.ClearHistory()
+			}
+		})
+		taskPanel(c, "task-center.active", "Active Tasks", func() {
+			if len(active) == 1 && active[0].Percent != nil {
+				ui.Text(c, fmt.Sprintf("%.0f%%", *active[0].Percent)).FontSize(11).FontWeight(600).TextColor(theme.Accent)
+			} else if len(active) > 1 {
+				ui.Text(c, fmt.Sprint(len(active))).FontSize(11).TextColor(theme.TextMuted)
+			}
+		}, func() {
+			if len(active) == 0 {
+				ui.Row(c).FillWidth().Padding(12, 16).Children(func() {
+					status := "No active tasks."
+					if latest != "" {
+						status = "Latest task completed"
 					}
-				}
-			})
-			for _, item := range logic.SanitizeTaskLogs(taskProgressLogs(task.Logs)) {
-				if item.Message != "" {
-					ui.Text(c, item.Message)
-				}
+					ui.Text(c, status).FontSize(uiapp.Light().FontBody).TextColor(theme.TextMuted)
+				})
 			}
-			for _, detail := range outcomes[task.ClientAttemptID].details {
-				ui.Text(c, detail)
-			}
-			progress := -1.0
-			if task.Percent != nil {
-				progress = *task.Percent / 100
-			}
-			ui.Progress(c, progress).Label("Working")
-		}
-		historyMinHeight := float32(0)
-		if len(history) > 0 {
-			historyMinHeight = 255
-		}
-		ui.Column(c).FillWidth().MinHeight(historyMinHeight).Padding(theme.Space(3)).Gap(theme.Space(2)).
-			Radius(theme.Radius).Background(theme.Surface).Border(1, theme.Border).
-			Label("task-center.history").Children(func() {
-			ui.Row(c).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Recent tasks").FontWeight(500)
-				if len(history) > 0 && ui.PrimaryButton(c, "Clear all").Label("Clear task history").Clicked() {
-					t.ClearHistory()
+			for i, task := range active {
+				if i > 0 {
+					ui.Box(c).FillWidth().Height(1).Background(theme.Border)
 				}
-			})
+				ui.Column(c.Key(task.ClientAttemptID)).FillWidth().Gap(10).Padding(16).Children(func() {
+					ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, librarySyncIcon).Size(16, 16).Shrink(0).TextColor(theme.Accent)
+						ui.Text(c, string(task.Operation)+" · "+string(task.Stage)).Grow(1).MinWidth(0).FontWeight(500)
+						if cancellableTask(task) {
+							cancel := ui.Button(c, "Cancel").Label("Cancel " + task.TaskID).Height(28).FontSize(12).Shrink(0)
+							uiapp.JourneyTraceElement("tasks.cancel."+task.TaskID, cancel)
+							if cancel.Clicked() {
+								go func(task uiapp.TaskAttempt) {
+									if t.backend != nil {
+										if err := t.backend.CancelTask(task.TaskID, task.LibraryID); err != nil {
+											t.mu.Lock()
+											t.retryError = "Could not cancel task: " + err.Error()
+											t.mu.Unlock()
+										}
+									}
+									c.Invalidate()
+								}(task)
+							}
+						}
+					})
+					for _, item := range logic.SanitizeTaskLogs(taskProgressLogs(task.Logs)) {
+						if item.Message != "" {
+							ui.Text(c, item.Message)
+						}
+					}
+					for _, detail := range outcomes[task.ClientAttemptID].details {
+						ui.Text(c, detail)
+					}
+					progress := -1.0
+					if task.Percent != nil {
+						progress = *task.Percent / 100
+					}
+					ui.Progress(c, progress).FillWidth().Height(6).Label("Working")
+				})
+			}
+			if len(active) > 0 && latest != "" {
+				ui.Row(c).FillWidth().Padding(0, 16, 12, 16).Children(func() {
+					ui.Text(c, "Latest task completed").FontSize(uiapp.Light().FontSmall).TextColor(theme.TextMuted)
+				})
+			}
+		})
+		taskPanel(c, "task-center.history", "Recent History", func() {
+			label := fmt.Sprintf("%d items", len(history))
+			if len(history) == 1 {
+				label = "1 item"
+			}
+			ui.Text(c, label).FontSize(11).TextColor(theme.TextMuted)
+		}, func() {
 			if len(history) == 0 {
-				ui.Text(c, "No events yet.").TextColor(theme.TextMuted)
+				ui.Row(c).FillWidth().Padding(12, 16).Children(func() {
+					ui.Text(c, "No events yet.").TextColor(theme.TextMuted)
+				})
 			}
 			for i, entry := range history {
+				if i > 0 {
+					ui.Box(c).FillWidth().Height(1).Background(theme.Border)
+				}
 				key, row := historyKey(entry), rowLabels[i]
 				c := c.Key(key)
 				operation := taskOperationText(entry.Operation)
 				libraryName := t.libraryName(entry.LibraryID)
 				timestamp := taskTimestampText(entry.Timestamp)
 				logs := logic.SanitizeTaskLogs(entry.LogTail)
-				ui.Column(c).FillWidth().Gap(4).Padding(10).Radius(6).Border(1, theme.Border).
-					Label("task-history." + row).Children(func() {
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Column(c).FillWidth().Gap(4).Padding(10, 16).
+					Role(ui.RoleGroup).Label("task-history." + row).Children(func() {
+					ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
+						statusIcon, statusColor := taskHistoryIcon(theme, entry.Status)
+						ui.Icon(c, statusIcon).Size(16, 16).Shrink(0).Margin(2, 0, 0, 0).TextColor(statusColor)
 						ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 								ui.Column(c).Gap(2).Grow(1).MinWidth(0).Label("task-history.title." + row).Children(func() {
 									ui.Text(c, operation+" · "+i18n.T("library.task.library", libraryName)).FontWeight(500).LineHeight(taskHistoryBodyLeading)
-									ui.Row(c).Gap(4).AlignItems(ui.Baseline).Children(func() {
+									ui.Row(c).Wrap().Gap(4).AlignItems(ui.Baseline).Children(func() {
 										if timestamp != "" {
 											ui.Row(c).Shrink(0).Label("task.timestamp").Children(func() {
 												ui.Text(c, timestamp).FontSize(uiapp.Light().FontSmall).TextColor(theme.TextMuted).LineHeight(taskHistorySmallLeading).SingleLine()
@@ -189,7 +221,7 @@ func (t *TaskCenter) View(c *ui.Context) {
 									t.mu.Lock()
 									busy := t.retrying[key]
 									t.mu.Unlock()
-									if ui.Button(c, "Retry "+row).Disabled(busy).Clicked() {
+									if ui.Button(c, "Retry").Label("Retry " + row).Disabled(busy).Height(28).FontSize(12).TextColor(theme.Accent).Shrink(0).Clicked() {
 										t.mu.Lock()
 										if t.retrying == nil {
 											t.retrying = make(map[taskHistoryKey]bool)
@@ -270,4 +302,33 @@ func (t *TaskCenter) View(c *ui.Context) {
 			ui.Text(c, retryError)
 		}
 	})
+}
+
+func taskPanel(c *ui.Context, label, title string, summary, content func()) {
+	theme := c.Theme()
+	ui.Column(c).FillWidth().Radius(theme.Radius).Background(theme.Surface).Border(1, theme.Border).
+		Label(label).Children(func() {
+		ui.Row(c).FillWidth().Height(36).Padding(0, 16).Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).
+			Background(theme.Text.Alpha(0.015)).BorderWidth(0, 0, 1, 0).BorderColor(theme.Border).Children(func() {
+			ui.Text(c, title).FontSize(12).FontWeight(600)
+			summary()
+		})
+		content()
+	})
+}
+
+var (
+	taskCompletedIcon = libraryIcon(`<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>`)
+	taskAttentionIcon = libraryIcon(`<circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/>`)
+)
+
+func taskHistoryIcon(theme *ui.Theme, status string) (*ui.SVG, ui.Color) {
+	switch status {
+	case "success":
+		return taskCompletedIcon, theme.Accent
+	case "failure", "partial_failure":
+		return taskAttentionIcon, theme.Danger
+	default:
+		return taskAttentionIcon, theme.TextMuted
+	}
 }

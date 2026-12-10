@@ -140,6 +140,15 @@ func RegisterHandlers(mux *http.ServeMux, b Backend, bus *EventBus) *ServerLifec
 // when available. Terminal events alone do not prove task lifetime: an accepted
 // receipt can be replayed after completion, and a live task may still be cleaning up.
 func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, waitTasks func()) *ServerLifecycle {
+	return registerHandlers(mux, b, bus, waitTasks, true)
+}
+
+// RegisterWebHandlers registers the browser API without the legacy archive upload endpoint.
+func RegisterWebHandlers(mux *http.ServeMux, b Backend, bus *EventBus, waitTasks func()) *ServerLifecycle {
+	return registerHandlers(mux, b, bus, waitTasks, false)
+}
+
+func registerHandlers(mux *http.ServeMux, b Backend, bus *EventBus, waitTasks func(), allowArchiveUpload bool) *ServerLifecycle {
 	if checkpoint, err := checkpointAtCursor(b, bus.Cursor()); err == nil && checkpoint != nil && checkpoint.Epoch != "" && checkpoint.VersionedWorkspace.ServerEpoch == checkpoint.Epoch {
 		bus.setEpoch(checkpoint.Epoch)
 	}
@@ -233,7 +242,13 @@ func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, 
 			if scoped, ok := b.(interface{ forHTTPRequest(context.Context) Backend }); ok {
 				dispatch = scoped.forHTTPRequest(r.Context())
 			}
-			result, err = dispatchCommand(dispatch, request.Name, request.Input)
+			result, err = dispatchCommand(r.Context(), dispatch, request.Name, request.Input)
+			switch request.Name {
+			case CommandHomeDirectory, CommandListDirectory, commandListHostImportDirectory:
+				if r.Context().Err() != nil {
+					return
+				}
+			}
 		}
 		if request.Name == CommandGetLibraryWorkspace {
 			var workspace models.LibraryWorkspace
@@ -345,7 +360,9 @@ func RegisterHandlersWithTaskWait(mux *http.ServeMux, b Backend, bus *EventBus, 
 		writeJSON(w, http.StatusOK, apiResponse{Result: data})
 	})))
 
-	registerArchiveDispatch(mux, uploads, lifecycle)
+	if allowArchiveUpload {
+		registerArchiveDispatch(mux, uploads, lifecycle)
+	}
 	return lifecycle
 }
 
