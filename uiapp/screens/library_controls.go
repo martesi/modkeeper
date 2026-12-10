@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp/icons"
@@ -52,6 +54,11 @@ func libraryHeaderAction(c *ui.Context, label string, icon *ui.SVG, primary, dis
 	return button
 }
 
+type libraryAddHover struct {
+	hovered   bool
+	dismissAt time.Time
+}
+
 func libraryAddActions(c *ui.Context, pickArchive, pickFolder func()) {
 	if pickFolder == nil {
 		if libraryHeaderAction(c, locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil).Clicked() && pickArchive != nil {
@@ -65,15 +72,26 @@ func libraryAddActions(c *ui.Context, pickArchive, pickFolder func()) {
 		if add.Clicked() && pickArchive != nil {
 			pickArchive()
 		}
-		if !group.Hovered() && !group.FocusWithin() {
-			return
-		}
 		theme := c.Theme()
 		const menuWidth = 148
 		anchor := add.Bounds()
 		right := min(0, anchor.X+anchor.W-menuWidth)
-		ui.Column(c).Absolute().Right(right).Top(32).Width(menuWidth).Padding(4).Radius(6).
-			Background(theme.Surface).Border(1, theme.Border).Children(func() {
+		menu := ui.Column(c).Absolute().Right(right).Top(32).Width(menuWidth).Padding(4).Radius(6).
+			Background(theme.Surface).Border(1, theme.Border)
+		anchorHovered, menuHovered := group.Hovered(), menu.Hovered()
+		hovered := anchorHovered || menuHovered
+		hover := ui.Local(menu, "folder-menu-hover", func() libraryAddHover { return libraryAddHover{} })
+		now := c.Now()
+		if !hovered && hover.hovered {
+			// The menu extends left of the narrow Add button. Allow the pointer to cross that gap.
+			hover.dismissAt = now.Add(150 * time.Millisecond)
+		}
+		hover.hovered = hovered
+		remaining := hover.dismissAt.Sub(now)
+		if !hovered && remaining > 0 {
+			c.After(remaining)
+		}
+		menu.Hidden(!hovered && remaining <= 0 && !group.FocusWithin()).Children(func() {
 			label := locales.LibraryActionsAddFolder()
 			folder := ui.ButtonBase(c).Label(label).FillWidth().Height(28).Padding(0, 8).
 				AlignItems(ui.Center).Justify(ui.Start).Gap(6).Radius(4)

@@ -2,6 +2,7 @@ package screens
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
@@ -45,6 +46,23 @@ func TestLibraryAddFolderHoverKeepsArchiveAction(t *testing.T) {
 				if folder.Bounds.X < 0 || folder.Bounds.X+folder.Bounds.W > float32(tc.width) {
 					t.Fatalf("folder action outside viewport: %+v", folder.Bounds)
 				}
+				fromX, fromY := add.Bounds.X+add.Bounds.W/2, add.Bounds.Y+add.Bounds.H/2
+				toX, toY := folder.Bounds.X+folder.Bounds.W/2, folder.Bounds.Y+folder.Bounds.H/2
+				for step := 1; step <= 8; step++ {
+					fraction := float32(step) / 8
+					tester.Move(fromX+(toX-fromX)*fraction, fromY+(toY-fromY)*fraction)
+					tester.Advance(10 * time.Millisecond)
+					if _, visible := tester.AccessByRole(ui.RoleButton, "Add Folder"); !visible {
+						t.Fatalf("folder action hid during pointer transit at step %d", step)
+					}
+				}
+				tester.Move(8, 600)
+				tester.Advance(200 * time.Millisecond)
+				if _, visible := tester.AccessByRole(ui.RoleButton, "Add Folder"); visible {
+					t.Fatal("folder action remains after pointer leaves")
+				}
+				tester.Move(fromX, fromY)
+				tester.Move(toX, toY)
 				clickLibraryActions(t, tester, "Add Folder")
 				if folders != 1 || archives != 0 {
 					t.Fatalf("folder click: folders=%d archives=%d", folders, archives)
