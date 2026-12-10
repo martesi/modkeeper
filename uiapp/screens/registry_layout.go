@@ -40,7 +40,7 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Label("Registry controls").Children(func() {
 			if !s.TitlebarSearch {
 				query := s.Query
-				search := ui.SearchField(c, &query).MinWidth(192).Width(searchWidth).MaxWidth(searchWidth).Height(32).Grow(1).Label("Search Forge").Placeholder("Search mods in Registry…")
+				search := ui.SearchField(c, &query).MinWidth(192).Width(searchWidth).MaxWidth(searchWidth).Height(32).Grow(1).Label("Search Forge").Placeholder("Search Forge mods and add-ons…")
 				uiapp.JourneyTraceElementReady(c, "registry.search", search)
 				if query != s.Query {
 					s.setQueryLocked(query)

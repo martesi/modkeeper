@@ -209,7 +209,7 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 					}
 				})
 			} else {
-				uiapp.MKEmptyState(c, t, "Search the Registry", "Search Forge to find mods.")
+				uiapp.MKEmptyState(c, t, "Search the Registry", "Search Forge to find mods and add-ons.")
 			}
 		} else {
 			if s.Results.Mods.Stale || s.Results.Addons.Stale {

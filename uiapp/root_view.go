@@ -63,7 +63,7 @@ func (m *rootModel) view(c *ui.Context) {
 		onSearchChange = screens.SetSearchQuery
 	case MKRegistry:
 		searchValue = &m.registrySearchQuery
-		searchPlaceholder = "Search mods in Registry…"
+		searchPlaceholder = "Search Forge mods and add-ons…"
 		onSearchChange = screens.SetRegistrySearchQuery
 		onSearch = screens.SubmitRegistrySearch
 	}
