@@ -3,6 +3,7 @@ package screens
 import (
 	"crypto/rand"
 	"fmt"
+	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -13,21 +14,23 @@ import (
 	"github.com/martes/modkeeper/uiapp"
 )
 
-// HostPicker shows only paths returned within the server's configured import root.
+// HostPicker browses paths within the server import volume and queues explicit selections.
 type HostPicker struct {
 	Backend uiapp.HostImportBackend
 	State   *uiapp.SessionState
 
-	mu         sync.Mutex
-	open       bool
-	loading    bool
-	submitting bool
-	directory  string
-	root       string
-	libraryID  string
-	errorText  string
-	entries    []uiapp.DirectoryEntry
-	selected   []string
+	mu            sync.Mutex
+	open          bool
+	loading       bool
+	submitting    bool
+	directory     string
+	pathDraft     string
+	browseRequest uint64
+	root          string
+	libraryID     string
+	errorText     string
+	entries       []uiapp.DirectoryEntry
+	selected      []string
 }
 
 func (p *HostPicker) Open(libraryID string, invalidate func()) {
@@ -38,19 +41,26 @@ func (p *HostPicker) Open(libraryID string, invalidate func()) {
 	}
 	p.libraryID, p.open = libraryID, true
 	p.selected, p.entries = nil, nil
-	p.directory, p.root = "", ""
+	p.directory, p.root, p.pathDraft = "", "", ""
 	p.browse("", invalidate)
 }
 
 func (p *HostPicker) browse(directory string, invalidate func()) {
+	p.browseRequest++
+	request := p.browseRequest
 	p.loading, p.errorText = true, ""
 	go func() {
 		result, err := p.Backend.ListHostImportDirectory(directory)
 		p.mu.Lock()
+		if !p.open || p.browseRequest != request {
+			p.mu.Unlock()
+			return
+		}
 		p.loading = false
 		if err == nil && result.Available {
 			p.directory = result.Path
 			p.root = result.Root
+			p.pathDraft = hostPickerDisplayPath(p.root, p.directory)
 			p.entries = result.Entries
 		} else {
 			p.errorText = "Cannot open the host import folder"
@@ -58,6 +68,11 @@ func (p *HostPicker) browse(directory string, invalidate func()) {
 		p.mu.Unlock()
 		invalidate()
 	}()
+}
+
+func (p *HostPicker) cancelBrowse() {
+	p.browseRequest++
+	p.loading = false
 }
 
 func (p *HostPicker) View(c *ui.Context, theme uiapp.Theme) {
@@ -100,6 +115,9 @@ func (p *HostPicker) View(c *ui.Context, theme uiapp.Theme) {
 			}
 		})
 	})
+	if !p.open {
+		p.cancelBrowse()
+	}
 }
 
 func hostPickerDisplayPath(root, relative string) string {
@@ -110,6 +128,38 @@ func hostPickerDisplayPath(root, relative string) string {
 		return root + strings.ReplaceAll(relative, "/", `\`)
 	}
 	return path.Join(root, relative)
+}
+
+// hostPickerDirectory translates the displayed host path without relying on the client's OS.
+func hostPickerDirectory(root, current, draft string) (string, bool) {
+	value := strings.TrimSpace(draft)
+	if root == "" || value == "" {
+		return "", false
+	}
+	windows := root != "/"
+	if windows {
+		root = strings.ReplaceAll(root, `\`, "/")
+		value = strings.ReplaceAll(value, `\`, "/")
+	}
+	absolute := strings.HasPrefix(value, "/") || (windows && strings.Contains(value, ":"))
+	if absolute {
+		if len(value) < len(root) || (!windows && !strings.HasPrefix(value, root)) ||
+			(windows && !strings.EqualFold(value[:len(root)], root)) {
+			return "", false
+		}
+		value = value[len(root):]
+		if value == "" {
+			return ".", true
+		}
+	}
+	value = strings.TrimSuffix(value, "/")
+	if !fs.ValidPath(value) || strings.Contains(value, `\`) || (windows && strings.Contains(value, ":")) {
+		return "", false
+	}
+	if !absolute {
+		value = path.Join(current, value)
+	}
+	return value, true
 }
 
 func hostItemCount(n int) string {
@@ -146,77 +196,45 @@ func (p *HostPicker) queueView(c *ui.Context) {
 }
 
 func (p *HostPicker) explorerView(c *ui.Context) {
-	theme := c.Theme()
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Text(c, "Browse files and folders").FontSize(12).FontWeight(600)
-		here := hostPickerDisplayPath(p.root, p.directory)
-		ui.Row(c).FillWidth().Height(32).AlignItems(ui.Center).Padding(0, 12).Radius(6).
-			Border(1, theme.Border).Background(theme.Surface).Children(func() {
-			ui.Text(c, here).Font("monospace").FontSize(12).SingleLine().Ellipsis("…").Tooltip(here).Grow(1).MinWidth(0)
-		})
-		ui.Column(c).FillWidth().Radius(6).Border(1, theme.Border).Background(theme.Surface).Children(func() {
-			parent := ui.ButtonBase(c).Label("Parent folder").Tooltip("Parent folder").FillWidth().
-				Height(32).Padding(0, 12).Disabled(p.loading || p.directory == ".").
-				BorderWidth(0, 0, 1, 0).BorderColor(theme.Border)
-			if parent.Hovered() {
-				parent.Background(theme.SurfaceHover)
+		currentPath := webPickerPathInput(c, "Current path", &p.pathDraft).FillWidth().Disabled(p.root == "" || p.submitting)
+		if currentPath.Changed() {
+			p.cancelBrowse()
+			p.errorText = ""
+		}
+		if currentPath.Submitted() && !p.submitting {
+			if directory, ok := hostPickerDirectory(p.root, p.directory, p.pathDraft); ok {
+				p.browse(directory, c.Invalidate)
+			} else {
+				p.errorText = "Cannot open the host import folder"
 			}
-			parent.Children(func() {
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, hostParentIcon).Size(14, 14).TextColor(theme.TextMuted).Shrink(0)
-					ui.Text(c, "..").FontSize(12).TextColor(theme.TextMuted).Grow(1)
-					ui.Text(c, "Parent folder").FontSize(11).TextColor(theme.TextMuted)
-				})
-			})
-			if parent.Clicked() {
-				p.browse(path.Dir(p.directory), c.Invalidate)
-			}
-			ui.Scroll(c).FillWidth().MaxHeight(180).Label("Host import entries").Children(func() {
-				switch {
-				case p.loading:
-					ui.Text(c, "Loading files…").Padding(8, 12)
-				case len(p.entries) == 0:
-					ui.Text(c, "No mod folders or archives").Padding(8, 12)
-				default:
-					for _, entry := range p.entries {
-						p.entry(c, entry)
-					}
+		}
+		var parent func()
+		if !p.loading && p.directory != "" && p.directory != "." {
+			parent = func() { p.browse(path.Dir(p.directory), c.Invalidate) }
+		}
+		webPickerList(c, "Host import entries", parent, func() {
+			switch {
+			case p.loading:
+				ui.Text(c, "Loading files…").Padding(8, 12)
+			case len(p.entries) == 0:
+				ui.Text(c, "No mod folders or archives").Padding(8, 12)
+			default:
+				for _, entry := range p.entries {
+					p.entry(c, entry)
 				}
-			})
-		})
+			}
+		}, nil)
 	})
 }
-
-var hostParentIcon = libraryIcon(`<path d="M12 20V4m-6 6 6-6 6 6"/>`)
 
 func (p *HostPicker) entry(c *ui.Context, entry uiapp.DirectoryEntry) {
 	selectedPath := path.Join(p.directory, entry.Name)
 	selected := slices.Contains(p.selected, selectedPath)
 	c = c.Key(selectedPath)
 	theme := c.Theme()
-	row := ui.Row(c).FillWidth().Height(36).Gap(8).AlignItems(ui.Center).Padding(0, 12).
-		BorderWidth(0, 0, 1, 0).BorderColor(theme.Border)
-	if selected {
-		row.Background(theme.Accent.Alpha(.045))
-	}
-	row.Children(func() {
-		icon, name := libraryTypeIcon, entry.Name
-		if entry.IsDir {
-			icon, name = libraryFolderIcon, entry.Name+"/"
-		}
-		ui.Icon(c, icon).Size(14, 14).TextColor(theme.TextMuted).Shrink(0)
-		if entry.IsDir {
-			opener := ui.ButtonBase(c).Label("Open folder " + entry.Name).Tooltip(entry.Name).
-				Height(30).Grow(1).MinWidth(0).Justify(ui.Start)
-			opener.Children(func() {
-				ui.Text(c, name).FontSize(12).SingleLine().Ellipsis("…").MinWidth(0)
-			})
-			if opener.Clicked() {
-				p.browse(selectedPath, c.Invalidate)
-			}
-		} else {
-			ui.Text(c, name).FontSize(12).SingleLine().Ellipsis("…").Tooltip(name).Grow(1).MinWidth(0)
-		}
+	opener := webPickerEntry(c, entry, "Open folder "+entry.Name, selected, func() {
 		action, caption := "Add", "+ Add"
 		if selected {
 			action, caption = "Added", "✓ Added"
@@ -229,6 +247,9 @@ func (p *HostPicker) entry(c *ui.Context, entry uiapp.DirectoryEntry) {
 			p.selected = append(p.selected, selectedPath)
 		}
 	})
+	if entry.IsDir && opener.Clicked() {
+		p.browse(selectedPath, c.Invalidate)
+	}
 }
 
 func removeHostSelection(selected []string, target string) []string {
@@ -246,6 +267,7 @@ func (p *HostPicker) submit(invalidate func()) {
 		p.submitting = false
 		if err == nil {
 			p.open = false
+			p.cancelBrowse()
 			p.selected = nil
 		} else {
 			p.errorText = "Import failed. Check Tasks before retrying."

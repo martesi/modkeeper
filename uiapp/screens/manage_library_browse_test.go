@@ -50,7 +50,7 @@ func TestManageLibraryBrowseShowsOnePathAndDirectoryList(t *testing.T) {
 	if !found || entry.Bounds.W < 400 || entry.Bounds.H < 28 {
 		t.Fatalf("directory entry must render as a full-width selectable row: bounds=%+v found=%t", entry.Bounds, found)
 	}
-	parent, found := tester.AccessByRole(ui.RoleButton, "Parent directory")
+	parent, found := tester.AccessByRole(ui.RoleButton, "Parent folder")
 	if !found || parent.Bounds.Y < list.Y || parent.Bounds.Y+parent.Bounds.H > entry.Bounds.Y || parent.Bounds.W < 400 {
 		t.Fatalf("parent must be the first row inside the directory list: parent=%+v entry=%+v list=%+v found=%t", parent.Bounds, entry.Bounds, list, found)
 	}
@@ -58,7 +58,7 @@ func TestManageLibraryBrowseShowsOnePathAndDirectoryList(t *testing.T) {
 		t.Fatal("explicit directory confirmation action is missing")
 	}
 	parentPath := filepath.Dir(browseRoot)
-	if err := tester.Click("Parent directory"); err != nil {
+	if err := tester.Click("Parent folder"); err != nil {
 		t.Fatalf("click parent folder row: %v", err)
 	}
 	deadline := time.Now().Add(time.Second)

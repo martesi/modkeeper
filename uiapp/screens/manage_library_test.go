@@ -355,7 +355,7 @@ func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if err := tester.Click("Parent directory"); err != nil {
+	if err := tester.Click("Parent folder"); err != nil {
 		t.Fatal(err)
 	}
 	deadline = time.Now().Add(time.Second)

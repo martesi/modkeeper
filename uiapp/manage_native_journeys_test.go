@@ -373,8 +373,8 @@ func createFreshLibraryFromManage(t *testing.T) {
 	for _, step := range []struct{ button, path string }{
 		{"Open directory fresh-game", gameRoot},
 		{"Open directory SPT", filepath.Join(gameRoot, "SPT")},
-		{"Parent directory", gameRoot},
-		{"Parent directory", home},
+		{"Parent folder", gameRoot},
+		{"Parent folder", home},
 	} {
 		if err := tester.Click(step.button); err != nil {
 			t.Fatal(err)

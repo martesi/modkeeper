@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"errors"
 	"reflect"
 	"runtime"
 	"testing"
@@ -13,9 +14,13 @@ import (
 
 type fixtureHostPicker struct {
 	submitted chan models.InstallModArchivesInput
+	list      func(string) (uiapp.HostImportDirectory, error)
 }
 
 func (b fixtureHostPicker) ListHostImportDirectory(path string) (uiapp.HostImportDirectory, error) {
+	if b.list != nil {
+		return b.list(path)
+	}
 	if path == "" {
 		path = "home"
 	}
@@ -106,6 +111,120 @@ func TestHostPickerDisplayPath(t *testing.T) {
 	} {
 		if got := hostPickerDisplayPath(tc.root, tc.relative); got != tc.want {
 			t.Errorf("display path (%q, %q) = %q, want %q", tc.root, tc.relative, got, tc.want)
+		}
+	}
+}
+
+func TestHostPickerTypedPathsKeepQueueAndRejectObsoleteListings(t *testing.T) {
+	oldStarted, releaseOld, oldFinished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	defer func() {
+		select {
+		case <-releaseOld:
+		default:
+			close(releaseOld)
+		}
+	}()
+	backend := fixtureHostPicker{
+		submitted: make(chan models.InstallModArchivesInput, 1),
+		list: func(directory string) (uiapp.HostImportDirectory, error) {
+			switch directory {
+			case "":
+				return uiapp.HostImportDirectory{Available: true, Root: "/", Path: "home", Entries: []uiapp.DirectoryEntry{{Name: "mods", IsDir: true}, {Name: "extra.zip"}}}, nil
+			case "home/old":
+				close(oldStarted)
+				<-releaseOld
+				close(oldFinished)
+				return uiapp.HostImportDirectory{Available: true, Root: "/", Path: directory, Entries: []uiapp.DirectoryEntry{{Name: "obsolete.zip"}}}, nil
+			case "home/mods":
+				return uiapp.HostImportDirectory{Available: true, Root: "/", Path: directory, Entries: []uiapp.DirectoryEntry{{Name: "unpacked", IsDir: true}}}, nil
+			default:
+				return uiapp.HostImportDirectory{}, errors.New("missing fixture directory")
+			}
+		},
+	}
+	picker := &HostPicker{Backend: backend, State: uiapp.NewEventBus().SessionState()}
+	picker.Open("fixture-library", func() {})
+	tester := ui.NewTester(func(c *ui.Context) { picker.View(c, uiapp.Light()) }, 1000, 800)
+	waitText := func(text string) {
+		t.Helper()
+		deadline := time.Now().Add(time.Second)
+		for time.Now().Before(deadline) {
+			tester.Frame()
+			if tester.HasText(text) {
+				return
+			}
+			runtime.Gosched()
+		}
+		t.Fatalf("missing %q in %q", text, tester.Texts())
+	}
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	typePath := func(value string) {
+		t.Helper()
+		click("Current path")
+		tester.Key(ui.Cmd, ui.KeyA)
+		tester.Type(value)
+	}
+	waitText("extra.zip")
+	click("Add extra.zip")
+	typePath("/home/old")
+	tester.Key(0, ui.KeyEnter)
+	select {
+	case <-oldStarted:
+	case <-time.After(time.Second):
+		t.Fatal("old listing did not start")
+	}
+	typePath("/home/mods")
+	tester.Key(0, ui.KeyEnter)
+	waitText("Open folder unpacked")
+	close(releaseOld)
+	select {
+	case <-oldFinished:
+	case <-time.After(time.Second):
+		t.Fatal("old listing did not finish")
+	}
+	typePath("missing")
+	tester.Key(0, ui.KeyEnter)
+	waitText("Cannot open the host import folder")
+	if !tester.HasText("Open folder unpacked") {
+		t.Fatal("an obsolete or invalid listing replaced the current entries")
+	}
+	if queued, found := tester.AccessByRole(ui.RoleButton, "Add 1 mod"); !found || queued.Disabled {
+		t.Fatal("navigation changed the existing queue")
+	}
+	click("Add unpacked")
+	click("Add 2 mods")
+	select {
+	case submitted := <-backend.submitted:
+		want := []string{"home/extra.zip", "home/mods/unpacked"}
+		if !reflect.DeepEqual(submitted.ArchivePaths, want) {
+			t.Fatalf("submitted %v, want %v", submitted.ArchivePaths, want)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the explicit final Add action did not submit the two paths")
+	}
+}
+
+func TestHostPickerDirectoryUsesCurrentFolderAndHostVolume(t *testing.T) {
+	for _, tc := range []struct{ root, cwd, input, want string }{
+		{"/", "home/me", "/home/me/mods/", "home/me/mods"},
+		{"/", "home/me", "mods", "home/me/mods"},
+		{"/", "home/me", "/", "."},
+		{"/", "home/me", "../mods", ""},
+		{"/", "home/me", "mods\\nested", ""},
+		{"C:/", "Users/me", "c:\\Users\\me\\mods", "Users/me/mods"},
+		{"C:/", "Users/me", "mods\\nested", "Users/me/mods/nested"},
+		{"C:/", "Users/me", "C:\\", "."},
+		{"C:/", "Users/me", "D:\\mods", ""},
+		{"C:/", "Users/me", "C:mods", ""},
+		{"C:/", "Users/me", "/mods", ""},
+	} {
+		if got, ok := hostPickerDirectory(tc.root, tc.cwd, tc.input); got != tc.want || ok != (tc.want != "") {
+			t.Errorf("host %q, current %q, typed %q: path=%q valid=%t; want %q", tc.root, tc.cwd, tc.input, got, ok, tc.want)
 		}
 	}
 }

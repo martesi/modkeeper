@@ -38,11 +38,11 @@ func TestManagePickerReadinessRequiresFreshExactPath(t *testing.T) {
 	const ancestorPath = "game"
 	tester := ui.NewTester(func(c *ui.Context) {
 		ui.TextInput(c, &currentPath).Label("Game path").FillWidth()
-		ui.Button(c, "Parent directory")
+		ui.Button(c, "Parent folder")
 		ui.Button(c, "Select this directory")
 	}, 800, 600)
 
-	ancestor, hasAncestor := tester.AccessByRole(ui.RoleButton, "Parent directory")
+	ancestor, hasAncestor := tester.AccessByRole(ui.RoleButton, "Parent folder")
 	selectDirectory, hasSelectDirectory := tester.AccessByRole(ui.RoleButton, "Select this directory")
 	if !hasAncestor || ancestor.Bounds.W == 0 || !hasSelectDirectory || selectDirectory.Disabled {
 		t.Fatalf("regression fixture lacks the ready-looking parent control: parent=%+v present=%t selector=%+v present=%t",
