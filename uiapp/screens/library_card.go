@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
@@ -22,7 +23,7 @@ func cardLayout(c *ui.Context, view string, width float32) ui.Element {
 	return ui.Grid(c).Columns(columns).FillWidth().Gap(12)
 }
 
-func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view string, selected bool, selectMod, enableMod func()) ui.Element {
+func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view string, selected bool, selectMod, rowActions func()) ui.Element {
 	t := c.Theme()
 	surface, border := t.Surface, t.Border
 	if selected {
@@ -45,13 +46,20 @@ func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view str
 				name := ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).MinWidth(0).
 					Shrink(1).SingleLine().Ellipsis("…").Tooltip(m.Name)
 				libraryPairTrace(c, "name."+m.Name, name)
-				kind := ui.Badge(c, libraryModTypeLabel(m.Type)).FontSize(11).Shrink(0)
+				kind := ui.Row(c).Height(20).Padding(0, 8).Shrink(0).AlignItems(ui.Center).
+					Radius(4).Background(t.Text.Alpha(.04)).Border(1, t.Border)
+				kind.Children(func() {
+					ui.Text(c, libraryModTypeLabel(m.Type)).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+				})
 				libraryPairTrace(c, "type."+m.Name, kind)
 				if m.Version != nil && *m.Version != "" {
-					ui.Badge(c, *m.Version).FontSize(11).Shrink(0)
+					version := *m.Version
+					ui.Row(c).MaxWidth(92).Padding(0, 6).Shrink(0).Radius(999).Background(t.Text.Alpha(.1)).Children(func() {
+						ui.Text(c, version).FontSize(11).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(version)
+					})
 				}
 			})
-			enableMod()
+			ui.Row(c).Gap(4).Shrink(0).AlignItems(ui.Center).Children(rowActions)
 		})
 		if m.SourcePath != nil && *m.SourcePath != "" {
 			path := *m.SourcePath
@@ -74,4 +82,13 @@ func libraryModTypeLabel(kind models.ModType) string {
 	default:
 		return locales.LibraryListTypeUnknown()
 	}
+}
+
+func libraryModMenu(c *ui.Context, mod models.ModSummary, requestDelete func()) {
+	more := libraryControl(c, locales.LibraryCardMore(mod.Name), icons.MaterialMore, false, false, false).Size(28, 28)
+	more.PopoverMenuButton(func(menu *ui.Menu) {
+		if menu.Item(locales.LibraryCardDelete()).Icon(icons.MaterialDeleteMenuIcon).IconColor(c.Theme().Danger).Chosen() {
+			requestDelete()
+		}
+	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
 }

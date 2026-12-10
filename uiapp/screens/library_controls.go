@@ -52,6 +52,45 @@ func libraryHeaderAction(c *ui.Context, label string, icon *ui.SVG, primary, dis
 	return button
 }
 
+func libraryAddActions(c *ui.Context, pickArchive, pickFolder func()) {
+	if pickFolder == nil {
+		if libraryHeaderAction(c, locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil).Clicked() && pickArchive != nil {
+			pickArchive()
+		}
+		return
+	}
+	group := ui.Row(c).Shrink(0).ZIndex(2)
+	group.Children(func() {
+		add := libraryHeaderAction(c, locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil)
+		if add.Clicked() && pickArchive != nil {
+			pickArchive()
+		}
+		if !group.Hovered() && !group.FocusWithin() {
+			return
+		}
+		theme := c.Theme()
+		const menuWidth = 148
+		anchor := add.Bounds()
+		right := min(0, anchor.X+anchor.W-menuWidth)
+		ui.Column(c).Absolute().Right(right).Top(32).Width(menuWidth).Padding(4).Radius(6).
+			Background(theme.Surface).Border(1, theme.Border).Children(func() {
+			label := locales.LibraryActionsAddFolder()
+			folder := ui.ButtonBase(c).Label(label).FillWidth().Height(28).Padding(0, 8).
+				AlignItems(ui.Center).Justify(ui.Start).Gap(6).Radius(4)
+			if folder.Hovered() {
+				folder.Background(theme.SurfaceHover)
+			}
+			folder.Children(func() {
+				ui.Icon(c, libraryFolderIcon).Size(15, 15).TextColor(theme.TextMuted)
+				ui.Text(c, label).FontSize(12)
+			})
+			if folder.Clicked() {
+				pickFolder()
+			}
+		})
+	})
+}
+
 func libraryControl(c *ui.Context, label string, icon *ui.SVG, selected, primary, disabled bool) ui.Element {
 	theme := c.Theme()
 	button := ui.ButtonBase(c).Label(label).Tooltip(label).Selected(selected).Size(32, 32).Shrink(0).Center().Radius(4).Disabled(disabled)

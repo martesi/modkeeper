@@ -385,6 +385,38 @@ func (msgs Messages) LibraryBulkEnableSelected() string {
 	return Catalog.Format(msgs.locale, "libraryBulkEnableSelected", nil)
 }
 
+// LibraryCardDelete says "Delete mod"
+// in the language the app shows.
+func LibraryCardDelete() string { return In(i18n.Locale()).LibraryCardDelete() }
+
+// LibraryCardDelete says "Delete mod"
+// in the language of msgs.
+func (msgs Messages) LibraryCardDelete() string {
+	return Catalog.Format(msgs.locale, "libraryCardDelete", nil)
+}
+
+// LibraryCardDeleteQuestion says "Delete {name}?"
+// in the language the app shows.
+func LibraryCardDeleteQuestion(name string) string {
+	return In(i18n.Locale()).LibraryCardDeleteQuestion(name)
+}
+
+// LibraryCardDeleteQuestion says "Delete {name}?"
+// in the language of msgs.
+func (msgs Messages) LibraryCardDeleteQuestion(name string) string {
+	return Catalog.Format(msgs.locale, "libraryCardDeleteQuestion", map[string]any{"name": name})
+}
+
+// LibraryCardMore says "More options for {name}"
+// in the language the app shows.
+func LibraryCardMore(name string) string { return In(i18n.Locale()).LibraryCardMore(name) }
+
+// LibraryCardMore says "More options for {name}"
+// in the language of msgs.
+func (msgs Messages) LibraryCardMore(name string) string {
+	return Catalog.Format(msgs.locale, "libraryCardMore", map[string]any{"name": name})
+}
+
 // LibraryCardEnabledMod says "Enabled: {name}"
 // in the language the app shows.
 func LibraryCardEnabledMod(name string) string { return In(i18n.Locale()).LibraryCardEnabledMod(name) }

@@ -115,6 +115,12 @@ func waitForHiddenBulkAllVisibleSelection(t *testing.T, tester *ui.Tester, scena
 
 func assertHiddenBulkActionsEnabled(t *testing.T, tester *ui.Tester, enabled bool) {
 	t.Helper()
+	if !enabled {
+		if node, ok := tester.AccessByRole(ui.RoleButton, "Bulk actions"); ok {
+			t.Fatalf("Bulk actions must be hidden without a selection: %+v", node)
+		}
+		return
+	}
 	button, err := uniqueSettingsInstallAccessNode(tester.AccessAll(), ui.RoleButton, "Bulk actions")
 	if err != nil {
 		t.Fatalf("Bulk actions control: %v; nodes=%+v", err, tester.AccessAll())
