@@ -1,29 +1,14 @@
 package screens
 
 import (
-	"errors"
 	"log"
 
 	"github.com/martes/modkeeper/backend/config"
 )
 
-type settingsAppearance struct {
-	theme  config.ThemeMode
-	accent string
-}
-
-func (a settingsAppearance) apply(settings *config.AppSettings) {
-	if a.theme != "" {
-		settings.Theme = a.theme
-	}
-	if a.accent != "" {
-		settings.AccentColor = a.accent
-	}
-}
-
 func (s *Settings) visibleSettingsLocked() config.AppSettings {
 	settings := s.settings
-	s.pendingAppearance.apply(&settings)
+	s.pendingAppearance.Apply(&settings)
 	return settings
 }
 
@@ -35,13 +20,13 @@ func (s *Settings) publishSettingsLocked() {
 
 // previewAppearance runs during the frame with mu held. Keep one pending patch
 // so a slow response cannot overwrite a more recent theme or accent selection.
-func (s *Settings) previewAppearance(invalidate func(), patch settingsAppearance) {
-	startSave := s.pendingAppearance == (settingsAppearance{})
-	if patch.theme != "" {
-		s.pendingAppearance.theme = patch.theme
+func (s *Settings) previewAppearance(invalidate func(), patch config.AppearancePatch) {
+	startSave := s.pendingAppearance == (config.AppearancePatch{})
+	if patch.Theme != "" {
+		s.pendingAppearance.Theme = patch.Theme
 	}
-	if patch.accent != "" {
-		s.pendingAppearance.accent = patch.accent
+	if patch.AccentColor != "" {
+		s.pendingAppearance.AccentColor = patch.AccentColor
 	}
 	s.appearanceRevision++
 	s.publishSettingsLocked()
@@ -58,33 +43,34 @@ func (s *Settings) persistAppearance(invalidate func()) {
 		patch, revision := s.pendingAppearance, s.appearanceRevision
 		s.mu.Unlock()
 
-		saved, err := s.writeAppearance(patch)
+		saved, err := s.backend.SaveAppearance(patch)
 		message := settingsSaveMessage{}
-		committed := err == nil || saved != (config.AppSettings{})
+		committed := err == nil
 		if err != nil {
 			log.Printf("modkeeper: save appearance: %v", err)
 			message = settingsSaveMessage{failure: settingsSaveFailed, detail: err.Error()}
-			if committed {
-				message.failure = settingsRefreshFailed
-			}
 		}
-		if committed && patch.theme != "" {
+		if committed && patch.Theme != "" {
 			if effectErr := s.applyWindowTheme(saved.Theme); effectErr != nil {
 				log.Printf("modkeeper: apply window theme: %v", effectErr)
-				if err == nil {
-					message = settingsSaveMessage{failure: settingsEffectFailed, detail: effectErr.Error()}
-				}
-				err = errors.Join(err, effectErr)
+				message = settingsSaveMessage{failure: settingsEffectFailed, detail: effectErr.Error()}
+				err = effectErr
 			}
 		}
 
 		s.mu.Lock()
 		if committed {
 			s.acceptSavedSettingsLocked(saved, nil)
+			if s.pendingAppearance.Theme == patch.Theme {
+				s.pendingAppearance.Theme = ""
+			}
+			if s.pendingAppearance.AccentColor == patch.AccentColor {
+				s.pendingAppearance.AccentColor = ""
+			}
 		}
-		finished := revision == s.appearanceRevision
+		finished := revision == s.appearanceRevision || s.pendingAppearance == (config.AppearancePatch{})
 		if finished {
-			s.pendingAppearance = settingsAppearance{}
+			s.pendingAppearance = config.AppearancePatch{}
 			s.err = message
 			s.publishSettingsLocked()
 		}
@@ -96,18 +82,4 @@ func (s *Settings) persistAppearance(invalidate func()) {
 			return
 		}
 	}
-}
-
-func (s *Settings) writeAppearance(patch settingsAppearance) (config.AppSettings, error) {
-	latest, err := s.backend.GetSettings()
-	if err != nil {
-		return config.AppSettings{}, err
-	}
-	patch.apply(&latest)
-	if backend, ok := s.backend.(interface {
-		SaveAppearance(config.AppSettings) (config.AppSettings, error)
-	}); ok {
-		return backend.SaveAppearance(latest)
-	}
-	return s.backend.SaveSettings(latest)
 }

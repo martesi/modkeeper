@@ -20,7 +20,7 @@ func TestRootAppearancePreviewsAndSavesLatestWithoutWorkspaceCapture(t *testing.
 	bus := uiapp.NewEventBus()
 	store := uiapp.NewDesktopBackend(fixture.App, bus)
 	gated := &appearanceSaveGate{
-		Backend: store, began: make(chan config.AppSettings, 1), release: make(chan error, 1),
+		Backend: store, began: make(chan config.AppearancePatch, 1), release: make(chan error, 1),
 	}
 	t.Cleanup(func() { close(gated.release) })
 	completed := make(chan error, 1)
@@ -89,8 +89,8 @@ func TestRootAppearancePreviewsAndSavesLatestWithoutWorkspaceCapture(t *testing.
 	}
 	reopened := backend.NewAppAt(fixture.ConfigPath)
 	persisted, err := reopened.GetSettings()
-	if err != nil || persisted != save {
-		t.Fatalf("reopened settings = %+v, %v; want %+v", persisted, err, save)
+	if err != nil || persisted.Theme != save.Theme || persisted.AccentColor != save.AccentColor {
+		t.Fatalf("reopened settings = %+v, %v; want appearance %+v", persisted, err, save)
 	}
 	if after := fixture.App.Library.Workspace().WorkspaceRevision; after != revision+1 {
 		t.Fatalf("appearance save captured workspace: revision went from %d to %d", revision, after)
@@ -99,19 +99,19 @@ func TestRootAppearancePreviewsAndSavesLatestWithoutWorkspaceCapture(t *testing.
 
 type appearanceSaveGate struct {
 	uiapp.Backend
-	began   chan config.AppSettings
+	began   chan config.AppearancePatch
 	release chan error
 }
 
-func (b *appearanceSaveGate) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
-	b.began <- settings
+func (b *appearanceSaveGate) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	b.began <- patch
 	if err, open := <-b.release; err != nil || !open {
 		if !open {
 			err = errors.New("fixture stopped")
 		}
 		return config.AppSettings{}, err
 	}
-	return b.Backend.SaveSettings(settings)
+	return b.Backend.SaveAppearance(patch)
 }
 
 func awaitAppearance[T any](t *testing.T, ch <-chan T) T {

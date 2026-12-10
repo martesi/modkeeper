@@ -38,12 +38,12 @@ func (b *rootScreenBackend) SaveSettings(settings config.AppSettings) (config.Ap
 	return workspace.Settings, nil
 }
 
-// SaveAppearance uses the existing settings command. These fields do not
-// change library contents or Registry admission, so no checkpoint is needed.
-func (b *rootScreenBackend) SaveAppearance(settings config.AppSettings) (config.AppSettings, error) {
+// Appearance does not change library contents or Registry admission, so no
+// workspace checkpoint is needed.
+func (b *rootScreenBackend) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
 	generation := b.state.Generation()
-	saved, err := b.Backend.SaveSettings(settings)
-	if err == nil || saved != (config.AppSettings{}) {
+	saved, err := b.Backend.SaveAppearance(patch)
+	if err == nil {
 		b.state.reconcileAppearance(generation, saved)
 	}
 	return saved, err

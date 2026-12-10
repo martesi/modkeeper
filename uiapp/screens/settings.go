@@ -34,7 +34,7 @@ type Settings struct {
 	endpointErr        settingsSaveMessage
 	OnSettingsChanged  func(config.AppSettings)
 	completionHook     func(error)
-	pendingAppearance  settingsAppearance
+	pendingAppearance  config.AppearancePatch
 	appearanceRevision uint64
 }
 
@@ -131,13 +131,13 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 						labels := []string{locales.SettingsAppearanceSystem(), locales.SettingsAppearanceLight(), locales.SettingsAppearanceDark()}
 						control := uiapp.MKSegmented(c, mkTheme, labels, selected, func(index int) {
 							mode := modes[index]
-							s.previewAppearance(c.Invalidate, settingsAppearance{theme: mode})
+							s.previewAppearance(c.Invalidate, config.AppearancePatch{Theme: mode})
 						})
 						uiapp.JourneyTraceElement("settings.theme", control)
 					})
 					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
 						uiapp.MKAccentSwatches(c, mkTheme, settings.AccentColor, func(value string) {
-							s.previewAppearance(c.Invalidate, settingsAppearance{accent: value})
+							s.previewAppearance(c.Invalidate, config.AppearancePatch{AccentColor: value})
 						})
 					})
 

@@ -211,6 +211,11 @@ func (b *WebBackend) SaveSettings(settings config.AppSettings) (config.AppSettin
 	err := b.command(CommandSaveSettings, settings, &result)
 	return result, err
 }
+func (b *WebBackend) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	var result config.AppSettings
+	err := b.command(CommandSaveAppearance, patch, &result)
+	return result, err
+}
 func (b *WebBackend) ListDirectory(path string) ([]DirectoryEntry, error) {
 	return b.ListDirectoryContext(context.Background(), path)
 }

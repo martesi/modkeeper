@@ -356,26 +356,27 @@ func (b *desktopBackend) RebuildLibraryCache(input models.RebuildLibraryCacheInp
 }
 func (b *desktopBackend) GetSettings() (config.AppSettings, error) { return b.app.GetSettings() }
 func (b *desktopBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
+	var changedWorkspace *models.LibraryWorkspace
+	var callErr, tokenErr error
 	b.registryScopeMu.Lock()
-	before, err := b.app.GetSettings()
-	if err != nil {
-		b.registryScopeMu.Unlock()
-		return config.AppSettings{}, err
-	}
+	before := forgeSearchScopeForWorkspace(b.registryWorkspaceSnapshot())
 	saved, err := b.app.SaveSettings(settings)
-	if err != nil || strings.TrimSpace(before.ForgeEndpoint) == strings.TrimSpace(saved.ForgeEndpoint) {
-		b.registryScopeMu.Unlock()
-		return saved, err
+	callErr = err
+	if forgeSearchScopeForWorkspace(b.registryWorkspaceSnapshot()) != before {
+		b.registryScopeToken.invalidate()
+		changedWorkspace, tokenErr = b.registryScopeCheckpointLocked()
 	}
-
-	b.registryScopeToken.invalidate()
-	workspace, tokenErr := b.registryScopeCheckpointLocked()
 	b.registryScopeMu.Unlock()
-	if tokenErr != nil {
-		return saved, fmt.Errorf("update Registry scope admission: %w", tokenErr)
+	if changedWorkspace != nil {
+		b.publishRegistryScopeChanged(changedWorkspace)
 	}
-	b.publishRegistryScopeChanged(workspace)
-	return saved, nil
+	if callErr == nil && tokenErr != nil {
+		callErr = fmt.Errorf("update Registry scope admission: %w", tokenErr)
+	}
+	return saved, callErr
+}
+func (b *desktopBackend) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	return b.app.SaveAppearance(patch)
 }
 func (b *desktopBackend) ListDirectory(path string) ([]DirectoryEntry, error) {
 	entries, err := b.app.ListDirectory(path)
