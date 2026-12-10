@@ -92,6 +92,16 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 		})
 		if active {
 			ui.Text(c, messages.LibraryManageActiveLibrary()).FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
+		} else if ui.PrimaryButton(c, messages.LibraryManageSwitchLibrary()).Height(32).Disabled(s.activating || confirmingDelete).Clicked() {
+			s.activating = true
+			id := l.ID
+			asyncManageLibraryAction(c, s, "activate", func() error {
+				_, err := b.ActivateLibrary(models.ActivateLibraryInput{LibraryID: id})
+				s.mu.Lock()
+				s.activating = false
+				s.mu.Unlock()
+				return err
+			})
 		}
 	})
 }

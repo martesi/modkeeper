@@ -30,6 +30,7 @@ type ManageLibraryState struct {
 	Profile            string
 	Adding             bool
 	Busy               bool
+	activating         bool
 	Idle               bool // Set by the host only after it confirms that no task is running.
 	SupportsOpenPath   bool // Set by desktop hosts; browser/server hosts leave this false.
 	NameDrafts         map[string]*string
@@ -63,33 +64,12 @@ func (s *ManageLibraryState) Open() {
 	s.Adding = false
 }
 
-// Close activates the selected saved tab. New and unreadable tabs never switch libraries.
-func (s *ManageLibraryState) Close(b libraryManager, done func(error)) {
+// Close dismisses the picker and cancels outstanding directory reads.
+func (s *ManageLibraryState) Close() {
 	s.CancelNativeBrowse()
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.closeWebBrowse()
-	profile, adding, complete := s.Profile, s.Adding, s.completionHook
-	s.mu.Unlock()
-	if adding || profile == "" {
-		return
-	}
-	go func() {
-		workspace, err := b.GetLibraryWorkspace()
-		if err == nil && workspace != nil && (workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != profile) {
-			for _, item := range workspace.Libraries {
-				if item.Summary != nil && item.Summary.ID == profile {
-					_, err = b.ActivateLibrary(models.ActivateLibraryInput{LibraryID: profile})
-					if complete != nil {
-						complete("activate", err)
-					}
-					break
-				}
-			}
-		}
-		if err != nil && done != nil {
-			done(err)
-		}
-	}()
 }
 
 // ManageLibraryView exposes durable library controls only. Tool configuration is intentionally absent.
@@ -113,7 +93,7 @@ func ManageLibraryDialog(c *ui.Context, b libraryManager, theme uiapp.Theme, ope
 		})
 	})
 	if wasOpen && !*open {
-		state.Close(b, nil)
+		state.Close()
 	}
 }
 

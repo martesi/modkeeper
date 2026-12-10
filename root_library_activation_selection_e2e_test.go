@@ -306,11 +306,11 @@ func activateLibraryFromManage(t *testing.T, tester *ui.Tester, name, libraryID 
 	if !profileFound || !profile.Selected {
 		t.Fatalf("Manage profile selection for %s = %+v found=%t; want selected tab", name, profile, profileFound)
 	}
-	button, found := tester.AccessByRole(ui.RoleButton, "Close manage library")
+	button, found := tester.AccessByRole(ui.RoleButton, "Switch to this library")
 	if !found || button.Disabled {
 		t.Fatalf("Manage activation control for %s = %+v found=%t; want enabled", name, button, found)
 	}
-	if err := tester.Click("Close manage library"); err != nil {
+	if err := tester.Click("Switch to this library"); err != nil {
 		t.Fatalf("activate %s from Manage: %v; UI=%q", name, err, tester.Texts())
 	}
 
@@ -326,6 +326,9 @@ func activateLibraryFromManage(t *testing.T, tester *ui.Tester, name, libraryID 
 	}
 	activeWorkspace := bus.SessionState().Workspace()
 	assertActivationSelectionWorkspace(t, activeWorkspace, libraryID, alphaID, betaID, baseline)
+	if err := tester.Click("Close manage library"); err != nil {
+		t.Fatal(err)
+	}
 	waitForActivationSelectionVisibleLibrary(t, tester, name)
 }
 

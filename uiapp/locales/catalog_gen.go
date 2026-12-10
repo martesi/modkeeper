@@ -1381,6 +1381,16 @@ func (msgs Messages) LibraryManageSelectDirectory() string {
 	return Catalog.Format(msgs.locale, "libraryManageSelectDirectory", nil)
 }
 
+// LibraryManageSwitchLibrary says "Switch to this library"
+// in the language the app shows.
+func LibraryManageSwitchLibrary() string { return In(i18n.Locale()).LibraryManageSwitchLibrary() }
+
+// LibraryManageSwitchLibrary says "Switch to this library"
+// in the language of msgs.
+func (msgs Messages) LibraryManageSwitchLibrary() string {
+	return Catalog.Format(msgs.locale, "libraryManageSwitchLibrary", nil)
+}
+
 // LibraryManageTargetRuntime says "Target runtime"
 // in the language the app shows.
 func LibraryManageTargetRuntime() string { return In(i18n.Locale()).LibraryManageTargetRuntime() }
