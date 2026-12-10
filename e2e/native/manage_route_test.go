@@ -89,7 +89,7 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Manage libraries"`)
 	tree = waitManageRouteTree(t, cli, root, "open New directly from empty Library", func(tree string) bool {
 		return strings.Contains(tree, `"Manage Library"`) && strings.Contains(tree, `[button] "Browse game path"`) &&
-			strings.Contains(tree, `"Library root"`) && strings.Contains(tree, `[button] "Create library"`)
+			strings.Contains(tree, `"Default library root"`) && strings.Contains(tree, `[button] "Create library"`)
 	})
 
 	// The GTK modal belongs to the app window and can cancel without ending
@@ -119,7 +119,7 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	tree = waitManageRouteTree(t, cli, root, "navigate to empty Registry", emptyRegistryTree)
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Manage Libraries"`)
 	tree = waitManageRouteTree(t, cli, root, "open Manage from Registry", func(tree string) bool {
-		return strings.Contains(tree, `"Manage Library"`) && strings.Contains(tree, `[button] "Add library"`)
+		return strings.Contains(tree, `"Manage Library"`) && strings.Contains(tree, `[tab] "Add library"`)
 	})
 	closeClick = prepareCloseClick(t, xserver, app.Process.Pid, windowID, tree, closeManage, "registry")
 	clickPreparedClose(t, closeClick)
@@ -132,9 +132,9 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	}
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Manage Libraries"`)
 	tree = waitManageRouteTree(t, cli, root, "reopen Manage before closing the window", func(tree string) bool {
-		return strings.Contains(tree, `[button] "Add library"`)
+		return strings.Contains(tree, `[tab] "Add library"`)
 	})
-	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Add library"`)
+	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[tab] "Add library"`)
 	tree = waitManageRouteTree(t, cli, root, "reopen Add to create a library", func(tree string) bool {
 		return strings.Contains(tree, `[button] "Create library"`)
 	})
@@ -177,7 +177,7 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	})
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Create library"`)
 	tree = waitManageRouteTree(t, cli, root, "show created library", func(tree string) bool {
-		return strings.Contains(tree, `[button] "Add library"`) && strings.Contains(tree, `"`+libraryName+`"`) && !strings.Contains(tree, `"Create library"`)
+		return strings.Contains(tree, `[tab] "Add library"`) && strings.Contains(tree, `"`+libraryName+`"`) && !strings.Contains(tree, `"Create library"`)
 	})
 	cfg, err := store.LoadFrom(filepath.Join(config, "config.toml"))
 	if err != nil {
@@ -188,7 +188,7 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 		t.Fatalf("persisted libraries = %+v, want one registration for %q", cfg.KnownLibraries, wantRoot)
 	}
 
-	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[button] "Add library"`)
+	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[tab] "Add library"`)
 	tree = waitManageRouteTree(t, cli, root, "reopen Add before closing the window", func(tree string) bool {
 		return strings.Contains(tree, `[button] "Browse game path"`)
 	})

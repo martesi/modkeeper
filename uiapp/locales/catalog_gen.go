@@ -925,6 +925,16 @@ func (msgs Messages) LibraryManageCreateLibrary() string {
 	return Catalog.Format(msgs.locale, "libraryManageCreateLibrary", nil)
 }
 
+// LibraryManageDefaultRootLabel says "Default library root"
+// in the language the app shows.
+func LibraryManageDefaultRootLabel() string { return In(i18n.Locale()).LibraryManageDefaultRootLabel() }
+
+// LibraryManageDefaultRootLabel says "Default library root"
+// in the language of msgs.
+func (msgs Messages) LibraryManageDefaultRootLabel() string {
+	return Catalog.Format(msgs.locale, "libraryManageDefaultRootLabel", nil)
+}
+
 // LibraryManageDeleteLibrary says "Delete Library"
 // in the language the app shows.
 func LibraryManageDeleteLibrary() string { return In(i18n.Locale()).LibraryManageDeleteLibrary() }
@@ -1303,30 +1313,6 @@ func (msgs Messages) LibraryManageRename(name string) string {
 	return Catalog.Format(msgs.locale, "libraryManageRename", map[string]any{"name": name})
 }
 
-// LibraryManageSaveDeploymentPolicy says "Save deployment policy"
-// in the language the app shows.
-func LibraryManageSaveDeploymentPolicy() string {
-	return In(i18n.Locale()).LibraryManageSaveDeploymentPolicy()
-}
-
-// LibraryManageSaveDeploymentPolicy says "Save deployment policy"
-// in the language of msgs.
-func (msgs Messages) LibraryManageSaveDeploymentPolicy() string {
-	return Catalog.Format(msgs.locale, "libraryManageSaveDeploymentPolicy", nil)
-}
-
-// LibraryManageSaveLibraryName says "Save name {name}"
-// in the language the app shows.
-func LibraryManageSaveLibraryName(name string) string {
-	return In(i18n.Locale()).LibraryManageSaveLibraryName(name)
-}
-
-// LibraryManageSaveLibraryName says "Save name {name}"
-// in the language of msgs.
-func (msgs Messages) LibraryManageSaveLibraryName(name string) string {
-	return Catalog.Format(msgs.locale, "libraryManageSaveLibraryName", map[string]any{"name": name})
-}
-
 // LibraryManageSaveName says "Save"
 // in the language the app shows.
 func LibraryManageSaveName() string { return In(i18n.Locale()).LibraryManageSaveName() }
@@ -1335,6 +1321,40 @@ func LibraryManageSaveName() string { return In(i18n.Locale()).LibraryManageSave
 // in the language of msgs.
 func (msgs Messages) LibraryManageSaveName() string {
 	return Catalog.Format(msgs.locale, "libraryManageSaveName", nil)
+}
+
+// LibraryManageSaveBeforeActivation says "Save your changes before you activate another library."
+// in the language the app shows.
+func LibraryManageSaveBeforeActivation() string {
+	return In(i18n.Locale()).LibraryManageSaveBeforeActivation()
+}
+
+// LibraryManageSaveBeforeActivation says "Save your changes before you activate another library."
+// in the language of msgs.
+func (msgs Messages) LibraryManageSaveBeforeActivation() string {
+	return Catalog.Format(msgs.locale, "libraryManageSaveBeforeActivation", nil)
+}
+
+// LibraryManageSavingSettings says "Saving…"
+// in the language the app shows.
+func LibraryManageSavingSettings() string { return In(i18n.Locale()).LibraryManageSavingSettings() }
+
+// LibraryManageSavingSettings says "Saving…"
+// in the language of msgs.
+func (msgs Messages) LibraryManageSavingSettings() string {
+	return Catalog.Format(msgs.locale, "libraryManageSavingSettings", nil)
+}
+
+// LibraryManagePolicySaveAfterRename says "Name saved. Deployment policy not saved. {message}"
+// in the language the app shows.
+func LibraryManagePolicySaveAfterRename(message string) string {
+	return In(i18n.Locale()).LibraryManagePolicySaveAfterRename(message)
+}
+
+// LibraryManagePolicySaveAfterRename says "Name saved. Deployment policy not saved. {message}"
+// in the language of msgs.
+func (msgs Messages) LibraryManagePolicySaveAfterRename(message string) string {
+	return Catalog.Format(msgs.locale, "libraryManagePolicySaveAfterRename", map[string]any{"message": message})
 }
 
 // LibraryManageSelectDirectory says "Select directory"

@@ -163,11 +163,11 @@ func policySaveJourneyChild(t *testing.T, root string) {
 		t.Fatal(err)
 	}
 	selectLinuxCopyPolicy(t, tester)
-	if err := tester.Click("Save deployment policy"); err != nil {
+	if err := tester.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
 	saved := awaitPolicyBackendResult(t, recorder.results)
-	completionErr := waitManageAsyncCompletion(t, completions, "policy")
+	completionErr := waitManageAsyncCompletion(t, completions, "save-settings")
 	if saved.err != nil {
 		t.Fatalf("save cross-target deployment policy: %v (wrapper completion error: %v)", saved.err, completionErr)
 	}
@@ -216,7 +216,7 @@ func selectLinuxCopyPolicy(t *testing.T, tester *ui.Tester) {
 	if !found || selection.Value != "Copy" || selection.Expanded {
 		t.Fatalf("UI deployment method = %+v, found=%v; want copy", selection, found)
 	}
-	if save, found := tester.AccessByRole(ui.RoleButton, "Save deployment policy"); !found || save.Disabled {
+	if save, found := tester.AccessByRole(ui.RoleButton, "Save"); !found || save.Disabled {
 		t.Fatalf("changed eligible policy draft is not saveable: %+v, found=%v", save, found)
 	}
 }
@@ -264,7 +264,7 @@ func waitPolicyLiveState(t *testing.T, tester *ui.Tester, bus *uiapp.EventBus) {
 		}
 		target, targetFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
 		method, methodFound := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
-		save, saveFound := tester.AccessByRole(ui.RoleButton, "Save deployment policy")
+		save, saveFound := tester.AccessByRole(ui.RoleButton, "Save")
 		if sessionPolicy != nil && sessionPolicy.DeploymentMethod == models.DeploymentMethodCopy &&
 			targetFound && target.Value == "Linux" && methodFound && method.Value == "Copy" && saveFound && save.Disabled {
 			return

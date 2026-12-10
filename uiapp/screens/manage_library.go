@@ -30,6 +30,7 @@ type ManageLibraryState struct {
 	Profile            string
 	Adding             bool
 	Busy               bool
+	saving             bool
 	activating         bool
 	activationError    string
 	Idle               bool // Set by the host only after it confirms that no task is running.
@@ -154,7 +155,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 			if entry.Summary != nil {
 				name = entry.Summary.Name
 			}
-			button := manageLibraryTab(c.Key(libraryProfileKey(entry)), name, !adding && selected == i).
+			button := manageLibraryTab(c.Key(libraryProfileKey(entry)), name, !adding && selected == i, entry.Summary != nil && entry.Summary.ID == activeID).
 				Role(ui.RoleTab).AccessSelected(!adding && selected == i)
 			if button.Clicked() {
 				if s.webBrowseOpen {
@@ -164,7 +165,8 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 				adding = false
 			}
 		}
-		add := manageLibraryTab(c, messages.LibraryManageNewTab(), adding).Label(messages.LibraryManageAddLibraryTab())
+		add := manageLibraryTab(c, messages.LibraryManageNewTab(), adding, false).
+			Role(ui.RoleTab).AccessSelected(adding).Label(messages.LibraryManageAddLibraryTab())
 		uiapp.JourneyTraceElement("manage.add", add)
 		if add.Clicked() {
 			s.Adding, s.ConfirmDelete = true, false
@@ -177,7 +179,7 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 	case selected >= 0:
 		entry := entries[selected]
 		if entry.Summary != nil {
-			manageLibraryDetails(c, b, theme, s, entry.Summary, entry.Summary.ID == activeID)
+			manageLibraryDetails(c, b, s, entry.Summary, entry.Summary.ID == activeID, s.hasUnsavedSettings(entries, activeID))
 		} else if entry.Stub != nil {
 			manageLibraryStub(c, b, theme, s, entry.Stub.Path)
 		}
@@ -227,7 +229,7 @@ func manageLibraryBody(c *ui.Context) ui.Element {
 	return ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.In(c.Locale()).LibraryManageFormA11y())
 }
 
-func manageLibraryTab(c *ui.Context, name string, selected bool) ui.Element {
+func manageLibraryTab(c *ui.Context, name string, selected, active bool) ui.Element {
 	theme := c.Theme()
 	tab := ui.ButtonBase(c).Label(name).Tooltip(name).Height(32).MaxWidth(224).Padding(4, 14).Radius(6).Selected(selected)
 	palette := theme.TextMuted
@@ -237,8 +239,16 @@ func manageLibraryTab(c *ui.Context, name string, selected bool) ui.Element {
 	} else if tab.Hovered() {
 		tab.Background(theme.SurfaceHover)
 	}
+	if active {
+		tab.Description(locales.In(c.Locale()).LibraryManageActiveLibrary())
+	}
 	tab.Children(func() {
-		ui.Text(c, name).FontSize(12).FontWeight(600).SingleLine().Ellipsis("…").TextColor(palette)
+		ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
+			if active {
+				ui.Icon(c, manageActiveLibraryIcon).Size(12, 12).Shrink(0).TextColor(theme.Accent)
+			}
+			ui.Text(c, name).FontSize(12).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0).TextColor(palette)
+		})
 	})
 	return tab
 }
@@ -273,8 +283,9 @@ func manageLibraryStub(c *ui.Context, b libraryManager, theme uiapp.Theme, s *Ma
 }
 
 var (
-	manageCopyIcon   = libraryIcon(`<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>`)
-	manageFolderIcon = libraryIcon(`<path d="M4 18V6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2M4 18l3-8h15l-3 8z"/>`)
+	manageActiveLibraryIcon = libraryIcon(`<path d="m5 12 4 4L19 6"/>`)
+	manageCopyIcon          = libraryIcon(`<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>`)
+	manageFolderIcon        = libraryIcon(`<path d="M4 18V6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2M4 18l3-8h15l-3 8z"/>`)
 )
 
 func manageLibraryPaths(c *ui.Context, fields func()) {

@@ -130,19 +130,20 @@ func TestManageLibraryCreateShowsLabelsAtNarrowWidth(t *testing.T) {
 	if !hasClose || closeButton.Bounds.W <= 0 || closeButton.Bounds.H <= 0 || closeButton.Bounds.X < 0 || closeButton.Bounds.Y < 0 || closeButton.Bounds.X+closeButton.Bounds.W > width || closeButton.Bounds.Y+closeButton.Bounds.H > 600 {
 		t.Errorf("close button must be fully inside the narrow viewport: bounds=%+v present=%t", closeButton.Bounds, hasClose)
 	}
-	if !tester.HasText("Defaults to .mod_keeper under Game path") {
+	if tab, ok := tester.AccessByRole(ui.RoleTab, "Add library"); !ok || !tab.Selected ||
+		!tester.HasText("Defaults to .mod_keeper under Game path") {
 		t.Fatalf("New must open by default and show a read-only root preview: %q", tester.Texts())
 	}
 	paths, pathsOK := tester.Find("Installation Paths")
 	gamePath, gamePathOK := tester.Find("Game path")
-	root, rootOK := tester.Find("Library root")
+	root, rootOK := tester.Find("Default library root")
 	name, nameOK := tester.Find("Name")
 	if !pathsOK || !gamePathOK || !rootOK || !nameOK ||
 		paths.Y >= gamePath.Y || gamePath.Y >= root.Y || root.Y >= name.Y ||
 		paths.X != gamePath.X || gamePath.X != root.X || root.X != name.X {
 		t.Fatalf("New fields must have common insets and path-first order: paths=%+v game=%+v root=%+v name=%+v", paths, gamePath, root, name)
 	}
-	if _, ok := tester.AccessByRole(ui.RoleTextField, "Library root"); ok {
+	if _, ok := tester.AccessByRole(ui.RoleTextField, "Default library root"); ok {
 		t.Fatal("the default library root preview must not be editable")
 	}
 	if err := tester.Click("Game path"); err != nil {
@@ -230,7 +231,7 @@ func TestManageLibraryPolicyRequiresKnownIdleActiveLibrary(t *testing.T) {
 	s := NewManageLibraryState()
 	s.Busy = true
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
-	if save, ok := tester.AccessByRole(ui.RoleButton, "Save deployment policy"); !ok || !save.Disabled {
+	if save, ok := tester.AccessByRole(ui.RoleButton, "Save"); !ok || !save.Disabled {
 		t.Fatal("policy save available while library busy")
 	}
 }
@@ -247,9 +248,9 @@ func TestManageLibraryPolicyRemainsDisabledWhenUncertain(t *testing.T) {
 	s := NewManageLibraryState()
 	s.Idle = true
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
-	for _, label := range []string{"Target runtime", "Deployment method", "Save deployment policy"} {
+	for _, label := range []string{"Target runtime", "Deployment method", "Save"} {
 		role := ui.RolePopUpButton
-		if label == "Save deployment policy" {
+		if label == "Save" {
 			role = ui.RoleButton
 		}
 		control, ok := tester.AccessByRole(role, label)
