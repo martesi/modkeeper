@@ -172,7 +172,8 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 		OnManageOpen:  manageState.Open,
 		OnManageClose: manageState.Close,
 
-		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
+		ManageActivationStatus: manageState.ViewActivationStatus,
+		ManageLibrary:          func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {
 				ui.Text(c, locales.TasksUnavailableDetail(tasksErr.Error()))

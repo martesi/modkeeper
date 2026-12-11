@@ -293,14 +293,14 @@ func registrySwitchStaleJourneyChild(t *testing.T, root, nonce string) {
 	if err != nil || !profile.Selected {
 		t.Fatalf("Manage Beta profile=%+v err=%v; want selected tab", profile, err)
 	}
-	activate, err := registrySwitchStaleUniqueAccessNode(tester.AccessAll(), ui.RoleButton, "Switch to this library")
+	activate, err := registrySwitchStaleUniqueAccessNode(tester.AccessAll(), ui.RoleButton, "Activate")
 	if err != nil || activate.Disabled || activate.Offscreen {
 		t.Fatalf("Manage Beta activation control=%+v err=%v; want enabled visible button", activate, err)
 	}
 	if err := validateRegistrySwitchStaleActivationTarget(activationPaths, betaID); err != nil {
 		t.Fatalf("Beta recovery/path preflight immediately before real Manage activation: %v", err)
 	}
-	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Switch to this library")
+	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Activate")
 	forwarded := awaitRegistrySwitchStaleActivation(t, backend.activationCh, betaID)
 	if forwarded.err != nil {
 		t.Fatalf("real Beta activation failed after recovery preflight: %v", forwarded.err)

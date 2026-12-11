@@ -92,9 +92,10 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 				settings.OnSettingsChanged = changed
 			}
 		},
-		OnManageOpen:  manageState.Open,
-		OnManageClose: manageState.Close,
-		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
+		OnManageOpen:           manageState.Open,
+		OnManageClose:          manageState.Close,
+		ManageActivationStatus: manageState.ViewActivationStatus,
+		ManageLibrary:          func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {
 				ui.Text(c, locales.TasksUnavailableDetail(tasksErr.Error()))

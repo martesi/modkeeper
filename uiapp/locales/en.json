@@ -128,13 +128,6 @@
       }
     }
   },
-  "@libraryManageIdentityVersion": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
   "@libraryManageOpenFailed": {
     "placeholders": {
       "detail": {
@@ -635,7 +628,6 @@
   "libraryManageCopyLibraryPath": "Copy library path {name}",
   "libraryManageCopyMethod": "Copy",
   "libraryManageCreateLibrary": "Create library",
-  "libraryManageCreateTitle": "Create a library",
   "libraryManageDeleteLibrary": "Delete Library",
   "libraryManageDeleteLibraryDescription": "The library entry is removed from Modkeeper.",
   "libraryManageDeleteLibraryFiles": "Delete library files",
@@ -649,15 +641,12 @@
   "libraryManageFormA11y": "Library form",
   "libraryManageGamePath": "Game path",
   "libraryManageGamePathRequired": "game path is required",
-  "libraryManageGameRootLabel": "Game root",
   "libraryManageGameRuntime": "Game runtime",
-  "libraryManageIdentityDescription": "The display name for this library in your dashboard.",
-  "libraryManageIdentitySection": "Library Identity",
-  "libraryManageIdentityVersion": "The display name for this library in your dashboard. · SPT {version}",
   "libraryManageLegacyCopyFirst": "Legacy copy-first (existing library)",
   "libraryManageLibraries": "Libraries",
-  "libraryManageLibraryName": "Library name",
+  "libraryManageLibraryName": "Name",
   "libraryManageLibraryRootLabel": "Library root",
+  "libraryManageLoadingLibrary": "Loading library…",
   "libraryManageLinkMethod": "Symbolic link",
   "libraryManageLinuxRuntime": "Linux",
   "libraryManageNativeBrowseFailed": "Could not open the directory chooser. Enter the game path or try Browse again.",
@@ -672,12 +661,13 @@
   "libraryManageRebuildCacheTooltip": "Rebuild cache",
   "libraryManageRemoveEntry": "Remove entry",
   "libraryManageRemoveEntryPath": "Remove entry {path}",
+  "libraryManageRootPreviewEmpty": "Defaults to .mod_keeper under Game path",
   "libraryManageRename": "Rename {name}",
   "libraryManageSaveDeploymentPolicy": "Save deployment policy",
   "libraryManageSaveLibraryName": "Save name {name}",
   "libraryManageSaveName": "Save",
   "libraryManageSelectDirectory": "Select directory",
-  "libraryManageSwitchLibrary": "Switch to this library",
+  "libraryManageActivateLibrary": "Activate",
   "libraryManageTargetRuntime": "Target runtime",
   "libraryManageUnknownPolicyOption": "Unknown",
   "libraryManageUnreadable": "Unreadable library",
