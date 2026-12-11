@@ -22,18 +22,20 @@ type settingsLocaleApp interface {
 // Settings presents the persisted app preferences. Writes are serialized and
 // each patch is applied to the newest backend snapshot, not a stale view copy.
 type Settings struct {
-	backend           uiapp.Backend
-	localeApp         settingsLocaleApp
-	mu                sync.Mutex
-	saveMu            sync.Mutex
-	settings          config.AppSettings
-	endpoint          string
-	endpointSaving    bool
-	endpointRevision  uint64
-	err               settingsSaveMessage
-	endpointErr       settingsSaveMessage
-	OnSettingsChanged func(config.AppSettings)
-	completionHook    func(error)
+	backend            uiapp.Backend
+	localeApp          settingsLocaleApp
+	mu                 sync.Mutex
+	saveMu             sync.Mutex
+	settings           config.AppSettings
+	endpoint           string
+	endpointSaving     bool
+	endpointRevision   uint64
+	err                settingsSaveMessage
+	endpointErr        settingsSaveMessage
+	OnSettingsChanged  func(config.AppSettings)
+	completionHook     func(error)
+	pendingAppearance  config.AppearancePatch
+	appearanceRevision uint64
 }
 
 func NewSettings(backend uiapp.Backend) (*Settings, error) {
@@ -49,7 +51,7 @@ func NewSettings(backend uiapp.Backend) (*Settings, error) {
 func (s *Settings) View(c *ui.Context) {
 	s.mu.Lock()
 	theme := uiapp.Light()
-	if s.settings.Theme == config.ThemeDark {
+	if s.visibleSettingsLocked().Theme == config.ThemeDark {
 		theme = uiapp.Dark()
 	}
 	s.mu.Unlock()
@@ -62,13 +64,14 @@ func (s *Settings) ViewWithTheme(c *ui.Context, theme uiapp.Theme) { s.view(c, t
 func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	settings := s.visibleSettingsLocked()
 	uiapp.JourneyTrace("settings.state", map[string]any{
-		"theme": string(s.settings.Theme), "accentColor": s.settings.AccentColor,
-		"enableModsOnInstall":          s.settings.EnableModsOnInstall,
-		"warnIncompatibleForgeInstall": s.settings.WarnIncompatibleForgeInstall,
-		"forgeEndpoint":                s.settings.ForgeEndpoint, "error": s.err.text(), "endpointError": s.endpointErr.text(),
+		"theme": string(settings.Theme), "accentColor": settings.AccentColor,
+		"enableModsOnInstall":          settings.EnableModsOnInstall,
+		"warnIncompatibleForgeInstall": settings.WarnIncompatibleForgeInstall,
+		"forgeEndpoint":                settings.ForgeEndpoint, "error": s.err.text(), "endpointError": s.endpointErr.text(),
 	})
-	mkTheme := uiapp.MKResolveTheme(string(s.settings.Theme), theme.Dark, s.settings.AccentColor)
+	mkTheme := uiapp.MKResolveTheme(string(settings.Theme), theme.Dark, settings.AccentColor)
 	viewportWidth, _ := c.Size()
 	stacked := viewportWidth < 700
 	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.SettingsA11yScroll()).Children(func() {
@@ -105,13 +108,13 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 						}
 					}
 					row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), func() {
-						value := s.settings.EnableModsOnInstall
+						value := settings.EnableModsOnInstall
 						if ui.Switch(c, &value).Label(locales.SettingsInstallEnableLabel()).Changed() {
 							s.save(c.Invalidate, func(x *config.AppSettings) { x.EnableModsOnInstall = value })
 						}
 					})
 					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
-						value := s.settings.WarnIncompatibleForgeInstall
+						value := settings.WarnIncompatibleForgeInstall
 						if ui.Switch(c, &value).Label(locales.SettingsRegistryWarnIncompatibleLabel()).Changed() {
 							s.save(c.Invalidate, func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = value })
 						}
@@ -120,7 +123,7 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 						modes := [...]config.ThemeMode{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
 						selected := 0
 						for i, mode := range modes {
-							if s.settings.Theme == mode {
+							if settings.Theme == mode {
 								selected = i
 								break
 							}
@@ -128,13 +131,13 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 						labels := []string{locales.SettingsAppearanceSystem(), locales.SettingsAppearanceLight(), locales.SettingsAppearanceDark()}
 						control := uiapp.MKSegmented(c, mkTheme, labels, selected, func(index int) {
 							mode := modes[index]
-							s.save(c.Invalidate, func(x *config.AppSettings) { x.Theme = mode })
+							s.previewAppearance(c.Invalidate, config.AppearancePatch{Theme: mode})
 						})
 						uiapp.JourneyTraceElement("settings.theme", control)
 					})
 					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
-						uiapp.MKAccentSwatches(c, mkTheme, s.settings.AccentColor, func(value string) {
-							s.save(c.Invalidate, func(x *config.AppSettings) { x.AccentColor = value })
+						uiapp.MKAccentSwatches(c, mkTheme, settings.AccentColor, func(value string) {
+							s.previewAppearance(c.Invalidate, config.AppearancePatch{AccentColor: value})
 						})
 					})
 
@@ -249,15 +252,7 @@ func (s *Settings) writeSettings(patch func(*config.AppSettings), endpointRevisi
 	}
 
 	s.mu.Lock()
-	if endpointRevision != nil {
-		if s.endpointRevision == *endpointRevision {
-			s.endpoint = saved.ForgeEndpoint
-		}
-	} else if !s.endpointSaving && s.endpoint == s.settings.ForgeEndpoint {
-		s.endpoint = saved.ForgeEndpoint
-	}
-	s.settings = saved
-	callback := s.OnSettingsChanged
+	s.acceptSavedSettingsLocked(saved, endpointRevision)
 	s.mu.Unlock()
 
 	// Reconcile the saved preferences without replacing current workspace state.
@@ -266,12 +261,7 @@ func (s *Settings) writeSettings(patch func(*config.AppSettings), endpointRevisi
 			state.ReconcileSettings(saved)
 		}
 	}
-	var dark *bool
-	if saved.Theme != config.ThemeSystem {
-		value := saved.Theme == config.ThemeDark
-		dark = &value
-	}
-	effectErr := s.backend.ApplyWindowEffect(dark)
+	effectErr := s.applyWindowTheme(saved.Theme)
 	switch {
 	case err != nil:
 		s.setSaveMessage(endpointRevision != nil, settingsRefreshFailed, err)
@@ -280,10 +270,30 @@ func (s *Settings) writeSettings(patch func(*config.AppSettings), endpointRevisi
 	default:
 		s.setSaveMessage(endpointRevision != nil, 0, nil)
 	}
-	if callback != nil {
-		callback(saved)
-	}
+	s.mu.Lock()
+	s.publishSettingsLocked()
+	s.mu.Unlock()
 	return errors.Join(err, effectErr)
+}
+
+func (s *Settings) acceptSavedSettingsLocked(saved config.AppSettings, endpointRevision *uint64) {
+	if endpointRevision != nil {
+		if s.endpointRevision == *endpointRevision {
+			s.endpoint = saved.ForgeEndpoint
+		}
+	} else if !s.endpointSaving && s.endpoint == s.settings.ForgeEndpoint {
+		s.endpoint = saved.ForgeEndpoint
+	}
+	s.settings = saved
+}
+
+func (s *Settings) applyWindowTheme(mode config.ThemeMode) error {
+	var dark *bool
+	if mode != config.ThemeSystem {
+		value := mode == config.ThemeDark
+		dark = &value
+	}
+	return s.backend.ApplyWindowEffect(dark)
 }
 
 type settingsSaveFailure uint8

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync"
 
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
@@ -13,20 +12,9 @@ import (
 // rootScreenBackend reads workspace state from the session owner. Commands that
 // return snapshots install them there before exposing the current workspace.
 type rootScreenBackend struct {
-	mu sync.RWMutex
 	Backend
-	settings config.AppSettings
-	state    *SessionState
-	bus      *EventBus
-}
-
-func (b *rootScreenBackend) GetSettings() (config.AppSettings, error) {
-	settings, err := b.Backend.GetSettings()
-	if err != nil {
-		return settings, err
-	}
-	b.updateSettings(settings)
-	return settings, nil
+	state *SessionState
+	bus   *EventBus
 }
 
 func (b *rootScreenBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
@@ -47,9 +35,18 @@ func (b *rootScreenBackend) SaveSettings(settings config.AppSettings) (config.Ap
 		return saved, errors.New("post-save workspace checkpoint was not current: " + string(result))
 	}
 	workspace := b.state.Workspace()
-	saved = workspace.Settings
-	b.updateSettings(saved)
-	return saved, nil
+	return workspace.Settings, nil
+}
+
+// Appearance does not change library contents or Registry admission, so no
+// workspace checkpoint is needed.
+func (b *rootScreenBackend) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	generation := b.state.Generation()
+	saved, err := b.Backend.SaveAppearance(patch)
+	if err == nil {
+		b.state.reconcileAppearance(generation, saved)
+	}
+	return saved, err
 }
 
 func (b *rootScreenBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
@@ -59,11 +56,11 @@ func (b *rootScreenBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, err
 // ForgeSearchForScope only accepts backends that bind the request to the
 // captured scope. A browser command with no scope fields cannot prove that the
 // server used this session's active library.
-func (b *rootScreenBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *rootScreenBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	if scoped, ok := b.Backend.(interface {
-		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string, ...string) (*models.ForgeSearchResponse, bool, error)
 	}); ok {
-		response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token)
+		response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, browseSPT...)
 		if err != nil && b.state != nil {
 			applyRegistryScopeChangedWorkspace(b.state, err)
 		}
@@ -72,12 +69,12 @@ func (b *rootScreenBackend) ForgeSearchForScope(query string, modPage, addonPage
 	return nil, false, nil
 }
 
-func (b *rootScreenBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *rootScreenBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	scoped, ok := b.Backend.(RegistryScopeRefresher)
 	if !ok {
 		return nil, false, nil
 	}
-	response, bound, err := scoped.RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token)
+	response, bound, err := scoped.RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token, browseSPT...)
 	if err != nil {
 		applyRegistryScopeChangedWorkspace(b.state, err)
 	}
@@ -279,12 +276,6 @@ func (b *rootScreenBackend) ForgeDownloadVersion(input models.ForgeDownloadVersi
 		input.ClientAttemptID = id
 		return b.Backend.ForgeDownloadVersion(input)
 	})
-}
-
-func (b *rootScreenBackend) updateSettings(settings config.AppSettings) {
-	b.mu.Lock()
-	b.settings = settings
-	b.mu.Unlock()
 }
 
 func (b *rootScreenBackend) ListDirectoryContext(ctx context.Context, path string) ([]DirectoryEntry, error) {

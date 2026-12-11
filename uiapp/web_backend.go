@@ -65,7 +65,7 @@ func (b *WebBackend) ForgeSearch(query string, modPage, addonPage, perPage uint3
 	return &result, err
 }
 
-func (b *WebBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *WebBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	var result models.ForgeSearchResponse
 	err := b.command(CommandForgeSearch, struct {
 		Query     string                     `json:"query"`
@@ -75,7 +75,7 @@ func (b *WebBackend) ForgeSearchForScope(query string, modPage, addonPage, perPa
 		Scope     registrySearchScopeCommand `json:"scope"`
 	}{
 		Query: query, ModPage: modPage, AddonPage: addonPage, PerPage: perPage,
-		Scope: registrySearchScopeCommand{LibraryID: libraryID, SPTVersion: sptVersion, Endpoint: endpoint, Token: token},
+		Scope: registrySearchScopeCommand{LibraryID: libraryID, SPTVersion: sptVersion, Endpoint: endpoint, Token: token, BrowseSPT: firstBrowseSPT(browseSPT)},
 	}, &result)
 	if err != nil {
 		return nil, true, err
@@ -209,6 +209,11 @@ func (b *WebBackend) GetSettings() (config.AppSettings, error) {
 func (b *WebBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
 	var result config.AppSettings
 	err := b.command(CommandSaveSettings, settings, &result)
+	return result, err
+}
+func (b *WebBackend) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	var result config.AppSettings
+	err := b.command(CommandSaveAppearance, patch, &result)
 	return result, err
 }
 func (b *WebBackend) ListDirectory(path string) ([]DirectoryEntry, error) {

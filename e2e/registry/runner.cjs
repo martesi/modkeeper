@@ -866,7 +866,7 @@ async function capturePolicyPersistence(browser, server) {
       "copy",
       "deployment method keyboard selection",
     );
-    await clickBounds(page, await waitForTrace(page, "manage.save-policy"));
+    await clickBounds(page, await waitForTrace(page, "manage.save-settings"));
     await waitFor(async () => {
       const current = await traceValue(page, "manage.policy-state");
       return current?.targetRuntime === "linux" && current?.deploymentMethod === "copy";

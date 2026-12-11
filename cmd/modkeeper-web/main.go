@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"sync"
 	"syscall/js"
@@ -93,19 +92,10 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 				settings.OnSettingsChanged = changed
 			}
 		},
-		OnManageOpen: manageState.Open,
-		OnManageClose: func() {
-			invalidateMu.Lock()
-			refresh := invalidate
-			invalidateMu.Unlock()
-			manageState.Close(b, func(err error) {
-				libraryState.SetError(fmt.Errorf("Switch library: %w", err))
-				if refresh != nil {
-					refresh()
-				}
-			})
-		},
-		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
+		OnManageOpen:           manageState.Open,
+		OnManageClose:          manageState.Close,
+		ManageActivationStatus: manageState.ViewActivationStatus,
+		ManageLibrary:          func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {
 				ui.Text(c, locales.TasksUnavailableDetail(tasksErr.Error()))

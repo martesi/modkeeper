@@ -25,7 +25,7 @@ func TestNativeHeadlessManagePickerSelectsRealFixtureDirectory(t *testing.T) {
 	state.Adding = true
 	state.GameRoot = f.Env.Root
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 900, 700)
-	if !tester.HasText("Create a library") {
+	if !tester.HasText("Create library") {
 		t.Fatalf("create dialog missing; rendered text: %q", tester.Texts())
 	}
 	click := func(label string) {

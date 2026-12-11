@@ -29,7 +29,7 @@ func (b *registryBackend) ForgeSearch(q string, mod, addon, per uint32) (*models
 	}
 	return emptyResponse("3.8.3"), nil
 }
-func (b *registryBackend) ForgeSearchForScope(q string, mod, addon, per uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryBackend) ForgeSearchForScope(q string, mod, addon, per uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	scope, known := registrySearchScopeFor(q, b.workspace)
 	if !known || scope.libraryID != libraryID || scope.sptVersion != sptVersion || scope.endpoint != endpoint {
 		return nil, true, errors.New("Registry test backend received a mismatched scope")
@@ -40,8 +40,8 @@ func (b *registryBackend) ForgeSearchForScope(q string, mod, addon, per uint32, 
 	}
 	return response, true, err
 }
-func (b *registryBackend) RefreshForgeSearchForScope(q string, per uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
-	return b.ForgeSearchForScope(q, 1, 1, per, libraryID, sptVersion, endpoint, token)
+func (b *registryBackend) RefreshForgeSearchForScope(q string, per uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
+	return b.ForgeSearchForScope(q, 1, 1, per, libraryID, sptVersion, endpoint, token, browseSPT...)
 }
 
 func (b *registryBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
@@ -281,8 +281,8 @@ func TestRegistryTesterFlows(t *testing.T) {
 		err      error
 		want     string
 	}{
-		{name: "known empty", response: emptyResponse("3.8.3"), want: "SPT 3.8.3"},
-		{name: "unknown empty", response: emptyResponse(""), want: "SPT compatibility is unknown"},
+		{name: "known empty", response: emptyResponse("3.8.3"), want: "No matching mods were found for SPT 3.8.3."},
+		{name: "unknown empty", response: emptyResponse(""), want: "No results found."},
 		{name: "stale", response: &models.ForgeSearchResponse{SPTVersion: "3.8.3", Mods: models.ForgeSearchPage{Stale: true}, Addons: models.ForgeSearchPage{}}, want: "cached Registry results"},
 		{name: "retry", err: os.ErrInvalid, want: "Retry"},
 		{name: "offline", err: errors.New("network offline"), want: "Offline"},
@@ -291,6 +291,9 @@ func TestRegistryTesterFlows(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := &registryBackend{search: func(string, uint32, uint32, uint32) (*models.ForgeSearchResponse, error) { return tc.response, tc.err }}
 			state := registryState(backend)
+			if tc.name == "known empty" {
+				state.Kind = "Mods"
+			}
 			if tc.name != "retry" {
 				state.Results = tc.response
 				bindRegistryTestResultsScope(state)
