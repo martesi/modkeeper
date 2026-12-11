@@ -207,6 +207,7 @@ func assertRecordedForgeSearch(t *testing.T, label string, requests []recordedFo
 	}
 	wantMods := url.Values{
 		"filter[spt_version]": {"4.0.11"},
+		"include":             {"versions"},
 		"page":                {"1"},
 		"per_page":            {"20"},
 		"query":               {endpointHandoffQuery},

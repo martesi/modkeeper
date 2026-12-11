@@ -226,6 +226,7 @@ func assertRegistryMissingParentRequestLedger(requests []registryMissingParentRe
 		case "/mods":
 			want = url.Values{
 				"filter[spt_version]": {registryMissingParentSPT},
+				"include":             {"versions"},
 				"page":                {"1"},
 				"per_page":            {"20"},
 			}
