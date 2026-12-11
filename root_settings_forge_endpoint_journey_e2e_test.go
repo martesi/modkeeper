@@ -356,7 +356,7 @@ func forgeEndpointHandoffJourneyChild(t *testing.T, root, endpointA, endpointB, 
 	waitForRegistryWork(t, registryState)
 	searchCallsBeforeB := len(backend.searchCalls())
 	typeForgeEndpointRegistryQuery(t, tester, endpointHandoffQuery, true)
-	waitForForgeEndpointText(t, tester, "Forge B Mod")
+	waitForForgeEndpointActionableResult(t, tester, "Forge B Mod")
 	waitForRegistryWork(t, registryState)
 	callsAfterB := backend.searchCalls()
 	assertNewForgeSearchCall(t, searchCallsBeforeB, callsAfterB, endpointHandoffQuery, false)
@@ -460,6 +460,24 @@ func waitForRegistryWork(t *testing.T, registry *screens.RegistryState) {
 	defer cancel()
 	if err := registry.WaitForAsyncWorkForTesting(ctx); err != nil {
 		t.Fatalf("wait for production Registry work: %v", err)
+	}
+}
+
+func waitForForgeEndpointActionableResult(t *testing.T, tester *ui.Tester, label string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		tester.Frame()
+		// The previous result keeps its text during debounce and loading.
+		// Its card cannot receive input until the new search completes.
+		button, found := tester.AccessByRole(ui.RoleButton, label)
+		if found && button.Focusable && !button.Disabled {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("production desktop root did not render an actionable %q: %q", label, tester.Texts())
+		}
+		runtime.Gosched()
 	}
 }
 

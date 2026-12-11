@@ -231,13 +231,13 @@ func TestRegistryFailedPageSwitchHidesPreviousResultsAndRetainsRetry(t *testing.
 		t.Fatalf("wait for failed page switch: %v", err)
 	}
 	tester.Frame()
-	if state.Page != 2 || state.Error == "" || !tester.HasText("Retry") {
+	if state.Page != 2 || state.Error == "" || !tester.HasText("Retry Search") {
 		t.Fatalf("failed page switch lost its error or retry: page=%d error=%q UI=%q", state.Page, state.Error, tester.Texts())
 	}
 	if tester.HasText(oldItem.Name) {
 		t.Fatalf("previous-page results remained visible after the new page failed: %q", tester.Texts())
 	}
-	if err := tester.Click("Retry"); err != nil {
+	if err := tester.Click("Retry Search"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel = context.WithTimeout(context.Background(), time.Second)
