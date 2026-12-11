@@ -89,7 +89,7 @@ type registryScopeCall struct {
 	modPage, addonPage, perPage            uint32
 }
 
-func (b *registryScopeRecordingBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryScopeRecordingBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	b.calls <- registryScopeCall{query, libraryID, sptVersion, endpoint, token, modPage, addonPage, perPage}
 	response := emptyResponse(sptVersion)
 	response.ScopeToken = "registry-test-scope-token"
@@ -101,7 +101,7 @@ type registryStaleTokenBackend struct {
 	calls []registryScopeCall
 }
 
-func (b *registryStaleTokenBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryStaleTokenBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	b.calls = append(b.calls, registryScopeCall{query, libraryID, sptVersion, endpoint, token, modPage, addonPage, perPage})
 	if len(b.calls) == 1 {
 		return &models.ForgeSearchResponse{
@@ -180,7 +180,7 @@ type registryScopeFallbackBackend struct {
 	scopeCalls atomic.Int32
 }
 
-func (b *registryScopeFallbackBackend) ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryScopeFallbackBackend) ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string, ...string) (*models.ForgeSearchResponse, bool, error) {
 	b.scopeCalls.Add(1)
 	return nil, false, nil
 }
@@ -231,13 +231,13 @@ func TestRegistryFailedPageSwitchHidesPreviousResultsAndRetainsRetry(t *testing.
 		t.Fatalf("wait for failed page switch: %v", err)
 	}
 	tester.Frame()
-	if state.Page != 2 || state.Error == "" || !tester.HasText("Retry") {
+	if state.Page != 2 || state.Error == "" || !tester.HasText("Retry Search") {
 		t.Fatalf("failed page switch lost its error or retry: page=%d error=%q UI=%q", state.Page, state.Error, tester.Texts())
 	}
 	if tester.HasText(oldItem.Name) {
 		t.Fatalf("previous-page results remained visible after the new page failed: %q", tester.Texts())
 	}
-	if err := tester.Click("Retry"); err != nil {
+	if err := tester.Click("Retry Search"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel = context.WithTimeout(context.Background(), time.Second)

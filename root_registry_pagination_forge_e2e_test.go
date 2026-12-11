@@ -71,7 +71,7 @@ func (r *registryPaginationSearchRecorder) RegistrySearchSnapshot() (*models.Lib
 	return provider.RegistrySearchSnapshot()
 }
 
-func (r *registryPaginationSearchRecorder) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (r *registryPaginationSearchRecorder) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	r.mu.Lock()
 	index := len(r.calls)
 	call := registryPaginationSearchCall{Query: query, ModPage: modPage, AddonPage: addonPage, PerPage: perPage, ScopeToken: token}
@@ -83,12 +83,12 @@ func (r *registryPaginationSearchRecorder) ForgeSearchForScope(query string, mod
 		beforeScope(call)
 	}
 	scoped, ok := r.Backend.(interface {
-		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string, ...string) (*models.ForgeSearchResponse, bool, error)
 	})
 	if !ok {
 		return nil, false, nil
 	}
-	response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token)
+	response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, browseSPT...)
 	r.mu.Lock()
 	r.calls[index].ScopeBound = bound
 	if err != nil {
@@ -103,12 +103,12 @@ func (r *registryPaginationSearchRecorder) ForgeSearchForScope(query string, mod
 	return response, bound, err
 }
 
-func (r *registryPaginationSearchRecorder) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (r *registryPaginationSearchRecorder) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	refresher, ok := r.Backend.(uiapp.RegistryScopeRefresher)
 	if !ok {
 		return nil, false, nil
 	}
-	return refresher.RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token)
+	return refresher.RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token, browseSPT...)
 }
 
 func (r *registryPaginationSearchRecorder) snapshot() []registryPaginationSearchCall {

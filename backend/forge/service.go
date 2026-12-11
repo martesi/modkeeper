@@ -71,7 +71,10 @@ func (s *Service) getAt(ctx context.Context, endpoint, path string, params map[s
 func searchParams(kind, query string, page, perPage int, version string) map[string]string {
 	p := map[string]string{"page": fmt.Sprint(max(1, page)), "per_page": fmt.Sprint(min(50, max(1, perPage)))}
 	if kind == "mod" {
-		p["filter[spt_version]"] = version
+		p["include"] = "versions"
+		if version != "" {
+			p["filter[spt_version]"] = version
+		}
 	} else {
 		p["include"] = "mod"
 	}
@@ -89,7 +92,7 @@ func (s *Service) Search(query string, modPage, addonPage, perPage int) (json.Ra
 
 // SearchContext runs the Registry read and quota wait under ctx.
 func (s *Service) SearchContext(ctx context.Context, query string, modPage, addonPage, perPage int) (json.RawMessage, error) {
-	return s.search(ctx, query, modPage, addonPage, perPage, false)
+	return s.search(ctx, query, modPage, addonPage, perPage, nil, false)
 }
 
 // RefreshSearchFirstPage revalidates both category bounds without a cache fallback.
@@ -99,10 +102,15 @@ func (s *Service) RefreshSearchFirstPage(query string, perPage int) (json.RawMes
 
 // RefreshSearchFirstPageContext revalidates page one under ctx without cached fallback.
 func (s *Service) RefreshSearchFirstPageContext(ctx context.Context, query string, perPage int) (json.RawMessage, error) {
-	return s.search(ctx, query, 1, 1, perPage, true)
+	return s.search(ctx, query, 1, 1, perPage, nil, true)
 }
 
-func (s *Service) search(ctx context.Context, query string, modPage, addonPage, perPage int, refresh bool) (json.RawMessage, error) {
+// SearchAtVersionContext uses browseVersion for the mod filter, not for installation.
+func (s *Service) SearchAtVersionContext(ctx context.Context, query string, modPage, addonPage, perPage int, browseVersion string, refresh bool) (json.RawMessage, error) {
+	return s.search(ctx, query, modPage, addonPage, perPage, &browseVersion, refresh)
+}
+
+func (s *Service) search(ctx context.Context, query string, modPage, addonPage, perPage int, browseVersion *string, refresh bool) (json.RawMessage, error) {
 	version, err := s.active()
 	if err != nil {
 		return nil, err
@@ -111,6 +119,9 @@ func (s *Service) search(ctx context.Context, query string, modPage, addonPage, 
 	// so a settings change cannot combine results from different Forge origins.
 	endpoint := s.endpoint()
 	result := object{"sptVersion": version}
+	if browseVersion != nil {
+		version = *browseVersion
+	}
 	for _, item := range []struct {
 		kind string
 		page int
@@ -128,6 +139,9 @@ func (s *Service) search(ctx context.Context, query string, modPage, addonPage, 
 			o, err := r.convert(item.kind, false, old)
 			if err != nil {
 				return nil, err
+			}
+			if constraints := r.sptConstraints(); len(constraints) > 0 {
+				o["sptConstraints"] = constraints
 			}
 			items = append(items, o)
 		}

@@ -120,7 +120,7 @@ type registryScopeForwardingTestBackend struct {
 	calls chan registryScopeForwardingCall
 }
 
-func (b *registryScopeForwardingTestBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryScopeForwardingTestBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	b.calls <- registryScopeForwardingCall{query, libraryID, sptVersion, endpoint, token, modPage, addonPage, perPage}
 	return &models.ForgeSearchResponse{ScopeToken: "test-scope-token"}, true, nil
 }
