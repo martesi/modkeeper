@@ -66,6 +66,7 @@ type RegistryState struct {
 	RateLimitedUntil, debounceDeadline                    time.Time
 	debounceQuery                                         string
 	sortOpen                                              bool
+	sptFilter                                             registrySPTFilter
 	ShellLayout                                           bool
 	TitlebarSearch                                        bool
 	OnInstall                                             func(string, models.ForgeVersion)
@@ -151,7 +152,7 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		if s.Backend != nil {
 			workspace, scopeGeneration, scopeGenerationKnown, workspaceErr = registryWorkspaceSnapshot(s.Backend)
 		}
-		scope, scopeKnown := registrySearchScopeFor(s.Query, workspace)
+		scope, scopeKnown := s.registrySearchScopeFor(s.Query, workspace)
 		scopeChanged := s.observeSearchScope(scope, scopeKnown, scopeGeneration, scopeGenerationKnown)
 		if workspaceErr != nil {
 			s.Error = workspaceErr.Error()
@@ -193,9 +194,20 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 				ui.Text(c, locales.RegistryHeaderSubtitle()).FontSize(t.FontSmall).TextColor(c.Theme().TextMuted)
 			})
 		}
-		renderRegistryToolbar(c, t, s, workspace)
-		if s.Error != "" && s.Results != nil {
-			ui.Text(c, registryErrorDetail(s.Error)).TextColor(ui.Color{R: uint8(t.Danger >> 24), G: uint8(t.Danger >> 16), B: uint8(t.Danger >> 8), A: uint8(t.Danger)})
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			renderRegistryToolbar(c, t, s, workspace)
+			renderRegistryProgress(c, s.Loading || !s.debounceDeadline.IsZero(), s.Results != nil)
+		})
+		// A retained response for another query or page is only visible while loading.
+		primarySearchError := s.Error != "" && !s.Loading && (s.Results == nil ||
+			s.retryOperation == registryRetrySearch && (!s.hasCurrentResultsPage() ||
+				len(s.Results.Mods.Items) == 0 && len(s.Results.Addons.Items) == 0))
+		if s.Error != "" && s.Results != nil && !primarySearchError {
+			message := registryErrorDetail(s.Error)
+			if s.retryOperation == registryRetrySearch {
+				message = registrySearchErrorDescription(s.Error)
+			}
+			ui.Text(c, message).Wrap().TextColor(ui.Color{R: uint8(t.Danger >> 24), G: uint8(t.Danger >> 16), B: uint8(t.Danger >> 8), A: uint8(t.Danger)})
 			retry := ui.Button(c, locales.CommonActionRetry()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
 			if retry.Clicked() {
 				s.retry(c)
@@ -204,14 +216,11 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		if s.Offline {
 			uiapp.MKBadge(c, t, locales.RegistryStatusOffline())
 		}
-		if s.Loading {
-			ui.Text(c, locales.RegistryStatusLoading())
-		}
 		if !s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil) {
 			ui.Text(c, locales.RegistryStatusRetryAfter(s.RateLimitedUntil))
 		}
-		if s.Results == nil {
-			if s.Error != "" && !s.Loading {
+		if s.Results == nil || primarySearchError {
+			if primarySearchError {
 				ui.Column(c).FillWidth().Height(256).Gap(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					ui.Icon(c, registryErrorIcon).Size(32, 32).TextColor(c.Theme().TextMuted).Label(locales.RegistryA11ySearchError())
 					ui.Text(c, locales.RegistryStatusSearchFailedTitle()).FontWeight(600)
@@ -223,6 +232,8 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 						s.search(c)
 					}
 				})
+			} else if s.Loading || !s.debounceDeadline.IsZero() {
+				renderRegistrySkeleton(c, t, s.View)
 			} else {
 				uiapp.MKEmptyState(c, t, locales.RegistryEmptySearchTitle(), locales.RegistryEmptySearchDescription())
 			}
@@ -235,7 +246,7 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			ui.Row(c).FillWidth().Grow(1).MinHeight(0).Gap(8).AlignItems(ui.Stretch).Children(func() {
 				if !narrow {
 					resultsRendered = true
-					ui.Scroll(c).Grow(1).MinWidth(0).Label(locales.RegistryA11yResults()).Children(func() { renderResults(c, s) })
+					ui.Scroll(c).Key("registry-results").Grow(1).MinWidth(0).Label(locales.RegistryA11yResults()).Children(func() { renderResults(c, s) })
 				}
 				if s.Detail != nil {
 					inspectorRendered = true

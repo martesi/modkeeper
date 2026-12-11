@@ -88,10 +88,10 @@ func createLibraryFromManualEntry(t *testing.T, fixtureRoot string) {
 		t.Fatal(err)
 	}
 	tester.Type(gameRoot)
-	if _, ok := tester.AccessByRole(ui.RoleTextField, "Library name"); !ok {
-		t.Fatal("Manage Add form did not expose the Library name text field")
+	if _, ok := tester.AccessByRole(ui.RoleTextField, "Name"); !ok {
+		t.Fatal("Manage Add form did not expose the Name text field")
 	}
-	if err := tester.Click("Library name"); err != nil {
+	if err := tester.Click("Name"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Type(libraryName)
@@ -122,7 +122,7 @@ func createLibraryFromManualEntry(t *testing.T, fixtureRoot string) {
 	}
 	waitForRootText(t, tester, libraryName)
 	waitForRootText(t, tester, gameRoot)
-	if tester.HasText("Create a library") {
+	if tester.HasText("Create library") {
 		t.Fatal("Create form remained visible after successful manual-entry creation")
 	}
 	if workspace := bus.SessionState().Workspace(); workspace == nil || findLibraryByName(workspace, libraryName) == nil {
@@ -397,7 +397,7 @@ func createFreshLibraryFromManage(t *testing.T) {
 		t.Fatalf("typed directory confirmation failed: %v", err)
 	}
 
-	if err := tester.Click("Library name"); err != nil {
+	if err := tester.Click("Name"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Type("Fresh picker library")
@@ -436,7 +436,7 @@ func createFreshLibraryFromManage(t *testing.T) {
 		if current != nil {
 			for _, entry := range current.Libraries {
 				if entry.Summary != nil && entry.Summary.GameRoot == gameRoot && entry.Summary.Name == "Fresh picker library" &&
-					tester.HasText("Fresh picker library") && tester.HasText(gameRoot) && !tester.HasText("Create a library") {
+					tester.HasText("Fresh picker library") && tester.HasText(gameRoot) && !tester.HasText("Create library") {
 					return
 				}
 			}

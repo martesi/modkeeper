@@ -8,7 +8,10 @@ import (
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
-const cardGridBreakpoint = 768
+const (
+	cardGridBreakpoint    = 768
+	compactCardBreakpoint = 400
+)
 
 var modPackageIcon = libraryIcon(`<path d="M5 4h5a2 2 0 1 1 4 0h5v5a2 2 0 1 0 0 4v6h-5a2 2 0 1 0-4 0H5v-6a2 2 0 1 0 0-4z"/>`)
 
@@ -33,28 +36,43 @@ func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view str
 	if view == "list" {
 		label = locales.LibraryListRowName(m.Name)
 	}
+	viewportWidth, _ := c.Size()
+	compact := viewportWidth < compactCardBreakpoint
+	rowGap, bodyGap, typePadding := float32(12), float32(8), float32(8)
+	if compact {
+		rowGap, bodyGap, typePadding = 4, 4, 4
+	}
 	card := ui.Column(c).FillWidth().MinWidth(0).MinHeight(90).Shrink(0).Padding(16).Gap(6).
 		Radius(theme.Radius).Background(surface).Border(1, border).Label(label)
 	card.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(rowGap).AlignItems(ui.Center).Children(func() {
 			selectMod()
 			avatar := ui.Box(c).Size(32, 32).Shrink(0).Center().Radius(6).
 				Background(t.Accent.Alpha(.08)).Border(1, t.Accent.Alpha(.18)).AccessHidden(true)
 			avatar.Children(func() { ui.Icon(c, modPackageIcon).Size(16, 16).TextColor(t.Accent) })
 			libraryPairTrace(c, "avatar."+m.Name, avatar)
-			ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				name := ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).MinWidth(0).
+			ui.Row(c).Grow(1).MinWidth(0).Gap(bodyGap).AlignItems(ui.Center).Children(func() {
+				name := ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).MinWidth(24).
 					Shrink(1).SingleLine().Ellipsis("…").Tooltip(m.Name)
 				libraryPairTrace(c, "name."+m.Name, name)
-				kind := ui.Row(c).Height(20).Padding(0, 8).Shrink(0).AlignItems(ui.Center).
+				kindLabel := libraryModTypeLabel(m.Type)
+				kindText := kindLabel
+				if m.Type == models.ModTypeBoth && compact {
+					kindText = locales.LibraryListTypeBothCompact()
+				}
+				kind := ui.Row(c).Height(20).Padding(0, typePadding).MinWidth(0).Shrink(0).AlignItems(ui.Center).
 					Radius(4).Background(t.Text.Alpha(.04)).Border(1, t.Border)
+				if m.Type == models.ModTypeBoth && !compact {
+					kind.Shrink(.15)
+				}
 				kind.Children(func() {
-					ui.Text(c, libraryModTypeLabel(m.Type)).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, kindText).Label(kindLabel).FontSize(11).FontWeight(500).TextColor(t.TextMuted).MinWidth(0).
+						SingleLine().Ellipsis("…").Tooltip(kindLabel)
 				})
 				libraryPairTrace(c, "type."+m.Name, kind)
 				if m.Version != nil && *m.Version != "" {
 					version := *m.Version
-					ui.Row(c).MaxWidth(92).Padding(0, 6).Shrink(0).Radius(999).Background(t.Text.Alpha(.1)).Children(func() {
+					ui.Row(c).MinWidth(40).MaxWidth(92).Padding(0, 6).Shrink(1).Radius(999).Background(t.Text.Alpha(.1)).Children(func() {
 						ui.Text(c, version).FontSize(11).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(version)
 					})
 				}
@@ -63,8 +81,10 @@ func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view str
 		})
 		if m.SourcePath != nil && *m.SourcePath != "" {
 			path := *m.SourcePath
-			ui.Text(c, path).Margin(0, 0, 0, 60).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").
-				FontSize(11).TextColor(t.TextMuted).Tooltip(path)
+			ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, 0, 60).Children(func() {
+				ui.Text(c, path).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").
+					FontSize(11).TextColor(t.TextMuted).Tooltip(path)
+			})
 		}
 	})
 	libraryPairTrace(c, "row."+m.Name, card)

@@ -16,14 +16,14 @@ import (
 )
 
 type registrySearchScope struct {
-	query, libraryID, sptVersion, endpoint string
+	query, libraryID, sptVersion, endpoint, browseVersion string
 }
 
 var errRegistryScopeBindingUnavailable = errors.New("registry.scope.binding.unavailable")
 
 // A false bound result means this backend cannot safely admit the search.
 type registryScopedSearchBackend interface {
-	ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error)
+	ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error)
 }
 
 type registrySearchSnapshotProvider interface {
@@ -49,6 +49,14 @@ func registrySearchScopeFor(query string, workspace *models.LibraryWorkspace) (r
 		sptVersion: strings.TrimSpace(activeSPTVersion(workspace)),
 		endpoint:   strings.TrimSpace(workspace.Settings.ForgeEndpoint),
 	}, true
+}
+
+func (s *RegistryState) registrySearchScopeFor(query string, workspace *models.LibraryWorkspace) (registrySearchScope, bool) {
+	scope, known := registrySearchScopeFor(query, workspace)
+	if known && scope.endpoint == s.sptFilter.endpoint && s.sptFilter.selection != "" {
+		scope.browseVersion = s.sptFilter.selection
+	}
+	return scope, known
 }
 
 func knownRegistryLastPage(lastPage *uint32) (uint32, bool) {
@@ -135,7 +143,6 @@ func (s *RegistryState) ScheduleSearch(query string, now time.Time) {
 		s.searchGeneration++
 		s.Loading = false
 		s.Page = 1
-		s.clearSearchResults()
 		s.Error = ""
 		s.Offline = false
 		s.retryOperation = registryRetryNone
@@ -161,6 +168,11 @@ func (s *RegistryState) hasCurrentPaginationBounds() bool {
 	return !s.resultsScopeGenerationKnown || s.resultsScopeGeneration == s.observedScopeGeneration
 }
 
+func (s *RegistryState) hasCurrentResultsPage() bool {
+	return s.hasCurrentPaginationBounds() && strings.TrimSpace(s.Query) == s.resultsScope.query &&
+		(!s.resultsPageKnown || s.resultsPage == uint32(max(s.Page, 1)))
+}
+
 func (s *RegistryState) observeSearchScope(scope registrySearchScope, known bool, scopeGeneration uint64, scopeGenerationKnown bool) bool {
 	if !s.searchScopeInitialized {
 		s.observedSearchScope = scope
@@ -171,7 +183,7 @@ func (s *RegistryState) observeSearchScope(scope registrySearchScope, known bool
 		if s.resultsScopeKnown && (!known || s.resultsScope != scope ||
 			s.resultsScopeGenerationKnown != scopeGenerationKnown ||
 			scopeGenerationKnown && s.resultsScopeGeneration != scopeGeneration) {
-			s.resetSearchForScopeChange()
+			s.resetSearchForScopeChange(false)
 			return true
 		}
 		return false
@@ -181,19 +193,27 @@ func (s *RegistryState) observeSearchScope(scope registrySearchScope, known bool
 		(!scopeGenerationKnown || s.observedScopeGeneration == scopeGeneration) {
 		return false
 	}
+	previous := s.observedSearchScope
+	previous.query = scope.query
+	queryOnly := known && s.observedSearchScopeKnown && previous == scope &&
+		s.observedScopeGenerationKnown == scopeGenerationKnown &&
+		(!scopeGenerationKnown || s.observedScopeGeneration == scopeGeneration)
 	s.observedSearchScope = scope
 	s.observedSearchScopeKnown = known
 	s.observedScopeGeneration = scopeGeneration
 	s.observedScopeGenerationKnown = scopeGenerationKnown
-	s.resetSearchForScopeChange()
+	// A new query can show previous results, but cannot reuse their page token.
+	s.resetSearchForScopeChange(queryOnly)
 	return true
 }
 
-func (s *RegistryState) resetSearchForScopeChange() {
+func (s *RegistryState) resetSearchForScopeChange(keepResults bool) {
 	s.searchGeneration++
 	s.Page = 1
 	s.Loading = false
-	s.clearSearchResults()
+	if !keepResults {
+		s.clearSearchResults()
+	}
 	s.clearInspector()
 	s.Error = ""
 	s.Offline = false
@@ -250,7 +270,7 @@ func (s *RegistryState) search(c *ui.Context) {
 		s.retryOperation = registryRetrySearch
 		return
 	}
-	scope, scopeKnown := registrySearchScopeFor(query, workspace)
+	scope, scopeKnown := s.registrySearchScopeFor(query, workspace)
 	s.observeSearchScope(scope, scopeKnown, scopeGeneration, scopeGenerationKnown)
 	if !scopeKnown {
 		s.Loading = false
@@ -273,6 +293,11 @@ func (s *RegistryState) search(c *ui.Context) {
 	s.retryOperation = registryRetryNone
 	s.searchGeneration++
 	generation := s.searchGeneration
+
+	browseSPT := []string(nil)
+	if scope.browseVersion != "" {
+		browseSPT = []string{registryBrowseVersion(scope.browseVersion, scope.sptVersion)}
+	}
 	done := s.beginAsyncWork()
 	go func() {
 		defer done()
@@ -283,7 +308,7 @@ func (s *RegistryState) search(c *ui.Context) {
 		searchScoped := func(requestModPage, requestAddonPage uint32, requestToken string) (*models.ForgeSearchResponse, bool, error) {
 			result, bound, searchErr := scoped.ForgeSearchForScope(
 				query, requestModPage, requestAddonPage, 20,
-				scope.libraryID, scope.sptVersion, scope.endpoint, requestToken,
+				scope.libraryID, scope.sptVersion, scope.endpoint, requestToken, browseSPT...,
 			)
 			if searchErr == nil && bound && (result == nil || result.ScopeToken == "") {
 				searchErr = errRegistryScopeBindingUnavailable
@@ -300,7 +325,7 @@ func (s *RegistryState) search(c *ui.Context) {
 		}
 		if refresher, ok := backend.(uiapp.RegistryScopeRefresher); ok && err != nil && scopeBound && page > 1 && registryPageNotFound(err) {
 			probe, probeBound, probeErr := refresher.RefreshForgeSearchForScope(
-				query, 20, scope.libraryID, scope.sptVersion, scope.endpoint, scopeToken,
+				query, 20, scope.libraryID, scope.sptVersion, scope.endpoint, scopeToken, browseSPT...,
 			)
 			if probeErr != nil {
 				// A failed refresh cannot confirm a shrink. Keep its real error.
@@ -368,8 +393,8 @@ func (s *RegistryState) search(c *ui.Context) {
 			modPage, addonPage = 1, 1
 		}
 		currentWorkspace, currentScopeGeneration, currentScopeGenerationKnown, scopeErr := registryWorkspaceSnapshot(backend)
-		currentScope, currentScopeKnown := registrySearchScopeFor(query, currentWorkspace)
 		s.mu.Lock()
+		currentScope, currentScopeKnown := s.registrySearchScopeFor(query, currentWorkspace)
 		defer s.mu.Unlock()
 		if s.searchGeneration != generation || strings.TrimSpace(s.Query) != query || uint32(max(s.Page, 1)) != page {
 			return
@@ -421,16 +446,19 @@ func (s *RegistryState) search(c *ui.Context) {
 
 func renderResults(c *ui.Context, s *RegistryState) {
 	t := s.Theme
-	if s.Results == nil || !s.hasCurrentPaginationBounds() {
+	page := uint32(max(s.Page, 1))
+	busy := s.Loading || !s.debounceDeadline.IsZero()
+	current := s.hasCurrentResultsPage()
+	query := s.Query
+	if !current {
 		uiapp.JourneyTraceClear("registry.results")
-		return
+		if s.Results == nil || !s.resultsPageKnown || !busy {
+			return
+		}
+		page = s.resultsPage
+		query = s.resultsScope.query
 	}
 	mods, addons := s.Results.Mods, s.Results.Addons
-	page := uint32(max(s.Page, 1))
-	if s.resultsPageKnown && s.resultsPage != page {
-		uiapp.JourneyTraceClear("registry.results")
-		return
-	}
 	modRequestPage, addonRequestPage := s.resultsModPage, s.resultsAddonPage
 	if !s.resultsPageKnown {
 		modRequestPage, addonRequestPage = page, page
@@ -461,9 +489,15 @@ func renderResults(c *ui.Context, s *RegistryState) {
 	if s.Sort == "Name" {
 		sort.Slice(items, func(i, j int) bool { return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name) })
 	}
-	uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
+	if current {
+		uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
+	}
 	if len(items) == 0 {
-		copy := logic.ResolveRegistryNoResults(s.Query, s.Results.SPTVersion)
+		version := ""
+		if s.Kind == "Mods" {
+			version = registryBrowseVersion(s.resultsScope.browseVersion, s.Results.SPTVersion)
+		}
+		copy := logic.ResolveRegistryNoResults(query, version)
 		var message string
 		hasQuery := strings.TrimSpace(copy.Query) != ""
 		switch {
@@ -478,6 +512,9 @@ func renderResults(c *ui.Context, s *RegistryState) {
 		}
 		uiapp.MKEmptyState(c, t, locales.RegistryEmptyResultsTitle(), message)
 	} else {
-		renderRegistryItems(c, s, items)
+		// Keep old cards readable but prevent a detail request from interrupting the search.
+		ui.Column(c).FillWidth().MinWidth(0).Disabled(busy).DimDisabled(false).Children(func() {
+			renderRegistryItems(c, s, items)
+		})
 	}
 }

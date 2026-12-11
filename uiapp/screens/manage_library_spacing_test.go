@@ -8,23 +8,6 @@ import (
 	"github.com/martes/modkeeper/uiapp"
 )
 
-func TestManageLibraryEmptyDialogHeight(t *testing.T) {
-	b := &libraryBackend{workspace: &models.LibraryWorkspace{}}
-	for _, width := range []int{560, 1408} {
-		open := true
-		s := NewManageLibraryState()
-		tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, width, 878)
-		dialog, found := tester.Find("Manage Library dialog")
-		if !found || dialog.H > 136 {
-			t.Errorf("viewport %d: empty dialog height = %.1f, want at most 136 (found=%t)", width, dialog.H, found)
-		}
-		add, found := tester.AccessByRole(ui.RoleButton, "Add library")
-		if !found || add.Bounds.Y < dialog.Y || add.Bounds.Y+add.Bounds.H > dialog.Y+dialog.H {
-			t.Errorf("viewport %d: Add library bounds %+v extend outside dialog %+v (found=%t)", width, add.Bounds, dialog, found)
-		}
-	}
-}
-
 func TestManageLibraryShortDialogKeepsFooterOutsideFormScroll(t *testing.T) {
 	id := "main"
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{

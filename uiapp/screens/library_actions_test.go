@@ -154,33 +154,46 @@ func TestLibraryBulkActionsFollowSelection(t *testing.T) {
 
 func TestLibraryBadgeAndRowActionsFitLongNames(t *testing.T) {
 	for _, view := range []string{"grid", "list"} {
-		t.Run(view, func(t *testing.T) {
-			id, version := "lib", "123.456.789-very-long-test-version"
-			name := "Long mod name that should be shortened to fit next to both tags"
-			b := &libraryBackend{workspace: &models.LibraryWorkspace{
-				ActiveLibraryID: &id,
-				ModsByLibraryID: map[string][]models.ModSummary{id: {
-					{ID: "mod", LibraryID: id, Name: name, Type: models.ModTypeServer, Version: &version},
-				}},
-			}}
-			state := NewLibraryState()
-			state.View = view
-			tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) }, 350, 700)
-			title, titleFound := tester.Find(name)
-			kind, kindFound := tester.Find("Server")
-			tag, tagFound := tester.Find(version)
-			enable, enableFound := tester.AccessByRole(ui.RoleSwitch, "Enabled: "+name)
-			more, moreFound := tester.AccessByRole(ui.RoleMenuButton, "More options for "+name)
-			if !titleFound || !kindFound || !tagFound || !enableFound || !moreFound {
-				t.Fatalf("missing card details: %q", tester.Texts())
-			}
-			if title.W == 0 || title.X+title.W > kind.X || kind.X+kind.W > tag.X ||
-				tag.X+tag.W > enable.Bounds.X || enable.Bounds.X+enable.Bounds.W > more.Bounds.X ||
-				more.Bounds.X+more.Bounds.W > 350 {
-				t.Fatalf("overlapping or clipped row: title=%+v type=%+v version=%+v switch=%+v more=%+v",
-					title, kind, tag, enable.Bounds, more.Bounds)
-			}
-		})
+		for _, tc := range []struct {
+			label, version string
+			kind           models.ModType
+			short          bool
+		}{
+			{"Server", "123.456.789-very-long-test-version", models.ModTypeServer, false},
+			{"Client + Server", "1.3.1", models.ModTypeBoth, true},
+			{"Client + Server", "123.456.789-very-long-test-version", models.ModTypeBoth, false},
+		} {
+			t.Run(view+"/"+tc.label+"/"+tc.version, func(t *testing.T) {
+				const name = "Long mod name that should be shortened to fit next to both tags"
+				id := "lib"
+				b := &libraryBackend{workspace: &models.LibraryWorkspace{
+					ActiveLibraryID: &id,
+					ModsByLibraryID: map[string][]models.ModSummary{id: {
+						{ID: "mod", LibraryID: id, Name: name, Type: tc.kind, Version: &tc.version},
+					}},
+				}}
+				state := NewLibraryState()
+				state.View = view
+				tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) }, 350, 700)
+				title, titleFound := tester.Find(name)
+				kind, kindFound := tester.Find(tc.label)
+				tag, tagFound := tester.Find(tc.version)
+				enable, enableFound := tester.AccessByRole(ui.RoleSwitch, "Enabled: "+name)
+				more, moreFound := tester.AccessByRole(ui.RoleMenuButton, "More options for "+name)
+				if !titleFound || !kindFound || !tagFound || !enableFound || !moreFound {
+					t.Fatalf("missing card details: %q", tester.Texts())
+				}
+				if title.W < 22 || kind.W == 0 || tag.W == 0 || title.X+title.W > kind.X || kind.X+kind.W > tag.X ||
+					tag.X+tag.W > enable.Bounds.X || enable.Bounds.X+enable.Bounds.W > more.Bounds.X ||
+					more.Bounds.X+more.Bounds.W > 350 {
+					t.Fatalf("overlapping or clipped row: title=%+v type=%+v version=%+v switch=%+v more=%+v",
+						title, kind, tag, enable.Bounds, more.Bounds)
+				}
+				if tc.short && tag.W < 25 {
+					t.Fatalf("short version should fit rather than become an ellipsis: %+v", tag)
+				}
+			})
+		}
 	}
 }
 

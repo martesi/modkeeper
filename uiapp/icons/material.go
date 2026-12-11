@@ -34,21 +34,66 @@ var extension []byte
 //go:embed material/download.svg
 var download []byte
 
+//go:embed material/filter_list.svg
+var filter_list []byte
+
+//go:embed material/arrow_upward.svg
+var arrow_upward []byte
+
+//go:embed material/arrow_downward.svg
+var arrow_downward []byte
+
+//go:embed material/check.svg
+var check []byte
+
+//go:embed material/folder_open.svg
+var folder_open []byte
+
+//go:embed material/sync.svg
+var sync []byte
+
+//go:embed material/add.svg
+var add []byte
+
+//go:embed material/create_new_folder.svg
+var create_new_folder []byte
+
+//go:embed material/expand_more.svg
+var expand_more []byte
+
+//go:embed material/check_circle.svg
+var check_circle []byte
+
+//go:embed material/cancel.svg
+var cancel []byte
+
+//go:embed material/delete.svg
+var delete []byte
+
 //go:embed material/more_vert.svg
 var moreVert []byte
 
-//go:embed material/delete.svg
-var deleteIcon []byte
-
 var (
-	MaterialSort      = ui.MustParseSVG(sort)
-	MaterialSell      = ui.MustParseSVG(sell)
-	MaterialList      = ui.MustParseSVG(view_list)
-	MaterialGrid      = ui.MustParseSVG(grid_view)
-	MaterialPrevious  = ui.MustParseSVG(chevron_left)
-	MaterialNext      = ui.MustParseSVG(chevron_right)
-	MaterialExtension = ui.MustParseSVG(extension)
-	MaterialDownload  = ui.MustParseSVG(download)
+	MaterialSort         = ui.MustParseSVG(sort)
+	MaterialFilterList   = ui.MustParseSVG(filter_list)
+	MaterialArrowUp      = ui.MustParseSVG(arrow_upward)
+	MaterialArrowDown    = ui.MustParseSVG(arrow_downward)
+	MaterialCheck        = ui.MustParseSVG(check)
+	MaterialSell         = ui.MustParseSVG(sell)
+	MaterialList         = ui.MustParseSVG(view_list)
+	MaterialGrid         = ui.MustParseSVG(grid_view)
+	MaterialPrevious     = ui.MustParseSVG(chevron_left)
+	MaterialNext         = ui.MustParseSVG(chevron_right)
+	MaterialExtension    = ui.MustParseSVG(extension)
+	MaterialDownload     = ui.MustParseSVG(download)
+	MaterialFolderOpen   = ui.MustParseSVG(folder_open)
+	MaterialSync         = ui.MustParseSVG(sync)
+	MaterialAdd          = ui.MustParseSVG(add)
+	MaterialCreateFolder = ui.MustParseSVG(create_new_folder)
+	MaterialExpandMore   = ui.MustParseSVG(expand_more)
+	MaterialCheckCircle  = ui.MustParseSVG(check_circle)
+	MaterialCancel       = ui.MustParseSVG(cancel)
+	MaterialDelete       = ui.MustParseSVG(delete)
 )
 
 var MaterialMore = ui.MustParseSVG(moreVert)
@@ -56,7 +101,7 @@ var MaterialMore = ui.MustParseSVG(moreVert)
 var MaterialDeleteMenuIcon = newDeleteMenuIcon()
 
 func newDeleteMenuIcon() *mygo.MenuIcon {
-	icon, err := mygo.NewMenuIconSVG(ui.MustParseSVG(deleteIcon), true)
+	icon, err := mygo.NewMenuIconSVG(MaterialDelete, true)
 	if err != nil {
 		panic(err)
 	}
