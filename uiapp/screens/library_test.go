@@ -434,7 +434,7 @@ func TestLibraryControlsMatchDesignOrder(t *testing.T) {
 	}, 1200, 800)
 	for _, names := range [][]string{
 		{"Manage Library", "Sync", "Add Mod"},
-		{"Select all visible", "Bulk actions", "Sort", "Filter", "List view", "Grid view"},
+		{"Select all visible", "Sort", "Filter", "List view", "Grid view"},
 	} {
 		var x float32 = -1
 		for _, name := range names {

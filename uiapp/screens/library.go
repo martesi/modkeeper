@@ -27,12 +27,12 @@ type LibraryState struct {
 	Selection                        map[string]bool
 	LibraryID                        string
 	ConfirmDelete                    bool
+	deleteModID                      string
 	ManageOpen                       bool
 	TitlebarSearch                   bool
 	PickModFolder                    func()
 	LocateModID                      string
-	sortOpen, filterOpen             bool
-	openMenus                        [5]bool
+	sortOpen, filterOpen, bulkOpen   bool
 	ManageState                      *ManageLibraryState
 	lastError                        error
 	completionHook                   func(string, error)
@@ -56,10 +56,14 @@ func (s *LibraryState) prune(libraryID string, mods []models.ModSummary) {
 	if s.LibraryID != libraryID {
 		s.Selection = map[string]bool{}
 		s.LibraryID = libraryID
+		s.ConfirmDelete, s.deleteModID = false, ""
 	}
 	alive := map[string]bool{}
 	for _, m := range mods {
 		alive[m.ID] = true
+	}
+	if s.deleteModID != "" && !alive[s.deleteModID] {
+		s.ConfirmDelete, s.deleteModID = false, ""
 	}
 	for id := range s.Selection {
 		if !alive[id] {
@@ -126,6 +130,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 		ui.Text(c, message)
 	}
 	if w == nil || w.ActiveLibraryID == nil {
+		state.ConfirmDelete, state.deleteModID = false, ""
 		state.prepareLocateMod(nil)
 		empty := ui.Column(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 3)
 		empty.Children(func() {
@@ -153,7 +158,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	})
 	state.prune(lid, mods)
 	state.prepareLocateMod(mods)
-	ui.Row(c).FillWidth().Wrap().Gap(8).Margin(0, 0, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+	ui.Row(c).FillWidth().Wrap().Gap(8).Margin(0, 0, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).ZIndex(1).Children(func() {
 		ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locales.LibraryHeaderTitle()).FontSize(theme.FontHeading).FontWeight(600)
 			summary := locales.LibraryHeaderSummary(activeLibraryName(w, lid), len(mods))
@@ -180,13 +185,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 					})
 				}
 			}
-			add := libraryHeaderAction(c, locales.LibraryActionsAddMod(), libraryAddIcon, true, onImport == nil)
-			if add.Clicked() && onImport != nil {
-				onImport()
-			}
-			if state.PickModFolder != nil && libraryHeaderAction(c, locales.LibraryActionsAddFolder(), libraryFolderIcon, false, false).Clicked() {
-				state.PickModFolder()
-			}
+			libraryAddActions(c, onImport, state.PickModFolder)
 		})
 	})
 	if len(mods) == 0 {
@@ -265,30 +264,34 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 					}
 				}
 			}
-			var bulk ui.Element
-			if len(selected) > 0 && !compactToolbar {
-				bulk = libraryHeaderAction(c, locales.LibraryToolbarSelectedCount(len(selected)), libraryBulkIcon, true, false).Label(locales.LibraryToolbarActionsLabel())
+			if len(selected) == 0 {
+				state.bulkOpen = false
 			} else {
-				bulk = libraryControl(c, locales.LibraryToolbarActionsLabel(), libraryBulkIcon, state.openMenus[3], false, len(selected) == 0)
-			}
-			if bulk.Clicked() {
-				state.openMenus[3] = !state.openMenus[3]
-			}
-			if state.openMenus[3] {
-				ui.Popover(c, bulk, &state.openMenus[3], func() {
-					ui.Column(c).MinWidth(176).Gap(2).Children(func() {
-						for _, action := range libraryBulkOptions() {
-							if libraryBulkMenuItem(c, action).Clicked() {
-								state.openMenus[3] = false
-								if action.value == models.BulkActionDelete {
-									state.ConfirmDelete = true
-								} else {
-									runLibraryBulk(c, state, backend, lid, action.value, selected)
+				var bulk ui.Element
+				if compactToolbar {
+					bulk = libraryControl(c, locales.LibraryToolbarActionsLabel(), libraryBulkIcon, state.bulkOpen, false, false)
+				} else {
+					bulk = libraryHeaderAction(c, locales.LibraryToolbarSelectedCount(len(selected)), libraryBulkIcon, true, false).Label(locales.LibraryToolbarActionsLabel())
+				}
+				if bulk.Clicked() {
+					state.bulkOpen = !state.bulkOpen
+				}
+				if state.bulkOpen {
+					ui.Popover(c, bulk, &state.bulkOpen, func() {
+						ui.Column(c).MinWidth(176).Gap(2).Children(func() {
+							for _, action := range libraryBulkOptions() {
+								if libraryBulkMenuItem(c, action).Clicked() {
+									state.bulkOpen = false
+									if action.value == models.BulkActionDelete {
+										state.ConfirmDelete, state.deleteModID = true, ""
+									} else {
+										runLibraryBulk(c, state, backend, lid, action.value, selected)
+									}
 								}
 							}
-						}
+						})
 					})
-				})
+				}
 			}
 			if state.TitlebarSearch {
 				ui.Box(c).Grow(1).MinWidth(0)
@@ -305,14 +308,25 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	if state.ConfirmDelete {
 		ui.Modal(c, &state.ConfirmDelete, func() {
 			uiapp.MKPanel(c, theme, func() {
-				ui.Text(c, locales.LibraryBulkDeleteModsQuestion())
+				question := locales.LibraryBulkDeleteModsQuestion()
+				ids := selected
+				if state.deleteModID != "" {
+					for _, mod := range mods {
+						if mod.ID == state.deleteModID {
+							question = locales.LibraryCardDeleteQuestion(mod.Name)
+							break
+						}
+					}
+					ids = []string{state.deleteModID}
+				}
+				ui.Text(c, question)
 				ui.Row(c).Gap(8).Children(func() {
 					if ui.Button(c, locales.LibraryBulkCancelDelete()).Clicked() {
-						state.ConfirmDelete = false
+						state.ConfirmDelete, state.deleteModID = false, ""
 					}
 					if ui.Button(c, locales.LibraryBulkConfirmDelete()).Clicked() {
-						runLibraryBulk(c, state, backend, lid, models.BulkActionDelete, selected)
-						state.ConfirmDelete = false
+						runLibraryBulk(c, state, backend, lid, models.BulkActionDelete, ids)
+						state.ConfirmDelete, state.deleteModID = false, ""
 					}
 				})
 			}).Width(320)
@@ -345,7 +359,13 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 					})
 				}
 			}
-			card := libraryCard(c.Key(m.ID), theme, m, state.View, state.Selection[m.ID], selectMod, enableMod)
+			modContext := c.Key(m.ID)
+			card := libraryCard(modContext, theme, m, state.View, state.Selection[m.ID], selectMod, func() {
+				enableMod()
+				libraryModMenu(modContext, m, func() {
+					state.ConfirmDelete, state.deleteModID = true, m.ID
+				})
+			})
 			if state.LocateModID == m.ID {
 				card.Focus()
 				state.LocateModID = ""

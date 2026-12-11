@@ -3,6 +3,7 @@ package icons
 import (
 	_ "embed"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -69,6 +70,9 @@ var cancel []byte
 //go:embed material/delete.svg
 var delete []byte
 
+//go:embed material/more_vert.svg
+var moreVert []byte
+
 var (
 	MaterialSort         = ui.MustParseSVG(sort)
 	MaterialFilterList   = ui.MustParseSVG(filter_list)
@@ -91,3 +95,15 @@ var (
 	MaterialCancel       = ui.MustParseSVG(cancel)
 	MaterialDelete       = ui.MustParseSVG(delete)
 )
+
+var MaterialMore = ui.MustParseSVG(moreVert)
+
+var MaterialDeleteMenuIcon = newDeleteMenuIcon()
+
+func newDeleteMenuIcon() *mygo.MenuIcon {
+	icon, err := mygo.NewMenuIconSVG(MaterialDelete, true)
+	if err != nil {
+		panic(err)
+	}
+	return icon
+}

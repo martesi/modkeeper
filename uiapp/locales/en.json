@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "@libraryCardDeleteQuestion": { "placeholders": { "name": { "type": "String" } } },
+  "@libraryCardMore": { "placeholders": { "name": { "type": "String" } } },
   "@libraryCardEnabledMod": {
     "placeholders": {
       "name": {
@@ -569,6 +571,9 @@
   "libraryBulkDeleteSelected": "Delete selected",
   "libraryBulkDisableSelected": "Disable selected",
   "libraryBulkEnableSelected": "Enable selected",
+  "libraryCardDelete": "Delete mod",
+  "libraryCardDeleteQuestion": "Delete {name}?",
+  "libraryCardMore": "More options for {name}",
   "libraryCardEnabledMod": "Enabled: {name}",
   "libraryCardGroupName": "Mod details: {name}",
   "libraryCardSelectMod": "Select {name}",
@@ -604,6 +609,7 @@
   "libraryListLabel": "Mod list",
   "libraryListRowName": "Mod row: {name}",
   "libraryListTypeBoth": "Client + Server",
+  "libraryListTypeBothCompact": "C + S",
   "libraryListTypeClient": "Client",
   "libraryListTypeServer": "Server",
   "libraryListTypeUnknown": "Unknown",
