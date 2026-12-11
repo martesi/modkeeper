@@ -128,13 +128,6 @@
       }
     }
   },
-  "@libraryManageIdentityVersion": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
   "@libraryManageOpenFailed": {
     "placeholders": {
       "detail": {
@@ -164,13 +157,6 @@
     }
   },
   "@libraryManageRename": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@libraryManageSaveLibraryName": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -635,7 +621,7 @@
   "libraryManageCopyLibraryPath": "Copy library path {name}",
   "libraryManageCopyMethod": "Copy",
   "libraryManageCreateLibrary": "Create library",
-  "libraryManageCreateTitle": "Create a library",
+  "libraryManageDefaultRootLabel": "Default library root",
   "libraryManageDeleteLibrary": "Delete Library",
   "libraryManageDeleteLibraryDescription": "The library entry is removed from Modkeeper.",
   "libraryManageDeleteLibraryFiles": "Delete library files",
@@ -649,15 +635,12 @@
   "libraryManageFormA11y": "Library form",
   "libraryManageGamePath": "Game path",
   "libraryManageGamePathRequired": "game path is required",
-  "libraryManageGameRootLabel": "Game root",
   "libraryManageGameRuntime": "Game runtime",
-  "libraryManageIdentityDescription": "The display name for this library in your dashboard.",
-  "libraryManageIdentitySection": "Library Identity",
-  "libraryManageIdentityVersion": "The display name for this library in your dashboard. · SPT {version}",
   "libraryManageLegacyCopyFirst": "Legacy copy-first (existing library)",
   "libraryManageLibraries": "Libraries",
-  "libraryManageLibraryName": "Library name",
+  "libraryManageLibraryName": "Name",
   "libraryManageLibraryRootLabel": "Library root",
+  "libraryManageLoadingLibrary": "Loading library…",
   "libraryManageLinkMethod": "Symbolic link",
   "libraryManageLinuxRuntime": "Linux",
   "libraryManageNativeBrowseFailed": "Could not open the directory chooser. Enter the game path or try Browse again.",
@@ -672,11 +655,14 @@
   "libraryManageRebuildCacheTooltip": "Rebuild cache",
   "libraryManageRemoveEntry": "Remove entry",
   "libraryManageRemoveEntryPath": "Remove entry {path}",
+  "libraryManageRootPreviewEmpty": "Defaults to .mod_keeper under Game path",
   "libraryManageRename": "Rename {name}",
-  "libraryManageSaveDeploymentPolicy": "Save deployment policy",
-  "libraryManageSaveLibraryName": "Save name {name}",
   "libraryManageSaveName": "Save",
+  "libraryManageSaveBeforeActivation": "Save your changes before you activate another library.",
+  "libraryManageSavingSettings": "Saving…",
+  "libraryManagePolicySaveAfterRename": "Name saved. Deployment policy not saved. {message}",
   "libraryManageSelectDirectory": "Select directory",
+  "libraryManageActivateLibrary": "Activate",
   "libraryManageTargetRuntime": "Target runtime",
   "libraryManageUnknownPolicyOption": "Unknown",
   "libraryManageUnreadable": "Unreadable library",
@@ -815,9 +801,9 @@
   "registryEmptyNoLibraryDescription": "Select or create an SPT library to browse compatible mods.",
   "registryEmptyNoLibraryTitle": "No Active SPT Library",
   "registryEmptyNoResults": "No results for “{query}”. No matching mods were found for SPT {sptVersion}.",
-  "registryEmptyNoResultsBlankUnknownSpt": "No mods found. SPT compatibility is unknown.",
+  "registryEmptyNoResultsBlankUnknownSpt": "No results found.",
   "registryEmptyNoResultsSimple": "No mods found. No matching mods were found for SPT {sptVersion}.",
-  "registryEmptyNoResultsUnknownSpt": "No results for “{query}”. SPT compatibility is unknown.",
+  "registryEmptyNoResultsUnknownSpt": "No results for “{query}”.",
   "registryEmptyResultsTitle": "No Registry results",
   "registryEmptySearchDescription": "Search Forge to find mods and add-ons.",
   "registryEmptySearchTitle": "Search the Registry",
@@ -857,7 +843,12 @@
   "registryToolbarSortForgeDefault": "Forge default",
   "registryToolbarSortLabel": "Sort Registry results",
   "registryToolbarSortName": "Name (A–Z)",
-  "registryToolbarSptFilterLabel": "SPT filter",
+  "registryToolbarSptAll": "All SPT versions",
+  "registryToolbarSptFilterHelp": "Filters mods only. Add-ons are not filtered.",
+  "registryToolbarSptFilterLabel": "Mod SPT version",
+  "registryToolbarSptLibrary": "Active library",
+  "registryToolbarSptLoading": "Loading SPT versions…",
+  "registryToolbarSptUnavailable": "SPT versions unavailable. Reopen to retry.",
   "registryToolbarUnknownPageInfo": "Page {current} of ?",
   "registryVersionSizeKB": "{size, number, integer} KB",
   "registryVersionSizeMB": "{size, number, ::.0} MB",

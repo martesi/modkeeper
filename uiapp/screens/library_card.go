@@ -55,8 +55,10 @@ func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view str
 		})
 		if m.SourcePath != nil && *m.SourcePath != "" {
 			path := *m.SourcePath
-			ui.Text(c, path).Margin(0, 0, 0, 60).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").
-				FontSize(11).TextColor(t.TextMuted).Tooltip(path)
+			ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, 0, 60).Children(func() {
+				ui.Text(c, path).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").
+					FontSize(11).TextColor(t.TextMuted).Tooltip(path)
+			})
 		}
 	})
 	libraryPairTrace(c, "row."+m.Name, card)

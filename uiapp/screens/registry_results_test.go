@@ -25,15 +25,30 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 1, Name: "Alpha", Teaser: &teaser},
 			filter: "4.0.11",
 			want:   "Synthetic record",
-			compat: "Compatibility unknown",
+			compat: "",
 			absent: "SPT 4.0.11",
+		},
+		{
+			name:   "unopened mod with positive list evidence",
+			item:   models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 4, Name: "Delta", Teaser: &teaser, SPTConstraints: []string{"^3.11.0", "^4.0.0"}},
+			filter: "4.0.11",
+			want:   "Synthetic record",
+			compat: "SPT Compatible",
+			absent: "SPT Incompatible",
+		},
+		{
+			name:   "limited list evidence does not prove incompatibility",
+			item:   models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 5, Name: "Epsilon", Teaser: &teaser, SPTConstraints: []string{"^3.11.0"}},
+			filter: "4.0.11",
+			want:   "Synthetic record",
+			absent: "SPT Incompatible",
 		},
 		{
 			name:   "addon with parent name",
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 2, Name: "Beta", ParentModName: ptr("Alpha")},
 			filter: "4.0.11",
 			want:   "Extends Alpha",
-			compat: "Compatibility unknown",
+			compat: "",
 			absent: "Cannot verify",
 		},
 		{
@@ -41,7 +56,7 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 3, Name: "Gamma", Teaser: &teaser},
 			filter: "4.0.11",
 			want:   "Synthetic record",
-			compat: "Compatibility unknown",
+			compat: "",
 			absent: "Extends",
 		},
 	}
@@ -56,10 +71,10 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			if !tester.HasText(tc.want) {
 				t.Fatalf("missing %q in %q", tc.want, tester.Texts())
 			}
-			if !tester.HasText(tc.compat) {
+			if tc.compat != "" && !tester.HasText(tc.compat) {
 				t.Fatalf("missing compatibility %q in %q", tc.compat, tester.Texts())
 			}
-			if tester.HasText(tc.absent) {
+			if tester.HasText("Compatibility unknown") || tester.HasText(tc.absent) {
 				t.Fatalf("unexpected %q in %q", tc.absent, tester.Texts())
 			}
 		})

@@ -134,14 +134,14 @@ func (b *registryInstallSubmissionCounter) InstallModArchives(input models.Insta
 	return b.Backend.InstallModArchives(input)
 }
 
-func (b *registryInstallSubmissionCounter) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryInstallSubmissionCounter) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	scoped, ok := b.Backend.(interface {
-		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string, ...string) (*models.ForgeSearchResponse, bool, error)
 	})
 	if !ok {
 		return nil, false, nil
 	}
-	return scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token)
+	return scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, browseSPT...)
 }
 
 func (b *registryInstallSubmissionCounter) counts() (forgeDownloads, archiveInstalls int) {

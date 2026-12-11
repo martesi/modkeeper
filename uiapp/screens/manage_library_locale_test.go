@@ -69,7 +69,7 @@ func TestManageLibraryChangesLocaleWithoutChangingPolicyValues(t *testing.T) {
 	if !ok || runtime.Expanded || runtime.Value != translated.LibraryManageLinuxRuntime() {
 		t.Fatalf("keyboard did not select translated Linux: %+v, found=%v", runtime, ok)
 	}
-	if err := tester.Click(translated.LibraryManageSaveDeploymentPolicy()); err != nil {
+	if err := tester.Click(translated.LibraryManageSaveName()); err != nil {
 		t.Fatal(err)
 	}
 	select {

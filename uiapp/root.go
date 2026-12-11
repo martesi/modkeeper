@@ -28,6 +28,7 @@ type RootScreens struct {
 	Registry               func(*ui.Context, Theme)
 	Settings               func(*ui.Context, Theme)
 	ManageLibrary          func(*ui.Context, Theme)
+	ManageActivationStatus func(*ui.Context)
 	OnManageOpen           func()
 	OnManageClose          func()
 	TaskCenter             func(*ui.Context)

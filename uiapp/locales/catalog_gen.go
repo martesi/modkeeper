@@ -925,14 +925,14 @@ func (msgs Messages) LibraryManageCreateLibrary() string {
 	return Catalog.Format(msgs.locale, "libraryManageCreateLibrary", nil)
 }
 
-// LibraryManageCreateTitle says "Create a library"
+// LibraryManageDefaultRootLabel says "Default library root"
 // in the language the app shows.
-func LibraryManageCreateTitle() string { return In(i18n.Locale()).LibraryManageCreateTitle() }
+func LibraryManageDefaultRootLabel() string { return In(i18n.Locale()).LibraryManageDefaultRootLabel() }
 
-// LibraryManageCreateTitle says "Create a library"
+// LibraryManageDefaultRootLabel says "Default library root"
 // in the language of msgs.
-func (msgs Messages) LibraryManageCreateTitle() string {
-	return Catalog.Format(msgs.locale, "libraryManageCreateTitle", nil)
+func (msgs Messages) LibraryManageDefaultRootLabel() string {
+	return Catalog.Format(msgs.locale, "libraryManageDefaultRootLabel", nil)
 }
 
 // LibraryManageDeleteLibrary says "Delete Library"
@@ -1079,16 +1079,6 @@ func (msgs Messages) LibraryManageGamePathRequired() string {
 	return Catalog.Format(msgs.locale, "libraryManageGamePathRequired", nil)
 }
 
-// LibraryManageGameRootLabel says "Game root"
-// in the language the app shows.
-func LibraryManageGameRootLabel() string { return In(i18n.Locale()).LibraryManageGameRootLabel() }
-
-// LibraryManageGameRootLabel says "Game root"
-// in the language of msgs.
-func (msgs Messages) LibraryManageGameRootLabel() string {
-	return Catalog.Format(msgs.locale, "libraryManageGameRootLabel", nil)
-}
-
 // LibraryManageGameRuntime says "Game runtime"
 // in the language the app shows.
 func LibraryManageGameRuntime() string { return In(i18n.Locale()).LibraryManageGameRuntime() }
@@ -1097,40 +1087,6 @@ func LibraryManageGameRuntime() string { return In(i18n.Locale()).LibraryManageG
 // in the language of msgs.
 func (msgs Messages) LibraryManageGameRuntime() string {
 	return Catalog.Format(msgs.locale, "libraryManageGameRuntime", nil)
-}
-
-// LibraryManageIdentityDescription says "The display name for this library in your dashboard."
-// in the language the app shows.
-func LibraryManageIdentityDescription() string {
-	return In(i18n.Locale()).LibraryManageIdentityDescription()
-}
-
-// LibraryManageIdentityDescription says "The display name for this library in your dashboard."
-// in the language of msgs.
-func (msgs Messages) LibraryManageIdentityDescription() string {
-	return Catalog.Format(msgs.locale, "libraryManageIdentityDescription", nil)
-}
-
-// LibraryManageIdentitySection says "Library Identity"
-// in the language the app shows.
-func LibraryManageIdentitySection() string { return In(i18n.Locale()).LibraryManageIdentitySection() }
-
-// LibraryManageIdentitySection says "Library Identity"
-// in the language of msgs.
-func (msgs Messages) LibraryManageIdentitySection() string {
-	return Catalog.Format(msgs.locale, "libraryManageIdentitySection", nil)
-}
-
-// LibraryManageIdentityVersion says "The display name for this library in your dashboard. · SPT {version}"
-// in the language the app shows.
-func LibraryManageIdentityVersion(version string) string {
-	return In(i18n.Locale()).LibraryManageIdentityVersion(version)
-}
-
-// LibraryManageIdentityVersion says "The display name for this library in your dashboard. · SPT {version}"
-// in the language of msgs.
-func (msgs Messages) LibraryManageIdentityVersion(version string) string {
-	return Catalog.Format(msgs.locale, "libraryManageIdentityVersion", map[string]any{"version": version})
 }
 
 // LibraryManageLegacyCopyFirst says "Legacy copy-first (existing library)"
@@ -1153,11 +1109,11 @@ func (msgs Messages) LibraryManageLibraries() string {
 	return Catalog.Format(msgs.locale, "libraryManageLibraries", nil)
 }
 
-// LibraryManageLibraryName says "Library name"
+// LibraryManageLibraryName says "Name"
 // in the language the app shows.
 func LibraryManageLibraryName() string { return In(i18n.Locale()).LibraryManageLibraryName() }
 
-// LibraryManageLibraryName says "Library name"
+// LibraryManageLibraryName says "Name"
 // in the language of msgs.
 func (msgs Messages) LibraryManageLibraryName() string {
 	return Catalog.Format(msgs.locale, "libraryManageLibraryName", nil)
@@ -1171,6 +1127,16 @@ func LibraryManageLibraryRootLabel() string { return In(i18n.Locale()).LibraryMa
 // in the language of msgs.
 func (msgs Messages) LibraryManageLibraryRootLabel() string {
 	return Catalog.Format(msgs.locale, "libraryManageLibraryRootLabel", nil)
+}
+
+// LibraryManageLoadingLibrary says "Loading library…"
+// in the language the app shows.
+func LibraryManageLoadingLibrary() string { return In(i18n.Locale()).LibraryManageLoadingLibrary() }
+
+// LibraryManageLoadingLibrary says "Loading library…"
+// in the language of msgs.
+func (msgs Messages) LibraryManageLoadingLibrary() string {
+	return Catalog.Format(msgs.locale, "libraryManageLoadingLibrary", nil)
 }
 
 // LibraryManageLinkMethod says "Symbolic link"
@@ -1327,6 +1293,16 @@ func (msgs Messages) LibraryManageRemoveEntryPath(path string) string {
 	return Catalog.Format(msgs.locale, "libraryManageRemoveEntryPath", map[string]any{"path": path})
 }
 
+// LibraryManageRootPreviewEmpty says "Defaults to .mod_keeper under Game path"
+// in the language the app shows.
+func LibraryManageRootPreviewEmpty() string { return In(i18n.Locale()).LibraryManageRootPreviewEmpty() }
+
+// LibraryManageRootPreviewEmpty says "Defaults to .mod_keeper under Game path"
+// in the language of msgs.
+func (msgs Messages) LibraryManageRootPreviewEmpty() string {
+	return Catalog.Format(msgs.locale, "libraryManageRootPreviewEmpty", nil)
+}
+
 // LibraryManageRename says "Rename {name}"
 // in the language the app shows.
 func LibraryManageRename(name string) string { return In(i18n.Locale()).LibraryManageRename(name) }
@@ -1335,30 +1311,6 @@ func LibraryManageRename(name string) string { return In(i18n.Locale()).LibraryM
 // in the language of msgs.
 func (msgs Messages) LibraryManageRename(name string) string {
 	return Catalog.Format(msgs.locale, "libraryManageRename", map[string]any{"name": name})
-}
-
-// LibraryManageSaveDeploymentPolicy says "Save deployment policy"
-// in the language the app shows.
-func LibraryManageSaveDeploymentPolicy() string {
-	return In(i18n.Locale()).LibraryManageSaveDeploymentPolicy()
-}
-
-// LibraryManageSaveDeploymentPolicy says "Save deployment policy"
-// in the language of msgs.
-func (msgs Messages) LibraryManageSaveDeploymentPolicy() string {
-	return Catalog.Format(msgs.locale, "libraryManageSaveDeploymentPolicy", nil)
-}
-
-// LibraryManageSaveLibraryName says "Save name {name}"
-// in the language the app shows.
-func LibraryManageSaveLibraryName(name string) string {
-	return In(i18n.Locale()).LibraryManageSaveLibraryName(name)
-}
-
-// LibraryManageSaveLibraryName says "Save name {name}"
-// in the language of msgs.
-func (msgs Messages) LibraryManageSaveLibraryName(name string) string {
-	return Catalog.Format(msgs.locale, "libraryManageSaveLibraryName", map[string]any{"name": name})
 }
 
 // LibraryManageSaveName says "Save"
@@ -1371,6 +1323,40 @@ func (msgs Messages) LibraryManageSaveName() string {
 	return Catalog.Format(msgs.locale, "libraryManageSaveName", nil)
 }
 
+// LibraryManageSaveBeforeActivation says "Save your changes before you activate another library."
+// in the language the app shows.
+func LibraryManageSaveBeforeActivation() string {
+	return In(i18n.Locale()).LibraryManageSaveBeforeActivation()
+}
+
+// LibraryManageSaveBeforeActivation says "Save your changes before you activate another library."
+// in the language of msgs.
+func (msgs Messages) LibraryManageSaveBeforeActivation() string {
+	return Catalog.Format(msgs.locale, "libraryManageSaveBeforeActivation", nil)
+}
+
+// LibraryManageSavingSettings says "Saving…"
+// in the language the app shows.
+func LibraryManageSavingSettings() string { return In(i18n.Locale()).LibraryManageSavingSettings() }
+
+// LibraryManageSavingSettings says "Saving…"
+// in the language of msgs.
+func (msgs Messages) LibraryManageSavingSettings() string {
+	return Catalog.Format(msgs.locale, "libraryManageSavingSettings", nil)
+}
+
+// LibraryManagePolicySaveAfterRename says "Name saved. Deployment policy not saved. {message}"
+// in the language the app shows.
+func LibraryManagePolicySaveAfterRename(message string) string {
+	return In(i18n.Locale()).LibraryManagePolicySaveAfterRename(message)
+}
+
+// LibraryManagePolicySaveAfterRename says "Name saved. Deployment policy not saved. {message}"
+// in the language of msgs.
+func (msgs Messages) LibraryManagePolicySaveAfterRename(message string) string {
+	return Catalog.Format(msgs.locale, "libraryManagePolicySaveAfterRename", map[string]any{"message": message})
+}
+
 // LibraryManageSelectDirectory says "Select directory"
 // in the language the app shows.
 func LibraryManageSelectDirectory() string { return In(i18n.Locale()).LibraryManageSelectDirectory() }
@@ -1379,6 +1365,16 @@ func LibraryManageSelectDirectory() string { return In(i18n.Locale()).LibraryMan
 // in the language of msgs.
 func (msgs Messages) LibraryManageSelectDirectory() string {
 	return Catalog.Format(msgs.locale, "libraryManageSelectDirectory", nil)
+}
+
+// LibraryManageActivateLibrary says "Activate"
+// in the language the app shows.
+func LibraryManageActivateLibrary() string { return In(i18n.Locale()).LibraryManageActivateLibrary() }
+
+// LibraryManageActivateLibrary says "Activate"
+// in the language of msgs.
+func (msgs Messages) LibraryManageActivateLibrary() string {
+	return Catalog.Format(msgs.locale, "libraryManageActivateLibrary", nil)
 }
 
 // LibraryManageTargetRuntime says "Target runtime"
@@ -2861,13 +2857,13 @@ func (msgs Messages) RegistryEmptyNoResults(query string, sptVersion string) str
 	return Catalog.Format(msgs.locale, "registryEmptyNoResults", map[string]any{"query": query, "sptVersion": sptVersion})
 }
 
-// RegistryEmptyNoResultsBlankUnknownSpt says "No mods found. SPT compatibility is unknown."
+// RegistryEmptyNoResultsBlankUnknownSpt says "No results found."
 // in the language the app shows.
 func RegistryEmptyNoResultsBlankUnknownSpt() string {
 	return In(i18n.Locale()).RegistryEmptyNoResultsBlankUnknownSpt()
 }
 
-// RegistryEmptyNoResultsBlankUnknownSpt says "No mods found. SPT compatibility is unknown."
+// RegistryEmptyNoResultsBlankUnknownSpt says "No results found."
 // in the language of msgs.
 func (msgs Messages) RegistryEmptyNoResultsBlankUnknownSpt() string {
 	return Catalog.Format(msgs.locale, "registryEmptyNoResultsBlankUnknownSpt", nil)
@@ -2885,13 +2881,13 @@ func (msgs Messages) RegistryEmptyNoResultsSimple(sptVersion string) string {
 	return Catalog.Format(msgs.locale, "registryEmptyNoResultsSimple", map[string]any{"sptVersion": sptVersion})
 }
 
-// RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”. SPT compatibility is unknown."
+// RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”."
 // in the language the app shows.
 func RegistryEmptyNoResultsUnknownSpt(query string) string {
 	return In(i18n.Locale()).RegistryEmptyNoResultsUnknownSpt(query)
 }
 
-// RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”. SPT compatibility is unknown."
+// RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”."
 // in the language of msgs.
 func (msgs Messages) RegistryEmptyNoResultsUnknownSpt(query string) string {
 	return Catalog.Format(msgs.locale, "registryEmptyNoResultsUnknownSpt", map[string]any{"query": query})
@@ -3325,14 +3321,64 @@ func (msgs Messages) RegistryToolbarSortName() string {
 	return Catalog.Format(msgs.locale, "registryToolbarSortName", nil)
 }
 
-// RegistryToolbarSptFilterLabel says "SPT filter"
+// RegistryToolbarSptAll says "All SPT versions"
+// in the language the app shows.
+func RegistryToolbarSptAll() string { return In(i18n.Locale()).RegistryToolbarSptAll() }
+
+// RegistryToolbarSptAll says "All SPT versions"
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptAll() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptAll", nil)
+}
+
+// RegistryToolbarSptFilterHelp says "Filters mods only. Add-ons are not filtered."
+// in the language the app shows.
+func RegistryToolbarSptFilterHelp() string { return In(i18n.Locale()).RegistryToolbarSptFilterHelp() }
+
+// RegistryToolbarSptFilterHelp says "Filters mods only. Add-ons are not filtered."
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptFilterHelp() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptFilterHelp", nil)
+}
+
+// RegistryToolbarSptFilterLabel says "Mod SPT version"
 // in the language the app shows.
 func RegistryToolbarSptFilterLabel() string { return In(i18n.Locale()).RegistryToolbarSptFilterLabel() }
 
-// RegistryToolbarSptFilterLabel says "SPT filter"
+// RegistryToolbarSptFilterLabel says "Mod SPT version"
 // in the language of msgs.
 func (msgs Messages) RegistryToolbarSptFilterLabel() string {
 	return Catalog.Format(msgs.locale, "registryToolbarSptFilterLabel", nil)
+}
+
+// RegistryToolbarSptLibrary says "Active library"
+// in the language the app shows.
+func RegistryToolbarSptLibrary() string { return In(i18n.Locale()).RegistryToolbarSptLibrary() }
+
+// RegistryToolbarSptLibrary says "Active library"
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptLibrary() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptLibrary", nil)
+}
+
+// RegistryToolbarSptLoading says "Loading SPT versions…"
+// in the language the app shows.
+func RegistryToolbarSptLoading() string { return In(i18n.Locale()).RegistryToolbarSptLoading() }
+
+// RegistryToolbarSptLoading says "Loading SPT versions…"
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptLoading() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptLoading", nil)
+}
+
+// RegistryToolbarSptUnavailable says "SPT versions unavailable. Reopen to retry."
+// in the language the app shows.
+func RegistryToolbarSptUnavailable() string { return In(i18n.Locale()).RegistryToolbarSptUnavailable() }
+
+// RegistryToolbarSptUnavailable says "SPT versions unavailable. Reopen to retry."
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptUnavailable() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptUnavailable", nil)
 }
 
 // RegistryToolbarUnknownPageInfo says "Page {current} of ?"

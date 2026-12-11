@@ -51,18 +51,18 @@ func (b *desktopBackend) ForgeSearch(query string, modPage, addonPage, perPage u
 
 // ForgeSearchForScope admits a Registry request only when the UI's planned
 // scope still matches one coherent authoritative workspace snapshot. It then
-// runs both category requests against that captured endpoint and SPT version.
+// runs both category requests against that endpoint. The browse version only filters mods.
 // The bool is true when this implementation enforced the scope, including
 // requests rejected because the scope had changed.
-func (b *desktopBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
-	return b.forgeSearchForScope(context.Background(), query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, false)
+func (b *desktopBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
+	return b.forgeSearchForScope(context.Background(), query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, false, firstBrowseSPT(browseSPT))
 }
 
-func (b *desktopBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
-	return b.forgeSearchForScope(context.Background(), query, 1, 1, perPage, libraryID, sptVersion, endpoint, token, true)
+func (b *desktopBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
+	return b.forgeSearchForScope(context.Background(), query, 1, 1, perPage, libraryID, sptVersion, endpoint, token, true, firstBrowseSPT(browseSPT))
 }
 
-func (b *desktopBackend) forgeSearchForScope(ctx context.Context, query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, refreshFirstPage bool) (*models.ForgeSearchResponse, bool, error) {
+func (b *desktopBackend) forgeSearchForScope(ctx context.Context, query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, refreshFirstPage bool, browseSPT *string) (*models.ForgeSearchResponse, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, true, err
 	}
@@ -90,6 +90,10 @@ func (b *desktopBackend) forgeSearchForScope(ctx context.Context, query string, 
 	}
 	workspace := b.app.Library.Workspace()
 	actualScope := forgeSearchScopeForWorkspace(workspace)
+	browseVersion := actualScope.sptVersion
+	if browseSPT != nil {
+		browseVersion = strings.TrimSpace(*browseSPT)
+	}
 	authoritativeVersion, err := b.app.Forge.ActiveVersion()
 	if err != nil {
 		b.registryScopeMu.RUnlock()
@@ -111,13 +115,14 @@ func (b *desktopBackend) forgeSearchForScope(ctx context.Context, query string, 
 		b.registryScopeMu.RUnlock()
 		return nil, true, scopeErr
 	}
+	tokenQueryMismatch := claims.Query != query || claims.PerPage != perPage || claims.BrowseVersion != browseVersion
 	if !claims.matchesScope(actualScope, generation) ||
-		refreshFirstPage && (claims.AdmissionOnly || claims.Query != query || claims.PerPage != perPage) {
+		refreshFirstPage && (claims.AdmissionOnly || tokenQueryMismatch) {
 		scopeErr := b.registryScopeChangedErrorLocked(workspace)
 		b.registryScopeMu.RUnlock()
 		return nil, true, scopeErr
 	}
-	tokenStale := !claims.AdmissionOnly && (claims.Query != query || claims.PerPage != perPage || !claims.acceptsPages(modPage, addonPage))
+	tokenStale := !claims.AdmissionOnly && (tokenQueryMismatch || !claims.acceptsPages(modPage, addonPage))
 	if claims.AdmissionOnly && !claims.acceptsPages(modPage, addonPage) {
 		tokenStale = true
 	}
@@ -131,12 +136,7 @@ func (b *desktopBackend) forgeSearchForScope(ctx context.Context, query string, 
 	scoped := forge.NewService(b.app.Forge.Client, func() (string, error) { return activeVersion, nil })
 	scoped.BaseURL = b.app.Forge.BaseURL
 	scoped.Endpoint = func() string { return endpointSnapshot }
-	var body json.RawMessage
-	if refreshFirstPage {
-		body, err = scoped.RefreshSearchFirstPageContext(ctx, query, int(perPage))
-	} else {
-		body, err = scoped.SearchContext(ctx, query, int(modPage), int(addonPage), int(perPage))
-	}
+	body, err := scoped.SearchAtVersionContext(ctx, query, int(modPage), int(addonPage), int(perPage), browseVersion, refreshFirstPage)
 	if err != nil {
 		return nil, true, err
 	}
@@ -164,6 +164,7 @@ func (b *desktopBackend) forgeSearchForScope(ctx context.Context, query string, 
 	}
 	response.ScopeTokenStale = tokenStale
 	tokenClaims := registrySearchScopeTokenClaimsFor(actualScope, query, perPage, generation, &response)
+	tokenClaims.BrowseVersion = browseVersion
 	response.ScopeToken, err = encodeRegistrySearchScopeToken(key, tokenClaims)
 	if err != nil {
 		return nil, true, fmt.Errorf("encode Registry scope token: %w", err)

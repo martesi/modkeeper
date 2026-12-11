@@ -55,14 +55,14 @@ func dispatchCommand(ctx context.Context, b Backend, name string, input json.Raw
 		}
 		if arg.Scope != nil {
 			scoped, ok := b.(interface {
-				ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+				ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string, ...string) (*models.ForgeSearchResponse, bool, error)
 			})
 			if !ok {
 				return nil, errors.New("Registry scope binding is not available")
 			}
 			response, bound, err := scoped.ForgeSearchForScope(
 				arg.Query, arg.ModPage, arg.AddonPage, arg.PerPage,
-				arg.Scope.LibraryID, arg.Scope.SPTVersion, arg.Scope.Endpoint, arg.Scope.Token,
+				arg.Scope.LibraryID, arg.Scope.SPTVersion, arg.Scope.Endpoint, arg.Scope.Token, arg.Scope.browseVersion()...,
 			)
 			if err != nil {
 				return marshal(response, err)
@@ -83,11 +83,17 @@ func dispatchCommand(ctx context.Context, b Backend, name string, input json.Raw
 			return nil, errors.New("Registry scope refresh is not available")
 		}
 		scope := arg.Scope
-		response, bound, err := scoped.RefreshForgeSearchForScope(arg.Query, arg.PerPage, scope.LibraryID, scope.SPTVersion, scope.Endpoint, scope.Token)
+		response, bound, err := scoped.RefreshForgeSearchForScope(arg.Query, arg.PerPage, scope.LibraryID, scope.SPTVersion, scope.Endpoint, scope.Token, scope.browseVersion()...)
 		if err == nil && !bound {
 			return nil, errors.New("Registry scope binding was not enforced")
 		}
 		return marshal(response, err)
+	case commandForgeSPTVersions:
+		provider, ok := b.(RegistrySPTVersionsProvider)
+		if !ok {
+			return nil, errors.New("Forge SPT version catalogue is not available")
+		}
+		return marshal(provider.ForgeSPTVersions())
 	case CommandForgeModDetail:
 		var arg struct {
 			Kind string `json:"kind"`

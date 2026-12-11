@@ -130,10 +130,30 @@ func TestManageLibraryCreateShowsLabelsAtNarrowWidth(t *testing.T) {
 	if !hasClose || closeButton.Bounds.W <= 0 || closeButton.Bounds.H <= 0 || closeButton.Bounds.X < 0 || closeButton.Bounds.Y < 0 || closeButton.Bounds.X+closeButton.Bounds.W > width || closeButton.Bounds.Y+closeButton.Bounds.H > 600 {
 		t.Errorf("close button must be fully inside the narrow viewport: bounds=%+v present=%t", closeButton.Bounds, hasClose)
 	}
-	if err := tester.Click("Add library"); err != nil {
+	if tab, ok := tester.AccessByRole(ui.RoleTab, "Add library"); !ok || !tab.Selected ||
+		!tester.HasText("Defaults to .mod_keeper under Game path") {
+		t.Fatalf("New must open by default and show a read-only root preview: %q", tester.Texts())
+	}
+	paths, pathsOK := tester.Find("Installation Paths")
+	gamePath, gamePathOK := tester.Find("Game path")
+	root, rootOK := tester.Find("Default library root")
+	name, nameOK := tester.Find("Name")
+	if !pathsOK || !gamePathOK || !rootOK || !nameOK ||
+		paths.Y >= gamePath.Y || gamePath.Y >= root.Y || root.Y >= name.Y ||
+		paths.X != gamePath.X || gamePath.X != root.X || root.X != name.X {
+		t.Fatalf("New fields must have common insets and path-first order: paths=%+v game=%+v root=%+v name=%+v", paths, gamePath, root, name)
+	}
+	if _, ok := tester.AccessByRole(ui.RoleTextField, "Default library root"); ok {
+		t.Fatal("the default library root preview must not be editable")
+	}
+	if err := tester.Click("Game path"); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"Game path", "Library name"} {
+	tester.Type("/path/to/game/")
+	if !tester.HasText("/path/to/game/.mod_keeper") {
+		t.Fatalf("root preview must follow the typed game path: %q", tester.Texts())
+	}
+	for _, name := range []string{"Game path", "Name"} {
 		label, hasLabel := tester.Find(name)
 		input, hasInput := tester.AccessByRole(ui.RoleTextField, name)
 		if !hasLabel || !hasInput || label.H <= 0 || label.Y+label.H > input.Bounds.Y ||
@@ -211,7 +231,7 @@ func TestManageLibraryPolicyRequiresKnownIdleActiveLibrary(t *testing.T) {
 	s := NewManageLibraryState()
 	s.Busy = true
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
-	if save, ok := tester.AccessByRole(ui.RoleButton, "Save deployment policy"); !ok || !save.Disabled {
+	if save, ok := tester.AccessByRole(ui.RoleButton, "Save"); !ok || !save.Disabled {
 		t.Fatal("policy save available while library busy")
 	}
 }
@@ -228,9 +248,9 @@ func TestManageLibraryPolicyRemainsDisabledWhenUncertain(t *testing.T) {
 	s := NewManageLibraryState()
 	s.Idle = true
 	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
-	for _, label := range []string{"Target runtime", "Deployment method", "Save deployment policy"} {
+	for _, label := range []string{"Target runtime", "Deployment method", "Save"} {
 		role := ui.RolePopUpButton
-		if label == "Save deployment policy" {
+		if label == "Save" {
 			role = ui.RoleButton
 		}
 		control, ok := tester.AccessByRole(role, label)
@@ -451,9 +471,9 @@ func TestManageLibraryProfilesShowOneDetailWithinModal(t *testing.T) {
 	for _, width := range []int{1200, 560} {
 		tester.SetSize(width, 700)
 		dialog, hasDialog := tester.Find("Manage Library dialog")
-		label, hasLabel := tester.Find("Library Identity")
+		label, hasLabel := tester.Find("Name")
 		rename, hasRename := tester.AccessByRole(ui.RoleTextField, "Rename Second")
-		if !hasDialog || !hasLabel || !hasRename || rename.Bounds.Y < label.Y+label.H ||
+		if !hasDialog || !hasLabel || !hasRename || rename.Bounds.Y <= label.Y ||
 			rename.Bounds.X < dialog.X+20 || rename.Bounds.X+rename.Bounds.W > dialog.X+dialog.W-20 ||
 			tester.HasText("/main/game") || !tester.HasText("/second/game") || b.activateCalls != 0 {
 			t.Fatalf("viewport %d: selected profile must show its contained, stacked detail without activation: label=%+v rename=%+v text=%q", width, label, rename.Bounds, tester.Texts())
@@ -483,8 +503,8 @@ func TestManageDialogNarrowGameRootFollowsLabelGroup(t *testing.T) {
 		tester.SetSize(width, 700)
 		dialog, found := tester.Find("Manage Library dialog")
 		paths, pathsOK := tester.Find("Installation Paths")
-		root, rootOK := tester.Find("Game root")
-		name, nameOK := tester.Find("Library Identity")
+		root, rootOK := tester.Find("Game path")
+		name, nameOK := tester.Find("Name")
 		if !found || !pathsOK || !rootOK || !nameOK || root.Y < paths.Y+paths.H || root.Y+root.H > name.Y ||
 			root.X < dialog.X+20 || root.X+root.W > dialog.X+dialog.W-20 {
 			t.Fatalf("viewport %d: expected game root within its group, between the paths and name headings: panel=%+v paths=%+v root=%+v name=%+v", width, dialog, paths, root, name)
@@ -522,7 +542,7 @@ func TestManageDialogWideGeometryMatchesStitchWidth(t *testing.T) {
 		t.Fatalf("wide dialog bounds = %+v; want centered 640px panel within the viewport", dialog)
 	}
 	bottom := dialog.Y
-	for _, name := range []string{"Manage Library", "Installation Paths", "Library Identity", "Game Runtime and Deployment"} {
+	for _, name := range []string{"Manage Library", "Installation Paths", "Name", "Game Runtime and Deployment"} {
 		label, found := tester.Find(name)
 		if !found || label.Y < bottom || label.X < dialog.X+20 || label.X+label.W > dialog.X+dialog.W-20 {
 			t.Errorf("%s bounds = %+v; want stacked text within the panel", name, label)

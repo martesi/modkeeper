@@ -169,18 +169,11 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				settings.OnSettingsChanged = changed
 			}
 		},
-		OnManageOpen: manageState.Open,
-		OnManageClose: func() {
-			refresh := invalidate
-			manageState.Close(b, func(err error) {
-				libraryState.SetError(fmt.Errorf("Switch library: %w", err))
-				if refresh != nil {
-					refresh()
-				}
-			})
-		},
+		OnManageOpen:  manageState.Open,
+		OnManageClose: manageState.Close,
 
-		ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
+		ManageActivationStatus: manageState.ViewActivationStatus,
+		ManageLibrary:          func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 		TaskCenter: func(c *ui.Context) {
 			if tasksErr != nil {
 				ui.Text(c, locales.TasksUnavailableDetail(tasksErr.Error()))
