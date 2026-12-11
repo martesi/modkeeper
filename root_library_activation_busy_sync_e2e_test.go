@@ -103,13 +103,13 @@ func assertActivationSelectionBusyManageActivation(t *testing.T, sandboxRoot, no
 	if err := tester.Click("Beta"); err != nil {
 		t.Fatalf("select Beta during real Sync: %v; UI=%q", err, tester.Texts())
 	}
-	activate, found := tester.AccessByRole(ui.RoleButton, "Close manage library")
+	activate, found := tester.AccessByRole(ui.RoleButton, "Switch to this library")
 	if !found || activate.Disabled {
 		t.Fatalf("Beta activation control while Alpha Sync is active = %+v found=%t; want enabled to report backend busy", activate, found)
 	}
 	rootBackend.setBusySyncLibrary(activeID)
 	defer rootBackend.setBusySyncLibrary("")
-	if err := tester.Click("Close manage library"); err != nil {
+	if err := tester.Click("Switch to this library"); err != nil {
 		t.Fatalf("attempt Beta activation during real Sync: %v; UI=%q", err, tester.Texts())
 	}
 
@@ -128,6 +128,9 @@ func assertActivationSelectionBusyManageActivation(t *testing.T, sandboxRoot, no
 	assertActivationSelectionSession(t, bus, activeID, alphaID, betaID, baseline)
 	assertActivationSelectionSyncAttempt(t, bus.SessionState(), taskID, activeID, false)
 
+	if err := tester.Click("Close manage library"); err != nil {
+		t.Fatal(err)
+	}
 	releaseActivationSelectionBusySyncHook(t, hookDir)
 	remaining, result := waitForActivationSelectionSyncResult(t, tester, subscription, taskID, activeID)
 	progress = append(progress, remaining...)

@@ -331,6 +331,24 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	if err := tester.Click("Close manage library"); err != nil {
 		t.Fatal(err)
 	}
+	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", alpha.ID, 2)
+	if err := tester.Click("Manage Library"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.Click("Beta renamed"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Key(0, ui.KeyEscape)
+	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", alpha.ID, 2)
+	if err := tester.Click("Manage Library"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.Click("Beta renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.Click("Switch to this library"); err != nil {
+		t.Fatal(err)
+	}
 	activated := awaitManageLifecycleBackendResult(t, recorder.results, "activate")
 	if activated.err != nil {
 		t.Fatalf("real backend rejected library activation: %v", activated.err)
@@ -342,11 +360,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 		t.Fatalf("Manage activation wrapper failed: %v", err)
 	}
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", beta.ID, 2)
-	// The completion observer runs after Invalidate, but the tester still needs
-	// to render the new session snapshot before active-state text changes.
-	if err := tester.Click("Manage Library"); err != nil {
-		t.Fatal(err)
-	}
+	// Render the new session snapshot before checking the active badge.
 	waitForManageLifecycleTexts(t, tester, []string{"Alpha", "Beta renamed", "Active library"}, nil)
 
 	if err := tester.Click("Alpha"); err != nil {

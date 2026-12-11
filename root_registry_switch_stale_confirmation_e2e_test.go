@@ -293,14 +293,14 @@ func registrySwitchStaleJourneyChild(t *testing.T, root, nonce string) {
 	if err != nil || !profile.Selected {
 		t.Fatalf("Manage Beta profile=%+v err=%v; want selected tab", profile, err)
 	}
-	activate, err := registrySwitchStaleUniqueAccessNode(tester.AccessAll(), ui.RoleButton, "Close manage library")
+	activate, err := registrySwitchStaleUniqueAccessNode(tester.AccessAll(), ui.RoleButton, "Switch to this library")
 	if err != nil || activate.Disabled || activate.Offscreen {
 		t.Fatalf("Manage Beta activation control=%+v err=%v; want enabled visible button", activate, err)
 	}
 	if err := validateRegistrySwitchStaleActivationTarget(activationPaths, betaID); err != nil {
 		t.Fatalf("Beta recovery/path preflight immediately before real Manage activation: %v", err)
 	}
-	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Close manage library")
+	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Switch to this library")
 	forwarded := awaitRegistrySwitchStaleActivation(t, backend.activationCh, betaID)
 	if forwarded.err != nil {
 		t.Fatalf("real Beta activation failed after recovery preflight: %v", forwarded.err)
@@ -311,6 +311,7 @@ func registrySwitchStaleJourneyChild(t *testing.T, root, nonce string) {
 		t.Fatalf("Manage Beta activation completion after invalidation: %v", completion.err)
 	}
 	registrySwitchStaleAssertWorkspace(t, bus.SessionState().Workspace(), betaID, alphaID, betaID, alphaGameRoot, betaGameRoot, alphaLibraryRoot, betaLibraryRoot)
+	registrySwitchStaleClickAccess(t, tester, ui.RoleButton, "Close manage library")
 	if _, dialogOpen := tester.AccessByRole(ui.RoleDialog, ""); dialogOpen {
 		t.Fatalf("Manage dialog remained open after its explicit close action: UI=%q", tester.Texts())
 	}

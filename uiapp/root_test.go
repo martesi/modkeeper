@@ -59,7 +59,7 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 				}
 			},
 			OnManageOpen:  manageState.Open,
-			OnManageClose: func() { manageState.Close(b, library.SetError) },
+			OnManageClose: manageState.Close,
 			ManageLibrary: func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
 			TaskCenter: func(c *ui.Context) {
 				if taskCenterErr != nil {

@@ -677,6 +677,7 @@
   "libraryManageSaveLibraryName": "Save name {name}",
   "libraryManageSaveName": "Save",
   "libraryManageSelectDirectory": "Select directory",
+  "libraryManageSwitchLibrary": "Switch to this library",
   "libraryManageTargetRuntime": "Target runtime",
   "libraryManageUnknownPolicyOption": "Unknown",
   "libraryManageUnreadable": "Unreadable library",
