@@ -8,16 +8,13 @@ import (
 )
 
 var (
-	libraryManageIcon = icons.Settings2
-	librarySyncIcon   = icons.RefreshCW
-	libraryFolderIcon = libraryIcon(`<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
-	libraryAddIcon    = libraryIcon(`<path d="M12 5v14M5 12h14"/>`)
-	librarySortIcon   = libraryIcon(`<path d="m3 8 4-4 4 4M7 4v16m6-4 4 4 4-4m-4 4V4"/>`)
-	libraryFilterIcon = libraryIcon(`<path d="M3 6h18M6 12h12M10 18h4"/>`)
+	libraryManageIcon = icons.MaterialFolderOpen
+	librarySyncIcon   = icons.MaterialSync
+	libraryFolderIcon = icons.MaterialCreateFolder
+	libraryAddIcon    = icons.MaterialAdd
 	libraryTypeIcon   = libraryIcon(`<path d="M20 13l-7-7H5v8l7 7zM8 9h.1m6-5 8 8"/>`)
-	libraryBulkIcon   = libraryIcon(`<path d="m3 6 2 2 4-4M12 6h9m-18 6 2 2 4-4m3 2h9m-18 6 2 2 4-4m3 2h9"/>`)
-	libraryListIcon   = libraryIcon(`<path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/>`)
-	libraryGridIcon   = libraryIcon(`<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>`)
+	libraryListIcon   = icons.MaterialList
+	libraryBulkIcon   = icons.MaterialExpandMore
 )
 
 func libraryIcon(body string) *ui.SVG {
@@ -45,8 +42,13 @@ func libraryHeaderAction(c *ui.Context, label string, icon *ui.SVG, primary, dis
 	}
 	button.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icon).Size(16, 16).TextColor(ink)
-			ui.Text(c, label).SingleLine().TextColor(ink)
+			if icon == libraryBulkIcon {
+				ui.Text(c, label).SingleLine().TextColor(ink)
+			}
+			ui.Icon(c, icon).Size(15, 15).TextColor(ink).AccessHidden(true)
+			if icon != libraryBulkIcon {
+				ui.Text(c, label).SingleLine().TextColor(ink)
+			}
 		})
 	})
 	return button
@@ -99,16 +101,6 @@ func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, curre
 	return anchor
 }
 
-func librarySortOptions() []libraryOption {
-	return []libraryOption{
-		{"name-asc", locales.LibraryToolbarSortNameAsc()},
-		{"name-desc", locales.LibraryToolbarSortNameDesc()},
-		{"updated-desc", locales.LibraryToolbarSortUpdatedDesc()},
-		{"installed-desc", locales.LibraryToolbarSortInstalledDesc()},
-		{"installed-asc", locales.LibraryToolbarSortInstalledAsc()},
-	}
-}
-
 func libraryStatusOptions() []libraryOption {
 	return []libraryOption{
 		{"all", locales.LibraryToolbarFilterAll()},
@@ -135,19 +127,39 @@ type libraryViewOption struct {
 func libraryViews() []libraryViewOption {
 	return []libraryViewOption{
 		{"list", locales.LibraryToolbarViewModeList(), libraryListIcon},
-		{"grid", locales.LibraryToolbarViewModeGrid(), libraryGridIcon},
+		{"grid", locales.LibraryToolbarViewModeGrid(), icons.MaterialGrid},
 	}
 }
 
 type libraryBulkOption struct {
 	value models.BulkAction
 	label string
+	icon  *ui.SVG
 }
 
 func libraryBulkOptions() []libraryBulkOption {
 	return []libraryBulkOption{
-		{models.BulkActionEnable, locales.LibraryBulkEnableSelected()},
-		{models.BulkActionDisable, locales.LibraryBulkDisableSelected()},
-		{models.BulkActionDelete, locales.LibraryBulkDeleteSelected()},
+		{models.BulkActionEnable, locales.LibraryBulkEnableSelected(), icons.MaterialCheckCircle},
+		{models.BulkActionDisable, locales.LibraryBulkDisableSelected(), icons.MaterialCancel},
+		{models.BulkActionDelete, locales.LibraryBulkDeleteSelected(), icons.MaterialDelete},
 	}
+}
+
+// libraryBulkMenuItem uses a text label and the corresponding Stitch action icon.
+func libraryBulkMenuItem(c *ui.Context, action libraryBulkOption) ui.Element {
+	t := c.Theme()
+	row := ui.ButtonBase(c).Label(action.label).FillWidth().Height(28).Padding(0, 8).Radius(4).
+		AlignItems(ui.Center).Justify(ui.Start).Gap(6)
+	ink := t.TextMuted
+	if action.value == models.BulkActionEnable {
+		ink = t.Accent
+	}
+	if row.Hovered() {
+		row.Background(t.SurfaceHover)
+	}
+	row.Children(func() {
+		ui.Icon(c, action.icon).Size(15, 15).TextColor(ink).AccessHidden(true)
+		ui.Text(c, action.label).FontSize(12)
+	})
+	return row
 }

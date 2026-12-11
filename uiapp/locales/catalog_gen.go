@@ -1971,16 +1971,6 @@ func (msgs Messages) LibraryToolbarHiddenSelection(count int) string {
 	return Catalog.Format(msgs.locale, "libraryToolbarHiddenSelection", map[string]any{"count": count})
 }
 
-// LibraryToolbarMoreOptions says "More library options"
-// in the language the app shows.
-func LibraryToolbarMoreOptions() string { return In(i18n.Locale()).LibraryToolbarMoreOptions() }
-
-// LibraryToolbarMoreOptions says "More library options"
-// in the language of msgs.
-func (msgs Messages) LibraryToolbarMoreOptions() string {
-	return Catalog.Format(msgs.locale, "libraryToolbarMoreOptions", nil)
-}
-
 // LibraryToolbarPanel says "Library toolbar"
 // in the language the app shows.
 func LibraryToolbarPanel() string { return In(i18n.Locale()).LibraryToolbarPanel() }
@@ -2047,30 +2037,6 @@ func (msgs Messages) LibraryToolbarSelectedCount(count int) string {
 	return Catalog.Format(msgs.locale, "libraryToolbarSelectedCount", map[string]any{"count": count})
 }
 
-// LibraryToolbarSortInstalledAsc says "Oldest installed"
-// in the language the app shows.
-func LibraryToolbarSortInstalledAsc() string {
-	return In(i18n.Locale()).LibraryToolbarSortInstalledAsc()
-}
-
-// LibraryToolbarSortInstalledAsc says "Oldest installed"
-// in the language of msgs.
-func (msgs Messages) LibraryToolbarSortInstalledAsc() string {
-	return Catalog.Format(msgs.locale, "libraryToolbarSortInstalledAsc", nil)
-}
-
-// LibraryToolbarSortInstalledDesc says "Newest installed"
-// in the language the app shows.
-func LibraryToolbarSortInstalledDesc() string {
-	return In(i18n.Locale()).LibraryToolbarSortInstalledDesc()
-}
-
-// LibraryToolbarSortInstalledDesc says "Newest installed"
-// in the language of msgs.
-func (msgs Messages) LibraryToolbarSortInstalledDesc() string {
-	return Catalog.Format(msgs.locale, "libraryToolbarSortInstalledDesc", nil)
-}
-
 // LibraryToolbarSortLabel says "Sort"
 // in the language the app shows.
 func LibraryToolbarSortLabel() string { return In(i18n.Locale()).LibraryToolbarSortLabel() }
@@ -2079,6 +2045,16 @@ func LibraryToolbarSortLabel() string { return In(i18n.Locale()).LibraryToolbarS
 // in the language of msgs.
 func (msgs Messages) LibraryToolbarSortLabel() string {
 	return Catalog.Format(msgs.locale, "libraryToolbarSortLabel", nil)
+}
+
+// LibraryToolbarSortName says "Name"
+// in the language the app shows.
+func LibraryToolbarSortName() string { return In(i18n.Locale()).LibraryToolbarSortName() }
+
+// LibraryToolbarSortName says "Name"
+// in the language of msgs.
+func (msgs Messages) LibraryToolbarSortName() string {
+	return Catalog.Format(msgs.locale, "libraryToolbarSortName", nil)
 }
 
 // LibraryToolbarSortNameAsc says "Name (A–Z)"
@@ -2101,14 +2077,24 @@ func (msgs Messages) LibraryToolbarSortNameDesc() string {
 	return Catalog.Format(msgs.locale, "libraryToolbarSortNameDesc", nil)
 }
 
-// LibraryToolbarSortUpdatedDesc says "Recently updated"
+// LibraryToolbarSortStatusAsc says "Status (enabled first)"
 // in the language the app shows.
-func LibraryToolbarSortUpdatedDesc() string { return In(i18n.Locale()).LibraryToolbarSortUpdatedDesc() }
+func LibraryToolbarSortStatusAsc() string { return In(i18n.Locale()).LibraryToolbarSortStatusAsc() }
 
-// LibraryToolbarSortUpdatedDesc says "Recently updated"
+// LibraryToolbarSortStatusAsc says "Status (enabled first)"
 // in the language of msgs.
-func (msgs Messages) LibraryToolbarSortUpdatedDesc() string {
-	return Catalog.Format(msgs.locale, "libraryToolbarSortUpdatedDesc", nil)
+func (msgs Messages) LibraryToolbarSortStatusAsc() string {
+	return Catalog.Format(msgs.locale, "libraryToolbarSortStatusAsc", nil)
+}
+
+// LibraryToolbarSortStatusDesc says "Status (disabled first)"
+// in the language the app shows.
+func LibraryToolbarSortStatusDesc() string { return In(i18n.Locale()).LibraryToolbarSortStatusDesc() }
+
+// LibraryToolbarSortStatusDesc says "Status (disabled first)"
+// in the language of msgs.
+func (msgs Messages) LibraryToolbarSortStatusDesc() string {
+	return Catalog.Format(msgs.locale, "libraryToolbarSortStatusDesc", nil)
 }
 
 // LibraryToolbarStatusLabel says "Status"
@@ -2151,16 +2137,6 @@ func LibraryToolbarTypeFilterClient() string {
 // in the language of msgs.
 func (msgs Messages) LibraryToolbarTypeFilterClient() string {
 	return Catalog.Format(msgs.locale, "libraryToolbarTypeFilterClient", nil)
-}
-
-// LibraryToolbarTypeFilterLabel says "Mod type"
-// in the language the app shows.
-func LibraryToolbarTypeFilterLabel() string { return In(i18n.Locale()).LibraryToolbarTypeFilterLabel() }
-
-// LibraryToolbarTypeFilterLabel says "Mod type"
-// in the language of msgs.
-func (msgs Messages) LibraryToolbarTypeFilterLabel() string {
-	return Catalog.Format(msgs.locale, "libraryToolbarTypeFilterLabel", nil)
 }
 
 // LibraryToolbarTypeFilterServer says "Server mods"
