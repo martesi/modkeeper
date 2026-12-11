@@ -14,9 +14,10 @@ import (
 func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
 	base := &registryBackend{}
 	var searchCalls, detailCalls atomic.Int32
+	pageFailure := models.Fail(models.IOError, "Forge returned HTTP 503")
 	base.search = func(string, uint32, uint32, uint32) (*models.ForgeSearchResponse, error) {
 		if searchCalls.Add(1) == 1 {
-			return nil, errors.New("page search fixture failure")
+			return nil, pageFailure
 		}
 		response := responseWithMod("Retried page result")
 		response.Mods.Pagination = models.ForgePageInfo{CurrentPage: uint32Pointer(2), LastPage: uint32Pointer(2)}
@@ -60,8 +61,9 @@ func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
 	}
 	waitForRegistryAsync(t, state)
 	tester.Frame()
-	if state.Error != "page search fixture failure" || !tester.HasText("Retry") {
-		t.Fatalf("page failure did not replace the detail error: error=%q UI=%q", state.Error, tester.Texts())
+	if state.Error != pageFailure.Error() || !tester.HasText("Forge returned HTTP 503. Retry the search in a moment.") ||
+		tester.HasText(pageFailure.Error()) {
+		t.Fatalf("page failure did not replace the detail error with search guidance: error=%q UI=%q", state.Error, tester.Texts())
 	}
 	if err := tester.Click("Retry"); err != nil {
 		t.Fatal(err)

@@ -197,8 +197,16 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			renderRegistryToolbar(c, t, s, workspace)
 			renderRegistryProgress(c, s.Loading || !s.debounceDeadline.IsZero(), s.Results != nil)
 		})
-		if s.Error != "" && s.Results != nil {
-			ui.Text(c, registryErrorDetail(s.Error)).TextColor(ui.Color{R: uint8(t.Danger >> 24), G: uint8(t.Danger >> 16), B: uint8(t.Danger >> 8), A: uint8(t.Danger)})
+		// Keep the previous response for paging, but an empty response has no
+		// cards to retain on screen alongside a failed search.
+		primarySearchError := s.Error != "" && !s.Loading && (s.Results == nil ||
+			s.retryOperation == registryRetrySearch && len(s.Results.Mods.Items) == 0 && len(s.Results.Addons.Items) == 0)
+		if s.Error != "" && s.Results != nil && !primarySearchError {
+			message := registryErrorDetail(s.Error)
+			if s.retryOperation == registryRetrySearch {
+				message = registrySearchErrorDescription(s.Error)
+			}
+			ui.Text(c, message).Wrap().TextColor(ui.Color{R: uint8(t.Danger >> 24), G: uint8(t.Danger >> 16), B: uint8(t.Danger >> 8), A: uint8(t.Danger)})
 			retry := ui.Button(c, locales.CommonActionRetry()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
 			if retry.Clicked() {
 				s.retry(c)
@@ -210,8 +218,8 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		if !s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil) {
 			ui.Text(c, locales.RegistryStatusRetryAfter(s.RateLimitedUntil))
 		}
-		if s.Results == nil {
-			if s.Error != "" && !s.Loading {
+		if s.Results == nil || primarySearchError {
+			if primarySearchError {
 				ui.Column(c).FillWidth().Height(256).Gap(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					ui.Icon(c, registryErrorIcon).Size(32, 32).TextColor(c.Theme().TextMuted).Label(locales.RegistryA11ySearchError())
 					ui.Text(c, locales.RegistryStatusSearchFailedTitle()).FontWeight(600)
