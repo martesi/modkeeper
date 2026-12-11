@@ -66,6 +66,7 @@ type RegistryState struct {
 	RateLimitedUntil, debounceDeadline                    time.Time
 	debounceQuery                                         string
 	sortOpen                                              bool
+	sptFilter                                             registrySPTFilter
 	ShellLayout                                           bool
 	TitlebarSearch                                        bool
 	OnInstall                                             func(string, models.ForgeVersion)
@@ -151,7 +152,7 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		if s.Backend != nil {
 			workspace, scopeGeneration, scopeGenerationKnown, workspaceErr = registryWorkspaceSnapshot(s.Backend)
 		}
-		scope, scopeKnown := registrySearchScopeFor(s.Query, workspace)
+		scope, scopeKnown := s.registrySearchScopeFor(s.Query, workspace)
 		scopeChanged := s.observeSearchScope(scope, scopeKnown, scopeGeneration, scopeGenerationKnown)
 		if workspaceErr != nil {
 			s.Error = workspaceErr.Error()
@@ -197,10 +198,10 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			renderRegistryToolbar(c, t, s, workspace)
 			renderRegistryProgress(c, s.Loading || !s.debounceDeadline.IsZero(), s.Results != nil)
 		})
-		// Keep the previous response for paging, but an empty response has no
-		// cards to retain on screen alongside a failed search.
+		// A retained response for another query or page is only visible while loading.
 		primarySearchError := s.Error != "" && !s.Loading && (s.Results == nil ||
-			s.retryOperation == registryRetrySearch && len(s.Results.Mods.Items) == 0 && len(s.Results.Addons.Items) == 0)
+			s.retryOperation == registryRetrySearch && (!s.hasCurrentResultsPage() ||
+				len(s.Results.Mods.Items) == 0 && len(s.Results.Addons.Items) == 0))
 		if s.Error != "" && s.Results != nil && !primarySearchError {
 			message := registryErrorDetail(s.Error)
 			if s.retryOperation == registryRetrySearch {

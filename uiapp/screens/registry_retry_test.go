@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
@@ -38,9 +39,9 @@ func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
 	state.Results = &models.ForgeSearchResponse{
 		Mods: models.ForgeSearchPage{
 			Items:      []models.ForgeSearchItem{item},
-			Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(1), LastPage: uint32Pointer(2)},
+			Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(1), LastPage: uint32Pointer(3)},
 		},
-		Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(1), LastPage: uint32Pointer(2)}},
+		Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(1), LastPage: uint32Pointer(3)}},
 	}
 	state.resultsScope, state.resultsScopeKnown = registrySearchScopeFor(state.Query, base.workspace)
 	bindRegistryTestResultsScope(state)
@@ -65,9 +66,7 @@ func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
 		tester.HasText(pageFailure.Error()) {
 		t.Fatalf("page failure did not replace the detail error with search guidance: error=%q UI=%q", state.Error, tester.Texts())
 	}
-	if err := tester.Click("Retry"); err != nil {
-		t.Fatal(err)
-	}
+	assertRegistrySearchRecovery(t, tester, "Retry target")
 	waitForRegistryAsync(t, state)
 	tester.Frame()
 	if searchCalls.Load() != 2 || detailCalls.Load() != 1 {
@@ -75,6 +74,63 @@ func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
 	}
 	if state.Page != 2 || state.Results == nil || state.Results.Mods.Items[0].Name != "Retried page result" || state.Error != "" {
 		t.Fatalf("search retry did not load the requested page: page=%d results=%+v error=%q", state.Page, state.Results, state.Error)
+	}
+}
+
+func TestRegistryFailedQueryWithPreviousResultsRetriesRequestedQuery(t *testing.T) {
+	const oldItem = "Previous Forge result"
+	const query = "new Forge query"
+	var requests []string
+	backend := &registryBackend{search: func(query string, page, _ uint32, _ uint32) (*models.ForgeSearchResponse, error) {
+		requests = append(requests, query)
+		if page != 1 {
+			t.Errorf("query %q began on page %d; want 1", query, page)
+		}
+		switch len(requests) {
+		case 1:
+			return responseWithMod(oldItem), nil
+		case 2:
+			return nil, models.Fail(models.IOError, "Forge returned HTTP 503")
+		default:
+			return responseWithMod("Recovered Forge result"), nil
+		}
+	}}
+	state := registryState(backend)
+	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1200, 800)
+	waitForText(t, tester, oldItem)
+	if err := tester.Click(locales.RegistrySearchLabel()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Type(query)
+	state.mu.Lock()
+	state.debounceDeadline = time.Now().Add(-time.Millisecond)
+	state.mu.Unlock()
+	tester.Frame()
+	waitForRegistryAsync(t, state)
+	tester.Frame()
+	assertRegistrySearchRecovery(t, tester, oldItem)
+	waitForText(t, tester, "Recovered Forge result")
+	if len(requests) != 3 || requests[0] != "" || requests[1] != query || requests[2] != query {
+		t.Fatalf("Retry Search did not repeat the failed query: %q", requests)
+	}
+	if tester.HasText(locales.RegistryStatusSearchFailedTitle()) {
+		t.Fatal("search error remained after recovery")
+	}
+}
+
+func assertRegistrySearchRecovery(t *testing.T, tester *ui.Tester, oldItem string) {
+	t.Helper()
+	if tester.HasText(oldItem) || !tester.HasText(locales.RegistryStatusSearchFailedTitle()) {
+		t.Fatalf("failure did not replace previous results with the search error: UI=%q", tester.Texts())
+	}
+	for _, label := range []string{locales.RegistryToolbarPrevPage(), locales.RegistryToolbarNextPage()} {
+		button, ok := tester.AccessByRole(ui.RoleButton, label)
+		if !ok || !button.Disabled || button.Focusable {
+			t.Fatalf("%q is active without current results: %+v", label, button)
+		}
+	}
+	if err := tester.Click(locales.RegistryStatusRetrySearch()); err != nil {
+		t.Fatal(err)
 	}
 }
 

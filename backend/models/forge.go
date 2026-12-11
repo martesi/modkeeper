@@ -28,6 +28,7 @@ type ForgeSearchItem struct {
 	ParentModDetailURL   *string   `json:"parentModDetailUrl"`
 	ModVersionConstraint *string   `json:"modVersionConstraint"`
 	IsDetached           *bool     `json:"isDetached"`
+	SPTConstraints       []string  `json:"sptConstraints,omitempty"`
 }
 
 type ForgeSearchPage struct {
