@@ -21,6 +21,7 @@ type registrySearchScopeTokenClaims struct {
 	Query           string  `json:"q"`
 	LibraryID       string  `json:"l"`
 	SPTVersion      string  `json:"s"`
+	BrowseVersion   string  `json:"b,omitempty"`
 	Endpoint        string  `json:"u"`
 	PerPage         uint32  `json:"n"`
 	AdmissionOnly   bool    `json:"p,omitempty"`

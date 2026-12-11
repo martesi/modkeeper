@@ -2861,13 +2861,13 @@ func (msgs Messages) RegistryEmptyNoResults(query string, sptVersion string) str
 	return Catalog.Format(msgs.locale, "registryEmptyNoResults", map[string]any{"query": query, "sptVersion": sptVersion})
 }
 
-// RegistryEmptyNoResultsBlankUnknownSpt says "No mods found. SPT compatibility is unknown."
+// RegistryEmptyNoResultsBlankUnknownSpt says "No results found."
 // in the language the app shows.
 func RegistryEmptyNoResultsBlankUnknownSpt() string {
 	return In(i18n.Locale()).RegistryEmptyNoResultsBlankUnknownSpt()
 }
 
-// RegistryEmptyNoResultsBlankUnknownSpt says "No mods found. SPT compatibility is unknown."
+// RegistryEmptyNoResultsBlankUnknownSpt says "No results found."
 // in the language of msgs.
 func (msgs Messages) RegistryEmptyNoResultsBlankUnknownSpt() string {
 	return Catalog.Format(msgs.locale, "registryEmptyNoResultsBlankUnknownSpt", nil)
@@ -2885,13 +2885,13 @@ func (msgs Messages) RegistryEmptyNoResultsSimple(sptVersion string) string {
 	return Catalog.Format(msgs.locale, "registryEmptyNoResultsSimple", map[string]any{"sptVersion": sptVersion})
 }
 
-// RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”. SPT compatibility is unknown."
+// RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”."
 // in the language the app shows.
 func RegistryEmptyNoResultsUnknownSpt(query string) string {
 	return In(i18n.Locale()).RegistryEmptyNoResultsUnknownSpt(query)
 }
 
-// RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”. SPT compatibility is unknown."
+// RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”."
 // in the language of msgs.
 func (msgs Messages) RegistryEmptyNoResultsUnknownSpt(query string) string {
 	return Catalog.Format(msgs.locale, "registryEmptyNoResultsUnknownSpt", map[string]any{"query": query})
@@ -3325,14 +3325,64 @@ func (msgs Messages) RegistryToolbarSortName() string {
 	return Catalog.Format(msgs.locale, "registryToolbarSortName", nil)
 }
 
-// RegistryToolbarSptFilterLabel says "SPT filter"
+// RegistryToolbarSptAll says "All SPT versions"
+// in the language the app shows.
+func RegistryToolbarSptAll() string { return In(i18n.Locale()).RegistryToolbarSptAll() }
+
+// RegistryToolbarSptAll says "All SPT versions"
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptAll() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptAll", nil)
+}
+
+// RegistryToolbarSptFilterHelp says "Filters mods only. Add-ons are not filtered."
+// in the language the app shows.
+func RegistryToolbarSptFilterHelp() string { return In(i18n.Locale()).RegistryToolbarSptFilterHelp() }
+
+// RegistryToolbarSptFilterHelp says "Filters mods only. Add-ons are not filtered."
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptFilterHelp() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptFilterHelp", nil)
+}
+
+// RegistryToolbarSptFilterLabel says "Mod SPT version"
 // in the language the app shows.
 func RegistryToolbarSptFilterLabel() string { return In(i18n.Locale()).RegistryToolbarSptFilterLabel() }
 
-// RegistryToolbarSptFilterLabel says "SPT filter"
+// RegistryToolbarSptFilterLabel says "Mod SPT version"
 // in the language of msgs.
 func (msgs Messages) RegistryToolbarSptFilterLabel() string {
 	return Catalog.Format(msgs.locale, "registryToolbarSptFilterLabel", nil)
+}
+
+// RegistryToolbarSptLibrary says "Active library"
+// in the language the app shows.
+func RegistryToolbarSptLibrary() string { return In(i18n.Locale()).RegistryToolbarSptLibrary() }
+
+// RegistryToolbarSptLibrary says "Active library"
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptLibrary() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptLibrary", nil)
+}
+
+// RegistryToolbarSptLoading says "Loading SPT versions…"
+// in the language the app shows.
+func RegistryToolbarSptLoading() string { return In(i18n.Locale()).RegistryToolbarSptLoading() }
+
+// RegistryToolbarSptLoading says "Loading SPT versions…"
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptLoading() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptLoading", nil)
+}
+
+// RegistryToolbarSptUnavailable says "SPT versions unavailable. Reopen to retry."
+// in the language the app shows.
+func RegistryToolbarSptUnavailable() string { return In(i18n.Locale()).RegistryToolbarSptUnavailable() }
+
+// RegistryToolbarSptUnavailable says "SPT versions unavailable. Reopen to retry."
+// in the language of msgs.
+func (msgs Messages) RegistryToolbarSptUnavailable() string {
+	return Catalog.Format(msgs.locale, "registryToolbarSptUnavailable", nil)
 }
 
 // RegistryToolbarUnknownPageInfo says "Page {current} of ?"

@@ -24,12 +24,12 @@ func (b desktopRequestBackend) ForgeSearch(query string, modPage, addonPage, per
 	return backend.ForgeSearchContext(b.ctx, b.app, query, modPage, addonPage, perPage)
 }
 
-func (b desktopRequestBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
-	return b.forgeSearchForScope(b.ctx, query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, false)
+func (b desktopRequestBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
+	return b.forgeSearchForScope(b.ctx, query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, false, firstBrowseSPT(browseSPT))
 }
 
-func (b desktopRequestBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
-	return b.forgeSearchForScope(b.ctx, query, 1, 1, perPage, libraryID, sptVersion, endpoint, token, true)
+func (b desktopRequestBackend) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
+	return b.forgeSearchForScope(b.ctx, query, 1, 1, perPage, libraryID, sptVersion, endpoint, token, true, firstBrowseSPT(browseSPT))
 }
 
 func (b desktopRequestBackend) ForgeModDetail(kind string, id uint32) (*models.ForgeDetail, error) {

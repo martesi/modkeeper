@@ -48,7 +48,7 @@ func TestRegistrySearchFailureRetryAndToolbarSpacing(t *testing.T) {
 			if !ok {
 				t.Fatal("Registry toolbar is missing")
 			}
-			for _, label := range []string{"SPT filter", "Sort Registry results", "List view", "Grid view", "Previous page", "Next page"} {
+			for _, label := range []string{"Mod SPT version", "Sort Registry results", "List view", "Grid view", "Previous page", "Next page"} {
 				node, found := tester.Find(label)
 				if !found || node.X < toolbar.X || node.X+node.W > toolbar.X+toolbar.W+1 ||
 					node.Y < toolbar.Y || node.Y+node.H > toolbar.Y+toolbar.H+1 {
@@ -87,7 +87,7 @@ func TestRegistryRetryBoundsInShell(t *testing.T) {
 			bounds := accessible.Bounds
 			tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
 			waitForText(t, tester, "No Registry results")
-			if !tester.HasText("No mods found.") || tester.HasText("No results for “”") {
+			if !tester.HasText("No results found.") || tester.HasText("No results for “”") {
 				t.Fatalf("blank search displayed query-specific empty-state copy: %q", tester.Texts())
 			}
 		})

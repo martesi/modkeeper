@@ -89,7 +89,7 @@ type registryScopeCall struct {
 	modPage, addonPage, perPage            uint32
 }
 
-func (b *registryScopeRecordingBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryScopeRecordingBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	b.calls <- registryScopeCall{query, libraryID, sptVersion, endpoint, token, modPage, addonPage, perPage}
 	response := emptyResponse(sptVersion)
 	response.ScopeToken = "registry-test-scope-token"
@@ -101,7 +101,7 @@ type registryStaleTokenBackend struct {
 	calls []registryScopeCall
 }
 
-func (b *registryStaleTokenBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryStaleTokenBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	b.calls = append(b.calls, registryScopeCall{query, libraryID, sptVersion, endpoint, token, modPage, addonPage, perPage})
 	if len(b.calls) == 1 {
 		return &models.ForgeSearchResponse{
@@ -180,7 +180,7 @@ type registryScopeFallbackBackend struct {
 	scopeCalls atomic.Int32
 }
 
-func (b *registryScopeFallbackBackend) ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error) {
+func (b *registryScopeFallbackBackend) ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string, ...string) (*models.ForgeSearchResponse, bool, error) {
 	b.scopeCalls.Add(1)
 	return nil, false, nil
 }

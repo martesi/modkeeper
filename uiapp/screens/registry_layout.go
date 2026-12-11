@@ -47,17 +47,7 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 					s.setQueryLocked(query)
 				}
 			}
-			label := locales.RegistryToolbarSptFilterLabel()
-			if version := activeSPTVersion(workspace); version != "" {
-				label = locales.RegistryBadgeSpt(version)
-			}
-			badge := ui.Row(c).Height(28).Padding(0, 10).Gap(6).Shrink(0).AlignItems(ui.Center).
-				Radius(6).Background(theme.Surface).Border(1, theme.Border).Label(label)
-			badge.Children(func() {
-				ui.Icon(c, icons.MaterialSell).Size(14, 14).TextColor(theme.Accent)
-				ui.Text(c, label).FontSize(t.FontSmall).FontWeight(500).SingleLine()
-			})
-			uiapp.JourneyTraceElementReady(c, "registry.spt-filter", badge)
+			s.renderSPTFilter(c, t, activeSPTVersion(workspace), strings.TrimSpace(workspace.Settings.ForgeEndpoint))
 
 			if viewportWidth >= cardGridBreakpoint && s.ShellLayout {
 				ui.Box(c).Grow(1).MinWidth(0)
@@ -213,7 +203,11 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 						if subtitle != "" {
 							ui.Text(c, subtitle).FontSize(11).TextColor(theme.TextMuted).SingleLine().MinWidth(0).Shrink(1)
 						}
-						compatibility, color := registryItemCompatibility(item, s.Versions, sptVersion), theme.TextMuted
+						compatibility := s.registryResultCompatibility(item, sptVersion)
+						if compatibility == registryCompatibilityUnknown {
+							return
+						}
+						color := theme.TextMuted
 						if compatibility == registryCompatible {
 							color = theme.Accent
 						} else if compatibility == registryIncompatible {
@@ -292,8 +286,8 @@ func renderRegistryCard(c *ui.Context, s *RegistryState, item models.ForgeSearch
 					ui.Text(c, locales.RegistryBadgeExtends(*item.ParentModName)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 				}
 			}
-			if sptVersion != "" {
-				ui.Text(c, registryItemCompatibility(item, s.Versions, sptVersion).label()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+			if compatibility := s.registryResultCompatibility(item, sptVersion); compatibility != registryCompatibilityUnknown {
+				ui.Text(c, compatibility.label()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
 			}
 			if item.DetailURL != nil && safeRegistryPage(*item.DetailURL) {
 				ui.Link(c, locales.RegistryActionsOpenInForge(), *item.DetailURL).FontSize(t.FontSmall)
@@ -319,6 +313,25 @@ func (v registryCompatibility) label() string {
 	default:
 		return locales.RegistryStatusSptUnknown()
 	}
+}
+
+// A matching list constraint proves that a compatible release exists. The
+// relationship is partial, so a missing match says nothing about older releases.
+func (s *RegistryState) registryResultCompatibility(item models.ForgeSearchItem, activeSPTVersion string) registryCompatibility {
+	if s.Results != nil {
+		stale := s.Results.Mods.Stale
+		if item.Kind == models.ForgeKindAddon {
+			stale = s.Results.Addons.Stale
+		}
+		if !stale {
+			for _, constraint := range item.SPTConstraints {
+				if matches, _ := logic.MatchForgeVersionConstraint(constraint, activeSPTVersion); matches {
+					return registryCompatible
+				}
+			}
+		}
+	}
+	return registryItemCompatibility(item, s.Versions, activeSPTVersion)
 }
 
 func registryItemCompatibility(item models.ForgeSearchItem, page *models.ForgeVersionsPage, activeSPTVersion string) registryCompatibility {
