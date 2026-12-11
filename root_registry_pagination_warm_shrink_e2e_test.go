@@ -35,10 +35,10 @@ func assertRegistryPaginationWarmCacheShrink(t *testing.T, tester *ui.Tester, st
 	}
 	waitForRegistryPaginationAsync(t, state)
 	tester.Frame()
-	if state.Page != 2 || !strings.Contains(state.Error, "HTTP 503") || !tester.HasText("Retry") {
+	if state.Page != 2 || !strings.Contains(state.Error, "HTTP 503") || !tester.HasText("Retry Search") {
 		t.Fatalf("failed fresh fetch fell back to cache or hid the error: page=%d error=%q UI=%q", state.Page, state.Error, tester.Texts())
 	}
-	if err := tester.Click("Retry"); err != nil {
+	if err := tester.Click("Retry Search"); err != nil {
 		t.Fatal(err)
 	}
 	waitForRegistryPaginationAsync(t, state)

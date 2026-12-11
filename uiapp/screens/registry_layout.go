@@ -47,17 +47,7 @@ func renderRegistryToolbar(c *ui.Context, t uiapp.Theme, s *RegistryState, works
 					s.setQueryLocked(query)
 				}
 			}
-			label := locales.RegistryToolbarSptFilterLabel()
-			if version := activeSPTVersion(workspace); version != "" {
-				label = locales.RegistryBadgeSpt(version)
-			}
-			badge := ui.Row(c).Height(28).Padding(0, 10).Gap(6).Shrink(0).AlignItems(ui.Center).
-				Radius(6).Background(theme.Surface).Border(1, theme.Border).Label(label)
-			badge.Children(func() {
-				ui.Icon(c, icons.MaterialSell).Size(14, 14).TextColor(theme.Accent)
-				ui.Text(c, label).FontSize(t.FontSmall).FontWeight(500).SingleLine()
-			})
-			uiapp.JourneyTraceElementReady(c, "registry.spt-filter", badge)
+			s.renderSPTFilter(c, t, activeSPTVersion(workspace), strings.TrimSpace(workspace.Settings.ForgeEndpoint))
 
 			if viewportWidth >= cardGridBreakpoint && s.ShellLayout {
 				ui.Box(c).Grow(1).MinWidth(0)
@@ -107,20 +97,24 @@ func registryToolButton(c *ui.Context, icon *ui.SVG, label string, width float32
 
 func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
 	last, lastKnown := uint32(1), true
+	currentQuery := s.hasCurrentPaginationBounds() && strings.TrimSpace(s.Query) == s.resultsScope.query
 	if s.Results != nil {
-		if s.hasCurrentPaginationBounds() {
+		if currentQuery {
 			last, lastKnown = registryResultsLastPage(s.Results)
 		} else {
 			last, lastKnown = 0, false
 		}
 	}
 	page := max(s.Page, 1)
+	ready := s.hasCurrentResultsPage() && !s.Loading && s.debounceDeadline.IsZero()
+	canPrevious := ready && page > 1
+	canNext := ready && (!lastKnown || uint32(page) < last)
 	theme := c.Theme()
 	ui.Row(c).Height(32).Padding(0, 10).Gap(4).AlignItems(ui.Center).Shrink(0).
 		Background(theme.Surface).Border(1, theme.Border).Radius(6).Children(func() {
-		previous := registryToolButton(c, icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, false, s.Loading || page <= 1)
+		previous := registryToolButton(c, icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, false, !canPrevious)
 		uiapp.JourneyTraceElementReady(c, "registry.previous-page", previous)
-		if previous.Clicked() {
+		if canPrevious && previous.Clicked() {
 			s.Page = page - 1
 			s.search(c)
 		}
@@ -129,9 +123,9 @@ func renderRegistryPager(c *ui.Context, t uiapp.Theme, s *RegistryState) {
 			pageLabel = locales.RegistryToolbarUnknownPageInfo(page)
 		}
 		ui.Text(c, pageLabel).FontSize(t.FontSmall).FontWeight(500).SingleLine().Padding(0, 4)
-		next := registryToolButton(c, icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, false, s.Loading || s.Results == nil || lastKnown && uint32(page) >= last)
+		next := registryToolButton(c, icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, false, !canNext)
 		uiapp.JourneyTraceElementReady(c, "registry.next-page", next)
-		if next.Clicked() {
+		if canNext && next.Clicked() {
 			s.Page = page + 1
 			s.search(c)
 		}
@@ -196,7 +190,7 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 		}
 		label := func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, item.Name).FontSize(t.FontBody).SingleLine().MinWidth(0)
+				ui.Text(c, item.Name).FontSize(t.FontBody).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 				ui.Badge(c, kind).Shrink(0).FontSize(10).Padding(1, 4)
 			})
 		}
@@ -211,9 +205,13 @@ func renderRegistryItems(c *ui.Context, s *RegistryState, items []models.ForgeSe
 					label()
 					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 						if subtitle != "" {
-							ui.Text(c, subtitle).FontSize(11).TextColor(theme.TextMuted).SingleLine().MinWidth(0).Shrink(1)
+							ui.Text(c, subtitle).FontSize(11).TextColor(theme.TextMuted).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 						}
-						compatibility, color := registryItemCompatibility(item, s.Versions, sptVersion), theme.TextMuted
+						compatibility := s.registryResultCompatibility(item, sptVersion)
+						if compatibility == registryCompatibilityUnknown {
+							return
+						}
+						color := theme.TextMuted
 						if compatibility == registryCompatible {
 							color = theme.Accent
 						} else if compatibility == registryIncompatible {
@@ -282,22 +280,27 @@ func renderRegistryCard(c *ui.Context, s *RegistryState, item models.ForgeSearch
 				s.open(c, item)
 			}
 		})
-		if item.Teaser != nil && *item.Teaser != "" {
-			ui.Text(c, *item.Teaser).FontSize(t.FontSmall).TextColor(theme.TextMuted).Margin(0, 0, 0, 44).FillWidth().MinWidth(0)
-		}
-		ui.Row(c).FillWidth().Wrap().Gap(8).Margin(0, 0, 0, 44).AlignItems(ui.Center).Children(func() {
-			if item.Kind == models.ForgeKindAddon {
-				uiapp.MKBadge(c, t, locales.RegistryBadgeAddon())
-				if item.ParentModName != nil && *item.ParentModName != "" {
-					ui.Text(c, locales.RegistryBadgeExtends(*item.ParentModName)).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+		ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, 0, 44).Gap(10).Children(func() {
+			if item.Teaser != nil && *item.Teaser != "" {
+				ui.Text(c, *item.Teaser).FontSize(t.FontSmall).TextColor(theme.TextMuted).FillWidth().MinWidth(0).
+					MaxLines(2).ClipX().Tooltip(*item.Teaser)
+			}
+			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+				if item.Kind == models.ForgeKindAddon {
+					uiapp.MKBadge(c, t, locales.RegistryBadgeAddon())
+					if item.ParentModName != nil && *item.ParentModName != "" {
+						label := locales.RegistryBadgeExtends(*item.ParentModName)
+						ui.Text(c, label).FontSize(t.FontSmall).TextColor(theme.TextMuted).
+							SingleLine().MinWidth(0).MaxWidthPercent(100).Shrink(1).Ellipsis("…").Tooltip(label)
+					}
 				}
-			}
-			if sptVersion != "" {
-				ui.Text(c, registryItemCompatibility(item, s.Versions, sptVersion).label()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
-			}
-			if item.DetailURL != nil && safeRegistryPage(*item.DetailURL) {
-				ui.Link(c, locales.RegistryActionsOpenInForge(), *item.DetailURL).FontSize(t.FontSmall)
-			}
+				if compatibility := s.registryResultCompatibility(item, sptVersion); compatibility != registryCompatibilityUnknown {
+					ui.Text(c, compatibility.label()).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+				}
+				if item.DetailURL != nil && safeRegistryPage(*item.DetailURL) {
+					ui.Link(c, locales.RegistryActionsOpenInForge(), *item.DetailURL).FontSize(t.FontSmall)
+				}
+			})
 		})
 	})
 }
@@ -319,6 +322,25 @@ func (v registryCompatibility) label() string {
 	default:
 		return locales.RegistryStatusSptUnknown()
 	}
+}
+
+// A matching list constraint proves that a compatible release exists. The
+// relationship is partial, so a missing match says nothing about older releases.
+func (s *RegistryState) registryResultCompatibility(item models.ForgeSearchItem, activeSPTVersion string) registryCompatibility {
+	if s.Results != nil {
+		stale := s.Results.Mods.Stale
+		if item.Kind == models.ForgeKindAddon {
+			stale = s.Results.Addons.Stale
+		}
+		if !stale {
+			for _, constraint := range item.SPTConstraints {
+				if matches, _ := logic.MatchForgeVersionConstraint(constraint, activeSPTVersion); matches {
+					return registryCompatible
+				}
+			}
+		}
+	}
+	return registryItemCompatibility(item, s.Versions, activeSPTVersion)
 }
 
 func registryItemCompatibility(item models.ForgeSearchItem, page *models.ForgeVersionsPage, activeSPTVersion string) registryCompatibility {

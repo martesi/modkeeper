@@ -266,7 +266,7 @@ func TestSingleResponseObjectsEmbedStale(t *testing.T) {
 		u.RawQuery = q.Encode()
 		s.Client.cache[u.String()] = CachedResponse{StoredAt: expired, Body: json.RawMessage(body)}
 	}
-	prime("mods", map[string]string{"filter[spt_version]": "4.0.11", "page": "1", "per_page": "20"}, `{"data":[{"id":1,"guid":"g","name":"n"}]}`)
+	prime("mods", map[string]string{"filter[spt_version]": "4.0.11", "include": "versions", "page": "1", "per_page": "20"}, `{"data":[{"id":1,"guid":"g","name":"n"}]}`)
 	prime("addons", map[string]string{"include": "mod", "page": "1", "per_page": "20"}, `{"data":[{"id":2,"guid":"a","name":"a"}]}`)
 	prime("mod/1", nil, `{"data":{"id":1,"guid":"g","name":"n"}}`)
 	prime("addon/2", map[string]string{"include": "mod"}, `{"data":{"id":2,"guid":"a","name":"a","mod_id":1}}`)

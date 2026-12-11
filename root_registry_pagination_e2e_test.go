@@ -232,13 +232,19 @@ func registryPaginationJourneyChild(t *testing.T, root string, modCount int, sce
 		waitForRegistryPaginationAsync(t, registryState)
 		tester.Frame()
 		if page == 2 {
-			if registryState.Error == "" || registryState.Results == nil || !tester.HasText("Retry") {
+			if registryState.Error == "" || registryState.Results == nil || !tester.HasText("Retry Search") {
 				t.Fatalf("real Forge error did not retain results and retry on page %d: error=%q UI=%q requests=%v", page, registryState.Error, tester.Texts(), forgeFixture.snapshot())
 			}
-			if err := tester.Click("Retry"); err != nil {
+			for _, label := range []string{"Previous page", "Next page"} {
+				pager, ok := tester.AccessByRole(ui.RoleButton, label)
+				if !ok || !pager.Disabled || pager.Focusable {
+					t.Fatalf("pager control %q accepts input after a failed page load: %+v", label, pager)
+				}
+			}
+			if err := tester.Click("Retry Search"); err != nil {
 				t.Fatalf("retry production Registry page %d after real Forge error: %v; UI=%q", page, err, tester.Texts())
 			}
-		} else if registryState.Error != "" || tester.HasText("Retry") {
+		} else if registryState.Error != "" || tester.HasText("Retry Search") {
 			t.Fatalf("successful production page %d retained an error: error=%q UI=%q", page, registryState.Error, tester.Texts())
 		}
 		if !waitForDesktopRootText(t, tester, expected[0].Name) {
@@ -291,7 +297,7 @@ func assertRegistryPaginationPage(t *testing.T, tester *ui.Tester, state *screen
 	if !tester.HasText(fmt.Sprintf("Page %d of %d", page, wantModLastPage)) {
 		t.Fatalf("production All pager did not show page %d of %d: UI=%q", page, wantModLastPage, tester.Texts())
 	}
-	if state.Error != "" || tester.HasText("Retry") || tester.HasText("Forge search failed") {
+	if state.Error != "" || tester.HasText("Retry Search") || tester.HasText("Forge search failed") {
 		t.Fatalf("production Registry retained a search error on successful shared page %d: error=%q UI=%q", page, state.Error, tester.Texts())
 	}
 	expected := registryPaginationItemsForPage(items, page)

@@ -25,6 +25,19 @@ type apiRecord struct {
 	Constraint  *string    `json:"mod_version_constraint"`
 	Mod         *apiParent `json:"mod"`
 	Parent      *apiParent `json:"parent"`
+	Versions    []struct {
+		SPT *string `json:"spt_version_constraint"`
+	} `json:"versions"`
+}
+
+func (r apiRecord) sptConstraints() []string {
+	var constraints []string
+	for _, version := range r.Versions {
+		if version.SPT != nil && *version.SPT != "" {
+			constraints = append(constraints, *version.SPT)
+		}
+	}
+	return constraints
 }
 
 func (r apiRecord) parent() object {
