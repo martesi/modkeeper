@@ -140,6 +140,22 @@ func (s *SessionState) ReconcileSettings(settings config.AppSettings) bool {
 	return true
 }
 
+// Appearance is presentation state. Do not replace the current workspace or
+// its authoritative Registry scope with settings from an appearance response.
+func (s *SessionState) reconcileAppearance(generation uint64, settings config.AppSettings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.workspace == nil || generation != s.generation {
+		return
+	}
+	s.workspace.Settings.Theme = settings.Theme
+	s.workspace.Settings.AccentColor = settings.AccentColor
+	if s.pinnedSettings != nil {
+		s.pinnedSettings.Theme = settings.Theme
+		s.pinnedSettings.AccentColor = settings.AccentColor
+	}
+}
+
 // ApplySettingsSnapshot installs the authoritative versioned workspace returned
 // after a settings save, then pins its settings against delayed older events.
 func (s *SessionState) ApplySettingsSnapshot(generation uint64, snapshot models.LibraryWorkspace) SnapshotResult {

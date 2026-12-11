@@ -128,6 +128,13 @@ func (a *App) SaveSettings(settings config.AppSettings) (config.AppSettings, err
 	return a.Library.SaveSettings(settings)
 }
 
+func (a *App) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	if a.Library == nil {
+		return config.AppSettings{}, a.initFailure()
+	}
+	return a.Library.SaveAppearance(patch)
+}
+
 func NewLibraryService(path string) (*library.Service, error) { return library.New(path) }
 
 func (a *App) initFailure() error {

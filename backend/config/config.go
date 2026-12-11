@@ -39,6 +39,21 @@ const (
 	ThemeDark   ThemeMode = "dark"
 )
 
+// AppearancePatch changes only nonempty fields.
+type AppearancePatch struct {
+	Theme       ThemeMode `json:"theme,omitempty"`
+	AccentColor string    `json:"accentColor,omitempty"`
+}
+
+func (p AppearancePatch) Apply(settings *AppSettings) {
+	if p.Theme != "" {
+		settings.Theme = p.Theme
+	}
+	if p.AccentColor != "" {
+		settings.AccentColor = p.AccentColor
+	}
+}
+
 func DefaultSettings() AppSettings {
 	return AppSettings{Theme: ThemeSystem, AccentColor: "default", Language: "en-US", EnableModsOnInstall: true, WarnIncompatibleForgeInstall: true}
 }

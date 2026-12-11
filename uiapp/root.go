@@ -326,7 +326,7 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 		return
 	}
 	if factory != nil {
-		cached := &rootScreenBackend{Backend: m.backend, settings: settings, state: m.state, bus: m.bus}
+		cached := &rootScreenBackend{Backend: m.backend, state: m.state, bus: m.bus}
 		m.mu.Lock()
 		m.screenBackend = cached
 		m.mu.Unlock()
@@ -352,9 +352,6 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 			m.screens.SetSettingsChanged(func(settings config.AppSettings) {
 				m.mu.Lock()
 				m.settings = settings
-				if m.screenBackend != nil {
-					m.screenBackend.updateSettings(settings)
-				}
 				invalidate := m.invalidate
 				m.mu.Unlock()
 				if invalidate != nil {

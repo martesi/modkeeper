@@ -76,6 +76,7 @@ type Backend interface {
 	RebuildLibraryCache(input models.RebuildLibraryCacheInput) (*models.OperationAccepted, error)
 	GetSettings() (config.AppSettings, error)
 	SaveSettings(settings config.AppSettings) (config.AppSettings, error)
+	SaveAppearance(config.AppearancePatch) (config.AppSettings, error)
 	ListDirectory(path string) ([]DirectoryEntry, error)
 	HomeDirectory() (string, error)
 	Log(message string) error
@@ -110,6 +111,7 @@ const (
 	CommandRebuildLibraryCache    = "RebuildLibraryCache"
 	CommandGetSettings            = "GetSettings"
 	CommandSaveSettings           = "SaveSettings"
+	CommandSaveAppearance         = "SaveAppearance"
 	CommandListDirectory          = "ListDirectory"
 	CommandHomeDirectory          = "HomeDirectory"
 	CommandLog                    = "Log"

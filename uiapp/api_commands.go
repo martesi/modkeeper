@@ -230,6 +230,12 @@ func dispatchCommand(ctx context.Context, b Backend, name string, input json.Raw
 			return nil, err
 		}
 		return marshal(b.SaveSettings(arg))
+	case CommandSaveAppearance:
+		var patch config.AppearancePatch
+		if err := decode(&patch); err != nil {
+			return nil, err
+		}
+		return marshal(b.SaveAppearance(patch))
 	case CommandListDirectory:
 		if err := ctx.Err(); err != nil {
 			return nil, err

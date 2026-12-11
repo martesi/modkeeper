@@ -889,6 +889,18 @@ func (s *Service) GetSettings() config.AppSettings {
 func (s *Service) SaveSettings(v config.AppSettings) (config.AppSettings, error) {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
+	return s.saveSettingsLocked(v)
+}
+
+func (s *Service) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	settings := s.Store.Config.Settings
+	patch.Apply(&settings)
+	return s.saveSettingsLocked(settings)
+}
+
+func (s *Service) saveSettingsLocked(v config.AppSettings) (config.AppSettings, error) {
 	old := s.Store.Config.Settings
 	s.Store.Config.Settings = v
 	if e := s.Store.Save(); e != nil {

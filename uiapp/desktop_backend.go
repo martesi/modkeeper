@@ -376,6 +376,9 @@ func (b *desktopBackend) SaveSettings(settings config.AppSettings) (config.AppSe
 	}
 	return saved, callErr
 }
+func (b *desktopBackend) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	return b.app.SaveAppearance(patch)
+}
 func (b *desktopBackend) ListDirectory(path string) ([]DirectoryEntry, error) {
 	entries, err := b.app.ListDirectory(path)
 	if err != nil {
