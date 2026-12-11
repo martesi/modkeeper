@@ -10,10 +10,11 @@ const (
 // registrySearchScopeCommand is an optional extension to ForgeSearch. Clients
 // that omit it keep the legacy, unscoped command behavior.
 type registrySearchScopeCommand struct {
-	LibraryID  string `json:"libraryId"`
-	SPTVersion string `json:"sptVersion"`
-	Endpoint   string `json:"endpoint"`
-	Token      string `json:"token,omitempty"`
+	LibraryID  string  `json:"libraryId"`
+	SPTVersion string  `json:"sptVersion"`
+	Endpoint   string  `json:"endpoint"`
+	Token      string  `json:"token,omitempty"`
+	BrowseSPT  *string `json:"browseSpt,omitempty"`
 }
 
 type registryRefreshSearchCommand struct {
@@ -24,5 +25,19 @@ type registryRefreshSearchCommand struct {
 
 // RegistryScopeRefresher revalidates page-one category metadata in the given scope.
 type RegistryScopeRefresher interface {
-	RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error)
+	RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error)
+}
+
+func firstBrowseSPT(selection []string) *string {
+	if len(selection) == 0 {
+		return nil
+	}
+	return &selection[0]
+}
+
+func (s registrySearchScopeCommand) browseVersion() []string {
+	if s.BrowseSPT == nil {
+		return nil
+	}
+	return []string{*s.BrowseSPT}
 }

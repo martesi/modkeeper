@@ -129,14 +129,14 @@ func (b *recordingForgeBackend) ForgeSearch(query string, modPage, addonPage, pe
 	return response, err
 }
 
-func (b *recordingForgeBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string) (*models.ForgeSearchResponse, bool, error) {
+func (b *recordingForgeBackend) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
 	scoped, ok := b.Backend.(interface {
-		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string) (*models.ForgeSearchResponse, bool, error)
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string, ...string) (*models.ForgeSearchResponse, bool, error)
 	})
 	if !ok {
 		return nil, false, nil
 	}
-	response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token)
+	response, bound, err := scoped.ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, browseSPT...)
 	if bound {
 		b.recordSearch(query, modPage, addonPage, perPage, response, err)
 	}
@@ -207,6 +207,7 @@ func assertRecordedForgeSearch(t *testing.T, label string, requests []recordedFo
 	}
 	wantMods := url.Values{
 		"filter[spt_version]": {"4.0.11"},
+		"include":             {"versions"},
 		"page":                {"1"},
 		"per_page":            {"20"},
 		"query":               {endpointHandoffQuery},

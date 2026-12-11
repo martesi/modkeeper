@@ -87,7 +87,7 @@ func manageLibraryDetails(c *ui.Context, b libraryManager, theme uiapp.Theme, s 
 			rebuild.Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, librarySyncIcon).Size(14, 14)
-					ui.Text(c, messages.LibraryManageRebuildCache())
+					ui.Text(c, messages.LibraryManageRebuildCache()).FontSize(12).SingleLine()
 				})
 			})
 			if rebuild.Clicked() {
