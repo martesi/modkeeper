@@ -143,7 +143,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 			if root == "" {
 				root = messages.LibraryManageRootPreviewEmpty()
 			}
-			manageLibraryPath(c, b, s, messages.LibraryManageLibraryRootLabel(), "", "", root)
+			manageLibraryPath(c, b, s, messages.LibraryManageDefaultRootLabel(), "", "", root)
 		})
 		ui.Field(c, messages.LibraryManageLibraryName(), func() {
 			input := ui.TextInput(c, &s.Name).FillWidth().Height(32)
@@ -151,7 +151,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 		}).FillWidth().Gap(4)
 	})
 	libraryModalFooter(c).Justify(ui.End).Children(func() {
-		create := ui.PrimaryButton(c, messages.LibraryManageCreateLibrary()).Height(32).Disabled(browsing || s.activating)
+		create := ui.PrimaryButton(c, messages.LibraryManageCreateLibrary()).Height(32).Disabled(browsing || s.activating || s.saving)
 		uiapp.JourneyTraceElement("manage.create", create)
 		if create.Clicked() {
 			path := s.GameRoot

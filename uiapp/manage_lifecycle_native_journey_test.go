@@ -312,7 +312,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	}
 	tester.Key(ui.Cmd, ui.KeyA)
 	tester.Type("Beta renamed")
-	if err := tester.Click("Save name Beta"); err != nil {
+	if err := tester.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
 	renamed := awaitManageLifecycleBackendResult(t, recorder.results, "rename")
@@ -322,7 +322,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	if renamed.rename.LibraryID != beta.ID || renamed.rename.Name != "Beta renamed" {
 		t.Fatalf("rename input = %+v; want Beta %q", renamed.rename, "Beta renamed")
 	}
-	if err := waitManageAsyncCompletion(t, completions, "rename"); err != nil {
+	if err := waitManageAsyncCompletion(t, completions, "save-settings"); err != nil {
 		t.Fatalf("Manage rename wrapper failed: %v", err)
 	}
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", alpha.ID, 2)
@@ -360,8 +360,9 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 		t.Fatalf("Manage activation wrapper failed: %v", err)
 	}
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", beta.ID, 2)
-	// Render the new session snapshot before checking the active badge.
-	waitForManageLifecycleTexts(t, tester, []string{"Alpha", "Beta renamed", "Active library"}, nil)
+	// Render the new session snapshot before checking the active tab.
+	waitForManageLifecycleTexts(t, tester, []string{"Alpha", "Beta renamed"}, nil)
+	assertManageActiveTab(t, tester, "Beta renamed")
 
 	if err := tester.Click("Alpha"); err != nil {
 		t.Fatal(err)
@@ -390,8 +391,16 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 		t.Fatalf("Manage delete wrapper failed: %v", err)
 	}
 	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta renamed", beta.ID, 1)
-	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed", "Active library"}, []string{"Alpha"})
+	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed"}, []string{"Alpha"})
 	assertManageLifecycleWorkspace(t, deleted.workspace, beta.ID, "Beta renamed", beta.ID, 1)
+}
+
+func assertManageActiveTab(t *testing.T, tester *ui.Tester, name string) {
+	t.Helper()
+	tab, ok := tester.AccessByRole(ui.RoleTab, name)
+	if !ok || !strings.Contains(tab.Description, "Active library") {
+		t.Fatalf("%s was not identified as the active tab: %+v", name, tab)
+	}
 }
 
 func waitForManageLifecycleTexts(t *testing.T, tester *ui.Tester, present, absent []string) {
@@ -524,7 +533,8 @@ func verifyManageLifecycleAfterChild(t *testing.T, root string) {
 	if err := tester.Click("Manage Library"); err != nil {
 		t.Fatal(err)
 	}
-	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed", "Active library"}, []string{"Alpha"})
+	waitForManageLifecycleTexts(t, tester, []string{"Beta renamed"}, []string{"Alpha"})
+	assertManageActiveTab(t, tester, "Beta renamed")
 }
 
 func assertLifecycleSentinelsRetained(t *testing.T, root string) {

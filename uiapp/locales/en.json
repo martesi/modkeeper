@@ -163,13 +163,6 @@
       }
     }
   },
-  "@libraryManageSaveLibraryName": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "@libraryTaskHistoryLog": {
     "placeholders": {
       "count": {
@@ -628,6 +621,7 @@
   "libraryManageCopyLibraryPath": "Copy library path {name}",
   "libraryManageCopyMethod": "Copy",
   "libraryManageCreateLibrary": "Create library",
+  "libraryManageDefaultRootLabel": "Default library root",
   "libraryManageDeleteLibrary": "Delete Library",
   "libraryManageDeleteLibraryDescription": "The library entry is removed from Modkeeper.",
   "libraryManageDeleteLibraryFiles": "Delete library files",
@@ -663,9 +657,10 @@
   "libraryManageRemoveEntryPath": "Remove entry {path}",
   "libraryManageRootPreviewEmpty": "Defaults to .mod_keeper under Game path",
   "libraryManageRename": "Rename {name}",
-  "libraryManageSaveDeploymentPolicy": "Save deployment policy",
-  "libraryManageSaveLibraryName": "Save name {name}",
   "libraryManageSaveName": "Save",
+  "libraryManageSaveBeforeActivation": "Save your changes before you activate another library.",
+  "libraryManageSavingSettings": "Saving…",
+  "libraryManagePolicySaveAfterRename": "Name saved. Deployment policy not saved. {message}",
   "libraryManageSelectDirectory": "Select directory",
   "libraryManageActivateLibrary": "Activate",
   "libraryManageTargetRuntime": "Target runtime",
