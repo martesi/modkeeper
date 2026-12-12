@@ -14,7 +14,7 @@ func TestLibraryLocateFocusesExactModRow(t *testing.T) {
 	state := NewLibraryState()
 	state.View = "list"
 	state.LocateModID = "mod"
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) }, 1200, 800)
+	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), state, nil, nil) }, 1200, 800)
 	if state.LocateModID != "" {
 		t.Fatal("locate request was not consumed")
 	}

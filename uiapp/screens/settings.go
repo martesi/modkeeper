@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/uiapp"
@@ -48,20 +49,31 @@ func NewSettings(backend uiapp.Backend) (*Settings, error) {
 	return s, nil
 }
 
-func (s *Settings) View(c *ui.Context) {
+func (s *Settings) View() {
 	s.mu.Lock()
 	theme := uiapp.Light()
 	if s.visibleSettingsLocked().Theme == config.ThemeDark {
 		theme = uiapp.Dark()
 	}
 	s.mu.Unlock()
-	s.view(c, theme)
+	s.view(theme)
 }
 
 // ViewWithTheme renders Settings with the same resolved app theme as the shell.
-func (s *Settings) ViewWithTheme(c *ui.Context, theme uiapp.Theme) { s.view(c, theme) }
+func (s *Settings) ViewWithTheme(theme uiapp.Theme) { s.view(theme) }
 
-func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
+func (s *Settings) view(theme uiapp.Theme) {
+	c := ui.Current()
+	revision := ui.NewSignal(uint64(0))
+	refresh := func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
+	ui.Dynamic(func() {
+		_ = revision.Get()
+		s.viewContent(theme, refresh)
+	})
+}
+
+func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
+	c := ui.Current()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	settings := s.visibleSettingsLocked()
@@ -72,52 +84,59 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 		"forgeEndpoint":                settings.ForgeEndpoint, "error": s.err.text(), "endpointError": s.endpointErr.text(),
 	})
 	mkTheme := uiapp.MKResolveTheme(string(settings.Theme), theme.Dark, settings.AccentColor)
-	viewportWidth, _ := c.Size()
-	stacked := viewportWidth < 700
-	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.SettingsA11yScroll()).Children(func() {
-		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-			content := ui.Column(c).Width(768).MaxWidthPercent(100).MinWidth(0).Gap(16)
+	windowSize := c.Size()
+	stacked := func() bool { return windowSize.Get().Width < 700 }
+	ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.SettingsA11yScroll()).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+			content := ui.Column().Style(style.Width(768), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(16))
 			content.Children(func() {
-				ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, locales.SettingsHeaderTitle()).FontSize(mkTheme.FontHeading).LineHeight(28 / mkTheme.FontHeading).FontWeight(600).TextColor(asColor(mkTheme.Foreground))
-					ui.Text(c, locales.SettingsHeaderSubtitle()).FontSize(mkTheme.FontSmall).TextColor(asColor(mkTheme.MutedForeground))
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Baseline)).Children(func() {
+					ui.Text(locales.SettingsHeaderTitle()).Style(style.FontSize(mkTheme.FontHeading), style.LineHeight(28/mkTheme.FontHeading), style.FontWeight(600), style.TextColor(asColor(mkTheme.Foreground)))
+					ui.Text(locales.SettingsHeaderSubtitle()).Style(style.FontSize(mkTheme.FontSmall), style.TextColor(asColor(mkTheme.MutedForeground)))
 				})
-				panel := ui.Column(c).FillWidth().Radius(mkTheme.Radius).Background(asColor(mkTheme.Surface)).Border(1, asColor(mkTheme.Border)).Label(locales.SettingsA11yPanel())
+				panel := ui.Column().Style(style.Width(style.Fill), style.Radius(mkTheme.Radius), style.Background(asColor(mkTheme.Surface)), style.BorderWidth(1), style.BorderColor(asColor(mkTheme.Border))).Label(locales.SettingsA11yPanel())
 				panel.Children(func() {
 					hasPreviousRow := false
 					row := func(label, helper string, control func()) {
 						if hasPreviousRow {
-							ui.Box(c).FillWidth().Height(1).Background(asColor(mkTheme.Border))
+							ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(asColor(mkTheme.Border)))
 						}
 						hasPreviousRow = true
 						content := func() {
-							text := ui.Column(c).MinWidth(0).Gap(2)
-							if !stacked {
-								text.Grow(1)
-							}
+							text := ui.Column().Style(style.MinWidth(0), style.Gap(2))
+							text.Style(style.Dynamic(func() style.Attr {
+								if !stacked() {
+									return style.Grow(1)
+								}
+								return style.Grow(0)
+							}))
 							text.Children(func() {
-								ui.Text(c, label).FontSize(mkTheme.FontBody).LineHeight(18 / mkTheme.FontBody).FontWeight(600).TextColor(asColor(mkTheme.Foreground))
-								ui.Text(c, helper).FontSize(mkTheme.FontSmall).LineHeight(18 / mkTheme.FontSmall).TextColor(asColor(mkTheme.MutedForeground))
+								ui.Text(label).Style(style.FontSize(mkTheme.FontBody), style.LineHeight(18/mkTheme.FontBody), style.FontWeight(600), style.TextColor(asColor(mkTheme.Foreground)))
+								ui.Text(helper).Style(style.FontSize(mkTheme.FontSmall), style.LineHeight(18/mkTheme.FontSmall), style.TextColor(asColor(mkTheme.MutedForeground)))
 							})
 							control()
 						}
-						if stacked {
-							ui.Column(c).FillWidth().Gap(8).Padding(12, 16).Children(content)
-						} else {
-							ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Justify(ui.SpaceBetween).Padding(16).Children(content)
-						}
+						ui.Box().Style(style.Width(style.Fill), style.Dynamic(func() style.Attr {
+							if stacked() {
+								return style.Of(style.Direction(style.Vertical), style.Gap(8), style.Padding(12, 16))
+							}
+							return style.Of(style.Direction(style.Horizontal), style.Gap(16), style.Align(style.Center),
+								style.Justify(style.SpaceBetween), style.Padding(16))
+						})).Children(content)
 					}
 					row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), func() {
-						value := settings.EnableModsOnInstall
-						if ui.Switch(c, &value).Label(locales.SettingsInstallEnableLabel()).Changed() {
-							s.save(c.Invalidate, func(x *config.AppSettings) { x.EnableModsOnInstall = value })
-						}
+						value := ui.NewSignal(settings.EnableModsOnInstall)
+						ui.Switch(value, locales.SettingsInstallEnableLabel()).Label(locales.SettingsInstallEnableLabel()).OnChange(func() {
+							next := value.Peek()
+							s.save(refresh, func(x *config.AppSettings) { x.EnableModsOnInstall = next })
+						})
 					})
 					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
-						value := settings.WarnIncompatibleForgeInstall
-						if ui.Switch(c, &value).Label(locales.SettingsRegistryWarnIncompatibleLabel()).Changed() {
-							s.save(c.Invalidate, func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = value })
-						}
+						value := ui.NewSignal(settings.WarnIncompatibleForgeInstall)
+						ui.Switch(value, locales.SettingsRegistryWarnIncompatibleLabel()).Label(locales.SettingsRegistryWarnIncompatibleLabel()).OnChange(func() {
+							next := value.Peek()
+							s.save(refresh, func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = next })
+						})
 					})
 					row(locales.SettingsAppearanceLabel(), locales.SettingsAppearanceDescription(), func() {
 						modes := [...]config.ThemeMode{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
@@ -129,23 +148,23 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 							}
 						}
 						labels := []string{locales.SettingsAppearanceSystem(), locales.SettingsAppearanceLight(), locales.SettingsAppearanceDark()}
-						control := uiapp.MKSegmented(c, mkTheme, labels, selected, func(index int) {
+						control := uiapp.MKSegmented(mkTheme, labels, selected, func(index int) {
 							mode := modes[index]
-							s.previewAppearance(c.Invalidate, config.AppearancePatch{Theme: mode})
+							s.previewAppearance(refresh, config.AppearancePatch{Theme: mode})
 						})
 						uiapp.JourneyTraceElement("settings.theme", control)
 					})
 					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
-						uiapp.MKAccentSwatches(c, mkTheme, settings.AccentColor, func(value string) {
-							s.previewAppearance(c.Invalidate, config.AppearancePatch{AccentColor: value})
+						uiapp.MKAccentSwatches(mkTheme, settings.AccentColor, func(value string) {
+							s.previewAppearance(refresh, config.AppearancePatch{AccentColor: value})
 						})
 					})
 
 					row(locales.SettingsLanguageLabel(), locales.SettingsLanguageDescription(), func() {
-						s.languagePicker(c)
+						s.languagePicker()
 					})
 					if message := s.err.text(); message != "" {
-						ui.Text(c, message)
+						ui.Text(message)
 					}
 				})
 			})
@@ -153,7 +172,8 @@ func (s *Settings) view(c *ui.Context, theme uiapp.Theme) {
 	})
 }
 
-func (s *Settings) languagePicker(c *ui.Context) {
+func (s *Settings) languagePicker() {
+	c := ui.Current()
 	messages := locales.In(c.Locale())
 	labels := map[string]string{"": messages.SettingsLanguageSystem()}
 	tags := []string{""}
@@ -178,35 +198,34 @@ func (s *Settings) languagePicker(c *ui.Context) {
 			}
 		}
 	}
-	parts := ui.SelectBase(c, &selected)
-	palette := c.Theme()
-	trigger := parts.Trigger.Label(messages.SettingsLanguageLabel()).Value(labels[selected]).Disabled(!ready).
-		Width(192).Height(32).Padding(0, 10).Gap(8).Radius(6).Border(1, palette.Border).Background(palette.Surface).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween)
-	if trigger.Focused() {
-		trigger.BorderColor(palette.Accent)
-	}
+	choice := ui.NewSignal(selected)
+	currentLabel := func() string { return labels[choice.Get()] }
+	parts := ui.SelectBase(choice)
+	trigger := parts.Trigger.Label(messages.SettingsLanguageLabel()).Value(currentLabel).Disabled(!ready).
+		Style(style.Width(192), style.Height(32), style.Padding(0, 10), style.Gap(8), style.Radius(6),
+			style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface),
+			style.Align(style.Center), style.Justify(style.SpaceBetween), style.Focused(style.BorderColor(style.Palette.Accent)))
 	trigger.Children(func() {
-		ui.Text(c, labels[selected]).FontSize(12).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-		ui.Icon(c, selectChevronIcon).Size(12, 12).TextColor(palette.TextMuted).Shrink(0)
+		ui.Text(currentLabel).Style(style.FontSize(12), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+		ui.Icon(selectChevronIcon).Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 	})
 	parts.Popup(func(panel ui.Element) {
-		panel.Padding(4).Radius(6).Border(1, palette.Border).Background(palette.Surface)
-		for _, tag := range tags {
-			item := parts.Item(tag).Label(labels[tag]).Padding(6, 10).Radius(4)
-			if item.Highlighted() {
-				item.Background(palette.Accent).TextColor(palette.AccentText)
-			}
-			item.Children(func() { ui.Text(c, labels[tag]).FontSize(12).SingleLine() })
-		}
+		panel.Style(style.Padding(4), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
+			Children(func() {
+				for _, tag := range tags {
+					parts.Item(tag).Label(labels[tag]).Style(style.Padding(6, 10), style.Radius(4),
+						style.Focused(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))).
+						Children(func() { ui.Text(labels[tag]).Style(style.FontSize(12), style.SingleLine(true)) })
+				}
+			})
 	})
-	if ready && trigger.Changed() {
-		s.localeApp.SetLocale(selected)
+	if ready {
+		trigger.OnChange(func() { s.localeApp.SetLocale(choice.Peek()) })
 	}
 }
 
-func asColor(v uiapp.MKColor) ui.Color {
-	return ui.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}
+func asColor(v uiapp.MKColor) style.Color {
+	return style.RGBA(uint8(v>>24), uint8(v>>16), uint8(v>>8), float32(uint8(v))/255)
 }
 
 func (s *Settings) save(invalidate func(), patch func(*config.AppSettings)) {

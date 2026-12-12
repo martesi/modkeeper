@@ -97,7 +97,7 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 		}
 		registry.OnManageLibraries = manage
 		return uiapp.RootScreens{
-			Registry: func(c *ui.Context, theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(c, registry) },
+			Registry: func(theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(registry) },
 		}
 	})
 
@@ -106,7 +106,7 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 		tag  string
 		w, h int
 	}{{"1200", 1200, 800}, {"560", 560, 600}} {
-		tester := ui.NewTester(uiapp.NewRootView(b, bus), size.w, size.h)
+		tester := ui.NewTester(uiapp.NewRootView(b, bus), float32(size.w), float32(size.h))
 		for i := 0; i < 1000; i++ {
 			if tester.HasText("List view") {
 				break

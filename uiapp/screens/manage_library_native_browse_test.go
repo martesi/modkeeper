@@ -21,7 +21,7 @@ func TestManageLibraryNativeBrowseRejectsCanceledAndDuplicateResults(t *testing.
 	s.SelectDirectory = func(ctx context.Context, done func(string, error)) {
 		requests = append(requests, picked{ctx, done})
 	}
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, backend, uiapp.Light(), s) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(backend, uiapp.Light(), s) }, 900, 700)
 	click := func() {
 		t.Helper()
 		if err := tester.Click("Browse game path"); err != nil {
@@ -29,6 +29,10 @@ func TestManageLibraryNativeBrowseRejectsCanceledAndDuplicateResults(t *testing.
 		}
 	}
 	click()
+	browse, ok := tester.AccessByRole(ui.RoleButton, "Browse game path")
+	if !ok || !browse.Disabled {
+		t.Fatalf("Browse must be unavailable while the native chooser is open: %+v", browse)
+	}
 	_ = tester.Click("Browse game path") // May return an error for a disabled button.
 	if len(requests) != 1 {
 		t.Fatalf("got %d requests for one open chooser", len(requests))
@@ -52,6 +56,11 @@ func TestManageLibraryNativeBrowseRejectsCanceledAndDuplicateResults(t *testing.
 	requests[1].done(t.TempDir(), nil)
 	if s.GameRoot != selected || s.BrowseLoading {
 		t.Fatalf("selection was not applied exactly once: %q, loading=%t", s.GameRoot, s.BrowseLoading)
+	}
+	tester.Frame()
+	field, ok := tester.AccessByRole(ui.RoleTextField, "Game path")
+	if !ok || field.Value != selected {
+		t.Fatalf("native selection not shown in the path field: %+v", field)
 	}
 }
 

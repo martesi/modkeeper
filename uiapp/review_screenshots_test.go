@@ -77,7 +77,15 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 		tt.Frame()
 		runtime.Gosched()
 	}
-	tt.Move(0, 0)
+	// The screenshot workflow copies this fixture into the base checkout.
+	switch pointer := any(tt).(type) {
+	case interface{ MoveTo(ui.Point) }:
+		pointer.MoveTo(ui.Point{})
+	case interface{ Move(float32, float32) }:
+		pointer.Move(0, 0)
+	default:
+		t.Fatal("MyGo Tester cannot move the pointer")
+	}
 	saveReviewScreenshot(t, tt, out, "manage-library-picker")
 }
 

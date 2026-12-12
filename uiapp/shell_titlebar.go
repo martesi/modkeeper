@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
@@ -13,72 +14,89 @@ const (
 	shellControlsWidth  = 3 * shellControlWidth
 )
 
-func shellTitleBar(c *ui.Context, options MKShellOptions, fill ui.Color) {
+func shellTitleBar(options MKShellOptions, fill s.Color) {
+	c := ui.Current()
 	theme := options.Theme
-	shellWidth, _ := c.Size()
-	ui.Row(c).FillWidth().Height(shellTitleBarHeight).Shrink(0).Background(fill).
-		BorderWidth(0, 0, 1, 0).BorderColor(color(theme.Border)).Label(locales.CommonWindowTitleBar()).Children(func() {
-		mark := ui.Row(c).Height(shellTitleBarHeight).Padding(0, 12).Gap(10).AlignItems(ui.Center)
+	windowSize := c.Size()
+	wide := func() bool { return windowSize.Get().Width > 510 }
+	ui.Row().Style(s.Width(s.Fill), s.Height(shellTitleBarHeight), s.NoShrink(true),
+		s.Background(fill), s.BorderColor(color(theme.Border)), s.BorderWidth(0, 0, 1, 0),
+	).Label(locales.CommonWindowTitleBar()).Children(func() {
+		mark := ui.Row().Style(s.Height(shellTitleBarHeight), s.Padding(0, 12), s.Gap(10), s.Align(s.Center))
 		if options.Window != nil {
-			mark.Absolute().Left(0).Right(shellControlsWidth).Top(0).DragWindow()
+			mark.Style(s.Position(s.Absolute), s.Left(0), s.Right(shellControlsWidth), s.Top(0)).DragWindow()
 		}
 		mark.Children(func() {
-			ui.Box(c).Size(24, 24).Radius(6).Center().Background(ui.Hex("#18181b")).Children(func() {
-				ui.Icon(c, shellMarkIcon).Size(15, 15).TextColor(ui.Hex("#ffffff"))
+			ui.Box().Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Hex("#18181b"))).Children(func() {
+				ui.Icon(shellMarkIcon).Style(s.Width(15), s.Height(15), s.TextColor(s.Hex("#ffffff")))
 			})
-			if shellWidth > 510 {
+			ui.Show(wide, func() {
 				title := options.Title
 				if title == "" {
 					title = locales.CommonAppName()
 				}
-				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine()
-			}
+				ui.Text(title).Style(s.FontSize(theme.FontBody), s.FontWeight(600), s.SingleLine(true))
+			})
 		})
 		if options.SearchValue != nil && (options.Selected == MKLibrary || options.Selected == MKRegistry) {
-			searchWidth := min(384, max(112, shellWidth-134))
-			search := ui.Row(c).Label(locales.CommonNavSearchArea()).Absolute().Top(8)
-			if options.Window == nil {
-				search.LeftPercent(50).Translate(-searchWidth/2, 0)
-			} else {
+			searchWidth := func() float32 {
+				width := windowSize.Get().Width
+				target := min(384, max(112, width-134))
+				if options.Window == nil {
+					return target
+				}
 				markWidth := float32(48)
-				if shellWidth > 510 {
+				if wide() {
 					markWidth = 150
 				}
-				right := shellWidth - shellControlsWidth - 8
-				searchWidth = min(searchWidth, max(0, right-markWidth))
-				search.Left(min((shellWidth-searchWidth)/2, right-searchWidth))
+				return min(target, max(0, width-shellControlsWidth-8-markWidth))
 			}
-			search.Width(searchWidth).Height(28).Padding(0, 10).Gap(8).
-				AlignItems(ui.Center).Radius(6).Border(1, color(theme.Border)).
-				Background(color(theme.Surface))
-			search.Children(func() {
-				ui.Icon(c, icons.Search).Size(15, 15).TextColor(color(theme.MutedForeground))
-				before := *options.SearchValue
+			searchLeft := func() float32 {
+				width, target := windowSize.Get().Width, searchWidth()
+				center := (width - target) / 2
+				if options.Window == nil {
+					return center
+				}
+				return min(center, width-shellControlsWidth-8-target)
+			}
+			ui.Row().Label(locales.CommonNavSearchArea()).Style(s.Position(s.Absolute), s.Top(8), s.Left(searchLeft),
+				s.Width(searchWidth), s.Height(28), s.Padding(0, 10), s.Gap(8), s.Align(s.Center),
+				s.Radius(6), s.BorderWidth(1), s.BorderColor(color(theme.Border)), s.Background(color(theme.Surface)),
+			).Children(func() {
+				ui.Icon(icons.Search).Style(s.Width(15), s.Height(15), s.TextColor(color(theme.MutedForeground)))
 				searchLabel := locales.LibraryToolbarSearchLabel()
 				if options.Selected == MKRegistry {
 					searchLabel = locales.RegistrySearchLabel()
 				}
-				input := ui.TextInput(c.Key("shell.search-input."+string(options.Selected)), options.SearchValue).
-					Label(searchLabel).Placeholder(options.SearchPlaceholder).
-					Grow(1).MinWidth(0).Height(26).FontSize(theme.FontSmall).
-					Border(0, ui.Transparent).Background(ui.Transparent)
+				value := ui.NewSignal(*options.SearchValue)
+				input := ui.TextInput(value).Placeholder(options.SearchPlaceholder).OnSubmit(func() {
+					if options.OnSubmitSearch != nil {
+						options.OnSubmitSearch(value.Peek())
+					}
+				}).Element.Key("shell.search-input."+string(options.Selected)).
+					Label(searchLabel).
+					Style(s.Grow(1), s.MinWidth(0), s.Height(26), s.FontSize(theme.FontSmall), s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent)).
+					OnChange(func() {
+						*options.SearchValue = value.Peek()
+						if options.OnSearchChange != nil {
+							options.OnSearchChange(*options.SearchValue)
+						}
+					})
 				JourneyTraceElement("shell.search", input)
 				if options.Selected == MKRegistry {
-					JourneyTraceElementReady(c, "registry.search", input)
+					JourneyTraceElementReady("registry.search", input)
 				}
-				if options.SearchShortcut && !c.FocusTakesText() && c.Shortcut(ui.Cmd, ui.KeyF) {
-					input.Focus()
-				}
-				if before != *options.SearchValue && options.OnSearchChange != nil {
-					options.OnSearchChange(*options.SearchValue)
-				}
-				if options.OnSubmitSearch != nil && input.Submitted() {
-					options.OnSubmitSearch(c, *options.SearchValue)
+				if options.SearchShortcut {
+					ui.Shortcut(ui.Cmd, ui.KeyF, func() {
+						if !c.FocusTakesText() && (options.searchBlocked == nil || !options.searchBlocked()) {
+							input.Focus()
+						}
+					})
 				}
 			})
 		}
 		if options.Window != nil {
-			shellWindowControls(c, theme, options.Window)
+			shellWindowControls(theme, options.Window)
 		}
 	})
 }
@@ -90,34 +108,44 @@ var (
 	closeWindowIcon    = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="m3.5 3.5 9 9m0-9-9 9" stroke="currentColor"/></svg>`))
 )
 
-func shellWindowControls(c *ui.Context, theme MKTheme, window *mygo.Window) {
-	ui.Row(c).Absolute().Right(0).Top(0).Size(shellControlsWidth, shellTitleBarHeight).Children(func() {
+func shellWindowControls(theme MKTheme, window *mygo.Window) {
+	ui.Row().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Width(shellControlsWidth), s.Height(shellTitleBarHeight)).Children(func() {
 		button := func(key, label string, icon *ui.SVG, toggleMaximize, close bool, action func()) {
-			control := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).
-				Size(shellControlWidth, shellTitleBarHeight).Shrink(0).Center()
-			fg := color(theme.Foreground)
-			if control.Hovered() || control.Pressed() {
-				control.Background(color(theme.SurfaceHover))
-				if close {
-					control.Background(ui.Hex("#c42b1c"))
-					fg = ui.Hex("#ffffff")
-				}
+			fill, fg := color(theme.SurfaceHover), color(theme.Foreground)
+			hoverFG := fg
+			if close {
+				fill, hoverFG = s.Hex("#c42b1c"), s.Hex("#ffffff")
 			}
+			over := ui.NewSignal(false)
+			control := ui.ButtonBase().Key(key).Label(label).Tooltip(label).
+				Style(s.Width(shellControlWidth), s.Height(shellTitleBarHeight), s.NoShrink(true),
+					s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(fill)), s.Pressed(s.Background(fill))).
+				OnHover(over.Set).OnClick(action)
 			if toggleMaximize {
 				control.MaximizeButton()
 			}
-			control.Children(func() { ui.Icon(c, icon).Size(16, 16).TextColor(fg) })
-			if control.Clicked() {
-				action()
-			}
+			control.Children(func() {
+				ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
+					if over.Get() {
+						return hoverFG
+					}
+					return fg
+				}))
+			})
 		}
 
 		button("window.minimize", locales.CommonWindowMinimize(), minimizeWindowIcon, false, false, window.Minimize)
-		label, icon := locales.CommonWindowMaximize(), maximizeWindowIcon
-		if window.IsMaximized() {
-			label, icon = locales.CommonWindowRestore(), restoreWindowIcon
-		}
-		button("window.maximize", label, icon, true, false, window.ToggleMaximize)
+		maximized := ui.NewSignal(window.IsMaximized())
+		c := ui.Current()
+		ui.OnCleanup(window.OnMaximize(func() { c.Post(func() { maximized.Set(true) }) }))
+		ui.OnCleanup(window.OnUnmaximize(func() { c.Post(func() { maximized.Set(false) }) }))
+		ui.DynamicOn(maximized.Get, func(active bool) {
+			label, icon := locales.CommonWindowMaximize(), maximizeWindowIcon
+			if active {
+				label, icon = locales.CommonWindowRestore(), restoreWindowIcon
+			}
+			button("window.maximize", label, icon, true, false, window.ToggleMaximize)
+		})
 		button("window.close", locales.CommonWindowClose(), closeWindowIcon, false, true, window.Close)
 	})
 }

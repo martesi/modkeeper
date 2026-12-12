@@ -22,8 +22,8 @@ func TestRegistryCardShowsOnlySafeForgeLinks(t *testing.T) {
 	} {
 		item := models.ForgeSearchItem{ID: 1, Kind: models.ForgeKindMod, Name: "Mod", DetailURL: &tc.url}
 		screen := &RegistryState{Theme: uiapp.Light()}
-		tester := ui.NewTester(func(c *ui.Context) {
-			renderRegistryCard(c, screen, item, "", "4.0.11")
+		tester := ui.NewTester(func() {
+			renderRegistryCard(screen, item, "", "4.0.11")
 		}, 800, 500)
 		if _, ok := tester.AccessByRole(ui.RoleLink, "Open in Forge"); ok != tc.want {
 			t.Fatalf("Open in Forge link presence = %v, want %v for %q", ok, tc.want, tc.url)

@@ -420,7 +420,7 @@ func libraryActiveFilterWarningFixture() ui.AccessInfo {
 	return ui.AccessInfo{Role: ui.RoleText, Name: libraryActiveFilterHiddenSelectionWarning, Bounds: ui.Rect{X: 200, Y: 135, W: 440, H: 20}}
 }
 
-func libraryActiveFilterNode(nodes []ui.AccessInfo, role ui.Role, name string) *ui.AccessInfo {
+func libraryActiveFilterNode(nodes []ui.AccessInfo, role ui.AccessRole, name string) *ui.AccessInfo {
 	for index := range nodes {
 		if nodes[index].Role == role && nodes[index].Name == name {
 			return &nodes[index]

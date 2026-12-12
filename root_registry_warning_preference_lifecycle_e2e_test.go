@@ -386,10 +386,10 @@ func TestRegistryWarningPreferenceCleanupDrainChild(t *testing.T) {
 		},
 	}
 	workspace := &models.LibraryWorkspace{ActiveLibraryID: &libraryID}
-	tester := ui.NewTester(func(c *ui.Context) {
-		if ui.Button(c, "Start Registry action").Clicked() {
-			state.ConfirmInstall(c, workspace)
-		}
+	tester := ui.NewTester(func() {
+		ui.Button("Start Registry action").OnClick(func() {
+			state.ConfirmInstall(workspace)
+		})
 	}, 400, 300)
 	if err := tester.Click("Start Registry action"); err != nil {
 		t.Fatalf("start controlled Registry action: %v", err)

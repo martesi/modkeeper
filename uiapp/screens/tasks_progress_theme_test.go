@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -29,9 +30,10 @@ func TestTaskCenterProgressUsesCurrentThemeAndShowsHalfCompletion(t *testing.T) 
 		value *ui.Theme
 	}{{"light", uiapp.MKMyGoTheme(uiapp.Light())}, {"dark", uiapp.MKMyGoTheme(uiapp.Dark().WithAccent("Orange"))}} {
 		t.Run(theme.name, func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) {
+			tester := ui.NewTester(func() {
+				c := ui.Current()
 				c.SetTheme(theme.value)
-				center.View(c)
+				center.View()
 			}, 700, 600)
 			progress, ok := tester.AccessByRole(ui.RoleProgress, "Working")
 			if !ok || progress.Max != 1 || progress.Now != 0.5 || progress.Bounds.W < 20 {
@@ -51,7 +53,7 @@ func TestTaskCenterProgressUsesCurrentThemeAndShowsHalfCompletion(t *testing.T) 
 	}
 }
 
-func taskPixelMatchesOverlay(actual, base color.RGBA, overlay ui.Color) bool {
+func taskPixelMatchesOverlay(actual, base color.RGBA, overlay s.Color) bool {
 	matches := func(pixel, background, top uint8) bool {
 		expected := (int(top)*int(overlay.A) + int(background)*(255-int(overlay.A)) + 127) / 255
 		return int(pixel) >= expected-1 && int(pixel) <= expected+1

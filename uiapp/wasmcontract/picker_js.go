@@ -146,8 +146,8 @@ func runPickerContract() {
 		}()
 	}
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, _ func()) uiapp.RootScreens {
-		return uiapp.RootScreens{Library: func(c *ui.Context, theme uiapp.Theme) {
-			screens.LibraryViewWithActions(c, b, theme, screens.NewLibraryState(), nil, importArchives, nil)
+		return uiapp.RootScreens{Library: func(theme uiapp.Theme) {
+			screens.LibraryViewWithActions(b, theme, screens.NewLibraryState(), nil, importArchives, nil)
 		}, ImportArchives: importArchives}
 	})
 	root := uiapp.NewRootView(backend, bus)

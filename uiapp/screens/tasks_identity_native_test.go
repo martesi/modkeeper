@@ -170,7 +170,7 @@ func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 		t.Fatalf("want one archive row dismiss control, got %+v", dismissControls)
 	}
 	dismiss := dismissControls[0].Bounds
-	tester.ClickAt(dismiss.X+dismiss.W/2, dismiss.Y+dismiss.H/2)
+	tester.ClickAt(ui.Point{X: dismiss.X + dismiss.W/2, Y: dismiss.Y + dismiss.H/2})
 	tester.Frame()
 	publish(archive, true)
 	remaining := center.History()

@@ -4,6 +4,6 @@ package screens
 
 import "github.com/egoist/mygo/ui"
 
-func libraryPairTrace(*ui.Context, string, ui.Element) {}
+func libraryPairTrace(string, ui.Element) {}
 
-func libraryPairTraceFrame(*ui.Context, string) {}
+func libraryPairTraceFrame(string) {}

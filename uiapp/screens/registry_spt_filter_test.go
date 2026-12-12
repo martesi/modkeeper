@@ -31,7 +31,7 @@ func TestRegistrySPTSelectorSearchesOnChoice(t *testing.T) {
 	state.Backend = backend
 	active := "4.0.11"
 	backend.workspace.Libraries[0].Summary.SPTVersion = &active
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1100, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1100, 800)
 	waitForText(t, tester, locales.RegistryEmptyResultsTitle())
 	if filter := <-backend.selections; len(filter) != 0 || backend.catalogueCalls.Load() != 0 {
 		t.Fatalf("default search overrides library or fetches catalogue: filter=%v, catalogue requests=%d", filter, backend.catalogueCalls.Load())
@@ -43,13 +43,13 @@ func TestRegistrySPTSelectorSearchesOnChoice(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing version picker: %q", tester.Texts())
 		}
-		tester.ClickAt(control.Bounds.X+control.Bounds.W/2, control.Bounds.Y+control.Bounds.H/2)
+		tester.ClickAt(ui.Point{X: control.Bounds.X + control.Bounds.W/2, Y: control.Bounds.Y + control.Bounds.H/2})
 		waitForText(t, tester, option)
-		row, ok := tester.AccessByRole(ui.RoleOption, option)
-		if !ok {
-			t.Fatalf("missing option %s: %q", option, tester.Texts())
+		row, ok := tester.AccessByRole(ui.RoleListItem, option)
+		if !ok || !row.Selectable {
+			t.Fatalf("missing selectable option %s: %q", option, tester.Texts())
 		}
-		tester.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+		tester.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 		waitForText(t, tester, locales.RegistryEmptyResultsTitle())
 	}
 	choose(locales.RegistryBadgeSpt("3.11.4"))

@@ -266,7 +266,7 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root, failureMode strin
 		t.Fatalf("Settings route warning preference = %+v, found=%t; want enabled", warningSwitch, ok)
 	}
 	rootLifecycle.MarkSettingsSaveStarted(firstRoot)
-	tester.ClickAt(warningSwitch.Bounds.X+warningSwitch.Bounds.W/2, warningSwitch.Bounds.Y+warningSwitch.Bounds.H/2)
+	tester.ClickAt(ui.Point{X: warningSwitch.Bounds.X + warningSwitch.Bounds.W/2, Y: warningSwitch.Bounds.Y + warningSwitch.Bounds.H/2})
 	saveCtx, cancelSave := context.WithTimeout(context.Background(), 10*time.Second)
 	if err := rootLifecycle.WaitForSettingsSaves(saveCtx); err != nil {
 		cancelSave()

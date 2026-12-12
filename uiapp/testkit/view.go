@@ -11,9 +11,11 @@ import (
 
 type View struct{ tester *ui.Tester }
 
-func NewView(t testing.TB, view func(*ui.Context), width, height int) *View {
+func NewView(t testing.TB, view func(), width, height int) *View {
 	t.Helper()
-	return &View{tester: ui.NewTester(view, width, height)}
+	tester := ui.NewTester(view, float32(width), float32(height))
+	t.Cleanup(tester.Close)
+	return &View{tester: tester}
 }
 
 func (v *View) RequireText(t testing.TB, text string) {
@@ -88,7 +90,7 @@ func (v *View) Type(t testing.TB, label, text string) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if bounds, visible := v.tester.Find(label); visible {
-			v.tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+			v.tester.ClickAt(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 			v.tester.Type(text)
 			return
 		}

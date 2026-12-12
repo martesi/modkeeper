@@ -25,7 +25,7 @@ func TestRegistryInspectorTraceLifecycle(t *testing.T) {
 	active := "active"
 	backend := &traceRegistryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &active}}
 	state := &screens.RegistryState{Backend: backend, Theme: uiapp.Light(), Loading: true}
-	tester := ui.NewTester(func(c *ui.Context) { screens.RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { screens.RegistryView(state) }, 1000, 800)
 	trace := func() js.Value { return js.Global().Get("__modkeeperJourneyTrace").Get("registry.detail-close") }
 	assertPresent := func() {
 		t.Helper()

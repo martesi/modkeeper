@@ -134,11 +134,15 @@ func TestTaskCenterHistoryClearStaysResponsiveAndRetriesOrderedSaves(t *testing.
 	}
 	retry := awaitSave("second-task")
 	retry.finish <- nil
-	if err := center.Close(); err != nil {
-		t.Fatalf("the final pending save did not drain: %v", err)
+	if err := center.waitHistorySaved(); err != nil {
+		t.Fatalf("the retry did not save: %v", err)
 	}
 	tester.Frame()
 	if tester.HasText("Could not save task history: fixture disk is full") {
 		t.Fatal("the save error remained after the retry succeeded")
+	}
+	tester.Close()
+	if err := center.Close(); err != nil {
+		t.Fatalf("the final pending save did not drain: %v", err)
 	}
 }

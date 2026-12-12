@@ -4,32 +4,42 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 func TestRegistryInspectorCloseBoundsAfterOpening(t *testing.T) {
-	shown := false
-	var samples []ui.Rect
-	tester := ui.NewTester(func(c *ui.Context) {
-		if !shown {
-			return
+	const name = "Fixture mod"
+	list := &registryBackend{search: func(string, uint32, uint32, uint32) (*models.ForgeSearchResponse, error) {
+		return responseWithMod(name), nil
+	}}
+	state := registryState(list)
+	state.Backend = &registryInspectorBackend{
+		registryBackend: list,
+		detail: func(kind string, id uint32) (*models.ForgeDetail, error) {
+			return &models.ForgeDetail{Kind: models.ForgeKind(kind), ID: id, Name: name}, nil
+		},
+		versions: func(kind string, id, _ uint32) (*models.ForgeVersionsPage, error) {
+			return &models.ForgeVersionsPage{Kind: models.ForgeKind(kind), ItemID: id}, nil
+		},
+	}
+	tester := ui.NewTester(func() { RegistryView(state) }, 800, 600)
+	waitForText(t, tester, name)
+	closeLabel := locales.RegistryDetailClose()
+	for cycle := range 2 {
+		if _, found := tester.AccessByRole(ui.RoleButton, closeLabel); found {
+			t.Fatalf("cycle %d: stale close button after dismissing inspector", cycle)
 		}
-		ui.Column(c).FillWidth().Children(func() {
-			ui.Row(c).FillWidth().Height(44).Padding(4, 12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Text(c, "MOD DETAILS")
-				bounds := libraryControl(c, "Close details", registryCloseIcon, false, false, false).Bounds()
-				samples = append(samples, bounds)
-			})
-		})
-	}, 800, 600)
-	for cycle := 0; cycle < 2; cycle++ {
-		shown = true
-		samples = nil
-		tester.Frame()
-		tester.Frame()
-		if len(samples) < 2 || samples[0].W != 0 || samples[len(samples)-1].W <= 0 || samples[len(samples)-1].H <= 0 {
-			t.Fatalf("cycle %d: expected empty then populated close bounds, got %+v", cycle, samples)
+		if err := tester.Click(name); err != nil {
+			t.Fatal(err)
 		}
-		shown = false
-		tester.Frame()
+		waitForText(t, tester, closeLabel)
+		closeButton, found := tester.AccessByRole(ui.RoleButton, closeLabel)
+		if !found || closeButton.Bounds.W <= 0 || closeButton.Bounds.H <= 0 {
+			t.Fatalf("cycle %d: inspector close button has no bounds: %+v", cycle, closeButton)
+		}
+		if err := tester.Click(closeLabel); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

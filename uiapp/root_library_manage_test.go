@@ -21,8 +21,8 @@ func TestRootLibraryActionsReachHostCallbacks(t *testing.T) {
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, _ *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		state := screens.NewLibraryState()
 		return uiapp.RootScreens{
-			Library: func(c *ui.Context, theme uiapp.Theme) {
-				screens.LibraryViewWithActions(c, b, theme, state, func() { managed = true; manage() }, func() { imported = true }, nil)
+			Library: func(theme uiapp.Theme) {
+				screens.LibraryViewWithActions(b, theme, state, func() { managed = true; manage() }, func() { imported = true }, nil)
 			},
 		}
 	})
@@ -78,7 +78,7 @@ func TestRootManageLibraryOpensOneDialogAndCreateForm(t *testing.T) {
 		t.Fatal("Manage Library dialog is missing its scroll view")
 	}
 	const narrowWidth = 560
-	tester.SetSize(narrowWidth, 600)
+	tester.Resize(float32(narrowWidth), float32(600))
 	dialog, ok := tester.Find("Manage Library dialog")
 	if !ok || dialog.W != narrowWidth-48 || dialog.X < 0 || dialog.X+dialog.W > narrowWidth {
 		t.Fatalf("Manage Library dialog extends outside the resized window: %+v, present=%t", dialog, ok)
@@ -168,7 +168,7 @@ func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
 	click("Rebuild Cache")
 	// Leave the Rebuild hover target before testing the dialog shortcut; a
 	// visible tooltip owns the first Escape independently of the dialog.
-	tester.Move(0, 0)
+	tester.MoveTo(ui.Point{X: 0, Y: 0})
 	tester.Key(0, ui.KeyEscape)
 	for deadline := time.Now().Add(time.Second); ; tester.Frame() {
 		if _, open := tester.AccessByRole(ui.RoleDialog, "Manage Library dialog"); !open {

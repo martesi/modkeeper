@@ -174,7 +174,7 @@ func registrySwitchStaleWarningAccessFixture() []ui.AccessInfo {
 	}
 }
 
-func registrySwitchStaleTestAccessNode(t *testing.T, nodes []ui.AccessInfo, role ui.Role, name string) *ui.AccessInfo {
+func registrySwitchStaleTestAccessNode(t *testing.T, nodes []ui.AccessInfo, role ui.AccessRole, name string) *ui.AccessInfo {
 	t.Helper()
 	for i := range nodes {
 		if nodes[i].Role == role && nodes[i].Name == name {

@@ -12,8 +12,8 @@ func TestLibraryToolbarStatusSort(t *testing.T) {
 	state := NewLibraryState()
 	state.TitlebarSearch = true
 	state.View = "list"
-	tester := ui.NewTester(func(c *ui.Context) {
-		LibraryViewWithState(c, backend, uiapp.Light(), state, nil, nil)
+	tester := ui.NewTester(func() {
+		LibraryViewWithState(backend, uiapp.Light(), state, nil, nil)
 	}, 350, 800)
 	click := func(label string) {
 		t.Helper()

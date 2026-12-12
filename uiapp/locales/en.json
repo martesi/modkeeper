@@ -802,6 +802,7 @@
   "registryDetailVersionGroup": "Version {version}",
   "registryDetailVersionsGroup": "Version and compatibility details",
   "registryDetailVersionsHeader": "VERSIONS & COMPATIBILITY",
+  "registryEmptyManageLibraries": "Manage Libraries",
   "registryEmptyNoLibraryDescription": "Select or create an SPT library to browse compatible mods.",
   "registryEmptyNoLibraryTitle": "No Active SPT Library",
   "registryEmptyNoResults": "No results for “{query}”. No matching mods were found for SPT {sptVersion}.",

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
@@ -23,18 +24,18 @@ import (
 // RootScreens are supplied by each entrypoint so the portable uiapp package
 // does not import its screens subpackage (which itself uses uiapp contracts).
 type RootScreens struct {
-	Library                func(*ui.Context, Theme)
+	Library                func(Theme)
 	ImportArchives         func()
-	Registry               func(*ui.Context, Theme)
-	Settings               func(*ui.Context, Theme)
-	ManageLibrary          func(*ui.Context, Theme)
-	ManageActivationStatus func(*ui.Context)
+	Registry               func(Theme)
+	Settings               func(Theme)
+	ManageLibrary          func(Theme)
+	ManageActivationStatus func()
 	OnManageOpen           func()
 	OnManageClose          func()
-	TaskCenter             func(*ui.Context)
+	TaskCenter             func()
 	SetSearchQuery         func(string)
 	SetRegistrySearchQuery func(string)
-	SubmitRegistrySearch   func(*ui.Context, string)
+	SubmitRegistrySearch   func(string)
 	LibrarySearchQuery     func() string
 	LocateMod              func(string)
 	RegisterTask           func(string, string, models.TaskOperation)
@@ -130,7 +131,7 @@ type rootModel struct {
 	mu                  sync.RWMutex
 	backend             Backend
 	bus                 *EventBus
-	destination         MKDestination
+	destination         *ui.Signal[MKDestination]
 	theme               Theme
 	settings            config.AppSettings
 	state               *SessionState
@@ -138,11 +139,11 @@ type rootModel struct {
 	loadError           string
 	configWarning       string
 	invalidate          func()
-	systemDark          bool
+	revision            *ui.Signal[uint64]
 	screens             RootScreens
 	screenBackend       *rootScreenBackend
 	navigationCollapsed bool
-	showManage          bool
+	showManage          *ui.Signal[bool]
 	manageRoot          string
 	manageGame          string
 	manageError         string
@@ -152,23 +153,26 @@ type rootModel struct {
 }
 
 // NewRootView creates the persistent root view shared by desktop and web.
-func NewRootView(b Backend, bus *EventBus) func(*ui.Context) {
-	return newRootView(b, bus, func(c *ui.Context) bool { return c.Theme().Dark }, nil)
+func NewRootView(b Backend, bus *EventBus) func() {
+	return newRootView(b, bus, nil, nil)
 }
 
 // NewDesktopRootView connects the shared shell to the desktop window.
-func NewDesktopRootView(b Backend, bus *EventBus, window func() *mygo.Window) func(*ui.Context) {
-	return newRootView(b, bus, func(c *ui.Context) bool { return c.Theme().Dark }, window)
+func NewDesktopRootView(b Backend, bus *EventBus, window func() *mygo.Window) func() {
+	return newRootView(b, bus, nil, window)
 }
 
 // NewRootViewWithSystemPreference creates the same root with an explicit
 // platform appearance value. Entry points should use NewRootView.
-func NewRootViewWithSystemPreference(b Backend, bus *EventBus, systemDark bool) func(*ui.Context) {
-	return newRootView(b, bus, func(*ui.Context) bool { return systemDark }, nil)
+func NewRootViewWithSystemPreference(b Backend, bus *EventBus, systemDark bool) func() {
+	return newRootView(b, bus, func() bool { return systemDark }, nil)
 }
 
-func newRootView(b Backend, bus *EventBus, systemDark func(*ui.Context) bool, window func() *mygo.Window) func(*ui.Context) {
-	model := &rootModel{backend: b, bus: bus, destination: MKLibrary, theme: Light(), navigationCollapsed: true}
+func newRootView(b Backend, bus *EventBus, systemDark func() bool, window func() *mygo.Window) func() {
+	model := &rootModel{
+		backend: b, bus: bus, destination: ui.NewSignal(MKLibrary), showManage: ui.NewSignal(false),
+		revision: ui.NewSignal(uint64(0)), theme: Light(), navigationCollapsed: true,
+	}
 	if bus != nil {
 		model.state = bus.SessionState()
 		bus.Observe(func(Event) {
@@ -185,41 +189,69 @@ func newRootView(b Backend, bus *EventBus, systemDark func(*ui.Context) bool, wi
 	// Backend initialization runs off the UI goroutine. MyGo's WASM HTTP
 	// transport needs the frame loop to keep running while fetch completes.
 	go model.initialize(rootScreensFactory)
-	return func(c *ui.Context) {
+	return func() {
+		c := ui.Current()
 		model.mu.Lock()
-		model.invalidate = c.Invalidate
-		ready, loadError := model.ready, model.loadError
+		model.invalidate = func() {
+			c.Post(func() { model.revision.Set(model.revision.Peek() + 1) })
+		}
 		model.mu.Unlock()
+		ui.OnCleanup(func() {
+			model.mu.Lock()
+			model.invalidate = nil
+			model.mu.Unlock()
+		})
+		darkPreference := ui.NewSignal(c.Theme().Dark)
+		switch {
+		case systemDark != nil:
+			darkPreference = ui.NewSignal(systemDark())
+		case mygo.App.IsReady():
+			darkPreference = ui.NewSignal(mygo.Theme.IsDark())
+			ui.OnCleanup(mygo.Theme.OnUpdated(func() {
+				c.Post(func() { darkPreference.Set(mygo.Theme.IsDark()) })
+			}))
+		}
 		var desktopWindow *mygo.Window
 		if window != nil {
 			desktopWindow = window()
 		}
-		if !ready || loadError != "" {
-			status := locales.CommonConnecting()
-			if loadError != "" {
-				status = locales.CommonConnectFailed(loadError)
+		type shellState struct {
+			ready     bool
+			loadError string
+			theme     Theme
+		}
+		ui.DynamicOn(func() shellState {
+			_ = model.revision.Get()
+			model.mu.RLock()
+			defer model.mu.RUnlock()
+			dark := darkPreference.Get()
+			mode, accent := string(model.settings.Theme), model.settings.AccentColor
+			if !model.ready || model.loadError != "" {
+				mode, accent = "", ""
 			}
-			if desktopWindow == nil {
-				ui.Text(c, status)
+			return shellState{
+				ready: model.ready, loadError: model.loadError, theme: MKResolveTheme(mode, dark, accent),
+			}
+		}, func(state shellState) {
+			model.theme = state.theme
+			if state.ready && state.loadError == "" {
+				model.view(desktopWindow)
 				return
 			}
-			theme := MKResolveTheme("", c.Theme().Dark, "")
-			c.SetTheme(MKMyGoTheme(theme))
-			ui.Column(c).Grow(1).Background(color(theme.Background)).Children(func() {
-				shellTitleBar(c, MKShellOptions{Theme: theme, Window: desktopWindow}, color(theme.Surface))
-				ui.Text(c, status)
+			status := locales.CommonConnecting()
+			if state.loadError != "" {
+				status = locales.CommonConnectFailed(state.loadError)
+			}
+			if desktopWindow == nil {
+				ui.Text(status)
+				return
+			}
+			c.SetTheme(MKMyGoTheme(state.theme))
+			ui.Column().Style(s.Grow(1), s.Background(color(state.theme.Background))).Children(func() {
+				shellTitleBar(MKShellOptions{Theme: state.theme, Window: desktopWindow}, color(state.theme.Surface))
+				ui.Text(status)
 			})
-			return
-		}
-		dark := false
-		if systemDark != nil {
-			dark = systemDark(c)
-		}
-		model.mu.Lock()
-		model.systemDark = dark
-		model.theme = MKResolveTheme(string(model.settings.Theme), dark, model.settings.AccentColor)
-		model.mu.Unlock()
-		model.view(c, desktopWindow)
+		})
 	}
 }
 
@@ -434,34 +466,36 @@ func (m *rootModel) refreshAsync() {
 }
 
 func (m *rootModel) openManageLibrary() {
-	if !m.showManage && m.screens.OnManageOpen != nil {
+	if !m.showManage.Peek() && m.screens.OnManageOpen != nil {
 		m.screens.OnManageOpen()
 	}
-	m.showManage = true
+	m.showManage.Set(true)
 }
 
-func (m *rootModel) manageDialog(c *ui.Context) {
-	ui.DialogBase(c, &m.showManage, func(backdrop, panel ui.Element) {
-		MKLibraryModalPanel(c, backdrop, panel, m.theme, locales.LibraryManageDialogA11y()).Children(func() {
+func (m *rootModel) manageDialog() {
+	ui.DialogBase(m.showManage, func(backdrop, panel ui.Element) {
+		MKLibraryModalPanel(backdrop, panel, m.theme, locales.LibraryManageDialogA11y()).Children(func() {
 			m.mu.RLock()
 			manageError := m.manageError
 			m.mu.RUnlock()
 			if manageError != "" {
-				ui.Text(c, manageError).FillWidth().Padding(8, 20).TextColor(color(m.theme.Danger))
+				ui.Text(manageError).Style(s.Width(s.Fill), s.Padding(8, 20), s.TextColor(color(m.theme.Danger)))
 			}
 			if m.screens.ManageLibrary != nil {
-				m.screens.ManageLibrary(c, m.theme)
+				m.screens.ManageLibrary(m.theme)
 			}
-			close := MKLibraryModalClose(c, locales.LibraryManageCloseDialog(), false)
+			close := MKLibraryModalClose(locales.LibraryManageCloseDialog(), false)
 			JourneyTraceElement("manage.close", close)
-			if close.Clicked() {
-				m.showManage = false
-			}
+			close.OnClick(func() {
+				m.showManage.Set(false)
+			})
 		})
 	})
-	if !m.showManage && m.screens.OnManageClose != nil {
-		m.screens.OnManageClose()
-	}
+	ui.Watch(m.showManage.Get, func(open, wasOpen bool) {
+		if !open && wasOpen && m.screens.OnManageClose != nil {
+			m.screens.OnManageClose()
+		}
+	})
 }
 
 func (m *rootModel) commandBackend() Backend {

@@ -6,6 +6,7 @@ import (
 	"log"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -26,6 +27,7 @@ type ManageLibraryState struct {
 	GameRoot, Name     string
 	DeleteFiles        bool
 	ConfirmDelete      bool
+	restoreDeleteFocus bool
 	Selected           string
 	Profile            string
 	Adding             bool
@@ -42,6 +44,7 @@ type ManageLibraryState struct {
 	SelectDirectory    func(context.Context, func(string, error))
 	BrowsePath         string
 	browsePathDraft    string
+	browseSelection    *[2]int
 	webPathDraft       *string
 	webBrowseOpen      bool
 	BrowseEntries      []uiapp.DirectoryEntry
@@ -53,6 +56,8 @@ type ManageLibraryState struct {
 	Error              string
 	completionHook     func(string, error)
 	mu                 sync.Mutex
+	refresh            func()
+	refreshStatus      func()
 }
 
 func NewManageLibraryState() *ManageLibraryState { return &ManageLibraryState{} }
@@ -62,6 +67,7 @@ func (s *ManageLibraryState) Open() {
 	defer s.mu.Unlock()
 	s.DeleteFiles = false
 	s.ConfirmDelete = false
+	s.restoreDeleteFocus = false
 	s.Selected = ""
 	s.Profile = ""
 	s.Adding = false
@@ -76,40 +82,74 @@ func (s *ManageLibraryState) Close() {
 }
 
 // ManageLibraryView exposes durable library controls only. Tool configuration is intentionally absent.
-func ManageLibraryView(c *ui.Context, b libraryManager, theme uiapp.Theme) {
-	ManageLibraryViewWithState(c, b, theme, NewManageLibraryState())
+func ManageLibraryView(b libraryManager, theme uiapp.Theme) {
+	ManageLibraryViewWithState(b, theme, NewManageLibraryState())
 }
 
 // ManageLibraryDialog uses MyGo's unpainted dialog contract: DialogBase keeps
 // the shade, focus trap, outside press and Escape, while the panel we style is
 // the only frame around the content. Its caller must call state.Open only on
 // the false-to-true transition; that resets the destructive file choice.
-func ManageLibraryDialog(c *ui.Context, b libraryManager, theme uiapp.Theme, open *bool, state *ManageLibraryState) {
-	messages := locales.In(c.Locale())
-	wasOpen := *open
-	ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
-		uiapp.MKLibraryModalPanel(c, backdrop, panel, theme, locales.In(c.Locale()).LibraryManageDialogA11y()).Children(func() {
-			ManageLibraryViewWithState(c, b, theme, state)
-			if uiapp.MKLibraryModalClose(c, messages.LibraryManageClose(), false).Clicked() {
-				*open = false
-			}
+func ManageLibraryDialog(b libraryManager, theme uiapp.Theme, open *bool, state *ManageLibraryState) {
+	shown := ui.NewSignal(*open)
+	manageLibraryDialog(b, theme, shown, state)
+	ui.Watch(shown.Get, func(value, _ bool) { *open = value })
+}
+
+func manageLibraryDialog(b libraryManager, theme uiapp.Theme, shown *ui.Signal[bool], state *ManageLibraryState) {
+	messages := locales.In(ui.Current().Locale())
+	ui.DialogBase(shown, func(backdrop, panel ui.Element) {
+		uiapp.MKLibraryModalPanel(backdrop, panel, theme, messages.LibraryManageDialogA11y()).Children(func() {
+			ManageLibraryViewWithState(b, theme, state)
+			uiapp.MKLibraryModalClose(messages.LibraryManageClose(), false).OnClick(func() { shown.Set(false) })
 		})
 	})
-	if wasOpen && !*open {
-		state.Close()
+	ui.Watch(shown.Get, func(value, previous bool) {
+		if previous && !value {
+			state.Close()
+		}
+	})
+	ui.Show(func() bool { return !shown.Get() }, state.ViewActivationStatus)
+}
+
+func ManageLibraryViewWithState(b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+	c := ui.Current()
+	revision := ui.NewSignal(uint64(0))
+	s.mu.Lock()
+	s.refresh = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
+	s.mu.Unlock()
+	ui.OnCleanup(func() {
+		s.mu.Lock()
+		s.refresh = nil
+		s.mu.Unlock()
+	})
+	ui.Dynamic(func() {
+		_ = revision.Get()
+		manageLibraryContent(b, theme, s)
+	})
+}
+
+// Refresh schedules a new view snapshot without doing work on a backend goroutine.
+func (s *ManageLibraryState) Refresh() {
+	s.mu.Lock()
+	refresh, refreshStatus := s.refresh, s.refreshStatus
+	s.mu.Unlock()
+	if refresh != nil {
+		refresh()
 	}
-	if !*open {
-		state.ViewActivationStatus(c)
+	if refreshStatus != nil {
+		refreshStatus()
 	}
 }
 
-func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+func manageLibraryContent(b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+	c := ui.Current()
 	messages := locales.In(c.Locale())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w, err := b.GetLibraryWorkspace()
 	if err != nil {
-		uiapp.MKEmptyState(c, theme, messages.LibraryManageDialogTitle(), messages.LibraryManageOpenFailed(err.Error()))
+		uiapp.MKEmptyState(theme, messages.LibraryManageDialogTitle(), messages.LibraryManageOpenFailed(err.Error()))
 		return
 	}
 	var entries []models.LibraryEntry
@@ -133,10 +173,10 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 		"error": s.Error, "browseError": s.BrowseError,
 		"browseEntries": browseEntries, "browseLayoutKey": s.browseLayoutKey(),
 	})
-	libraryModalHeader(c, messages.LibraryManageDialogTitle(), messages.LibraryManageDialogDescription())
-	s.activationStatus(c)
+	libraryModalHeader(messages.LibraryManageDialogTitle(), messages.LibraryManageDialogDescription())
+	s.activationStatus()
 	if s.Error != "" {
-		ui.Text(c, s.Error).FillWidth().Padding(8, libraryModalInset).TextColor(c.Theme().Danger)
+		ui.Text(s.Error).Style(style.Width(style.Fill), style.Padding(8, libraryModalInset), style.TextColor(style.Palette.Danger))
 	}
 	selected := -1
 	for i, entry := range entries {
@@ -148,71 +188,93 @@ func ManageLibraryViewWithState(c *ui.Context, b libraryManager, theme uiapp.The
 			selected = i
 		}
 	}
-	chrome := c.Theme()
-	ui.Row(c).FillWidth().Shrink(0).Padding(10, libraryModalInset, 0, libraryModalInset).Wrap().Gap(4).
-		Background(chrome.Text.Alpha(.015)).BorderWidth(0, 0, 1, 0).BorderColor(chrome.Border).
+
+	ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(10, libraryModalInset, 0, libraryModalInset), style.Wrap(true), style.Gap(4), style.Background(style.Palette.
+		Text.Alpha(.015)), style.BorderColor(style.Palette.
+		Border), style.BorderWidth(0, 0, 1, 0)).
 		Role(ui.RoleTabList).Label(messages.LibraryManageLibraries()).Children(func() {
 		for i, entry := range entries {
 			name := messages.LibraryManageUnreadable()
 			if entry.Summary != nil {
 				name = entry.Summary.Name
 			}
-			button := manageLibraryTab(c.Key(libraryProfileKey(entry)), name, !adding && selected == i, entry.Summary != nil && entry.Summary.ID == activeID).
+			button := manageLibraryTab(name, !adding && selected == i, entry.Summary != nil && entry.Summary.ID == activeID).
 				Role(ui.RoleTab).AccessSelected(!adding && selected == i)
-			if button.Clicked() {
+			button.OnClick(func() {
+				s.mu.Lock()
 				if s.webBrowseOpen {
 					s.closeWebBrowse()
 				}
-				selected, s.Profile, s.Adding, s.ConfirmDelete = i, libraryProfileKey(entry), false, false
-				adding = false
-			}
+				s.Profile, s.Adding, s.ConfirmDelete = libraryProfileKey(entry), false, false
+				s.mu.Unlock()
+				s.Refresh()
+			})
 		}
-		add := manageLibraryTab(c, messages.LibraryManageNewTab(), adding, false).
+		add := manageLibraryTab(messages.LibraryManageNewTab(), adding, false).
 			Role(ui.RoleTab).AccessSelected(adding).Label(messages.LibraryManageAddLibraryTab())
 		uiapp.JourneyTraceElement("manage.add", add)
-		if add.Clicked() {
+		add.OnClick(func() {
+			s.mu.Lock()
 			s.Adding, s.ConfirmDelete = true, false
-			adding = true
-		}
+			s.mu.Unlock()
+			s.Refresh()
+		})
 	})
 	switch {
 	case adding:
-		manageLibraryCreate(c, b, theme, s)
+		manageLibraryCreate(b, theme, s)
 	case selected >= 0:
 		entry := entries[selected]
 		if entry.Summary != nil {
-			manageLibraryDetails(c, b, s, entry.Summary, entry.Summary.ID == activeID, s.hasUnsavedSettings(entries, activeID))
+			manageLibraryDetails(b, s, entry.Summary, entry.Summary.ID == activeID, s.hasUnsavedSettings(entries, activeID))
 		} else if entry.Stub != nil {
-			manageLibraryStub(c, b, theme, s, entry.Stub.Path)
+			manageLibraryStub(b, theme, s, entry.Stub.Path)
 		}
 	}
 }
 
 // ViewActivationStatus shows the result of a switch outside the dialog.
-func (s *ManageLibraryState) ViewActivationStatus(c *ui.Context) {
+func (s *ManageLibraryState) ViewActivationStatus() {
+	c := ui.Current()
+	revision := ui.NewSignal(uint64(0))
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.activationStatus(c)
+	s.refreshStatus = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
+	s.mu.Unlock()
+	ui.OnCleanup(func() {
+		s.mu.Lock()
+		s.refreshStatus = nil
+		s.mu.Unlock()
+	})
+	ui.Dynamic(func() {
+		_ = revision.Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.activationStatus()
+	})
 }
 
-func (s *ManageLibraryState) activationStatus(c *ui.Context) {
+func (s *ManageLibraryState) activationStatus() {
+	c := ui.Current()
 	switch {
 	case s.activating:
-		ui.Row(c).FillWidth().Padding(8, libraryModalInset).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c).Size(14, 14)
-			ui.Text(c, locales.In(c.Locale()).LibraryManageLoadingLibrary())
+		ui.Row().Style(style.Width(style.Fill), style.Padding(8, libraryModalInset), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner().Style(style.Width(14), style.Height(14))
+			ui.Text(locales.In(c.Locale()).LibraryManageLoadingLibrary())
 		})
 	case s.activationError != "":
-		ui.Text(c, s.activationError).FillWidth().Padding(8, libraryModalInset).TextColor(c.Theme().Danger)
+		ui.Text(s.activationError).Style(style.Width(style.Fill), style.Padding(8, libraryModalInset), style.TextColor(style.Palette.Danger))
 	}
 }
 
-// activateLibrary starts a switch while the caller holds s.mu.
-func (s *ManageLibraryState) activateLibrary(c *ui.Context, b libraryManager, id string) {
+func (s *ManageLibraryState) activateLibrary(b libraryManager, id string) {
+	s.mu.Lock()
 	if s.activating {
+		s.mu.Unlock()
 		return
 	}
 	s.activating, s.activationError = true, ""
+	s.mu.Unlock()
+	s.Refresh()
 	go func() {
 		_, err := b.ActivateLibrary(models.ActivateLibraryInput{LibraryID: id})
 		s.mu.Lock()
@@ -222,34 +284,35 @@ func (s *ManageLibraryState) activateLibrary(c *ui.Context, b libraryManager, id
 			s.activationError = manageLibraryActionMessage(err)
 		}
 		s.mu.Unlock()
-		c.Invalidate()
+		s.Refresh()
 		s.notifyAsyncCompletionForTesting("activate", err)
 	}()
 }
 
-func manageLibraryBody(c *ui.Context) ui.Element {
-	return ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.In(c.Locale()).LibraryManageFormA11y())
+func manageLibraryBody() ui.Element {
+	c := ui.Current()
+	return ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.In(c.Locale()).LibraryManageFormA11y())
 }
 
-func manageLibraryTab(c *ui.Context, name string, selected, active bool) ui.Element {
-	theme := c.Theme()
-	tab := ui.ButtonBase(c).Label(name).Tooltip(name).Height(32).MaxWidth(224).Padding(4, 14).Radius(6).Selected(selected)
-	palette := theme.TextMuted
+func manageLibraryTab(name string, selected, active bool) ui.Element {
+	c := ui.Current()
+	tab := ui.ButtonBase().Label(name).Tooltip(name).Style(style.Height(32), style.MaxWidth(224), style.Padding(4, 14), style.Radius(6))
+	palette := style.Palette.TextMuted
 	if selected {
-		palette = theme.Accent
-		tab.Background(theme.Surface).BorderWidth(1, 1, 0, 1).BorderColor(theme.Border)
-	} else if tab.Hovered() {
-		tab.Background(theme.SurfaceHover)
+		palette = style.Palette.Accent
+		tab.Style(style.Background(style.Palette.Surface), style.BorderWidth(1, 1, 0, 1), style.BorderColor(style.Palette.Border))
+	} else {
+		tab.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	}
 	if active {
 		tab.Description(locales.In(c.Locale()).LibraryManageActiveLibrary())
 	}
 	tab.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0)).Children(func() {
 			if active {
-				ui.Icon(c, manageActiveLibraryIcon).Size(12, 12).Shrink(0).TextColor(theme.Accent)
+				ui.Icon(manageActiveLibraryIcon).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(style.Palette.Accent))
 			}
-			ui.Text(c, name).FontSize(12).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0).TextColor(palette)
+			ui.Text(name).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(palette))
 		})
 	})
 	return tab
@@ -265,21 +328,22 @@ func libraryProfileKey(entry models.LibraryEntry) string {
 	return ""
 }
 
-func manageLibraryStub(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState, path string) {
+func manageLibraryStub(b libraryManager, theme uiapp.Theme, s *ManageLibraryState, path string) {
+	c := ui.Current()
 	messages := locales.In(c.Locale())
-	manageLibraryBody(c.Key(path)).Padding(libraryModalInset).Gap(12).Children(func() {
-		uiapp.MKPanel(c, theme, func() {
-			ui.Text(c, messages.LibraryManagePathUnreachable()).Bold()
-			ui.Text(c, path).SingleLine().Tooltip(path)
+	manageLibraryBody().Style(style.Padding(libraryModalInset), style.Gap(12)).Children(func() {
+		uiapp.MKPanel(theme, func() {
+			ui.Text(messages.LibraryManagePathUnreachable()).Style(style.FontWeight(style.Bold))
+			ui.Text(path).Style(style.SingleLine(true)).Tooltip(path)
 		})
-		ui.Text(c, messages.LibraryManageUnreadableDescription())
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			if ui.Button(c, messages.LibraryManageRemoveEntry()).Label(messages.LibraryManageRemoveEntryPath(path)).Clicked() {
-				asyncManageLibraryAction(c, s, "delete-stub", func() error {
+		ui.Text(messages.LibraryManageUnreadableDescription())
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+			ui.Button(messages.LibraryManageRemoveEntry()).Label(messages.LibraryManageRemoveEntryPath(path)).OnClick(func() {
+				asyncManageLibraryAction(s, "delete-stub", func() error {
 					_, err := b.DeleteLibrary(models.DeleteLibraryInput{LibraryID: path, DeleteFiles: false})
 					return err
 				})
-			}
+			})
 		})
 	})
 }
@@ -290,36 +354,34 @@ var (
 	manageFolderIcon        = libraryIcon(`<path d="M4 18V6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2M4 18l3-8h15l-3 8z"/>`)
 )
 
-func manageLibraryPaths(c *ui.Context, fields func()) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, locales.In(c.Locale()).LibraryManagePathsSection()).FontSize(12).FontWeight(600)
+func manageLibraryPaths(fields func()) {
+	c := ui.Current()
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Text(locales.In(c.Locale()).LibraryManagePathsSection()).Style(style.FontSize(12), style.FontWeight(600))
 		fields()
 	})
 }
 
-func manageLibraryPath(c *ui.Context, b libraryManager, s *ManageLibraryState, label, copyLabel, openLabel, path string) {
-	ui.Field(c, label, func() {
-		ui.Row(c).FillWidth().MinWidth(0).Height(36).Padding(1, 4, 1, 12).Gap(8).AlignItems(ui.Center).
-			Radius(6).Background(c.Theme().SurfaceHover).Border(1, c.Theme().Border).Children(func() {
-			ui.Text(c, path).Font("monospace").FontSize(12).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(path)
-			if copyLabel != "" && libraryControl(c, copyLabel, manageCopyIcon, false, false, false).Size(32, 32).Clicked() {
-				c.WriteClipboard(path)
+func manageLibraryPath(b libraryManager, s *ManageLibraryState, label, copyLabel, openLabel, path string) {
+	c := ui.Current()
+	ui.Field(label, func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(36), style.Padding(1, 4, 1, 12), style.Gap(8), style.Align(style.Center), style.Radius(6), style.Background(style.Palette.
+			SurfaceHover), style.BorderWidth(1), style.BorderColor(style.Palette.
+			Border)).Children(func() {
+			ui.Text(path).Style(style.Font("monospace"), style.FontSize(12), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0)).Tooltip(path)
+			if copyLabel != "" {
+				libraryControl(copyLabel, manageCopyIcon, false, false, false).OnClick(func() { c.WriteClipboard(path) })
 			}
-			if openLabel != "" && s.SupportsOpenPath && libraryControl(c, openLabel, manageFolderIcon, false, false, false).Size(32, 32).Clicked() {
-				asyncManageLibraryAction(c, s, "open-path", func() error { return b.OpenPath(path) })
+			if openLabel != "" && s.SupportsOpenPath {
+				libraryControl(openLabel, manageFolderIcon, false, false, false).OnClick(func() {
+					asyncManageLibraryAction(s, "open-path", func() error { return b.OpenPath(path) })
+				})
 			}
 		})
-	}).FillWidth().MinWidth(0).Gap(4)
+	}).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4))
 }
 
-func asyncLibraryAction(c *ui.Context, action func()) {
-	go func() {
-		action()
-		c.Invalidate()
-	}()
-}
-
-func asyncManageLibraryAction(c *ui.Context, s *ManageLibraryState, operation string, action func() error) {
+func asyncManageLibraryAction(s *ManageLibraryState, operation string, action func() error) {
 	go func() {
 		err := action()
 		if err != nil {
@@ -332,7 +394,7 @@ func asyncManageLibraryAction(c *ui.Context, s *ManageLibraryState, operation st
 			s.Error = ""
 		}
 		s.mu.Unlock()
-		c.Invalidate()
+		s.Refresh()
 		s.notifyAsyncCompletionForTesting(operation, err)
 	}()
 }

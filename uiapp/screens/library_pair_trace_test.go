@@ -3,67 +3,48 @@ package screens
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestLibraryPairTraceSchedulesBoundsAfterTransition(t *testing.T) {
-	populated := false
-	requested := false
+	populated := ui.NewSignal(false)
 	var bounds ui.Rect
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().FillHeight().Children(func() {
-			if populated {
-				bounds = libraryControl(c, "List view", libraryListIcon, false, false, false).Bounds()
-				if libraryPairNeedsFrame("view.list", bounds, requested) {
-					requested = true
-					c.Invalidate()
-				}
-			}
+	tester := ui.NewTester(func() {
+		ui.Button("Populate library").OnClick(func() { populated.Set(true) })
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Show(populated.Get, func() {
+				el := libraryControl("List view", libraryListIcon, false, false, false)
+				size := el.Size()
+				ui.Effect(func() {
+					if size.Get().Width > 0 {
+						bounds = el.Bounds()
+					}
+				})
+			})
 		})
 	}, 800, 600)
-	populated = true
+	if err := tester.Click("Populate library"); err != nil {
+		t.Fatal(err)
+	}
 	tester.Frame()
 	if bounds.W == 0 || bounds.H == 0 {
 		t.Fatalf("newly rendered control has no previous-frame bounds: %+v", bounds)
 	}
 }
 
-func TestLibraryPairTraceDoesNotSpinOnZeroSize(t *testing.T) {
-	zero := ui.Rect{}
-	if !libraryPairNeedsFrame("header.name", zero, false) || libraryPairNeedsFrame("header.name", zero, true) {
-		t.Fatal("list header should request exactly one refresh while it has no bounds")
-	}
-	if libraryPairNeedsFrame("row.other", zero, false) || libraryPairNeedsFrame("view.list", ui.Rect{W: 32, H: 32}, false) {
-		t.Fatal("trace requested an unnecessary refresh")
-	}
-}
-
 func TestLibraryPairTraceFollowsResize(t *testing.T) {
 	var traced ui.Rect
-	var previous libraryPairFrame
-	tester := ui.NewTester(func(c *ui.Context) {
-		width, height := c.Size()
-		current := libraryPairFrame{Width: width, Height: height, View: "grid"}
-		if libraryPairFrameChanged(previous, current) {
-			previous = current
-			c.Invalidate()
-		}
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			traced = libraryControl(c, "List view", libraryListIcon, false, false, false).Bounds()
+	tester := ui.NewTester(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+			el := libraryControl("List view", libraryListIcon, false, false, false)
+			el.Draw(func(_ *ui.Painter, _ ui.Rect) { traced = el.Bounds() })
 		})
 	}, 800, 600)
 	tester.Frame()
-	tester.SetSize(350, 600)
+	tester.Resize(350, 600)
 	actual, found := tester.Find("List view")
 	if !found || traced.X != actual.X {
 		t.Fatalf("trace did not follow resize: trace=%+v actual=%+v found=%v", traced, actual, found)
-	}
-}
-
-func TestLibraryPairFrameChangeIncludesView(t *testing.T) {
-	grid := libraryPairFrame{Width: 350, Height: 800, View: "grid"}
-	list := libraryPairFrame{Width: 350, Height: 800, View: "list"}
-	if libraryPairFrameChanged(grid, grid) || !libraryPairFrameChanged(grid, list) {
-		t.Fatal("view changes must refresh the trace without causing a stable-frame loop")
 	}
 }

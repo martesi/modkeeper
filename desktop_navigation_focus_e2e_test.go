@@ -134,11 +134,11 @@ func desktopNavigationJourneyChild(t *testing.T, root string) {
 	assertRail(48)
 	assertToggle("Expand navigation", true, true)
 
-	tester.SetSize(350, 800)
+	tester.Resize(float32(350), float32(800))
 	tester.Frame()
 	assertRail(48)
 	assertToggle("Expand navigation", false, true)
-	tester.SetSize(1200, 800)
+	tester.Resize(float32(1200), float32(800))
 	tester.Frame()
 	assertRail(48)
 	assertToggle("Expand navigation", true, true)

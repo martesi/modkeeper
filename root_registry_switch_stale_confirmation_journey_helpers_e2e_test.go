@@ -132,7 +132,7 @@ func awaitRegistrySwitchStaleManageCompletion(t *testing.T, completions <-chan r
 	}
 }
 
-func registrySwitchStaleClickAccess(t *testing.T, tester *ui.Tester, role ui.Role, name string) {
+func registrySwitchStaleClickAccess(t *testing.T, tester *ui.Tester, role ui.AccessRole, name string) {
 	t.Helper()
 	node, err := registrySwitchStaleUniqueAccessNode(tester.AccessAll(), role, name)
 	if err != nil {

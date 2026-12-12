@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -32,12 +33,13 @@ func TestNativeHeadlessLibraryListGeometryAtResponsiveWidths(t *testing.T) {
 	for _, size := range []struct{ width, height, left int }{{350, 800, 64}, {800, 800, 200}, {1664, 1105, 200}} {
 		for _, theme := range []uiapp.Theme{uiapp.Light(), uiapp.Dark()} {
 			t.Run(fmt.Sprintf("%dx%d/dark=%t", size.width, size.height, theme.Dark), func(t *testing.T) {
-				tester := ui.NewTester(func(c *ui.Context) {
+				tester := ui.NewTester(func() {
+					c := ui.Current()
 					c.SetTheme(uiapp.MKMyGoTheme(theme))
-					ui.Column(c).FillWidth().FillHeight().Padding(0, 16, 0, float32(size.left)).Children(func() {
-						LibraryViewWithActions(c, backend, theme, state, nil, nil, nil)
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 16, 0, float32(size.left))).Children(func() {
+						LibraryViewWithActions(backend, theme, state, nil, nil, nil)
 					})
-				}, size.width, size.height)
+				}, float32(size.width), float32(size.height))
 				labels := []string{
 					"Mod row: " + mod.Name, "Select " + mod.Name,
 					"Enabled: " + mod.Name, "Library toolbar", "List view", "Grid view",
@@ -98,9 +100,9 @@ func TestNativeHeadlessLibraryCardDensity(t *testing.T) {
 			state := NewLibraryState()
 			state.View = tc.view
 			state.TitlebarSearch = true
-			tester := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).FillWidth().FillHeight().Children(func() { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) })
-			}, tc.width, 1024)
+			tester := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { LibraryViewWithState(b, uiapp.Light(), state, nil, nil) })
+			}, float32(tc.width), 1024)
 			prefix := "Mod details: "
 			if tc.view == "list" {
 				prefix = "Mod row: "
@@ -131,12 +133,13 @@ func TestNativeHeadlessActiveEmptyLibraryFitsResponsiveWidths(t *testing.T) {
 	for _, size := range []struct{ width, height, left int }{{350, 800, 64}, {800, 800, 200}, {1664, 1105, 200}} {
 		for _, theme := range []uiapp.Theme{uiapp.Light(), uiapp.Dark()} {
 			t.Run(fmt.Sprintf("%dx%d/dark=%t", size.width, size.height, theme.Dark), func(t *testing.T) {
-				tester := ui.NewTester(func(c *ui.Context) {
+				tester := ui.NewTester(func() {
+					c := ui.Current()
 					c.SetTheme(uiapp.MKMyGoTheme(theme))
-					ui.Column(c).FillWidth().FillHeight().Padding(0, 16, 0, float32(size.left)).Children(func() {
-						LibraryViewWithActions(c, backend, theme, NewLibraryState(), nil, func() {}, func() {})
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 16, 0, float32(size.left))).Children(func() {
+						LibraryViewWithActions(backend, theme, NewLibraryState(), nil, func() {}, func() {})
 					})
-				}, size.width, size.height)
+				}, float32(size.width), float32(size.height))
 				for _, label := range []string{"No mods installed", "Add an archive or mod folder to get started.", "Manage Library", "Sync", "Add Mod"} {
 					box, found := tester.Find(label)
 					if !found || box.W <= 0 || box.H <= 0 || box.X < float32(size.left) || box.X+box.W > float32(size.width-16)+1 {

@@ -44,7 +44,7 @@ func validateSettingsInstallRenderedModAccess(nodes []ui.AccessInfo, modID, modN
 	return nil
 }
 
-func uniqueSettingsInstallAccessNode(nodes []ui.AccessInfo, role ui.Role, name string) (ui.AccessInfo, error) {
+func uniqueSettingsInstallAccessNode(nodes []ui.AccessInfo, role ui.AccessRole, name string) (ui.AccessInfo, error) {
 	var found ui.AccessInfo
 	count := 0
 	for _, node := range nodes {

@@ -63,13 +63,13 @@ func TestManageLibrarySwitchReportsProgressAfterDismissal(t *testing.T) {
 				}
 				completed <- err
 			})
-			open := true
-			tester := ui.NewTester(func(c *ui.Context) {
-				if ui.Button(c, "Open manager").Clicked() {
+			open := ui.NewSignal(true)
+			tester := ui.NewTester(func() {
+				ui.Button("Open manager").OnClick(func() {
 					state.Open()
-					open = true
-				}
-				ManageLibraryDialog(c, b, uiapp.Light(), &open, state)
+					open.Set(true)
+				})
+				manageLibraryDialog(b, uiapp.Light(), open, state)
 			}, 1000, 720)
 			click := func(label string) {
 				t.Helper()
@@ -79,7 +79,7 @@ func TestManageLibrarySwitchReportsProgressAfterDismissal(t *testing.T) {
 			}
 			click("Other")
 			tester.Key(0, ui.KeyEscape)
-			if open {
+			if open.Peek() {
 				t.Fatal("Escape must close Manage Library")
 			}
 			click("Open manager")
@@ -100,7 +100,7 @@ func TestManageLibrarySwitchReportsProgressAfterDismissal(t *testing.T) {
 			}
 			click("Close manage library")
 			tester.Frame()
-			if open || !tester.HasText("Loading library…") {
+			if open.Peek() || !tester.HasText("Loading library…") {
 				t.Fatalf("progress must remain after closing: %q", tester.Texts())
 			}
 			finish()

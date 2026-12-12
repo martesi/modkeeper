@@ -39,6 +39,7 @@ func TestRootTaskCenterCancelsExactTaskAndClosesWithKeyboard(t *testing.T) {
 	tester := ui.NewTester(uiapp.NewRootView(cancelBackend, bus), 1200, 800)
 	waitForRoot(t, tester)
 	focusRootControl(t, tester, "Tasks")
+	tester.Advance(600 * time.Millisecond)
 	if !hasTooltip(tester, "Tasks") {
 		t.Fatal("focused Tasks launcher did not show its tooltip")
 	}
@@ -97,9 +98,15 @@ func TestRootTaskCenterCancelsExactTaskAndClosesWithKeyboard(t *testing.T) {
 }
 
 func hasTooltip(tester *ui.Tester, name string) bool {
-	for _, element := range tester.AccessAll() {
-		if element.Role == ui.RoleTooltip && element.Name == name {
-			return true
+	nodes := tester.Access().Nodes
+	for _, element := range nodes {
+		if element.Label != name {
+			continue
+		}
+		for parent := element.Parent; parent >= 0; parent = nodes[parent].Parent {
+			if nodes[parent].Role == ui.RoleTooltip {
+				return true
+			}
 		}
 	}
 	return false

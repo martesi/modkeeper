@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -169,7 +170,7 @@ func TestTaskCenterHistoryDetailTextFitsEntry(t *testing.T) {
 	}
 	wideCauseH := float32(0)
 	for _, width := range []int{1200, 560} {
-		tester := ui.NewTester(center.View, width, 800)
+		tester := ui.NewTester(center.View, float32(width), 800)
 		tester.Frame()
 		cause, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Deployment failed. Check the game and library files.")
 		if !ok {
@@ -203,8 +204,8 @@ func TestTaskCenterHistoryDetailTextFitsEntry(t *testing.T) {
 			t.Fatalf("history changed by disclosure at width %d: %+v", width, center.History())
 		}
 	}
-	narrow := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Width(320).Children(func() { center.View(c) })
+	narrow := ui.NewTester(func() {
+		ui.Row().Style(s.Width(320)).Children(func() { center.View() })
 	}, 320, 800)
 	narrow.Frame()
 	cause, ok := taskHistoryTestBounds(narrow, ui.RoleGroup, "Deployment failed. Check the game and library files.")
@@ -390,10 +391,10 @@ func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			view := func(c *ui.Context) {
-				ui.Row(c).Width(float32(tc.panel)).Children(func() { center.View(c) })
+			view := func() {
+				ui.Row().Style(s.Width(float32(tc.panel))).Children(func() { center.View() })
 			}
-			tester := ui.NewTester(view, tc.width, 800)
+			tester := ui.NewTester(view, float32(tc.width), 800)
 			tester.Frame()
 			collapsed, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Sync · Library: lib")
 			if !ok {
@@ -422,9 +423,10 @@ func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
 			if !tester.HasText("Warning: Operation completed with some failures") {
 				t.Fatalf("safe log missing after disclosure: %q", tester.Texts())
 			}
-			if err := tester.Click("Toggle task log Sync · Library: lib"); err != nil {
-				t.Fatal(err)
+			if !tester.Focused("Toggle task log Sync · Library: lib") {
+				t.Fatal("expanding the log lost keyboard focus")
 			}
+			tester.Key(0, ui.KeyEnter)
 			tester.Frame()
 			closed, ok := taskHistoryTestBounds(tester, ui.RoleGroup, "Sync · Library: lib")
 			if !ok || closed != collapsed || tester.HasText("Warning: Operation completed with some failures") {
@@ -437,7 +439,7 @@ func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
 	}
 }
 
-func taskHistoryTestBounds(tester *ui.Tester, role ui.Role, name string) (ui.Rect, bool) {
+func taskHistoryTestBounds(tester *ui.Tester, role ui.AccessRole, name string) (ui.Rect, bool) {
 	node, ok := tester.AccessByRole(role, name)
 	return node.Bounds, ok
 }

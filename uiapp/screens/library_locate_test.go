@@ -26,8 +26,8 @@ func TestLibraryLocateResetsOnlyFiltersThatHideTarget(t *testing.T) {
 		ActiveLibraryID: &libraryID,
 		ModsByLibraryID: map[string][]models.ModSummary{libraryID: mods},
 	}}
-	tester := ui.NewTester(func(c *ui.Context) {
-		LibraryViewWithState(c, backend, uiapp.Light(), state, nil, nil)
+	tester := ui.NewTester(func() {
+		LibraryViewWithState(backend, uiapp.Light(), state, nil, nil)
 	}, 1200, 800)
 	tester.Frame()
 
@@ -63,8 +63,8 @@ func TestLibraryLocateIgnoresMissingModID(t *testing.T) {
 		ActiveLibraryID: &libraryID,
 		ModsByLibraryID: map[string][]models.ModSummary{libraryID: mods},
 	}}
-	ui.NewTester(func(c *ui.Context) {
-		LibraryViewWithState(c, backend, uiapp.Light(), state, nil, nil)
+	ui.NewTester(func() {
+		LibraryViewWithState(backend, uiapp.Light(), state, nil, nil)
 	}, 1200, 800)
 
 	if state.LocateModID != "" {
@@ -86,8 +86,8 @@ func TestLibraryLocateClearsMissingIDWhenNoLibraryIsActive(t *testing.T) {
 	state.Selection["selected-mod"] = true
 	state.LocateModID = "missing-mod"
 	backend := &libraryBackend{workspace: &models.LibraryWorkspace{}}
-	tester := ui.NewTester(func(c *ui.Context) {
-		LibraryViewWithState(c, backend, uiapp.Light(), state, nil, nil)
+	tester := ui.NewTester(func() {
+		LibraryViewWithState(backend, uiapp.Light(), state, nil, nil)
 	}, 1200, 800)
 	tester.Frame()
 
@@ -120,8 +120,8 @@ func TestLibraryLocatePreservesMatchingFilters(t *testing.T) {
 		ActiveLibraryID: &libraryID,
 		ModsByLibraryID: map[string][]models.ModSummary{libraryID: mods},
 	}}
-	tester := ui.NewTester(func(c *ui.Context) {
-		LibraryViewWithState(c, backend, uiapp.Light(), state, nil, nil)
+	tester := ui.NewTester(func() {
+		LibraryViewWithState(backend, uiapp.Light(), state, nil, nil)
 	}, 1200, 800)
 	tester.Frame()
 
@@ -154,8 +154,8 @@ func TestLibraryLocateClearsOnlySearchThatHidesTarget(t *testing.T) {
 		ActiveLibraryID: &libraryID,
 		ModsByLibraryID: map[string][]models.ModSummary{libraryID: mods},
 	}}
-	tester := ui.NewTester(func(c *ui.Context) {
-		LibraryViewWithState(c, backend, uiapp.Light(), state, nil, nil)
+	tester := ui.NewTester(func() {
+		LibraryViewWithState(backend, uiapp.Light(), state, nil, nil)
 	}, 1200, 800)
 	tester.Frame()
 

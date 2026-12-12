@@ -3,6 +3,7 @@ package screens
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp/icons"
@@ -23,135 +24,147 @@ func libraryIcon(body string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + body + `</svg>`))
 }
 
-func libraryHeaderAction(c *ui.Context, label string, icon *ui.SVG, primary, disabled bool) ui.Element {
-	theme := c.Theme()
-	width, _ := c.Size()
-	if width < 650 {
-		return libraryControl(c, label, icon, false, primary, disabled)
+func libraryHeaderAction(label string, icon *ui.SVG, primary, disabled bool) ui.Element {
+	size := ui.Current().Size()
+	wide := func() bool { return size.Get().Width >= 650 }
+	iconSize := func() float32 {
+		if wide() {
+			return 15
+		}
+		return 20
 	}
-	button := ui.ButtonBase(c).Label(label).Tooltip(label).Height(32).Padding(6, 10).Radius(6).Shrink(0).
-		Border(1, theme.Border).Disabled(disabled)
-	ink := theme.Text
+	ink := s.Palette.Text
+	fill := s.Palette.Surface
+	if primary {
+		ink, fill = s.Palette.AccentText, s.Palette.Accent
+	}
 	if disabled {
-		ink = theme.TextMuted
-	} else if primary {
-		button.Background(theme.Accent)
-		ink = theme.AccentText
-	} else if button.Hovered() {
-		button.Background(theme.SurfaceHover)
-	} else {
-		button.Background(theme.Surface)
+		ink, fill = s.Palette.TextMuted, s.Palette.Surface
+	}
+	button := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Height(32), s.NoShrink(true), s.Background(fill),
+		s.Dynamic(func() s.Attr {
+			if wide() {
+				return s.Of(s.Padding(6, 10), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+			}
+			return s.Of(s.Width(32), s.Radius(4), s.Align(s.Center), s.Justify(s.Center))
+		})).Disabled(disabled)
+	if !primary && !disabled {
+		button.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	button.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			if icon == libraryBulkIcon {
-				ui.Text(c, label).SingleLine().TextColor(ink)
+				ui.Show(wide, func() { ui.Text(label).Style(s.SingleLine(true), s.TextColor(ink)) })
 			}
-			ui.Icon(c, icon).Size(15, 15).TextColor(ink).AccessHidden(true)
+			ui.Icon(icon).Style(s.Width(iconSize), s.Height(iconSize), s.TextColor(ink)).AccessHidden(true)
 			if icon != libraryBulkIcon {
-				ui.Text(c, label).SingleLine().TextColor(ink)
+				ui.Show(wide, func() { ui.Text(label).Style(s.SingleLine(true), s.TextColor(ink)) })
 			}
 		})
 	})
 	return button
 }
 
-type libraryAddHover struct {
-	hovered   bool
-	dismissAt time.Time
-}
-
-func libraryAddActions(c *ui.Context, pickArchive, pickFolder func()) {
+func libraryAddActions(pickArchive, pickFolder func()) {
 	if pickFolder == nil {
-		if libraryHeaderAction(c, locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil).Clicked() && pickArchive != nil {
-			pickArchive()
-		}
+		libraryHeaderAction(locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil).OnClick(pickArchive)
 		return
 	}
-	group := ui.Row(c).Shrink(0).ZIndex(2)
+	c := ui.Current()
+	shown := ui.NewSignal(false)
+	var cancel func()
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+	})
+	group := ui.Row().Style(s.NoShrink(true), s.ZIndex(2))
 	group.Children(func() {
-		add := libraryHeaderAction(c, locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil)
-		if add.Clicked() && pickArchive != nil {
-			pickArchive()
-		}
-		theme := c.Theme()
+		add := libraryHeaderAction(locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil).OnClick(pickArchive)
 		const menuWidth = 148
-		anchor := add.Bounds()
-		right := min(0, anchor.X+anchor.W-menuWidth)
-		menu := ui.Column(c).Absolute().Right(right).Top(32).Width(menuWidth).Padding(4).Radius(6).
-			Background(theme.Surface).Border(1, theme.Border)
-		anchorHovered, menuHovered := group.Hovered(), menu.Hovered()
-		hovered := anchorHovered || menuHovered
-		hover := ui.Local(menu, "folder-menu-hover", func() libraryAddHover { return libraryAddHover{} })
-		now := c.Now()
-		if !hovered && hover.hovered {
-			// The menu extends left of the narrow Add button. Allow the pointer to cross that gap.
-			hover.dismissAt = now.Add(150 * time.Millisecond)
+		anchorSize := add.Size()
+		windowSize := c.Size()
+		right := func() float32 {
+			_ = anchorSize.Get()
+			_ = windowSize.Get()
+			anchor := add.Bounds()
+			return min(0, anchor.X+anchor.W-menuWidth)
 		}
-		hover.hovered = hovered
-		remaining := hover.dismissAt.Sub(now)
-		if !hovered && remaining > 0 {
-			c.After(remaining)
-		}
-		menu.Hidden(!hovered && remaining <= 0 && !group.FocusWithin()).Children(func() {
-			label := locales.LibraryActionsAddFolder()
-			folder := ui.ButtonBase(c).Label(label).FillWidth().Height(28).Padding(0, 8).
-				AlignItems(ui.Center).Justify(ui.Start).Gap(6).Radius(4)
-			if folder.Hovered() {
-				folder.Background(theme.SurfaceHover)
+		menu := ui.Column().Style(s.Position(s.Absolute), s.Right(right), s.Top(32), s.Width(menuWidth),
+			s.Padding(4), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).
+			Hidden(func() bool { return !shown.Get() })
+		var overGroup, overMenu bool
+		update := func() {
+			if cancel != nil {
+				cancel()
+				cancel = nil
 			}
-			folder.Children(func() {
-				ui.Icon(c, libraryFolderIcon).Size(15, 15).TextColor(theme.TextMuted)
-				ui.Text(c, label).FontSize(12)
+			if overGroup || overMenu || group.FocusWithin() {
+				shown.Set(true)
+				return
+			}
+			// The pointer can leave the Add button before reaching a wider menu.
+			cancel = c.After(150*time.Millisecond, func() {
+				if !overGroup && !overMenu && !group.FocusWithin() {
+					shown.Set(false)
+				}
 			})
-			if folder.Clicked() {
-				pickFolder()
-			}
+		}
+		group.OnHover(func(in bool) { overGroup = in; update() }).OnFocusLeave(update)
+		add.OnFocus(func(bool) { update() })
+		menu.OnHover(func(in bool) { overMenu = in; update() })
+		menu.Children(func() {
+			label := locales.LibraryActionsAddFolder()
+			folder := ui.ButtonBase().Label(label).Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 8),
+				s.Align(s.Center), s.Justify(s.Start), s.Gap(6), s.Radius(4), s.Hover(s.Background(s.Palette.SurfaceHover))).
+				OnClick(pickFolder)
+			folder.Children(func() {
+				ui.Icon(libraryFolderIcon).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.TextMuted))
+				ui.Text(label).Style(s.FontSize(12))
+			})
 		})
 	})
 }
 
-func libraryControl(c *ui.Context, label string, icon *ui.SVG, selected, primary, disabled bool) ui.Element {
-	theme := c.Theme()
-	button := ui.ButtonBase(c).Label(label).Tooltip(label).Selected(selected).Size(32, 32).Shrink(0).Center().Radius(4).Disabled(disabled)
-	ink := theme.Text
-	if primary {
-		button.Background(theme.Accent)
-		ink = theme.AccentText
-	} else if selected {
-		button.Background(theme.Accent.Alpha(.18))
-		ink = theme.Accent
-	} else if button.Hovered() {
-		button.Background(theme.SurfaceHover)
+func libraryControl(label string, icon *ui.SVG, selected, primary, disabled bool) ui.Element {
+	button := ui.ButtonBase().Label(label).Tooltip(label).Checked(selected).Style(s.Width(32), s.Height(32),
+		s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(4)).Disabled(disabled)
+	ink := s.Palette.Text
+	switch {
+	case primary:
+		button.Style(s.Background(s.Palette.Accent))
+		ink = s.Palette.AccentText
+	case selected:
+		button.Style(s.Background(s.Palette.Accent.Alpha(.18)))
+		ink = s.Palette.Accent
+	default:
+		button.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	if disabled {
-		ink = theme.TextMuted
+		ink = s.Palette.TextMuted
 	}
-	button.Children(func() { ui.Icon(c, icon).Size(20, 20).TextColor(ink) })
+	button.Children(func() { ui.Icon(icon).Style(s.Width(20), s.Height(20), s.TextColor(ink)) })
 	return button
 }
 
 type libraryOption struct{ value, label string }
 
-func libraryOptions(c *ui.Context, label string, icon *ui.SVG, open *bool, current *string, options []libraryOption) ui.Element {
-	anchor := libraryControl(c, label, icon, *open, false, false)
-	if anchor.Clicked() {
-		*open = !*open
-	}
-	if !*open {
-		return anchor
-	}
-	ui.Popover(c, anchor, open, func() {
-		ui.Column(c).MinWidth(176).Gap(2).Children(func() {
+func libraryOptions(label string, icon *ui.SVG, open *bool, current *string, options []libraryOption, refresh func()) ui.Element {
+	shown, choice := ui.NewSignal(*open), ui.NewSignal(*current)
+	anchor := libraryControl(label, icon, false, false, false).Checked(shown).
+		OnClick(func() { shown.Set(!shown.Peek()) })
+	ui.Watch(shown.Get, func(value, _ bool) { *open = value })
+	ui.Popover(anchor, shown, func(panel ui.Element) {
+		panel.Style(s.MinWidth(176), s.Gap(2)).Children(func() {
 			for _, option := range options {
-				row := ui.RadioBase(c, current, option.value).Label(option.label).FillWidth().Padding(6, 8).Radius(4)
-				if *current == option.value {
-					row.Background(c.Theme().Accent.Alpha(.18))
-				}
-				row.Children(func() { ui.Text(c, option.label) })
-				if row.Clicked() {
-					*open = false
-				}
+				row := ui.RadioBase(choice, option.value).Label(option.label).
+					Style(s.Width(s.Fill), s.Padding(6, 8), s.Radius(4), s.Checked(s.Background(s.Palette.Accent.Alpha(.18))))
+				row.Children(func() { ui.Text(option.label) })
+				row.OnChange(func() {
+					*current = choice.Peek()
+					shown.Set(false)
+					refresh()
+				})
 			}
 		})
 	})
@@ -203,20 +216,16 @@ func libraryBulkOptions() []libraryBulkOption {
 }
 
 // libraryBulkMenuItem uses a text label and the corresponding Stitch action icon.
-func libraryBulkMenuItem(c *ui.Context, action libraryBulkOption) ui.Element {
-	t := c.Theme()
-	row := ui.ButtonBase(c).Label(action.label).FillWidth().Height(28).Padding(0, 8).Radius(4).
-		AlignItems(ui.Center).Justify(ui.Start).Gap(6)
-	ink := t.TextMuted
+func libraryBulkMenuItem(action libraryBulkOption) ui.Element {
+	row := ui.ButtonBase().Label(action.label).Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 8), s.Radius(4), s.Align(s.Center), s.Justify(s.Start), s.Gap(6))
+	ink := s.Palette.TextMuted
 	if action.value == models.BulkActionEnable {
-		ink = t.Accent
+		ink = s.Palette.Accent
 	}
-	if row.Hovered() {
-		row.Background(t.SurfaceHover)
-	}
+	row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	row.Children(func() {
-		ui.Icon(c, action.icon).Size(15, 15).TextColor(ink).AccessHidden(true)
-		ui.Text(c, action.label).FontSize(12)
+		ui.Icon(action.icon).Style(s.Width(15), s.Height(15), s.TextColor(ink)).AccessHidden(true)
+		ui.Text(action.label).Style(s.FontSize(12))
 	})
 	return row
 }

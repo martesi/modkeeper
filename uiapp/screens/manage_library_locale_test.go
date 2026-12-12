@@ -36,8 +36,8 @@ func TestManageLibraryChangesLocaleWithoutChangingPolicyValues(t *testing.T) {
 	}
 	state := NewManageLibraryState()
 	state.Idle = true
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryViewWithState(c, backend, uiapp.Light(), state)
+	tester := ui.NewTester(func() {
+		ManageLibraryViewWithState(backend, uiapp.Light(), state)
 	}, 1000, 900)
 	tester.SetLocale("en")
 	if runtime, ok := tester.AccessByRole(ui.RolePopUpButton, "Target runtime"); !ok || runtime.Value != "Windows" ||

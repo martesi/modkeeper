@@ -142,13 +142,15 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	if err := os.MkdirAll(gameRoot, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// Enter the fixture path in GTK's location entry, not in the app form.
+	// Paste as one edit so GTK cannot autocomplete a partial path.
 	chooser = openNativeDirectoryChooser(t, xserver, app.Process.Pid, windowID, tree)
 	xdotoolInput(t, xserver, app.Process.Pid, chooser, "windowfocus", "--sync", chooser)
-	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "slash", "ctrl+a")
-	xdotoolInput(t, xserver, app.Process.Pid, chooser, "type", "--clearmodifiers", gameRoot)
-	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "Return")
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "ctrl+l")
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "ctrl+a", "BackSpace")
+	stopClipboard := setNativeTestClipboard(t, xserver, gameRoot)
+	xdotoolInput(t, xserver, app.Process.Pid, chooser, "key", "--delay", "200", "ctrl+v", "Return")
 	waitNativeDirectoryChooserClosed(t)
+	stopClipboard()
 	tree = waitManageRouteTree(t, cli, root, "use the selected native directory", func(tree string) bool {
 		return strings.Contains(tree, fmt.Sprintf(`[textField] "Game path" value=%q`, gameRoot))
 	})
@@ -169,6 +171,9 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	}
 
 	const libraryName = "Native E2E Library"
+	// Bare Xvfb has no window manager to give the owner X11 keyboard
+	// focus when GTK closes its transient chooser.
+	xdotoolInput(t, xserver, app.Process.Pid, windowID, "windowfocus", "--sync", windowID)
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[textField] "Name"`)
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+a")
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "type", "--clearmodifiers", libraryName)
@@ -217,6 +222,40 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	if err := xserver.verify(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// The clipboard belongs only to the test's isolated X server. Run xclip
+// in the foreground so cleanup can stop and reap its selection owner.
+func setNativeTestClipboard(t *testing.T, xserver xvfbProcess, text string) context.CancelFunc {
+	t.Helper()
+	if err := xserver.verify(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	holder := exec.CommandContext(ctx, "xclip", "-quiet", "-selection", "clipboard", "-in")
+	holder.Stdin = strings.NewReader(text)
+	if err := holder.Start(); err != nil {
+		stop()
+		t.Fatalf("start X11 clipboard owner: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- holder.Wait() }()
+	t.Cleanup(func() {
+		stop()
+		<-done
+	})
+
+	verifyCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for verifyCtx.Err() == nil {
+		read := exec.CommandContext(verifyCtx, "xclip", "-selection", "clipboard", "-out")
+		if actual, err := read.Output(); err == nil && string(actual) == text {
+			return stop
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the test path did not reach the isolated X11 clipboard")
+	return stop
 }
 
 func manageRouteAppEnvironment(parent []string, root, socket string) []string {

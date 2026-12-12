@@ -24,7 +24,7 @@ func TestNativeHeadlessManagePickerSelectsRealFixtureDirectory(t *testing.T) {
 	state := NewManageLibraryState()
 	state.Adding = true
 	state.GameRoot = f.Env.Root
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), state) }, 900, 700)
 	if !tester.HasText("Create library") {
 		t.Fatalf("create dialog missing; rendered text: %q", tester.Texts())
 	}
@@ -120,7 +120,7 @@ func TestNativeHeadlessRegistryRetriesLocalForgeAndFiltersResults(t *testing.T) 
 	}
 	b := uiapp.NewDesktopBackend(f.App, nil)
 	state := &RegistryState{Backend: b, Theme: uiapp.Light(), ShellLayout: true, Kind: "All", Sort: "Relevance", View: "grid", Page: 1}
-	view := testkit.NewView(t, func(c *ui.Context) { RegistryView(c, state) }, 1200, 800)
+	view := testkit.NewView(t, func() { RegistryView(state) }, 1200, 800)
 	view.WaitForText(t, "Retry Search")
 	view.RequireText(t, "Forge returned HTTP 503.")
 	view.ClickWhenVisible(t, "Retry Search")

@@ -230,7 +230,7 @@ func assertPolicySelectOption(t *testing.T, tester *ui.Tester, control, option s
 	if !expanded {
 		return
 	}
-	choice, found := tester.AccessByRole(ui.RoleOption, option)
+	choice, found := tester.AccessByRole(ui.RoleListItem, option)
 	if !found || !choice.Focused {
 		t.Fatalf("%q highlight=%+v, found=%v; want focused option %q; access=%+v", control, choice, found, option, tester.AccessAll())
 	}

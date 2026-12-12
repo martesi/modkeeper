@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/forge"
 	"github.com/martes/modkeeper/backend/models"
@@ -76,6 +77,8 @@ type RegistryState struct {
 	asyncCount                                            int
 	asyncIdle                                             chan struct{}
 	mu                                                    sync.Mutex
+	renderMu                                              sync.Mutex
+	refresh                                               func()
 	openGeneration                                        uint64
 	searchGeneration                                      uint64
 	observedSearchScope                                   registrySearchScope
@@ -93,7 +96,7 @@ type RegistryState struct {
 	retryOperation                                        registryRetryOperation
 }
 
-func (s *RegistryState) ConfirmInstall(c *ui.Context, workspace *models.LibraryWorkspace) {
+func (s *RegistryState) ConfirmInstall(workspace *models.LibraryWorkspace) {
 	if s.ConfirmIncompatible && s.SelectedVersion != nil {
 		if workspace != nil && workspace.ActiveLibraryID != nil && *workspace.ActiveLibraryID == s.PendingLibraryID {
 			if s.OnInstall != nil {
@@ -103,22 +106,29 @@ func (s *RegistryState) ConfirmInstall(c *ui.Context, workspace *models.LibraryW
 				go func() {
 					defer done()
 					install(library, version)
-					c.Invalidate()
+					s.Refresh()
 				}()
 			} else {
-				s.install(c, *s.SelectedVersion, workspace)
+				s.install(*s.SelectedVersion, workspace)
 			}
 		}
 	}
 	s.ConfirmIncompatible = false
 	s.SelectedVersion = nil
 }
-func RegistryView(c *ui.Context, s *RegistryState) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.View != "list" && (s.ShellLayout || s.View != "") {
-		s.View = "grid"
-	}
+func RegistryView(s *RegistryState) {
+	c := ui.Current()
+	revision := ui.NewSignal(uint64(0))
+	s.renderMu.Lock()
+	s.refresh = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
+	s.renderMu.Unlock()
+	ui.OnCleanup(func() {
+		s.renderMu.Lock()
+		s.refresh = nil
+		s.renderMu.Unlock()
+	})
+	size := c.Size()
+	resultScroll := ui.NewScrollState()
 	t := s.Theme
 	if t.FontBody == 0 {
 		t = uiapp.Light()
@@ -127,7 +137,71 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 	if s.ShellLayout {
 		gap = t.SpaceUnit * 4
 	}
-	root := ui.Column(c).FillWidth().FillHeight().Grow(1).Gap(gap)
+	workspace := ui.NewMemo(func() *models.LibraryWorkspace {
+		_ = revision.Get()
+		w, _ := s.currentWorkspace()
+		return w
+	})
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Grow(1), style.Gap(gap)).Children(func() {
+		active := func() bool {
+			w := workspace.Get()
+			return w != nil && w.ActiveLibraryID != nil
+		}
+		header := ui.Column().Style(style.Width(style.Fill), style.Gap(gap)).Hidden(func() bool { return !active() })
+		content := ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+		content.Children(func() {
+			ui.Dynamic(func() {
+				_ = revision.Get()
+				renderRegistryContent(s, size.Get().Width, t, resultScroll)
+			})
+		})
+		header.Children(func() {
+			ui.Show(active, func() {
+				if s.ShellLayout {
+					ui.Row().Style(style.Width(style.Fill), style.Height(28), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
+						ui.Text(locales.RegistryHeaderTitle()).Style(style.FontSize(t.FontHeading), style.FontWeight(600))
+						ui.Text(locales.RegistryHeaderSubtitle()).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+					})
+				}
+				ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+					renderRegistryToolbar(t, s, workspace.Get, revision)
+					ui.Dynamic(func() {
+						_ = revision.Get()
+						s.mu.Lock()
+						defer s.mu.Unlock()
+						renderRegistryProgress(s.Loading || !s.debounceDeadline.IsZero(), s.Results != nil)
+					})
+				})
+			})
+		})
+	})
+}
+
+// Refresh schedules a new snapshot after a request, command, or workspace event.
+func (s *RegistryState) Refresh() {
+	s.renderMu.Lock()
+	refresh := s.refresh
+	s.renderMu.Unlock()
+	if refresh != nil {
+		refresh()
+	}
+}
+
+func (s *RegistryState) change(fn func()) {
+	s.mu.Lock()
+	fn()
+	s.mu.Unlock()
+	s.Refresh()
+}
+
+func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme, resultScroll *ui.ScrollState) {
+	c := ui.Current()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.View != "list" && (s.ShellLayout || s.View != "") {
+		s.View = "grid"
+	}
+	root := ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(t.SpaceUnit*2))
 	root.Children(func() {
 		inspectorRendered, retryRendered, resultsRendered := false, false, false
 		defer func() {
@@ -158,15 +232,13 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			s.Error = workspaceErr.Error()
 		}
 		if workspace == nil || workspace.ActiveLibraryID == nil {
-			empty := ui.Column(c).FillWidth().FillHeight().Grow(1).Gap(t.SpaceUnit * 3).AlignItems(ui.Center).Justify(ui.Center)
+			empty := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Grow(1), style.Gap(t.SpaceUnit*3), style.Align(style.Center), style.Justify(style.Center))
 			empty.Children(func() {
-				ui.Icon(c, registryCompassIcon).Size(40, 40).TextColor(ui.Color{R: uint8(t.MutedForeground >> 24), G: uint8(t.MutedForeground >> 16), B: uint8(t.MutedForeground >> 8), A: uint8(t.MutedForeground)}).Label(locales.RegistryA11yCompass())
-				ui.Text(c, locales.RegistryEmptyNoLibraryTitle()).FontSize(t.FontBody + 3).Bold().TextColor(ui.Color{R: uint8(t.Foreground >> 24), G: uint8(t.Foreground >> 16), B: uint8(t.Foreground >> 8), A: uint8(t.Foreground)})
-				ui.Text(c, locales.RegistryEmptyNoLibraryDescription()).FontSize(t.FontBody).TextColor(ui.Color{R: uint8(t.MutedForeground >> 24), G: uint8(t.MutedForeground >> 16), B: uint8(t.MutedForeground >> 8), A: uint8(t.MutedForeground)})
-				b := uiapp.MKPrimaryButton(c, t, "Manage Libraries", uiapp.MKButtonOptions{}).Padding(6, 8)
-				if b.Clicked() && s.OnManageLibraries != nil {
-					s.OnManageLibraries()
-				}
+				ui.Icon(registryCompassIcon).Style(style.Width(40), style.Height(40), style.TextColor(style.RGBA(uint8(t.MutedForeground>>24), uint8(t.MutedForeground>>16), uint8(t.MutedForeground>>8), float32(uint8(t.MutedForeground))/255))).Label(locales.RegistryA11yCompass())
+				ui.Text(locales.RegistryEmptyNoLibraryTitle()).Style(style.FontSize(t.FontBody+3), style.FontWeight(style.Bold), style.TextColor(style.RGBA(uint8(t.Foreground>>24), uint8(t.Foreground>>16), uint8(t.Foreground>>8), float32(uint8(t.Foreground))/255)))
+				ui.Text(locales.RegistryEmptyNoLibraryDescription()).Style(style.FontSize(t.FontBody), style.TextColor(style.RGBA(uint8(t.MutedForeground>>24), uint8(t.MutedForeground>>16), uint8(t.MutedForeground>>8), float32(uint8(t.MutedForeground))/255)))
+				uiapp.MKPrimaryButton(t, locales.RegistryEmptyManageLibraries(), uiapp.MKButtonOptions{}).
+					Style(style.Padding(6, 4), style.FontSize(t.FontSmall)).OnClick(s.OnManageLibraries)
 			})
 			return
 		}
@@ -174,30 +246,20 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 		if !s.debounceDeadline.IsZero() {
 			if s.SearchDue(time.Now()) {
 				s.Page = 1
-				s.search(c)
+				s.search()
 				searched = true
 			} else {
-				c.After(time.Until(s.debounceDeadline))
+				ui.OnCleanup(c.After(time.Until(s.debounceDeadline), s.Refresh))
 			}
 		}
 		if scopeChanged && !searched && s.debounceDeadline.IsZero() {
-			s.search(c)
+			s.search()
 			searched = true
 		}
 		if s.Results == nil && !s.Loading && s.Error == "" && s.debounceDeadline.IsZero() {
 			s.debounceQuery = s.Query
-			s.search(c)
+			s.search()
 		}
-		if s.ShellLayout {
-			ui.Row(c).FillWidth().Height(28).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.RegistryHeaderTitle()).FontSize(t.FontHeading).FontWeight(600)
-				ui.Text(c, locales.RegistryHeaderSubtitle()).FontSize(t.FontSmall).TextColor(c.Theme().TextMuted)
-			})
-		}
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			renderRegistryToolbar(c, t, s, workspace)
-			renderRegistryProgress(c, s.Loading || !s.debounceDeadline.IsZero(), s.Results != nil)
-		})
 		// A retained response for another query or page is only visible while loading.
 		primarySearchError := s.Error != "" && !s.Loading && (s.Results == nil ||
 			s.retryOperation == registryRetrySearch && (!s.hasCurrentResultsPage() ||
@@ -207,55 +269,58 @@ func RegistryView(c *ui.Context, s *RegistryState) {
 			if s.retryOperation == registryRetrySearch {
 				message = registrySearchErrorDescription(s.Error)
 			}
-			ui.Text(c, message).Wrap().TextColor(ui.Color{R: uint8(t.Danger >> 24), G: uint8(t.Danger >> 16), B: uint8(t.Danger >> 8), A: uint8(t.Danger)})
-			retry := ui.Button(c, locales.CommonActionRetry()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
-			if retry.Clicked() {
-				s.retry(c)
-			}
+			ui.Text(message).Style(style.TextColor(style.RGBA(uint8(t.Danger>>24), uint8(t.Danger>>16), uint8(t.Danger>>8), float32(uint8(t.Danger))/255)))
+			retry := ui.Button(locales.CommonActionRetry()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
+			retry.OnClick(func() { s.change(s.retry) })
 		}
 		if s.Offline {
-			uiapp.MKBadge(c, t, locales.RegistryStatusOffline())
+			uiapp.MKBadge(t, locales.RegistryStatusOffline())
 		}
-		if !s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil) {
-			ui.Text(c, locales.RegistryStatusRetryAfter(s.RateLimitedUntil))
+		if remaining := time.Until(s.RateLimitedUntil); remaining > 0 {
+			deadline := s.RateLimitedUntil
+			ui.Text(locales.RegistryStatusRetryAfter(deadline))
+			ui.OnCleanup(c.After(remaining, func() {
+				s.change(func() {
+					if s.RateLimitedUntil.Equal(deadline) {
+						s.RateLimitedUntil = time.Time{}
+					}
+				})
+			}))
 		}
 		if s.Results == nil || primarySearchError {
 			if primarySearchError {
-				ui.Column(c).FillWidth().Height(256).Gap(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Icon(c, registryErrorIcon).Size(32, 32).TextColor(c.Theme().TextMuted).Label(locales.RegistryA11ySearchError())
-					ui.Text(c, locales.RegistryStatusSearchFailedTitle()).FontWeight(600)
-					ui.Text(c, registrySearchErrorDescription(s.Error)).FontSize(t.FontSmall).TextColor(c.Theme().TextMuted).Tooltip(registryErrorDetail(s.Error))
-					retry := ui.Button(c, locales.RegistryStatusRetrySearch()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
+				ui.Column().Style(style.Width(style.Fill), style.Height(256), style.Gap(8), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(registryErrorIcon).Style(style.Width(32), style.Height(32), style.TextColor(style.Palette.TextMuted)).Label(locales.RegistryA11ySearchError())
+					ui.Text(locales.RegistryStatusSearchFailedTitle()).Style(style.FontWeight(600))
+					ui.Text(registrySearchErrorDescription(s.Error)).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted)).Tooltip(registryErrorDetail(s.Error))
+					retry := ui.Button(locales.RegistryStatusRetrySearch()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
 					retryRendered = true
-					uiapp.JourneyTraceElementReady(c, "registry.retry-search", retry)
-					if retry.Clicked() {
-						s.search(c)
-					}
+					uiapp.JourneyTraceElementReady("registry.retry-search", retry)
+					retry.OnClick(func() { s.change(s.search) })
 				})
 			} else if s.Loading || !s.debounceDeadline.IsZero() {
-				renderRegistrySkeleton(c, t, s.View)
+				renderRegistrySkeleton(t, s.View)
 			} else {
-				uiapp.MKEmptyState(c, t, locales.RegistryEmptySearchTitle(), locales.RegistryEmptySearchDescription())
+				uiapp.MKEmptyState(t, locales.RegistryEmptySearchTitle(), locales.RegistryEmptySearchDescription())
 			}
 		} else {
 			if s.Results.Mods.Stale || s.Results.Addons.Stale {
-				ui.Text(c, locales.RegistryStatusStaleCacheNotice())
+				ui.Text(locales.RegistryStatusStaleCacheNotice())
 			}
-			width, _ := c.Size()
 			narrow := width <= 800 && s.Detail != nil
-			ui.Row(c).FillWidth().Grow(1).MinHeight(0).Gap(8).AlignItems(ui.Stretch).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(8), style.Align(style.Stretch)).Children(func() {
 				if !narrow {
 					resultsRendered = true
-					ui.Scroll(c).Key("registry-results").Grow(1).MinWidth(0).Label(locales.RegistryA11yResults()).Children(func() { renderResults(c, s) })
+					ui.ScrollView().TrackScroll(resultScroll).Style(style.Grow(1), style.MinWidth(0)).Label(locales.RegistryA11yResults()).Children(func() { renderResults(s) })
 				}
 				if s.Detail != nil {
 					inspectorRendered = true
-					panel := ui.Column(c).Width(width*.45).Shrink(0).MinHeight(0).Border(1, c.Theme().Border).Background(c.Theme().Surface).
+					panel := ui.Column().Style(style.Width(width*.45), style.NoShrink(true), style.MinHeight(0), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
 						Role(ui.RoleComplementary).Label(locales.RegistryA11yDetails())
 					if narrow {
-						panel.Width(0).Grow(1).Shrink(1)
+						panel.Style(style.Width(0)).Style(style.Grow(1)).Style(style.Shrink(1))
 					}
-					panel.Children(func() { renderRegistryInspector(c, s, workspace) })
+					panel.Children(func() { renderRegistryInspector(s, workspace) })
 				}
 			})
 		}
@@ -282,7 +347,7 @@ func (s *RegistryState) refreshBusyLibraryIDs() {
 	}
 	s.BusyLibraryIDs = session.SessionState().BusyLibraries()
 }
-func (s *RegistryState) open(c *ui.Context, item models.ForgeSearchItem) {
+func (s *RegistryState) open(item models.ForgeSearchItem) {
 	if s.Backend == nil {
 		s.Error = registryServiceUnavailable
 		s.retryOperation = registryRetryDetail
@@ -318,7 +383,7 @@ func (s *RegistryState) open(c *ui.Context, item models.ForgeSearchItem) {
 			}
 		}
 		s.mu.Unlock()
-		c.Invalidate()
+		s.Refresh()
 	}()
 }
 
@@ -329,20 +394,20 @@ func (s *RegistryState) clearInspector() {
 	s.MatchLocalModID = ""
 }
 
-func (s *RegistryState) retry(c *ui.Context) {
+func (s *RegistryState) retry() {
 	switch s.retryOperation {
 	case registryRetryDetail:
 		if s.SelectedItem != nil {
-			s.open(c, *s.SelectedItem)
+			s.open(*s.SelectedItem)
 			return
 		}
 		fallthrough
 	case registryRetrySearch, registryRetryNone:
-		s.search(c)
+		s.search()
 	}
 }
 
-func (s *RegistryState) install(c *ui.Context, v models.ForgeVersion, workspace *models.LibraryWorkspace) {
+func (s *RegistryState) install(v models.ForgeVersion, workspace *models.LibraryWorkspace) {
 	if !s.canInstall(v, workspace) {
 		return
 	}
@@ -353,7 +418,7 @@ func (s *RegistryState) install(c *ui.Context, v models.ForgeVersion, workspace 
 		go func() {
 			defer done()
 			install(id, v)
-			c.Invalidate()
+			s.Refresh()
 		}()
 		return
 	}
@@ -369,7 +434,7 @@ func (s *RegistryState) install(c *ui.Context, v models.ForgeVersion, workspace 
 			s.Error = ""
 		}
 		s.mu.Unlock()
-		c.Invalidate()
+		s.Refresh()
 	}()
 }
 func (s *RegistryState) currentWorkspace() (*models.LibraryWorkspace, error) {

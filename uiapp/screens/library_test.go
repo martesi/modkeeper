@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -109,7 +110,7 @@ func (b *libraryBackend) OpenPath(path string) error {
 func TestLibraryEmptyState(t *testing.T) {
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}, ModsByLibraryID: map[string][]models.ModSummary{}}}
 	theme := uiapp.Light()
-	tester := ui.NewTester(func(c *ui.Context) { LibraryView(c, b, theme) }, 800, 600)
+	tester := ui.NewTester(func() { LibraryView(b, theme) }, 800, 600)
 	if !tester.HasText("Activate a library") {
 		t.Fatalf("expected empty library prompt, got %q", tester.Texts())
 	}
@@ -136,7 +137,7 @@ func TestLibraryEmptyState(t *testing.T) {
 		t.Errorf("empty-state title height = %v; want body-sized (theme body %v, heading %v)", title.H, theme.FontBody, theme.FontHeading)
 	}
 	fontSize, titleColor := libraryEmptyTitleStyle(theme)
-	wantColor := ui.Color{R: uint8(theme.MutedForeground >> 24), G: uint8(theme.MutedForeground >> 16), B: uint8(theme.MutedForeground >> 8), A: uint8(theme.MutedForeground)}
+	wantColor := asColor(theme.MutedForeground)
 	if fontSize != theme.FontBody || titleColor != wantColor {
 		t.Errorf("empty-state title style = size %v color %+v; want body size %v and muted foreground %+v", fontSize, titleColor, theme.FontBody, wantColor)
 	}
@@ -153,10 +154,11 @@ func TestLibraryEmptyStateFitsButtonLabel(t *testing.T) {
 	myGoTheme := uiapp.MKMyGoTheme(theme)
 	myGoTheme.FontSize = 20
 	var labelWidth float32
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(myGoTheme)
-		labelWidth, _ = c.MeasureText(0, ui.Span{Text: label})
-		LibraryView(c, backend, theme)
+		labelWidth = ui.ShapeText(label, style.FontSize(myGoTheme.FontSize), 0).Width
+		LibraryView(backend, theme)
 	}, 1200, 800)
 	button, ok := tester.Find(label)
 	if !ok || button.W+1 < labelWidth {
@@ -166,9 +168,9 @@ func TestLibraryEmptyStateFitsButtonLabel(t *testing.T) {
 
 func TestLibraryModListUsesAvailableContentWidth(t *testing.T) {
 	b := populatedBackend()
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().FillHeight().Children(func() {
-			LibraryViewWithState(c, b, uiapp.Light(), NewLibraryState(), nil, nil)
+	tester := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			LibraryViewWithState(b, uiapp.Light(), NewLibraryState(), nil, nil)
 		})
 	}, 1000, 700)
 	list, ok := tester.Find("Mod list")
@@ -195,9 +197,9 @@ func TestLibraryPopulatedViewsKeepModControlsCompact(t *testing.T) {
 			}}
 			state := NewLibraryState()
 			state.View = tc.view
-			tester := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).FillWidth().FillHeight().Children(func() {
-					LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil)
+			tester := ui.NewTester(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+					LibraryViewWithState(b, uiapp.Light(), state, nil, nil)
 				})
 			}, 960, 700)
 
@@ -228,7 +230,7 @@ func TestLibraryPopulatedViewsKeepModControlsCompact(t *testing.T) {
 func TestLibraryOpensManageLibraryDialog(t *testing.T) {
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}}}
 	state := NewLibraryState()
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithActions(c, b, uiapp.Light(), state, nil, nil, nil) }, 900, 700)
+	tester := ui.NewTester(func() { LibraryViewWithActions(b, uiapp.Light(), state, nil, nil, nil) }, 900, 700)
 	if err := tester.Click("Manage libraries"); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +244,7 @@ func TestLibraryOpensManageLibraryDialog(t *testing.T) {
 func TestLibraryActiveEmptyHasImportAndSync(t *testing.T) {
 	id := "lib"
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: {}}}}
-	tester := ui.NewTester(func(c *ui.Context) { LibraryView(c, b, uiapp.Light()) }, 800, 600)
+	tester := ui.NewTester(func() { LibraryView(b, uiapp.Light()) }, 800, 600)
 	if !tester.HasText("No mods installed") || !tester.HasText("Add Mod") || !tester.HasText("Sync") {
 		t.Fatalf("active empty state missing actions: %q", tester.Texts())
 	}
@@ -256,20 +258,33 @@ func TestLibraryListScrollsToLaterMods(t *testing.T) {
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: mods}}}
 	state := NewLibraryState()
 	state.View = "list"
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().FillHeight().Children(func() { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) })
+	tester := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { LibraryViewWithState(b, uiapp.Light(), state, nil, nil) })
 	}, 800, 700)
 	toolbar, found := tester.Find("Library toolbar")
 	if !found {
 		t.Fatal("toolbar missing before scroll")
 	}
-	tester.Scroll(400, 500, 0, 10000)
+	tester.Scroll(ui.Point{X: 400, Y: 500}, 0, 10000)
 	tester.Frame()
 	if after, found := tester.Find("Library toolbar"); !found || after != toolbar {
 		t.Fatalf("toolbar moved with the scrolling cards: before=%+v after=%+v", toolbar, after)
 	}
+	selected := "Select Mod 74"
+	bounds, found := tester.Find(selected)
+	if !found {
+		t.Fatal("scrolled checkbox is missing")
+	}
 	if err := tester.Click("Select Mod 74"); err != nil {
 		t.Fatalf("later list row was not reachable after scrolling: %v (%q)", err, tester.Texts())
+	}
+	if after, found := tester.Find(selected); !found || after.Y != bounds.Y {
+		t.Fatalf("selecting a mod moved the scrolled list: before=%+v after=%+v", bounds, after)
+	}
+	state.Refresh()
+	tester.Frame()
+	if after, found := tester.Find(selected); !found || after.Y != bounds.Y {
+		t.Fatalf("refreshing the workspace moved the scrolled list: before=%+v after=%+v", bounds, after)
 	}
 	if !state.Selection["m74"] {
 		t.Fatal("scrolled row was not selected")
@@ -279,8 +294,8 @@ func TestLibraryImportActionInvokesBrowserImportCallback(t *testing.T) {
 	id := "lib"
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: {}}}}
 	uploads, installs, syncs := 0, 0, 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		LibraryViewWithState(c, b, uiapp.Light(), NewLibraryState(), func() {
+	tester := ui.NewTester(func() {
+		LibraryViewWithState(b, uiapp.Light(), NewLibraryState(), func() {
 			// The browser shell owns selection, upload, and install in this callback.
 			uploads++
 			installs++
@@ -429,8 +444,8 @@ func TestLibraryControlsMatchDesignOrder(t *testing.T) {
 	b := populatedBackend()
 	s := NewLibraryState()
 	s.TitlebarSearch = true
-	tester := ui.NewTester(func(c *ui.Context) {
-		LibraryViewWithState(c, b, uiapp.Light(), s, func() {}, nil)
+	tester := ui.NewTester(func() {
+		LibraryViewWithState(b, uiapp.Light(), s, func() {}, nil)
 	}, 1200, 800)
 	for _, names := range [][]string{
 		{"Manage Library", "Sync", "Add Mod"},
@@ -454,7 +469,7 @@ func TestLibrarySearchFiltersAndViewSwitch(t *testing.T) {
 	b := populatedBackend()
 	s := NewLibraryState()
 	s.LibraryID = "lib"
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), s, nil, nil) }, 900, 700)
+	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), s, nil, nil) }, 900, 700)
 	if err := tester.Click("Search mods"); err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +525,7 @@ func TestLibrarySearchFiltersAndViewSwitch(t *testing.T) {
 	if !tester.HasText("Mod 2") {
 		t.Fatalf("grid view not rendered: %q", tester.Texts())
 	}
-	tester.Wheel(450, 350, 0, 600)
+	tester.Wheel(ui.Point{X: 450, Y: 350}, 0, 600, false, 0)
 	tester.Frame()
 }
 
@@ -521,7 +536,7 @@ func TestLibraryHiddenSelectionBulkScopeAndDeleteConfirmation(t *testing.T) {
 	s.Selection["m1"] = true
 	s.Selection["m2"] = true
 	s.Search = "Mod 2"
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), s, nil, nil) }, 900, 700)
+	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), s, nil, nil) }, 900, 700)
 	if !tester.HasText("1 hidden selection remains included in bulk actions") {
 		t.Fatalf("hidden selection indication missing: %q", tester.Texts())
 	}
@@ -569,7 +584,7 @@ func TestLibrarySelectionSurvivesFilterAndPrunesRemovedMods(t *testing.T) {
 	b := populatedBackend()
 	s := NewLibraryState()
 	s.LibraryID = "lib"
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), s, nil, nil) }, 900, 700)
+	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), s, nil, nil) }, 900, 700)
 	if err := tester.Click("Select Mod 2"); err != nil {
 		t.Fatal(err)
 	}
@@ -577,12 +592,16 @@ func TestLibrarySelectionSurvivesFilterAndPrunesRemovedMods(t *testing.T) {
 	if !s.Selection["m1"] {
 		t.Fatal("visible selection did not stick")
 	}
-	s.Search = "Mod 10"
+	if err := tester.Click("Search mods"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Type("Mod 10")
 	tester.Frame()
 	if !s.Selection["m1"] {
 		t.Fatal("selection was lost when filtered out")
 	}
 	b.workspace.ModsByLibraryID["lib"] = b.workspace.ModsByLibraryID["lib"][1:]
+	s.Refresh()
 	tester.Frame()
 	if s.Selection["m1"] {
 		t.Fatal("selection for removed mod was not pruned")
@@ -590,6 +609,7 @@ func TestLibrarySelectionSurvivesFilterAndPrunesRemovedMods(t *testing.T) {
 	newID := "other"
 	b.workspace.ActiveLibraryID = &newID
 	b.workspace.ModsByLibraryID[newID] = nil
+	s.Refresh()
 	tester.Frame()
 	if len(s.Selection) != 0 {
 		t.Fatalf("selection survived active library change: %v", s.Selection)
@@ -601,7 +621,7 @@ func TestLibrarySingleModTogglePreservesBulkSelection(t *testing.T) {
 	s := NewLibraryState()
 	s.LibraryID = "lib"
 	s.Selection["m1"] = true
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), s, nil, nil) }, 900, 700)
+	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), s, nil, nil) }, 900, 700)
 	if err := tester.Click("Enabled: Mod 10"); err != nil {
 		t.Fatal(err)
 	}
@@ -618,7 +638,7 @@ func TestLibraryMutationDoesNotHoldFrameStateLockDuringBackendCall(t *testing.T)
 	state := NewLibraryState()
 	entered, release := make(chan struct{}), make(chan struct{})
 	go func() {
-		asyncLibraryMutation(nil, state, "test", func() error {
+		asyncLibraryMutation(state, "test", func() error {
 			close(entered)
 			<-release
 			return errors.New("expected backend failure")
@@ -649,7 +669,7 @@ func TestLibraryVisibleSelectAllMixedStateAndNaturalSort(t *testing.T) {
 	s := NewLibraryState()
 	s.LibraryID = "lib"
 	s.Selection["m1"] = true
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), s, nil, nil) }, 900, 700)
+	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), s, nil, nil) }, 900, 700)
 	check, ok := tester.AccessByRole(ui.RoleCheckBox, "Select all visible")
 	if !ok || !check.Mixed {
 		t.Fatalf("select all should be mixed: %+v", check)
@@ -670,7 +690,7 @@ func TestLibraryViewControlsExposeSelectedState(t *testing.T) {
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: {{ID: "mod", LibraryID: id, Name: "Example Mod", Type: models.ModTypeClient}}}}}
 	state := NewLibraryState()
 	state.View = "list"
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) }, 1200, 800)
+	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), state, nil, nil) }, 1200, 800)
 	findSelected := func(name string) (ui.AccessInfo, bool) {
 		for _, node := range tester.AccessAll() {
 			if node.Name == name {
@@ -699,7 +719,7 @@ func TestLibraryLocateFocusesModRow(t *testing.T) {
 	state := NewLibraryState()
 	state.View = "list"
 	state.LocateModID = "mod"
-	tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) }, 1200, 800)
+	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), state, nil, nil) }, 1200, 800)
 	if state.LocateModID != "" {
 		t.Fatal("locate request was not consumed")
 	}

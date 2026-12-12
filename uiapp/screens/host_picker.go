@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -23,6 +24,7 @@ type HostPicker struct {
 	State   *uiapp.SessionState
 
 	mu            sync.Mutex
+	changed       func()
 	open          bool
 	loading       bool
 	submitting    bool
@@ -37,7 +39,7 @@ type HostPicker struct {
 	selected      []string
 }
 
-func (p *HostPicker) Open(libraryID string, invalidate func()) {
+func (p *HostPicker) Open(libraryID string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.Backend == nil || p.loading || p.submitting || libraryID == "" {
@@ -46,15 +48,16 @@ func (p *HostPicker) Open(libraryID string, invalidate func()) {
 	p.libraryID, p.open = libraryID, true
 	p.selected, p.entries = nil, nil
 	p.directory, p.root, p.pathDraft = "", "", ""
-	p.browse("", invalidate)
+	p.browse("")
 }
 
-func (p *HostPicker) browse(directory string, invalidate func()) {
+func (p *HostPicker) browse(directory string) {
 	p.cancelBrowse()
 	request := p.browseRequest
 	ctx, cancel := context.WithTimeout(context.Background(), webPickerReadTimeout)
 	p.cancelRead = cancel
 	p.loading, p.errorText = true, ""
+	p.notify()
 	go func() {
 		result, err := p.Backend.ListHostImportDirectory(ctx, directory)
 		err = webBrowseResultError(ctx, err)
@@ -74,8 +77,8 @@ func (p *HostPicker) browse(directory string, invalidate func()) {
 		} else {
 			p.errorText = hostBrowseError(err)
 		}
+		p.notify()
 		p.mu.Unlock()
-		invalidate()
 	}()
 }
 
@@ -88,46 +91,88 @@ func (p *HostPicker) cancelBrowse() {
 	p.loading = false
 }
 
-func (p *HostPicker) View(c *ui.Context, theme uiapp.Theme) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if !p.open {
-		return
+// notify is called under mu; its callback posts a new snapshot on the window thread.
+func (p *HostPicker) notify() {
+	if p.changed != nil {
+		p.changed()
 	}
-	ui.DialogBase(c, &p.open, func(backdrop, panel ui.Element) {
-		uiapp.MKLibraryModalPanel(c, backdrop, panel, theme, locales.LibraryImportAddModDialog()).Children(func() {
-			libraryModalHeader(c, locales.LibraryImportAddModDialog(), locales.LibraryImportPickerDescription())
-			ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-				ui.Column(c).FillWidth().Gap(16).Padding(libraryModalInset).Children(func() {
-					if p.errorText != "" {
-						ui.Text(c, p.errorText).TextColor(c.Theme().Danger)
-					}
-					p.queueView(c)
-					p.explorerView(c)
+}
+
+type hostPickerSnapshot struct {
+	open, loading, submitting  bool
+	directory, root, errorText string
+	entries                    []uiapp.DirectoryEntry
+	selected                   []string
+}
+
+func (p *HostPicker) snapshot() *hostPickerSnapshot {
+	return &hostPickerSnapshot{
+		open: p.open, loading: p.loading, submitting: p.submitting,
+		directory: p.directory, root: p.root, errorText: p.errorText,
+		entries: slices.Clone(p.entries), selected: slices.Clone(p.selected),
+	}
+}
+
+func (p *HostPicker) View(theme uiapp.Theme) {
+	c := ui.Current()
+	p.mu.Lock()
+	view := ui.NewSignal(p.snapshot())
+	open := ui.NewSignal(p.open)
+	draft := ui.NewSignal(p.pathDraft)
+	p.changed = func() {
+		c.Post(func() {
+			p.mu.Lock()
+			state, path := p.snapshot(), p.pathDraft
+			p.mu.Unlock()
+			view.Set(state)
+			draft.Set(path)
+			open.Set(state.open)
+		})
+	}
+	p.mu.Unlock()
+	ui.OnCleanup(func() {
+		p.mu.Lock()
+		p.changed = nil
+		p.mu.Unlock()
+	})
+	ui.Watch(open.Get, func(shown, wasShown bool) {
+		if shown || !wasShown {
+			return
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.open = false
+		p.cancelBrowse()
+	})
+	submitting := func() bool { return view.Get().submitting }
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		uiapp.MKLibraryModalPanel(backdrop, panel, theme, locales.LibraryImportAddModDialog()).Children(func() {
+			libraryModalHeader(locales.LibraryImportAddModDialog(), locales.LibraryImportPickerDescription())
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(16), s.Padding(libraryModalInset)).Children(func() {
+					ui.Show(func() bool { return view.Get().errorText != "" }, func() {
+						ui.Text(func() string { return view.Get().errorText }).Style(s.TextColor(s.Palette.Danger))
+					})
+					p.queueView(view)
+					p.explorerView(view, draft)
 				})
 			})
-			libraryModalFooter(c).Justify(ui.SpaceBetween).Children(func() {
-				count := len(p.selected)
-				ui.Text(c, locales.LibraryImportQueuedCount(count)).
-					FontSize(11).TextColor(c.Theme().TextMuted)
-				ui.Row(c).Gap(8).Children(func() {
-					if ui.Button(c, locales.CommonActionCancel()).Height(32).Disabled(p.submitting).Clicked() {
-						p.open = false
-					}
-					action := locales.LibraryImportAddCount(count)
-					if ui.PrimaryButton(c, action).Height(32).Disabled(p.submitting || count == 0).Clicked() {
-						p.submit(c.Invalidate)
-					}
+			libraryModalFooter().Style(s.Justify(s.SpaceBetween)).Children(func() {
+				count := func() int { return len(view.Get().selected) }
+				ui.Text(func() string { return locales.LibraryImportQueuedCount(count()) }).
+					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Button(locales.CommonActionCancel()).Style(s.Height(32)).Disabled(submitting).
+						OnClick(func() { open.Set(false) })
+					ui.PrimaryButton(func() string { return locales.LibraryImportAddCount(count()) }).
+						Style(s.Height(32)).Disabled(func() bool { return submitting() || count() == 0 }).
+						OnClick(p.submit)
 				})
 			})
-			if uiapp.MKLibraryModalClose(c, locales.LibraryImportCloseAddMod(), p.submitting).Clicked() {
-				p.open = false
-			}
+			uiapp.MKLibraryModalClose(locales.LibraryImportCloseAddMod(), false).Disabled(submitting).
+				OnClick(func() { open.Set(false) })
 		})
 	})
-	if !p.open {
-		p.cancelBrowse()
-	}
 }
 
 func hostPickerDisplayPath(root, relative string) string {
@@ -172,86 +217,123 @@ func hostPickerDirectory(root, current, draft string) (string, bool) {
 	return value, true
 }
 
-func (p *HostPicker) queueView(c *ui.Context) {
-	theme := c.Theme()
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).Justify(ui.SpaceBetween).Children(func() {
-			ui.Text(c, locales.LibraryImportSelected()).FontSize(12).FontWeight(600)
-			ui.Text(c, locales.LibraryImportItemCount(len(p.selected))).FontSize(11).TextColor(theme.TextMuted)
+func (p *HostPicker) queueView(view *ui.Signal[*hostPickerSnapshot]) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Justify(s.SpaceBetween)).Children(func() {
+			ui.Text(locales.LibraryImportSelected()).Style(s.FontSize(12), s.FontWeight(600))
+			ui.Text(func() string { return locales.LibraryImportItemCount(len(view.Get().selected)) }).
+				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
-		if len(p.selected) == 0 {
-			return
-		}
-		ui.Scroll(c).FillWidth().MaxHeight(98).Radius(6).Border(1, theme.Border).Children(func() {
-			for _, selected := range p.selected {
-				ui.Row(c.Key(selected)).FillWidth().Height(32).Padding(0, 12).AlignItems(ui.Center).Gap(8).
-					BorderWidth(0, 0, 1, 0).BorderColor(theme.Border).Children(func() {
-					ui.Icon(c, libraryFolderIcon).Size(14, 14).TextColor(theme.Accent).Shrink(0)
-					shown := hostPickerDisplayPath(p.root, selected)
-					ui.Text(c, shown).Font("monospace").FontSize(12).SingleLine().Ellipsis("…").Tooltip(shown).Grow(1).MinWidth(0)
-					if libraryControl(c, locales.LibraryImportRemoveSelection(selected), registryCloseIcon, false, false, false).Size(24, 24).Clicked() {
-						p.selected = removeHostSelection(p.selected, selected)
+		ui.Show(func() bool { return len(view.Get().selected) > 0 }, func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(98), s.Radius(6), s.BorderWidth(1),
+				s.BorderColor(s.Palette.Border)).Children(func() {
+				ui.Dynamic(func() {
+					state := view.Get()
+					for _, selected := range state.selected {
+						ui.Row().Key(selected).Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 12),
+							s.Align(s.Center), s.Gap(8), s.BorderColor(s.Palette.Border),
+							s.BorderWidth(0, 0, 1, 0)).Children(func() {
+							ui.Icon(libraryFolderIcon).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+							shown := hostPickerDisplayPath(state.root, selected)
+							ui.Text(shown).Style(s.Font("monospace"), s.FontSize(12), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(shown)
+							libraryControl(locales.LibraryImportRemoveSelection(selected), registryCloseIcon, false, false, false).
+								Style(s.Width(24), s.Height(24)).OnClick(func() {
+								p.mu.Lock()
+								defer p.mu.Unlock()
+								p.selected = removeHostSelection(p.selected, selected)
+								p.notify()
+							})
+						})
 					}
 				})
-			}
+			})
 		})
 	})
 }
 
-func (p *HostPicker) explorerView(c *ui.Context) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, locales.LibraryImportBrowseFiles()).FontSize(12).FontWeight(600)
-		currentPath := webPickerPathInput(c, locales.PickerCurrentPath(), &p.pathDraft).FillWidth().Disabled(p.root == "" || p.submitting)
-		if currentPath.Changed() {
-			p.cancelBrowse()
-			p.errorText = ""
-		}
-		if currentPath.Submitted() && !p.submitting {
+func (p *HostPicker) explorerView(view *ui.Signal[*hostPickerSnapshot], draft *ui.Signal[string]) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Text(locales.LibraryImportBrowseFiles()).Style(s.FontSize(12), s.FontWeight(600))
+		webPickerPathInput(locales.PickerCurrentPath(), draft).OnSubmit(func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if p.submitting {
+				return
+			}
 			if directory, ok := hostPickerDirectory(p.root, p.directory, p.pathDraft); ok {
-				p.browse(directory, c.Invalidate)
+				p.browse(directory)
 			} else {
 				p.errorText = hostBrowseError(nil)
+				p.notify()
 			}
-		}
-		var parent func()
-		if !p.loading && p.directory != "" && p.directory != "." {
-			parent = func() { p.browse(path.Dir(p.directory), c.Invalidate) }
-		}
-		webPickerList(c, locales.LibraryImportHostEntries(), parent, func() {
-			switch {
-			case p.loading:
-				ui.Text(c, locales.PickerLoadingFiles()).Padding(8, 12)
-			case len(p.entries) == 0:
-				ui.Text(c, locales.LibraryImportNoEntries()).Padding(8, 12)
-			default:
-				for _, entry := range p.entries {
-					p.entry(c, entry)
+		}).Element.Style(s.Width(s.Fill)).
+			Disabled(func() bool { state := view.Get(); return state.root == "" || state.submitting }).
+			OnChange(func() {
+				p.mu.Lock()
+				defer p.mu.Unlock()
+				p.pathDraft = draft.Peek()
+				if p.loading || p.errorText != "" {
+					p.cancelBrowse()
+					p.errorText = ""
+					p.notify()
 				}
+			})
+		ui.Dynamic(func() {
+			state := view.Get()
+			var parent func()
+			if !state.loading && state.directory != "" && state.directory != "." {
+				parent = func() { p.openDirectory(path.Dir(state.directory)) }
 			}
-		}, nil)
+			webPickerList(locales.LibraryImportHostEntries(), parent, func() {
+				switch {
+				case state.loading:
+					ui.Text(locales.PickerLoadingFiles()).Style(s.Padding(8, 12))
+				case len(state.entries) == 0:
+					ui.Text(locales.LibraryImportNoEntries()).Style(s.Padding(8, 12))
+				default:
+					for _, entry := range state.entries {
+						p.entry(entry, state)
+					}
+				}
+			}, nil)
+		})
 	})
 }
 
-func (p *HostPicker) entry(c *ui.Context, entry uiapp.DirectoryEntry) {
-	selectedPath := path.Join(p.directory, entry.Name)
-	selected := slices.Contains(p.selected, selectedPath)
-	c = c.Key(selectedPath)
-	theme := c.Theme()
-	opener := webPickerEntry(c, entry, locales.PickerOpenFolder(entry.Name), selected, func() {
+func (p *HostPicker) openDirectory(directory string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.open && !p.submitting {
+		p.browse(directory)
+	}
+}
+
+func (p *HostPicker) entry(entry uiapp.DirectoryEntry, state *hostPickerSnapshot) {
+	selectedPath := path.Join(state.directory, entry.Name)
+	selected := slices.Contains(state.selected, selectedPath)
+	opener := webPickerEntry(entry, locales.PickerOpenFolder(entry.Name), selected, func() {
 		action, caption := locales.LibraryImportAddEntry(entry.Name), locales.LibraryImportQueueAdd()
 		if selected {
 			action, caption = locales.LibraryImportAddedEntry(entry.Name), locales.LibraryImportQueueAdded()
 		}
-		add := ui.Button(c, caption).Label(action).Height(24).Padding(3, 8).Shrink(0).Disabled(selected)
+		add := ui.Button(caption).Key([2]string{"queue", selectedPath}).Label(action).
+			Style(s.Height(24), s.Padding(3, 8), s.NoShrink(true)).
+			Disabled(selected || state.submitting)
 		if selected {
-			add.Background(theme.Accent.Alpha(.12)).TextColor(theme.Accent).Border(1, theme.Accent.Alpha(.25))
+			add.Style(s.Background(s.Palette.Accent.Alpha(.12)), s.TextColor(s.Palette.Accent), s.BorderWidth(1),
+				s.BorderColor(s.Palette.Accent.Alpha(.25)))
 		}
-		if add.Clicked() {
-			p.selected = append(p.selected, selectedPath)
-		}
+		add.OnClick(func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if !p.submitting && !slices.Contains(p.selected, selectedPath) {
+				p.selected = append(p.selected, selectedPath)
+				p.notify()
+			}
+		})
 	})
-	if entry.IsDir && opener.Clicked() {
-		p.browse(selectedPath, c.Invalidate)
+	if entry.IsDir {
+		opener.Key(selectedPath).OnClick(func() { p.openDirectory(selectedPath) })
 	}
 }
 
@@ -259,8 +341,14 @@ func removeHostSelection(selected []string, target string) []string {
 	return slices.DeleteFunc(selected, func(value string) bool { return value == target })
 }
 
-func (p *HostPicker) submit(invalidate func()) {
+func (p *HostPicker) submit() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.open || p.submitting || len(p.selected) == 0 {
+		return
+	}
 	p.submitting = true
+	p.notify()
 	input := models.InstallModArchivesInput{
 		TaskID: "import-" + rand.Text(), LibraryID: p.libraryID, ArchivePaths: slices.Clone(p.selected),
 	}
@@ -276,8 +364,8 @@ func (p *HostPicker) submit(invalidate func()) {
 			logHostPickerFailure("start import", err)
 			p.errorText = locales.LibraryImportHostFailed()
 		}
+		p.notify()
 		p.mu.Unlock()
-		invalidate()
 	}()
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
@@ -54,8 +55,8 @@ func TestDarkDefaultAccentSwatchUsesResolvedThemeColor(t *testing.T) {
 
 func TestAccentSwatchesRenderAndSelect(t *testing.T) {
 	selected, calls, lastSelected := "#e91e63", 0, ""
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKAccentSwatches(c, MKLight(), selected, func(value string) { selected = value; lastSelected = value; calls++ })
+	tester := ui.NewTester(func() {
+		MKAccentSwatches(MKLight(), selected, func(value string) { selected = value; lastSelected = value; calls++ })
 	}, 320, 80)
 	for _, name := range []string{"Default", "Pink", "Blue", "Green", "Orange"} {
 		if !tester.HasText(name) {
@@ -81,10 +82,10 @@ func TestAccentSwatchesRenderAndSelect(t *testing.T) {
 
 func TestWidgetCustomControls(t *testing.T) {
 	segmented, search, navClicks := 1, "", 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKSegmented(c, MKLight(), []string{"System", "Light", "Dark"}, segmented, func(value int) { segmented = value })
-		MKSearchField(c, MKLight(), "Search", "Ctrl K", &search)
-		MKNavRailItem(c, MKLight(), "Library", true, func() { navClicks++ })
+	tester := ui.NewTester(func() {
+		MKSegmented(MKLight(), []string{"System", "Light", "Dark"}, segmented, func(value int) { segmented = value })
+		MKSearchField(MKLight(), "Search", "Ctrl K", &search)
+		MKNavRailItem(MKLight(), "Library", true, func() { navClicks++ })
 	}, 600, 240)
 	if !tester.HasText("Ctrl K") {
 		t.Fatal("shortcut badge missing")
@@ -134,11 +135,12 @@ func TestAccentLegacyPalettesKeepDefaultChoice(t *testing.T) {
 }
 
 func TestWidgetFormFieldErrorIsAccessible(t *testing.T) {
-	value := ""
-	tester := ui.NewTester(func(c *ui.Context) {
+	value := ui.NewSignal("")
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(MKMyGoTheme(MKLight()))
-		MKFormField(c, MKLight(), "Email", "", "Enter a valid email address", func() {
-			ui.TextInput(c, &value)
+		MKFormField(MKLight(), "Email", "", "Enter a valid email address", func() {
+			ui.TextInput(value)
 		})
 	}, 400, 200)
 	field, ok := tester.AccessByRole(ui.RoleTextField, "Email")
@@ -174,9 +176,10 @@ func TestThemeResolverAppliesOppositeSystemPreference(t *testing.T) {
 		if theme.Dark != test.wantDark {
 			t.Errorf("mode=%s systemDark=%v resolved dark=%v, want %v", test.mode, test.system, theme.Dark, test.wantDark)
 		}
-		tester := ui.NewTester(func(c *ui.Context) {
+		tester := ui.NewTester(func() {
+			c := ui.Current()
 			c.SetTheme(MKMyGoTheme(theme))
-			ui.PrimaryButton(c, "Theme probe")
+			ui.PrimaryButton("Theme probe")
 		}, 240, 100)
 		tester.SetDark(!test.wantDark)
 		if _, ok := tester.AccessByRole(ui.RoleButton, "Theme probe"); !ok {
@@ -187,26 +190,26 @@ func TestThemeResolverAppliesOppositeSystemPreference(t *testing.T) {
 
 func TestWidgetRendersTokensAndStates(t *testing.T) {
 	theme := MKLight()
-	name := ""
+	name := ui.NewSignal("")
 	actions := 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKPanel(c, theme, func() {
-			MKSectionHeader(c, theme, "Account", "Profile settings")
-			MKPrimaryButton(c, theme, "Save", MKButtonOptions{})
-			if MKSecondaryButton(c, theme, "Unavailable", MKButtonOptions{Disabled: true}).Clicked() {
+	tester := ui.NewTester(func() {
+		MKPanel(theme, func() {
+			MKSectionHeader(theme, "Account", "Profile settings")
+			MKPrimaryButton(theme, "Save", MKButtonOptions{})
+			MKSecondaryButton(theme, "Unavailable", MKButtonOptions{Disabled: true}).OnClick(func() {
 				actions++
-			}
-			if MKPrimaryButton(c, theme, "Saving", MKButtonOptions{Busy: true}).Clicked() {
+			})
+			MKPrimaryButton(theme, "Saving", MKButtonOptions{Busy: true}).OnClick(func() {
 				actions++
-			}
-			MKIconButton(c, theme, "More actions", "More actions", MKButtonOptions{}, func() {
-				ui.Text(c, "⋯")
 			})
-			MKBadge(c, theme, "New")
-			MKFormField(c, theme, "Display name", "Shown on your profile", "", func() {
-				ui.TextInput(c, &name)
+			MKIconButton(theme, "More actions", "More actions", MKButtonOptions{}, func() {
+				ui.Text("⋯")
 			})
-			MKProgress(c, theme, "Loading mods", -1)
+			MKBadge(theme, "New")
+			MKFormField(theme, "Display name", "Shown on your profile", "", func() {
+				ui.TextInput(name)
+			})
+			MKProgress(theme, "Loading mods", -1)
 		})
 	}, 800, 600)
 	for _, text := range []string{"Account", "Profile settings", "Save", "Unavailable", "Saving…", "New", "Display name", "Shown on your profile"} {
@@ -235,7 +238,7 @@ func TestWidgetRendersTokensAndStates(t *testing.T) {
 		t.Errorf("clicking the field label did not focus its input: err=%v", err)
 	}
 	for _, name := range []string{"More actions", "Loading mods"} {
-		if _, ok := tester.Access(name); !ok {
+		if _, ok := tester.AccessNamed(name); !ok {
 			t.Errorf("expected accessible widget name %q", name)
 		}
 	}
@@ -243,17 +246,17 @@ func TestWidgetRendersTokensAndStates(t *testing.T) {
 
 func TestWidgetBusyTextButtonsShowSpinnerAndStayInactive(t *testing.T) {
 	actions := 0
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
 		theme := MKLight()
-		if MKPrimaryButton(c, theme, "Saving", MKButtonOptions{Busy: true}).Clicked() {
+		MKPrimaryButton(theme, "Saving", MKButtonOptions{Busy: true}).OnClick(func() {
 			actions++
-		}
-		if MKSecondaryButton(c, theme, "Updating", MKButtonOptions{Busy: true}).Clicked() {
+		})
+		MKSecondaryButton(theme, "Updating", MKButtonOptions{Busy: true}).OnClick(func() {
 			actions++
-		}
-		if MKPrimaryButton(c, theme, "Disabled", MKButtonOptions{Disabled: true}).Clicked() {
+		})
+		MKPrimaryButton(theme, "Disabled", MKButtonOptions{Disabled: true}).OnClick(func() {
 			actions++
-		}
+		})
 	}, 500, 200)
 	busyButtons := 0
 	for _, element := range tester.AccessAll() {
@@ -282,34 +285,32 @@ func TestWidgetBusyTextButtonsShowSpinnerAndStayInactive(t *testing.T) {
 }
 
 func renderBusyButton(kind string, busy bool) []byte {
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		theme := MKLight()
 		c.SetTheme(MKMyGoTheme(theme))
 		if busy {
 			if kind == "primary" {
-				MKPrimaryButton(c, theme, "Working", MKButtonOptions{Busy: true})
+				MKPrimaryButton(theme, "Working", MKButtonOptions{Busy: true})
 			} else {
-				MKSecondaryButton(c, theme, "Working", MKButtonOptions{Busy: true})
+				MKSecondaryButton(theme, "Working", MKButtonOptions{Busy: true})
 			}
 			return
 		}
 		var button ui.Element
 		if kind == "primary" {
-			button = ui.PrimaryButton(c, "").Label("Working").Padding(10, 16).Radius(theme.Radius).
-				Background(color(theme.Primary)).TextColor(color(theme.PrimaryText)).Disabled(true)
+			button = ui.PrimaryButton("").Label("Working").Style(s.Padding(10, 16), s.Radius(theme.Radius), s.Background(color(theme.Primary)), s.TextColor(color(theme.PrimaryText))).Disabled(true)
 		} else {
-			button = ui.Button(c, "").Label("Working").Padding(10, 16).Radius(theme.Radius).
-				Background(color(theme.Secondary)).TextColor(color(theme.SecondaryText)).
-				Border(1, color(theme.Border)).Disabled(true)
+			button = ui.Button("").Label("Working").Style(s.Padding(10, 16), s.Radius(theme.Radius), s.Background(color(theme.Secondary)), s.TextColor(color(theme.SecondaryText)), s.BorderWidth(1), s.BorderColor(color(theme.Border))).Disabled(true)
 		}
-		button.Children(func() { ui.Text(c, "Working…").SingleLine() })
+		button.Children(func() { ui.Text("Working…").Style(s.SingleLine(true)) })
 	}, 280, 80)
 	return append([]byte(nil), tester.Image().Pix...)
 }
 
 func TestWidgetEmptyStateRendersMessage(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKEmptyState(c, MKDark(), "Nothing here yet", "Install a mod to get started.")
+	tester := ui.NewTester(func() {
+		MKEmptyState(MKDark(), "Nothing here yet", "Install a mod to get started.")
 	}, 500, 300)
 	if !tester.HasText("Install a mod to get started.") {
 		t.Fatalf("empty state message missing from %q", tester.Texts())
@@ -317,71 +318,73 @@ func TestWidgetEmptyStateRendersMessage(t *testing.T) {
 }
 
 func TestWidgetBuiltinControls(t *testing.T) {
-	checked, switched := false, false
-	mixed := ui.CheckMixed
-	selected, segment := "Two", 0
-	query := ""
-	tester := ui.NewTester(func(c *ui.Context) {
+	checked, switched := ui.NewSignal(false), ui.NewSignal(false)
+	mixed := ui.NewSignal(ui.CheckMixed)
+	selected, segment := ui.NewSignal("Two"), ui.NewSignal(0)
+	query := ui.NewSignal("")
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(MKMyGoTheme(MKDark()))
-		ui.Checkbox(c, &checked, "Enable").Label("Enable")
-		ui.CheckboxState(c, &mixed, "Select all").Label("Select all")
-		ui.Switch(c, &switched).Label("Notifications")
-		ui.Select(c, &selected, []string{"One", "Two"}).Label("Choice")
-		ui.Segmented(c, &segment, "List", "Grid").Label("View")
-		ui.SearchField(c, &query).Label("Search mods")
-		ui.Spinner(c).Label("Loading")
+		ui.Checkbox(checked, "Enable").Label("Enable")
+		ui.CheckboxState(mixed, "Select all").Label("Select all")
+		ui.Switch(switched, "Notifications").Label("Notifications")
+		ui.Select(selected, []string{"One", "Two"}).Label("Choice")
+		ui.Segmented(segment, "List", "Grid").Label("View")
+		ui.SearchField(query).Label("Search mods")
+		ui.Spinner().Label("Loading")
 	}, 600, 400)
 
 	if got, ok := tester.AccessByRole(ui.RoleCheckBox, "Select all"); !ok || !got.Mixed {
 		t.Errorf("mixed checkbox accessibility = %+v, found %v", got, ok)
 	}
 	for _, name := range []string{"Enable", "Notifications", "Choice", "View", "Search mods", "Loading"} {
-		if _, ok := tester.Access(name); !ok {
+		if _, ok := tester.AccessNamed(name); !ok {
 			t.Errorf("missing built-in control %q", name)
 		}
 	}
-	if err := tester.Click("Enable"); err != nil || !checked {
-		t.Errorf("checkbox interaction: checked=%v err=%v", checked, err)
+	if err := tester.Click("Enable"); err != nil || !checked.Peek() {
+		t.Errorf("checkbox interaction: checked=%v err=%v", checked.Peek(), err)
 	}
-	if err := tester.Click("Notifications"); err != nil || !switched {
-		t.Errorf("switch interaction: switched=%v err=%v", switched, err)
+	if err := tester.Click("Notifications"); err != nil || !switched.Peek() {
+		t.Errorf("switch interaction: switched=%v err=%v", switched.Peek(), err)
 	}
-	if err := tester.Click("Grid"); err != nil || segment != 1 {
-		t.Errorf("segmented interaction: selected=%d err=%v", segment, err)
+	if err := tester.Click("Grid"); err != nil || segment.Peek() != 1 {
+		t.Errorf("segmented interaction: selected=%d err=%v", segment.Peek(), err)
 	}
 	if err := tester.Click("Search mods"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Type("weather")
-	if query != "weather" {
+	if query.Peek() != "weather" {
 		t.Errorf("search input value = %q", query)
 	}
 	if err := tester.Click("Choice"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.Click("One"); err != nil || selected != "One" {
-		t.Errorf("select interaction: selected=%q err=%v", selected, err)
+	if err := tester.Click("One"); err != nil || selected.Peek() != "One" {
+		t.Errorf("select interaction: selected=%q err=%v", selected.Peek(), err)
 	}
 }
 
 func TestOverlayDismissalAndFocusRestoration(t *testing.T) {
-	modalOpen, popoverOpen := false, false
-	tester := ui.NewTester(func(c *ui.Context) {
+	modalOpen, popoverOpen := ui.NewSignal(false), ui.NewSignal(false)
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(MKMyGoTheme(MKLight()))
-		ui.Button(c, "Open dialog").OnClick(func() { modalOpen = true })
-		ui.Modal(c, &modalOpen, func() {
-			ui.Text(c, "Dialog content")
-			ui.Button(c, "Close dialog")
+		ui.Button("Open dialog").OnClick(func() { modalOpen.Set(true) })
+		ui.Dialog(modalOpen, func(ui.Element) {
+			ui.Text("Dialog content")
+			ui.Button("Close dialog")
 		})
-		anchor := ui.Button(c, "Open popover")
-		if anchor.Clicked() {
-			popoverOpen = !popoverOpen
-		}
-		ui.Popover(c, anchor, &popoverOpen, func() { ui.Button(c, "Popover action") })
-		if ui.Button(c, "Show toast").Clicked() {
+		anchor := ui.Button("Open popover")
+		anchor.OnClick(func() {
+			popoverOpen.Set(!popoverOpen.Peek())
+		})
+		ui.Popover(anchor, popoverOpen, func(ui.Element) { ui.Button("Popover action") })
+		ui.Button("Show toast").OnClick(func() {
 			c.Toast("Saved successfully")
-		}
-		ui.Button(c, "Outside")
+		})
+		ui.Button("Outside")
 	}, 500, 300)
 
 	tester.Key(0, ui.KeyTab)
@@ -404,7 +407,7 @@ func TestOverlayDismissalAndFocusRestoration(t *testing.T) {
 	if err := tester.Click("Open dialog"); err != nil {
 		t.Fatal(err)
 	}
-	tester.ClickAt(490, 290)
+	tester.ClickAt(ui.Point{X: 490, Y: 290})
 	if _, ok := tester.AccessByRole(ui.RoleDialog, ""); ok {
 		t.Fatal("outside click did not dismiss dialog")
 	}
@@ -418,19 +421,30 @@ func TestOverlayDismissalAndFocusRestoration(t *testing.T) {
 	if err := tester.Click("Open popover"); err != nil {
 		t.Fatal(err)
 	}
-	tester.ClickAt(490, 290)
-	if _, ok := tester.AccessByRole(ui.RolePopup, ""); ok || !tester.Focused("Open popover") {
-		t.Fatal("outside click did not dismiss popover and restore focus")
+	tester.Key(0, ui.KeyTab)
+	if !tester.Focused("Popover action") {
+		t.Fatal("Tab did not enter popover")
+	}
+	tester.Key(0, ui.KeyEscape)
+	if popoverOpen.Peek() || !tester.Focused("Open popover") {
+		t.Fatal("Escape did not dismiss popover and restore focus")
+	}
+	if err := tester.Click("Open popover"); err != nil {
+		t.Fatal(err)
+	}
+	tester.ClickAt(ui.Point{X: 490, Y: 290})
+	if popoverOpen.Peek() {
+		t.Fatal("outside click did not dismiss popover")
 	}
 }
 
 func TestShellNavigationAndCallbacks(t *testing.T) {
 	var selected MKDestination
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{
+	tester := ui.NewTester(func() {
+		MKShellView(MKShellOptions{
 			Theme:    MKLight(),
 			Selected: MKLibrary,
-			Content:  func(c *ui.Context) { ui.Text(c, "Library screen") },
+			Content:  func() { ui.Text("Library screen") },
 			OnNavigate: func(destination MKDestination) {
 				selected = destination
 			},

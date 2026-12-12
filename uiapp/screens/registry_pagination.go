@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -220,11 +221,15 @@ func (s *RegistryState) resetSearchForScopeChange(keepResults bool) {
 	s.retryOperation = registryRetryNone
 }
 
+func (s *RegistryState) searchQuery() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Query
+}
+
 // SetQuery updates the search text from callers outside RegistryView.
 func (s *RegistryState) SetQuery(query string) {
-	s.mu.Lock()
-	s.setQueryLocked(query)
-	s.mu.Unlock()
+	s.change(func() { s.setQueryLocked(query) })
 }
 
 func (s *RegistryState) setQueryLocked(query string) {
@@ -235,7 +240,7 @@ func (s *RegistryState) setQueryLocked(query string) {
 }
 
 // SubmitSearch retries only the current search, never a failed install or detail load.
-func (s *RegistryState) SubmitSearch(c *ui.Context, query string) {
+func (s *RegistryState) SubmitSearch(query string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.setQueryLocked(query)
@@ -244,7 +249,8 @@ func (s *RegistryState) SubmitSearch(c *ui.Context, query string) {
 		return
 	}
 	s.debounceDeadline = time.Time{}
-	s.search(c)
+	s.search()
+	s.Refresh()
 }
 
 func (s *RegistryState) SearchDue(now time.Time) bool {
@@ -255,7 +261,7 @@ func (s *RegistryState) SearchDue(now time.Time) bool {
 	return true
 }
 
-func (s *RegistryState) search(c *ui.Context) {
+func (s *RegistryState) search() {
 	if s.Backend == nil {
 		s.Loading = false
 		s.Error = registryServiceUnavailable
@@ -403,9 +409,7 @@ func (s *RegistryState) search(c *ui.Context) {
 			s.Loading = false
 			s.Error = scopeErr.Error()
 			s.retryOperation = registryRetrySearch
-			if c != nil {
-				c.Invalidate()
-			}
+			s.Refresh()
 			return
 		}
 		if currentScopeKnown != scopeKnown || (scopeKnown && currentScope != scope) ||
@@ -413,9 +417,7 @@ func (s *RegistryState) search(c *ui.Context) {
 			scopeGenerationKnown && currentScopeGeneration != scopeGeneration {
 			s.Loading = false
 			s.observeSearchScope(currentScope, currentScopeKnown, currentScopeGeneration, currentScopeGenerationKnown)
-			if c != nil {
-				c.Invalidate()
-			}
+			s.Refresh()
 			return
 		}
 		s.Loading = false
@@ -438,13 +440,11 @@ func (s *RegistryState) search(c *ui.Context) {
 			s.resultsPage, s.resultsModPage, s.resultsAddonPage = resultPage, modPage, addonPage
 			s.resultsPageKnown = true
 		}
-		if c != nil {
-			c.Invalidate()
-		}
+		s.Refresh()
 	}()
 }
 
-func renderResults(c *ui.Context, s *RegistryState) {
+func renderResults(s *RegistryState) {
 	t := s.Theme
 	page := uint32(max(s.Page, 1))
 	busy := s.Loading || !s.debounceDeadline.IsZero()
@@ -510,11 +510,11 @@ func renderResults(c *ui.Context, s *RegistryState) {
 		default:
 			message = locales.RegistryEmptyNoResultsBlankUnknownSpt()
 		}
-		uiapp.MKEmptyState(c, t, locales.RegistryEmptyResultsTitle(), message)
+		uiapp.MKEmptyState(t, locales.RegistryEmptyResultsTitle(), message)
 	} else {
 		// Keep old cards readable but prevent a detail request from interrupting the search.
-		ui.Column(c).FillWidth().MinWidth(0).Disabled(busy).DimDisabled(false).Children(func() {
-			renderRegistryItems(c, s, items)
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Disabled(busy).DimDisabled(false).Children(func() {
+			renderRegistryItems(s, items)
 		})
 	}
 }

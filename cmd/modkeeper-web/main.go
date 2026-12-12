@@ -28,8 +28,7 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 	var registryMu sync.Mutex
 	libraryState := screens.NewLibraryState()
 	libraryState.TitlebarSearch = true
-	var invalidateMu sync.Mutex
-	var invalidate func()
+
 	manageState := screens.NewManageLibraryState()
 	manageState.SupportsOpenPath = false
 	libraryState.ManageState = manageState
@@ -37,28 +36,23 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 	importer, _ := b.(uiapp.HostImportBackend)
 	picker := &screens.HostPicker{Backend: importer, State: bus.SessionState()}
 	return uiapp.RootScreens{
-		Library: func(c *ui.Context, theme uiapp.Theme) {
-			invalidateMu.Lock()
-			invalidate = c.Invalidate
-			invalidateMu.Unlock()
+		Library: func(theme uiapp.Theme) {
 			var openPicker func()
 			if importer != nil {
-				openPicker = func() { picker.Open(libraryState.LibraryID, c.Invalidate) }
+				openPicker = func() { picker.Open(libraryState.LibraryID) }
 			}
-			screens.LibraryViewWithActions(c, b, theme, libraryState, manage, openPicker, func() { go syncWebLibrary(b, tasks) })
-			picker.View(c, theme)
+			screens.LibraryViewWithActions(b, theme, libraryState, manage, openPicker, func() { go syncWebLibrary(b, tasks) })
+			picker.View(theme)
 		},
-		Registry: func(c *ui.Context, theme uiapp.Theme) {
-			invalidateMu.Lock()
-			invalidate = c.Invalidate
-			invalidateMu.Unlock()
+		Registry: func(theme uiapp.Theme) {
 			registryMu.Lock()
 			defer registryMu.Unlock()
 			registry.Theme = theme
-			screens.RegistryView(c, registry)
+			screens.RegistryView(registry)
 		},
 		SetSearchQuery: func(query string) {
 			libraryState.Search = query
+			libraryState.Refresh()
 		},
 		SetRegistrySearchQuery: func(query string) {
 			registryMu.Lock()
@@ -67,24 +61,22 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 			if setter, ok := b.(interface{ SetRegistryQuery(string) }); ok {
 				setter.SetRegistryQuery(query)
 			}
-			if invalidate != nil {
-				invalidate()
-			}
 		},
-		SubmitRegistrySearch: func(c *ui.Context, query string) {
+		SubmitRegistrySearch: func(query string) {
 			registryMu.Lock()
 			defer registryMu.Unlock()
-			registry.SubmitSearch(c, query)
+			registry.SubmitSearch(query)
 		},
 		LibrarySearchQuery: func() string { return libraryState.Search },
 		LocateMod: func(id string) {
 			libraryState.LocateModID = id
+			libraryState.Refresh()
 		},
-		Settings: func(c *ui.Context, theme uiapp.Theme) {
+		Settings: func(theme uiapp.Theme) {
 			if settingsErr == nil {
-				settings.ViewWithTheme(c, theme)
+				settings.ViewWithTheme(theme)
 			} else {
-				ui.Text(c, locales.SettingsUnavailableDetail(settingsErr.Error()))
+				ui.Text(locales.SettingsUnavailableDetail(settingsErr.Error()))
 			}
 		},
 		SetSettingsChanged: func(changed func(config.AppSettings)) {
@@ -95,29 +87,23 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 		OnManageOpen:           manageState.Open,
 		OnManageClose:          manageState.Close,
 		ManageActivationStatus: manageState.ViewActivationStatus,
-		ManageLibrary:          func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
-		TaskCenter: func(c *ui.Context) {
+		ManageLibrary:          func(theme uiapp.Theme) { screens.ManageLibraryViewWithState(b, theme, manageState) },
+		TaskCenter: func() {
 			if tasksErr != nil {
-				ui.Text(c, locales.TasksUnavailableDetail(tasksErr.Error()))
+				ui.Text(locales.TasksUnavailableDetail(tasksErr.Error()))
 				return
 			}
-			tasks.View(c)
+			tasks.View()
 		},
 		RegisterTask: func(taskID, libraryID string, operation models.TaskOperation) {
 			if tasks != nil {
 				tasks.Register(taskID, libraryID, operation)
 			}
 		},
-		SyncSessionState: func(state *uiapp.SessionState) {
-			registryMu.Lock()
-			defer registryMu.Unlock()
-			busy := make(map[string]bool)
-			for _, attempt := range state.TaskAttempts() {
-				if !attempt.Completed {
-					busy[attempt.LibraryID] = true
-				}
-			}
-			registry.BusyLibraryIDs = busy
+		SyncSessionState: func(*uiapp.SessionState) {
+			libraryState.Refresh()
+			manageState.Refresh()
+			registry.Refresh()
 		},
 	}
 }

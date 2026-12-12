@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,12 +35,14 @@ func managePickerDirectoryReady(tester *ui.Tester, path string) bool {
 }
 
 func TestManagePickerReadinessRequiresFreshExactPath(t *testing.T) {
-	currentPath := "game/SPT"
+	currentPath := ui.NewSignal("game/SPT")
+	var c *ui.Context
 	const ancestorPath = "game"
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.TextInput(c, &currentPath).Label("Game path").FillWidth()
-		ui.Button(c, "Parent folder")
-		ui.Button(c, "Select this directory")
+	tester := ui.NewTester(func() {
+		c = ui.Current()
+		ui.TextInput(currentPath).Label("Game path").Style(s.Width(s.Fill))
+		ui.Button("Parent folder")
+		ui.Button("Select this directory")
 	}, 800, 600)
 
 	ancestor, hasAncestor := tester.AccessByRole(ui.RoleButton, "Parent folder")
@@ -52,7 +55,7 @@ func TestManagePickerReadinessRequiresFreshExactPath(t *testing.T) {
 		t.Fatal("parent control made the nested directory appear ready as its parent")
 	}
 
-	currentPath = ancestorPath
+	c.Post(func() { currentPath.Set(ancestorPath) })
 	if managePickerDirectoryReady(tester, ancestorPath) {
 		t.Fatal("stale text-field frame made the previous nested directory appear current")
 	}

@@ -65,8 +65,8 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			state := registryState(&registryBackend{})
 			state.Backend.(*registryBackend).workspace.Libraries[0].Summary.SPTVersion = &tc.filter
 			state.Results = &models.ForgeSearchResponse{SPTVersion: tc.filter}
-			tester := ui.NewTester(func(c *ui.Context) {
-				renderRegistryItems(c, state, []models.ForgeSearchItem{tc.item})
+			tester := ui.NewTester(func() {
+				renderRegistryItems(state, []models.ForgeSearchItem{tc.item})
 			}, 1000, 800)
 			if !tester.HasText(tc.want) {
 				t.Fatalf("missing %q in %q", tc.want, tester.Texts())
@@ -143,7 +143,7 @@ func TestRegistryAddonInspectorParityDetails(t *testing.T) {
 	}
 	state.Results = emptyResponse("4.0.11")
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	for _, label := range []string{
 		locales.RegistryDetailParentRequirements(), locales.RegistryDetailParentStatusLabel(), locales.RegistryDetailParentRequiredLabel(),
 		locales.RegistryDetailMatchHeader(), locales.RegistryDetailArchiveSafetyTitle(),

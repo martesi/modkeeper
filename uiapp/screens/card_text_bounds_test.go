@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -31,16 +32,16 @@ func testCardTextBounds(t *testing.T, view string, width int) {
 	item := models.ForgeSearchItem{Kind: models.ForgeKindAddon, Name: name, Teaser: &teaser,
 		ParentModName: &parent, DetailURL: ptr("https://example.test/mod")}
 	mod := models.ModSummary{Name: name, SourcePath: &path}
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			cardLayout(c, view, float32(width)).Children(func() {
-				ui.Column(c).FillWidth().MinWidth(0).Label("Registry card bounds").Children(func() {
-					renderRegistryCard(c, state, item, "", "4.0.11")
+	tester := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			cardLayout(view, float32(width)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Label("Registry card bounds").Children(func() {
+					renderRegistryCard(state, item, "", "4.0.11")
 				})
-				libraryCard(c, uiapp.Light(), mod, view, false, func() {}, func() {})
+				libraryCard(uiapp.Light(), mod, view, false, func() {}, func() {})
 			})
 		})
-	}, width, 700)
+	}, float32(width), 700)
 	libraryLabel := locales.LibraryCardGroupName(name)
 	if view == "list" {
 		libraryLabel = locales.LibraryListRowName(name)
