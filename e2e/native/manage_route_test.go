@@ -171,6 +171,9 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 	}
 
 	const libraryName = "Native E2E Library"
+	// Bare Xvfb has no window manager to give the owner X11 keyboard
+	// focus when GTK closes its transient chooser.
+	xdotoolInput(t, xserver, app.Process.Pid, windowID, "windowfocus", "--sync", windowID)
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, `[textField] "Name"`)
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "ctrl+a")
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "type", "--clearmodifiers", libraryName)
