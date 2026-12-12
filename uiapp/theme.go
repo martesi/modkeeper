@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
@@ -177,8 +178,8 @@ func (t MKTheme) SurfaceColor() uint32 { return uint32(t.Surface) }
 // AccentColor returns the current accent token.
 func (t MKTheme) AccentColor() uint32 { return uint32(t.Primary) }
 
-func color(value MKColor) ui.Color {
-	return ui.Color{R: uint8(value >> 24), G: uint8(value >> 16), B: uint8(value >> 8), A: uint8(value)}
+func color(value MKColor) s.Color {
+	return s.RGBA(uint8(value>>24), uint8(value>>16), uint8(value>>8), float32(uint8(value))/255)
 }
 
 func parseHexColor(value string) MKColor {

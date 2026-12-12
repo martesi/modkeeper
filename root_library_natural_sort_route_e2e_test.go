@@ -207,7 +207,7 @@ func librarySortRouteJourneyChild(t *testing.T, root string) {
 		responsiveMods = append(responsiveMods, libraryResponsiveMod{ID: mod.ID, Name: mod.Name, Type: string(mod.Type)})
 	}
 	for _, size := range []struct{ width, height int }{{350, 800}, {1664, 1105}} {
-		tester.SetSize(size.width, size.height)
+		tester.Resize(float32(size.width), float32(size.height))
 		selectedBeforeClick := "List view"
 		if size.width == 350 {
 			selectedBeforeClick = "Grid view"
@@ -218,7 +218,7 @@ func librarySortRouteJourneyChild(t *testing.T, root string) {
 		}
 		assertLibraryResponsiveListSettled(t, tester, size.width, size.height, responsiveMods)
 	}
-	tester.SetSize(1200, 800)
+	tester.Resize(float32(1200), float32(800))
 	assertLibraryResponsiveListSettled(t, tester, 1200, 800, responsiveMods)
 	assertLibraryNaturalSortSelected(t, tester, "Name (A–Z)")
 	assertLibrarySortRows(t, tester, []librarySortExpectedRow{{ids[modSortTwo], modSortTwo}, {ids[modSortTen], modSortTen}, {ids[modSortOther], modSortOther}})

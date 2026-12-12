@@ -63,7 +63,7 @@ func TestManageLibraryFooterSaveReportsPartialFailure(t *testing.T) {
 		}
 		completed <- err
 	})
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 960, 720)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), state) }, 960, 720)
 	click := func(label string) {
 		t.Helper()
 		if err := tester.Click(label); err != nil {
@@ -133,7 +133,7 @@ func TestManageLibraryRefreshPreservesOnlyEditedSettings(t *testing.T) {
 	}}
 	state := NewManageLibraryState()
 	state.Idle = true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 960, 720)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), state) }, 960, 720)
 	click := func(label string) {
 		t.Helper()
 		if err := tester.Click(label); err != nil {
@@ -146,6 +146,7 @@ func TestManageLibraryRefreshPreservesOnlyEditedSettings(t *testing.T) {
 		b.workspace.Libraries[0].Summary.TargetRuntime = models.TargetWindows
 		b.workspace.Libraries[0].Summary.DeploymentMethod = models.DeploymentMethodLink
 		b.mu.Unlock()
+		state.Refresh()
 		tester.Frame()
 	}
 	click("Other")
@@ -155,7 +156,7 @@ func TestManageLibraryRefreshPreservesOnlyEditedSettings(t *testing.T) {
 	}
 	click("External edit")
 	for _, field := range []struct {
-		role        ui.Role
+		role        ui.AccessRole
 		name, value string
 	}{
 		{ui.RoleTextField, "Rename External edit", "External edit"},

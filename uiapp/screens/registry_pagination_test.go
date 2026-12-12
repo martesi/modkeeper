@@ -28,7 +28,7 @@ func TestRegistryUnevenAllPagesDoNotDuplicateItems(t *testing.T) {
 	state.resultsScope, state.resultsScopeKnown = registrySearchScopeFor(state.Query, backend.workspace)
 	bindRegistryTestResultsScope(state)
 	state.Page = 1
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if countResultButtons(tester, "Shared") != 1 {
 		t.Fatalf("duplicate combined result buttons: %+v", tester.AccessAll())
 	}
@@ -144,7 +144,7 @@ func TestRegistrySearchClampsOnlyWithinMatchingScope(t *testing.T) {
 				gotModPage, gotAddonPage = modPage, addonPage
 				return emptyResponse("3.8.3"), nil
 			}
-			state.search(nil)
+			state.search()
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
 			if err := state.WaitForAsyncWorkForTesting(ctx); err != nil {
@@ -186,7 +186,7 @@ func TestRegistryUnknownLastPageMetadataDoesNotClampOrHideResults(t *testing.T) 
 			state.resultsPage, state.resultsModPage, state.resultsAddonPage = 2, 2, 2
 			state.resultsPageKnown = true
 
-			tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 			if state.Page != 2 || !tester.HasText("Page 2 of ?") || !tester.HasText("Page two mod") || !tester.HasText("Page two add-on") {
 				t.Fatalf("unknown last-page metadata clamped or hid page 2: page=%d UI=%q", state.Page, tester.Texts())
 			}
@@ -237,7 +237,7 @@ func TestRegistryUnknownPageMetadataDoesNotReusePriorCategoryLimits(t *testing.T
 			},
 		}, nil
 	}
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 
 	if err := tester.Click("Next page"); err != nil {
 		t.Fatal(err)
@@ -323,7 +323,7 @@ func TestRegistryDoesNotRenderClampedCategoryWhenItsLastPageExpands(t *testing.T
 			},
 		}, nil
 	}
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if err := tester.Click("Next page"); err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestRegistryHidesMismatchedCurrentPageWhenLastPageIsUnknown(t *testing.T) {
 			},
 		}, nil
 	}
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if err := tester.Click("Next page"); err != nil {
 		t.Fatal(err)
 	}
@@ -429,8 +429,8 @@ func TestRegistryClampsExpandedCategoryToFreshLastPage(t *testing.T) {
 			},
 		}, nil
 	}
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
-	state.search(nil)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	state.search()
 	waitForRegistryAsync(t, state)
 	tester.Frame()
 	if len(requestedPages) != 2 || requestedPages[1] != [2]uint32{5, 2} || state.resultsAddonPage != 2 ||

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -35,6 +36,7 @@ type LibraryState struct {
 	sortOpen, filterOpen, bulkOpen   bool
 	ManageState                      *ManageLibraryState
 	lastError                        error
+	refresh                          func()
 	completionHook                   func(string, error)
 	mu                               sync.Mutex
 }
@@ -76,8 +78,18 @@ func (s *LibraryState) prune(libraryID string, mods []models.ModSummary) {
 // mutex across an external call.
 func (s *LibraryState) SetError(err error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.lastError = err
+	s.mu.Unlock()
+	s.Refresh()
+}
+
+func (s *LibraryState) Refresh() {
+	s.mu.Lock()
+	refresh := s.refresh
+	s.mu.Unlock()
+	if refresh != nil {
+		refresh()
+	}
 }
 
 func (s *LibraryState) errorMessage() string {
@@ -99,17 +111,36 @@ var defaultLibraryState = NewLibraryState()
 
 // LibraryView renders the active library. Import archives and Sync are explicit callbacks because
 // native and browser shells provide different file pickers.
-func LibraryView(c *ui.Context, backend libraryMutator, theme uiapp.Theme) {
-	LibraryViewWithActions(c, backend, theme, defaultLibraryState, nil, nil, nil)
+func LibraryView(backend libraryMutator, theme uiapp.Theme) {
+	LibraryViewWithActions(backend, theme, defaultLibraryState, nil, nil, nil)
 }
-func LibraryViewWithState(c *ui.Context, backend libraryMutator, theme uiapp.Theme, state *LibraryState, onImport, onSync func()) {
-	LibraryViewWithActions(c, backend, theme, state, nil, onImport, onSync)
+func LibraryViewWithState(backend libraryMutator, theme uiapp.Theme, state *LibraryState, onImport, onSync func()) {
+	LibraryViewWithActions(backend, theme, state, nil, onImport, onSync)
 }
-func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.Theme, state *LibraryState, onManage, onImport, onSync func()) {
+func LibraryViewWithActions(backend libraryMutator, theme uiapp.Theme, state *LibraryState, onManage, onImport, onSync func()) {
+	c := ui.Current()
+	revision := ui.NewSignal(uint64(0))
+	search := ui.NewSignal(state.Search)
+	state.mu.Lock()
+	state.refresh = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
+	state.mu.Unlock()
+	ui.OnCleanup(func() {
+		state.mu.Lock()
+		state.refresh = nil
+		state.mu.Unlock()
+	})
+	windowSize := c.Size()
+	ui.Dynamic(func() {
+		_ = revision.Get()
+		libraryContent(backend, theme, state, search, windowSize.Get().Width, onManage, onImport, onSync)
+	})
+}
+
+func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibraryState, search *ui.Signal[string], viewportWidth float32, onManage, onImport, onSync func()) {
 	if state.View != "list" {
 		state.View = "grid"
 	}
-	libraryPairTraceFrame(c, state.View)
+	libraryPairTraceFrame(state.View)
 	openManage := func() {
 		if onManage != nil {
 			onManage()
@@ -119,33 +150,34 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 				state.ManageState = NewManageLibraryState()
 			}
 			state.ManageState.Open()
+			state.Refresh()
 		}
 	}
 	w, err := backend.GetLibraryWorkspace()
 	if err != nil {
-		uiapp.MKEmptyState(c, theme, locales.LibraryEmptyUnavailable(), manageLibraryActionMessage(err))
+		uiapp.MKEmptyState(theme, locales.LibraryEmptyUnavailable(), manageLibraryActionMessage(err))
 		return
 	}
 	if message := state.errorMessage(); message != "" {
-		ui.Text(c, message)
+		ui.Text(message)
 	}
 	if w == nil || w.ActiveLibraryID == nil {
 		state.ConfirmDelete, state.deleteModID = false, ""
 		state.prepareLocateMod(nil)
-		empty := ui.Column(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 3)
+		empty := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(theme.SpaceUnit*3))
 		empty.Children(func() {
 			fontSize, textColor := libraryEmptyTitleStyle(theme)
-			ui.Text(c, locales.LibraryEmptyActivateTitle()).FontSize(fontSize).TextColor(textColor)
-			ui.Text(c, locales.LibraryEmptyActivateBody()).FontSize(theme.FontBody).TextColor(ui.Color{R: uint8(theme.MutedForeground >> 24), G: uint8(theme.MutedForeground >> 16), B: uint8(theme.MutedForeground >> 8), A: uint8(theme.MutedForeground)})
-			button := ui.PrimaryButton(c, locales.LibraryActionsManageLibraries()).Padding(8, 12)
+			ui.Text(locales.LibraryEmptyActivateTitle()).Style(style.FontSize(fontSize), style.TextColor(textColor))
+			ui.Text(locales.LibraryEmptyActivateBody()).Style(style.FontSize(theme.FontBody), style.TextColor(asColor(theme.MutedForeground)))
+			button := ui.PrimaryButton(locales.LibraryActionsManageLibraries()).Style(style.Padding(8, 12))
 			uiapp.JourneyTraceElement("library.manage", button)
-			if button.Clicked() {
+			button.OnClick(func() {
 				openManage()
-			}
+			})
 		})
 		if state.ManageOpen {
 			if manager, ok := backend.(libraryManager); ok {
-				ManageLibraryDialog(c, manager, theme, &state.ManageOpen, state.ManageState)
+				ManageLibraryDialog(manager, theme, &state.ManageOpen, state.ManageState)
 			}
 		}
 		return
@@ -158,46 +190,46 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	})
 	state.prune(lid, mods)
 	state.prepareLocateMod(mods)
-	ui.Row(c).FillWidth().Wrap().Gap(8).Margin(0, 0, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).ZIndex(1).Children(func() {
-		ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.LibraryHeaderTitle()).FontSize(theme.FontHeading).FontWeight(600)
+	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween), style.ZIndex(1)).Style(style.Margin(0, 0, 16)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Text(locales.LibraryHeaderTitle()).Style(style.FontSize(theme.FontHeading), style.FontWeight(600))
 			summary := locales.LibraryHeaderSummary(activeLibraryName(w, lid), len(mods))
 			if version := activeSPTVersion(w); version != "" {
 				summary = locales.LibraryHeaderSummaryVersion(activeLibraryName(w, lid), len(mods), version)
 			}
-			ui.Text(c, summary).FontSize(theme.FontSmall).TextColor(c.Theme().TextMuted)
+			ui.Text(summary).Style(style.FontSize(theme.FontSmall), style.TextColor(style.Palette.TextMuted))
 		})
-		ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-			manage := libraryHeaderAction(c, locales.LibraryManageDialogTitle(), libraryManageIcon, false, false)
+		ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
+			manage := libraryHeaderAction(locales.LibraryManageDialogTitle(), libraryManageIcon, false, false)
 			uiapp.JourneyTraceElement("library.manage", manage)
-			if manage.Clicked() {
+			manage.OnClick(func() {
 				openManage()
-			}
-			sync := libraryHeaderAction(c, locales.LibraryActionsSync(), librarySyncIcon, false, false)
+			})
+			sync := libraryHeaderAction(locales.LibraryActionsSync(), librarySyncIcon, false, false)
 			uiapp.JourneyTraceElement("library.sync", sync)
-			if sync.Clicked() {
+			sync.OnClick(func() {
 				if onSync != nil {
 					onSync()
 				} else {
-					asyncLibraryMutation(c, state, "sync", func() error {
+					asyncLibraryMutation(state, "sync", func() error {
 						_, err := backend.SyncMods(models.SyncModsInput{LibraryID: lid, TaskID: fmt.Sprintf("sync-%d", time.Now().UnixNano())})
 						return err
 					})
 				}
-			}
-			libraryAddActions(c, onImport, state.PickModFolder)
+			})
+			libraryAddActions(onImport, state.PickModFolder)
 		})
 	})
 	if len(mods) == 0 {
-		uiapp.MKPanel(c, theme, func() {
-			ui.Column(c).FillWidth().MinHeight(220).AlignItems(ui.Center).Justify(ui.Center).Gap(theme.SpaceUnit * 2).Children(func() {
-				ui.Text(c, locales.LibraryEmptyNoMods()).FontSize(theme.FontHeading).Bold()
-				ui.Text(c, locales.LibraryEmptyInstallBody()).FillWidth().MinWidth(0).TextAlign(ui.Center).TextColor(asColor(theme.MutedForeground))
+		uiapp.MKPanel(theme, func() {
+			ui.Column().Style(style.Width(style.Fill), style.MinHeight(220), style.Align(style.Center), style.Justify(style.Center), style.Gap(theme.SpaceUnit*2)).Children(func() {
+				ui.Text(locales.LibraryEmptyNoMods()).Style(style.FontSize(theme.FontHeading), style.FontWeight(style.Bold))
+				ui.Text(locales.LibraryEmptyInstallBody()).Style(style.Width(style.Fill), style.MinWidth(0), style.TextAlign(style.Center), style.TextColor(asColor(theme.MutedForeground)))
 			})
 		})
 		if state.ManageOpen {
 			if manager, ok := backend.(libraryManager); ok {
-				ManageLibraryDialog(c, manager, theme, &state.ManageOpen, state.ManageState)
+				ManageLibraryDialog(manager, theme, &state.ManageOpen, state.ManageState)
 			}
 		}
 		return
@@ -243,71 +275,82 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 			hidden++
 		}
 	}
-	viewportWidth, _ := c.Size()
 	compactToolbar := viewportWidth < 700
-	toolbar := uiapp.MKPanel(c, theme, func() {
-		controls := ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Label(locales.LibraryToolbarControls())
+	toolbar := uiapp.MKPanel(theme, func() {
+		controls := ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Label(locales.LibraryToolbarControls())
 		if !compactToolbar {
-			controls.Wrap().Gap(8)
+			controls.Style(style.Wrap(true), style.Gap(8))
 		}
 		controls.Children(func() {
 			selectAllText := locales.LibraryToolbarSelectAll()
 			if compactToolbar {
 				selectAllText = ""
 			}
-			if ui.CheckboxState(c, &checkAll, selectAllText).Label(locales.LibraryToolbarSelectAllVisible()).Disabled(len(visible) == 0).Clicked() {
+			checkVisible := ui.NewSignal(checkAll)
+			ui.CheckboxState(checkVisible, selectAllText).Label(locales.LibraryToolbarSelectAllVisible()).Disabled(len(visible) == 0).OnChange(func() {
 				for _, m := range visible {
-					if checkAll == ui.CheckOn {
+					if checkVisible.Peek() == ui.CheckOn {
 						state.Selection[m.ID] = true
 					} else {
 						delete(state.Selection, m.ID)
 					}
 				}
-			}
+				state.Refresh()
+			})
 			if len(selected) == 0 {
 				state.bulkOpen = false
 			} else {
 				var bulk ui.Element
 				if compactToolbar {
-					bulk = libraryControl(c, locales.LibraryToolbarActionsLabel(), libraryBulkIcon, state.bulkOpen, false, false)
+					bulk = libraryControl(locales.LibraryToolbarActionsLabel(), libraryBulkIcon, state.bulkOpen, false, false)
 				} else {
-					bulk = libraryHeaderAction(c, locales.LibraryToolbarSelectedCount(len(selected)), libraryBulkIcon, true, false).Label(locales.LibraryToolbarActionsLabel())
+					bulk = libraryHeaderAction(locales.LibraryToolbarSelectedCount(len(selected)), libraryBulkIcon, true, false).Label(locales.LibraryToolbarActionsLabel())
 				}
-				if bulk.Clicked() {
-					state.bulkOpen = !state.bulkOpen
-				}
-				if state.bulkOpen {
-					ui.Popover(c, bulk, &state.bulkOpen, func() {
-						ui.Column(c).MinWidth(176).Gap(2).Children(func() {
-							for _, action := range libraryBulkOptions() {
-								if libraryBulkMenuItem(c, action).Clicked() {
-									state.bulkOpen = false
-									if action.value == models.BulkActionDelete {
-										state.ConfirmDelete, state.deleteModID = true, ""
-									} else {
-										runLibraryBulk(c, state, backend, lid, action.value, selected)
-									}
+				expanded := ui.NewSignal(state.bulkOpen)
+				bulk.OnClick(func() { expanded.Set(!expanded.Peek()) })
+				ui.Watch(expanded.Get, func(value, _ bool) { state.bulkOpen = value })
+				ui.Popover(bulk, expanded, func(panel ui.Element) {
+					panel.Style(style.MinWidth(176), style.Gap(2)).Children(func() {
+						for _, action := range libraryBulkOptions() {
+							libraryBulkMenuItem(action).OnClick(func() {
+								expanded.Set(false)
+								if action.value == models.BulkActionDelete {
+									state.ConfirmDelete, state.deleteModID = true, ""
+									state.Refresh()
+								} else {
+									runLibraryBulk(state, backend, lid, action.value, selected)
 								}
-							}
-						})
+							})
+						}
 					})
-				}
+				}, ui.Placement{Side: ui.SideBottom, Align: style.End})
 			}
 			if state.TitlebarSearch {
-				ui.Box(c).Grow(1).MinWidth(0)
+				ui.Box().Style(style.Grow(1), style.MinWidth(0))
 			} else {
-				ui.TextInput(c, &state.Search).Label(locales.LibraryToolbarSearchLabel()).Placeholder(locales.LibraryToolbarSearchPlaceholder()).Grow(1).MinWidth(96)
+				ui.TextInput(search).Placeholder(locales.LibraryToolbarSearchPlaceholder()).Label(locales.LibraryToolbarSearchLabel()).
+					Style(style.Grow(1), style.MinWidth(96)).OnChange(func() {
+					state.Search = search.Peek()
+					state.Refresh()
+				})
 			}
-			libraryRightControls(c, state)
+			libraryRightControls(state)
 		})
-	}).Padding(8).Margin(0, 0, 16).Shrink(0).Label(locales.LibraryToolbarPanel())
-	libraryPairTrace(c, "toolbar", toolbar)
+	}).Style(style.Padding(8)).Style(style.Margin(0, 0, 16)).Style(style.Shrink(0)).Label(locales.LibraryToolbarPanel())
+	libraryPairTrace("toolbar", toolbar)
 	if hidden > 0 {
-		ui.Text(c, locales.LibraryToolbarHiddenSelection(hidden)).TextColor(c.Theme().TextMuted)
+		ui.Text(locales.LibraryToolbarHiddenSelection(hidden)).Style(style.TextColor(style.Palette.TextMuted))
 	}
 	if state.ConfirmDelete {
-		ui.Modal(c, &state.ConfirmDelete, func() {
-			uiapp.MKPanel(c, theme, func() {
+		confirmDelete := ui.NewSignal(true)
+		ui.Watch(confirmDelete.Get, func(open, _ bool) {
+			if !open {
+				state.ConfirmDelete, state.deleteModID = false, ""
+			}
+		})
+		ui.Dialog(confirmDelete, func(panel ui.Element) {
+			panel.Style(style.Width(320))
+			uiapp.MKPanel(theme, func() {
 				question := locales.LibraryBulkDeleteModsQuestion()
 				ids := selected
 				if state.deleteModID != "" {
@@ -319,59 +362,60 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 					}
 					ids = []string{state.deleteModID}
 				}
-				ui.Text(c, question)
-				ui.Row(c).Gap(8).Children(func() {
-					if ui.Button(c, locales.LibraryBulkCancelDelete()).Clicked() {
-						state.ConfirmDelete, state.deleteModID = false, ""
-					}
-					if ui.Button(c, locales.LibraryBulkConfirmDelete()).Clicked() {
-						runLibraryBulk(c, state, backend, lid, models.BulkActionDelete, ids)
-						state.ConfirmDelete, state.deleteModID = false, ""
-					}
+				ui.Text(question)
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					ui.Button(locales.LibraryBulkCancelDelete()).OnClick(func() {
+						confirmDelete.Set(false)
+					})
+					ui.Button(locales.LibraryBulkConfirmDelete()).OnClick(func() {
+						runLibraryBulk(state, backend, lid, models.BulkActionDelete, ids)
+						confirmDelete.Set(false)
+					})
 				})
-			}).Width(320)
+			}).Style(style.Width(320))
 		})
 	}
-	list := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.LibraryListLabel())
+	list := ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.LibraryListLabel())
 	list.Children(func() {
 		renderMod := func(m models.ModSummary) {
 			selectMod := func() {
-				chosen := state.Selection[m.ID]
-				check := ui.Checkbox(c, &chosen, "").Label(locales.LibraryCardSelectMod(m.Name)).Shrink(0)
-				libraryPairTrace(c, "check."+m.Name, check)
-				if check.Clicked() {
-					state.Selection[m.ID] = chosen
-				}
+				chosen := ui.NewSignal(state.Selection[m.ID])
+				check := ui.Checkbox(chosen, "").Label(locales.LibraryCardSelectMod(m.Name)).Style(style.NoShrink(true))
+				libraryPairTrace("check."+m.Name, check)
+				check.OnChange(func() {
+					state.Selection[m.ID] = chosen.Peek()
+					state.Refresh()
+				})
 			}
 			enableMod := func() {
-				enabled := m.IsEnabled
-				control := ui.Switch(c, &enabled).Label(locales.LibraryCardEnabledMod(m.Name)).Shrink(0)
-				libraryPairTrace(c, "status."+m.Name, control)
-				if control.Changed() {
+				enabled := ui.NewSignal(m.IsEnabled)
+				control := ui.Switch(enabled, "").Label(locales.LibraryCardEnabledMod(m.Name)).Style(style.NoShrink(true))
+				libraryPairTrace("status."+m.Name, control)
+				control.OnChange(func() {
 					action := models.BulkActionDisable
-					if enabled {
+					if enabled.Peek() {
 						action = models.BulkActionEnable
 					}
 					id := m.ID
-					asyncLibraryMutation(c, state, "toggle", func() error {
+					asyncLibraryMutation(state, "toggle", func() error {
 						_, err := backend.BulkUpdateMods(models.BulkUpdateModsInput{LibraryID: lid, ModIDs: []string{id}, Action: action})
 						return err
 					})
-				}
-			}
-			modContext := c.Key(m.ID)
-			card := libraryCard(modContext, theme, m, state.View, state.Selection[m.ID], selectMod, func() {
-				enableMod()
-				libraryModMenu(modContext, m, func() {
-					state.ConfirmDelete, state.deleteModID = true, m.ID
 				})
-			})
+			}
+			card := libraryCard(theme, m, state.View, state.Selection[m.ID], selectMod, func() {
+				enableMod()
+				libraryModMenu(m, func() {
+					state.ConfirmDelete, state.deleteModID = true, m.ID
+					state.Refresh()
+				})
+			}).Key(m.ID)
 			if state.LocateModID == m.ID {
-				card.Focus()
+				card.AutoFocus()
 				state.LocateModID = ""
 			}
 		}
-		cardLayout(c, state.View, viewportWidth).Children(func() {
+		cardLayout(state.View, viewportWidth).Children(func() {
 			for _, m := range visible {
 				renderMod(m)
 			}
@@ -379,7 +423,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
 	})
 	if state.ManageOpen {
 		if manager, ok := backend.(libraryManager); ok {
-			ManageLibraryDialog(c, manager, theme, &state.ManageOpen, state.ManageState)
+			ManageLibraryDialog(manager, theme, &state.ManageOpen, state.ManageState)
 		}
 	}
 }
@@ -402,21 +446,18 @@ func activeHostRuntime(workspace *models.LibraryWorkspace, id string) string {
 	return ""
 }
 
-func runLibraryBulk(c *ui.Context, state *LibraryState, backend libraryMutator, lid string, action models.BulkAction, selected []string) {
+func runLibraryBulk(state *LibraryState, backend libraryMutator, lid string, action models.BulkAction, selected []string) {
 	ids := append([]string(nil), selected...)
-	asyncLibraryMutation(c, state, "bulk", func() error {
+	asyncLibraryMutation(state, "bulk", func() error {
 		_, err := backend.BulkUpdateMods(models.BulkUpdateModsInput{LibraryID: lid, ModIDs: ids, Action: action})
 		return err
 	})
 }
 
-func asyncLibraryMutation(c *ui.Context, state *LibraryState, operation string, action func() error) {
+func asyncLibraryMutation(state *LibraryState, operation string, action func() error) {
 	go func() {
 		err := action()
 		state.SetError(err)
-		if c != nil {
-			c.Invalidate()
-		}
 		state.notifyAsyncCompletionForTesting(operation, err)
 	}()
 }

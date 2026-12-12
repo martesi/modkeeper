@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/forge"
 	"github.com/martes/modkeeper/backend/models"
 )
@@ -57,7 +56,7 @@ func (s *RegistryState) WaitForAsyncWorkForTesting(ctx context.Context) error {
 	}
 }
 
-func (s *RegistryState) matchLocal(c *ui.Context, installedID string, v models.ForgeVersion, workspace *models.LibraryWorkspace) {
+func (s *RegistryState) matchLocal(installedID string, v models.ForgeVersion, workspace *models.LibraryWorkspace) {
 	if !s.canInstall(v, workspace) || s.SelectedItem == nil {
 		return
 	}
@@ -65,10 +64,10 @@ func (s *RegistryState) matchLocal(c *ui.Context, installedID string, v models.F
 	item := *s.SelectedItem
 	input := forge.ForgeMatchInstalledModInput{LibraryID: id, InstalledModID: installedID, Kind: item.Kind, ItemID: uint64(item.ID), VersionID: uint64(v.ID)}
 	done := s.beginAsyncWork()
-	go s.matchLocalAsync(c, input, done)
+	go s.matchLocalAsync(input, done)
 }
 
-func (s *RegistryState) matchLocalAsync(c *ui.Context, input forge.ForgeMatchInstalledModInput, done func()) {
+func (s *RegistryState) matchLocalAsync(input forge.ForgeMatchInstalledModInput, done func()) {
 	defer done()
 	_, err := s.Backend.ForgeMatchInstalledMod(input)
 	s.mu.Lock()
@@ -79,7 +78,7 @@ func (s *RegistryState) matchLocalAsync(c *ui.Context, input forge.ForgeMatchIns
 	}
 	hook := s.matchCompletionHookForTesting
 	s.mu.Unlock()
-	c.Invalidate()
+	s.Refresh()
 	if hook != nil {
 		hook(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -25,11 +26,11 @@ func TestLibraryAddFolderHoverKeepsArchiveAction(t *testing.T) {
 			if tc.native {
 				state.PickModFolder = func() { folders++ }
 			}
-			tester := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).FillWidth().FillHeight().Children(func() {
-					LibraryViewWithState(c, b, uiapp.Light(), state, func() { archives++ }, nil)
+			tester := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					LibraryViewWithState(b, uiapp.Light(), state, func() { archives++ }, nil)
 				})
-			}, tc.width, 700)
+			}, float32(tc.width), 700)
 			if _, visible := tester.AccessByRole(ui.RoleButton, "Add Folder"); visible {
 				t.Fatal("folder action visible before hovering")
 			}
@@ -37,7 +38,7 @@ func TestLibraryAddFolderHoverKeepsArchiveAction(t *testing.T) {
 			if !ok {
 				t.Fatal("Add Mod not visible")
 			}
-			tester.Move(add.Bounds.X+add.Bounds.W/2, add.Bounds.Y+add.Bounds.H/2)
+			tester.MoveTo(ui.Point{X: add.Bounds.X + add.Bounds.W/2, Y: add.Bounds.Y + add.Bounds.H/2})
 			folder, visible := tester.AccessByRole(ui.RoleButton, "Add Folder")
 			if visible != tc.native {
 				t.Fatalf("hover shows folder action=%t; want %t", visible, tc.native)
@@ -50,19 +51,19 @@ func TestLibraryAddFolderHoverKeepsArchiveAction(t *testing.T) {
 				toX, toY := folder.Bounds.X+folder.Bounds.W/2, folder.Bounds.Y+folder.Bounds.H/2
 				for step := 1; step <= 8; step++ {
 					fraction := float32(step) / 8
-					tester.Move(fromX+(toX-fromX)*fraction, fromY+(toY-fromY)*fraction)
+					tester.MoveTo(ui.Point{X: fromX + (toX-fromX)*fraction, Y: fromY + (toY-fromY)*fraction})
 					tester.Advance(10 * time.Millisecond)
 					if _, visible := tester.AccessByRole(ui.RoleButton, "Add Folder"); !visible {
 						t.Fatalf("folder action hid during pointer transit at step %d", step)
 					}
 				}
-				tester.Move(8, 600)
+				tester.MoveTo(ui.Point{X: 8, Y: 600})
 				tester.Advance(200 * time.Millisecond)
 				if _, visible := tester.AccessByRole(ui.RoleButton, "Add Folder"); visible {
 					t.Fatal("folder action remains after pointer leaves")
 				}
-				tester.Move(fromX, fromY)
-				tester.Move(toX, toY)
+				tester.MoveTo(ui.Point{X: fromX, Y: fromY})
+				tester.MoveTo(ui.Point{X: toX, Y: toY})
 				clickLibraryActions(t, tester, "Add Folder")
 				if folders != 1 || archives != 0 {
 					t.Fatalf("folder click: folders=%d archives=%d", folders, archives)
@@ -78,8 +79,8 @@ func TestLibraryAddFolderHoverKeepsArchiveAction(t *testing.T) {
 
 func TestLibraryAddFolderKeyboard(t *testing.T) {
 	folders := 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() { libraryAddActions(c, func() {}, func() { folders++ }) })
+	tester := ui.NewTester(func() {
+		ui.Row().Children(func() { libraryAddActions(func() {}, func() { folders++ }) })
 	}, 400, 300)
 	tester.Key(0, ui.KeyTab)
 	if !tester.Focused("Add Mod") {
@@ -100,8 +101,8 @@ func TestLibraryRowDeleteOnlyTargetsItsMod(t *testing.T) {
 		t.Run(view, func(t *testing.T) {
 			b, state := populatedBackend(), NewLibraryState()
 			state.View = view
-			tester := ui.NewTester(func(c *ui.Context) {
-				LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil)
+			tester := ui.NewTester(func() {
+				LibraryViewWithState(b, uiapp.Light(), state, nil, nil)
 			}, 400, 700)
 			if _, visible := tester.AccessByRole(ui.RoleButton, "Delete mod"); visible {
 				t.Fatal("Delete mod has a standalone button")
@@ -133,9 +134,9 @@ func TestLibraryBulkActionsFollowSelection(t *testing.T) {
 	}{{"narrow", 360}, {"wide", 900}} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, state := populatedBackend(), NewLibraryState()
-			tester := ui.NewTester(func(c *ui.Context) {
-				LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil)
-			}, tc.width, 700)
+			tester := ui.NewTester(func() {
+				LibraryViewWithState(b, uiapp.Light(), state, nil, nil)
+			}, float32(tc.width), 700)
 			if _, visible := tester.AccessByRole(ui.RoleButton, "Bulk actions"); visible {
 				t.Fatal("bulk action visible without selection")
 			}
@@ -143,7 +144,7 @@ func TestLibraryBulkActionsFollowSelection(t *testing.T) {
 			if !tester.HasText("Delete selected") {
 				t.Fatal("bulk action menu did not open")
 			}
-			delete(state.Selection, "m2")
+			clickLibraryActions(t, tester, "Select Mod 10")
 			tester.Frame()
 			if _, visible := tester.AccessByRole(ui.RoleButton, "Bulk actions"); visible || tester.HasText("Delete selected") {
 				t.Fatal("bulk control or menu visible after selection cleared")
@@ -174,7 +175,7 @@ func TestLibraryBadgeAndRowActionsFitLongNames(t *testing.T) {
 				}}
 				state := NewLibraryState()
 				state.View = view
-				tester := ui.NewTester(func(c *ui.Context) { LibraryViewWithState(c, b, uiapp.Light(), state, nil, nil) }, 350, 700)
+				tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), state, nil, nil) }, 350, 700)
 				title, titleFound := tester.Find(name)
 				kind, kindFound := tester.Find(tc.label)
 				tag, tagFound := tester.Find(tc.version)

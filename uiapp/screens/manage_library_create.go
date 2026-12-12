@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -53,7 +54,8 @@ type manageDirectoryBrowser interface {
 	ListDirectory(string) ([]uiapp.DirectoryEntry, error)
 }
 
-func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+func manageLibraryCreate(b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+	c := ui.Current()
 	messages := locales.In(c.Locale())
 	browser, canBrowse := b.(manageDirectoryBrowser)
 	webPicker := canBrowse && s.SelectDirectory == nil
@@ -62,104 +64,127 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 		path := s.GameRoot
 		s.webPathDraft = &path
 	}
-	manageLibraryBody(c.Key("new-library")).Padding(libraryModalInset).Gap(16).Children(func() {
-		manageLibraryPaths(c, func() {
-			ui.Field(c, messages.LibraryManageGamePath(), func() {
-				ui.Row(c).FillWidth().Gap(theme.SpaceUnit * 2).Children(func() {
-					draft := &s.GameRoot
+	draft := &s.GameRoot
+	if webPicker {
+		draft = s.webPathDraft
+	}
+	if browsing {
+		draft = &s.browsePathDraft
+	}
+	draftPath := ui.NewSignal(*draft)
+	manageLibraryBody().Style(style.Padding(libraryModalInset), style.Gap(16)).Children(func() {
+		manageLibraryPaths(func() {
+			ui.Field(messages.LibraryManageGamePath(), func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(theme.SpaceUnit*2)).Children(func() {
 					browseText := messages.LibraryManageBrowse()
-					if webPicker {
-						draft = s.webPathDraft
-					}
 					if browsing {
-						draft = &s.browsePathDraft
 						browseText = messages.LibraryManageBrowseExpanded()
 					}
-					var input ui.Element
-					if webPicker {
-						input = webPickerPathInput(c, messages.LibraryManageGamePath(), draft).Grow(1)
-					} else {
-						input = ui.TextInput(c, draft).Font("monospace").Grow(1).MinWidth(0).Height(32)
+					input := webPickerPathInput(messages.LibraryManageGamePath(), draftPath)
+					if selection := s.browseSelection; selection != nil {
+						input.SetTextSelection(selection[0], selection[1]).AutoFocus()
+						s.browseSelection = nil
 					}
-					uiapp.JourneyTraceElement("manage.game-path", input)
-					if browsing && input.Changed() {
-						s.BrowseError = ""
-						if s.BrowseLoading {
-							s.cancelWebBrowseRead()
-							s.BrowseLoading = false
-							s.BrowsePath, s.BrowseEntries = "", nil
+					input.OnSubmit(func() {
+						if destination := strings.TrimSpace(draftPath.Peek()); webPicker && destination != "" {
+							asyncBrowseDirectory(s, browser, destination)
 						}
-					}
-					if webPicker && input.Submitted() {
-						if destination := strings.TrimSpace(*draft); destination != "" {
-							asyncBrowseDirectory(c, s, browser, destination)
+					})
+					control := input.Element.Style(style.Grow(1)).OnChange(func() {
+						s.mu.Lock()
+						*draft = draftPath.Peek()
+						repaint := browsing && (s.BrowseLoading || s.BrowseError != "")
+						if repaint && input.Focused() {
+							start, end := input.TextSelection()
+							s.browseSelection = &[2]int{start, end}
 						}
-					}
-					browse := ui.Button(c, browseText).Label(messages.LibraryManageBrowseGamePath()).Height(32).MinWidth(100).Shrink(0).
+						if browsing {
+							s.BrowseError = ""
+							if s.BrowseLoading {
+								s.cancelWebBrowseRead()
+								s.BrowseLoading = false
+								s.BrowsePath, s.BrowseEntries = "", nil
+							}
+						}
+						s.mu.Unlock()
+						if repaint {
+							s.Refresh()
+						}
+					})
+					uiapp.JourneyTraceElement("manage.game-path", control)
+					browse := ui.Button(browseText).Label(messages.LibraryManageBrowseGamePath()).Style(style.Height(32), style.MinWidth(100), style.NoShrink(true)).
 						Disabled(s.SelectDirectory != nil && s.BrowseLoading)
 					uiapp.JourneyTraceElement("manage.browse", browse)
-					if !browse.Clicked() {
-						return
-					}
-					switch {
-					case s.SelectDirectory != nil:
-						s.browseNativeDirectory(c.Invalidate)
-					case browsing:
-						s.closeWebBrowse()
-					case webPicker:
-						if entered := strings.TrimSpace(*draft); entered != "" {
-							asyncBrowseDirectory(c, s, browser, entered)
-						} else if home, ok := b.(interface{ HomeDirectory() (string, error) }); ok {
-							ctx, request := s.beginWebBrowseRead()
-							go func() {
-								path, homeErr := manageHomeDirectory(ctx, home)
-								var entries []uiapp.DirectoryEntry
-								if homeErr == nil {
-									entries, homeErr = manageListDirectory(ctx, browser, path)
-								}
-								homeErr = webBrowseResultError(ctx, homeErr)
-								setBrowseResult(c, s, request, path, entries, homeErr, false)
-								s.notifyAsyncCompletionForTesting("home-browse", homeErr)
-							}()
+					browse.OnClick(func() {
+						switch {
+						case s.SelectDirectory != nil:
+							s.browseNativeDirectory(s.Refresh)
+							s.Refresh()
+						case browsing:
+							s.mu.Lock()
+							s.closeWebBrowse()
+							s.mu.Unlock()
+							s.Refresh()
+						case webPicker:
+							if entered := strings.TrimSpace(draftPath.Peek()); entered != "" {
+								asyncBrowseDirectory(s, browser, entered)
+							} else if home, ok := b.(interface{ HomeDirectory() (string, error) }); ok {
+								s.mu.Lock()
+								ctx, request := s.beginWebBrowseRead()
+								s.mu.Unlock()
+								s.Refresh()
+								go func() {
+									path, homeErr := manageHomeDirectory(ctx, home)
+									var entries []uiapp.DirectoryEntry
+									if homeErr == nil {
+										entries, homeErr = manageListDirectory(ctx, browser, path)
+									}
+									homeErr = webBrowseResultError(ctx, homeErr)
+									setBrowseResult(s, messages, request, path, entries, homeErr, false)
+									s.notifyAsyncCompletionForTesting("home-browse", homeErr)
+								}()
+							}
 						}
-					}
+					})
 				})
-			}).FillWidth().MinWidth(0).Gap(4)
+			}).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4))
 
 			browsing = webPicker && s.webBrowseOpen
 			if browsing {
-				manageLibraryDirectoryList(c, s, browser)
+				manageLibraryDirectoryList(s, browser, draftPath)
 			} else if s.BrowseError != "" {
-				ui.Text(c, s.BrowseError).TextColor(c.Theme().Danger)
+				ui.Text(s.BrowseError).Style(style.TextColor(style.Palette.Danger))
 			}
-			path := s.GameRoot
-			if webPicker && s.webPathDraft != nil {
-				path = *s.webPathDraft
-			}
-			if browsing {
-				path = s.browsePathDraft
-			}
-			root := defaultLibraryRootPreview(path)
-			if root == "" {
-				root = messages.LibraryManageRootPreviewEmpty()
-			}
-			manageLibraryPath(c, b, s, messages.LibraryManageDefaultRootLabel(), "", "", root)
+			ui.DynamicOn(draftPath.Get, func(path string) {
+				root := defaultLibraryRootPreview(path)
+				if root == "" {
+					root = messages.LibraryManageRootPreviewEmpty()
+				}
+				manageLibraryPath(b, s, messages.LibraryManageDefaultRootLabel(), "", "", root)
+			})
 		})
-		ui.Field(c, messages.LibraryManageLibraryName(), func() {
-			input := ui.TextInput(c, &s.Name).FillWidth().Height(32)
+		ui.Field(messages.LibraryManageLibraryName(), func() {
+			name := ui.NewSignal(s.Name)
+			input := ui.TextInput(name).Style(style.Width(style.Fill), style.Height(32)).OnChange(func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				s.Name = name.Peek()
+			})
 			uiapp.JourneyTraceElement("manage.library-name", input)
-		}).FillWidth().Gap(4)
+		}).Style(style.Width(style.Fill), style.Gap(4))
 	})
-	libraryModalFooter(c).Justify(ui.End).Children(func() {
-		create := ui.PrimaryButton(c, messages.LibraryManageCreateLibrary()).Height(32).Disabled(browsing || s.activating || s.saving)
+	libraryModalFooter().Style(style.Justify(style.End)).Children(func() {
+		create := ui.PrimaryButton(messages.LibraryManageCreateLibrary()).Style(style.Height(32)).Disabled(browsing || s.activating || s.saving)
 		uiapp.JourneyTraceElement("manage.create", create)
-		if create.Clicked() {
+		create.OnClick(func() {
+			s.mu.Lock()
 			path := s.GameRoot
 			if webPicker && s.webPathDraft != nil {
 				path = strings.TrimSpace(*s.webPathDraft)
 			}
 			draft := &ManageLibraryState{GameRoot: path, Name: s.Name}
-			asyncManageLibraryAction(c, s, "create", func() error {
+			s.mu.Unlock()
+			asyncManageLibraryAction(s, "create", func() error {
 				if err := draft.Create(b); err != nil {
 					return err
 				}
@@ -181,7 +206,7 @@ func manageLibraryCreate(c *ui.Context, b libraryManager, theme uiapp.Theme, s *
 				}
 				return nil
 			})
-		}
+		})
 	})
 }
 
@@ -197,20 +222,21 @@ func defaultLibraryRootPreview(gamePath string) string {
 	return path.Join(gamePath, ".mod_keeper")
 }
 
-func manageLibraryDirectoryList(c *ui.Context, s *ManageLibraryState, browser manageDirectoryBrowser) {
+func manageLibraryDirectoryList(s *ManageLibraryState, browser manageDirectoryBrowser, draftPath *ui.Signal[string]) {
+	c := ui.Current()
 	messages := locales.In(c.Locale())
-	theme := c.Theme()
+
 	var parent func()
 	if parentPath := filepath.Dir(s.BrowsePath); !s.BrowseLoading && s.BrowsePath != "" && parentPath != s.BrowsePath {
-		parent = func() { asyncBrowseDirectory(c, s, browser, parentPath) }
+		parent = func() { asyncBrowseDirectory(s, browser, parentPath) }
 	}
-	webPickerList(c, locales.In(c.Locale()).PickerDirectoryListA11y(), parent, func() {
+	webPickerList(locales.In(c.Locale()).PickerDirectoryListA11y(), parent, func() {
 		if s.BrowseLoading {
-			ui.Text(c, messages.PickerLoadingDirectory()).FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
+			ui.Text(messages.PickerLoadingDirectory()).Style(style.Width(style.Fill), style.Padding(8, 12), style.TextColor(style.Palette.TextMuted))
 			return
 		}
 		if s.BrowseError != "" {
-			ui.Text(c, s.BrowseError).FillWidth().Padding(8, 12).TextColor(theme.Danger)
+			ui.Text(s.BrowseError).Style(style.Width(style.Fill), style.Padding(8, 12), style.TextColor(style.Palette.Danger))
 			return
 		}
 		count := 0
@@ -220,25 +246,25 @@ func manageLibraryDirectoryList(c *ui.Context, s *ManageLibraryState, browser ma
 			}
 			count++
 			traceName := "manage.directory." + entry.Name
-			key := uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey())
-			open := webPickerEntry(key, entry, messages.PickerOpenDirectory(entry.Name), false, nil)
-			uiapp.JourneyTraceElementLayout(c, traceName, open, s.browseLayoutKey())
-			if open.Clicked() {
-				asyncBrowseDirectory(c, s, browser, filepath.Join(s.BrowsePath, entry.Name))
-			}
+			key := uiapp.JourneyTraceKey(traceName, s.BrowsePath, s.browseLayoutKey())
+			open := webPickerEntry(entry, messages.PickerOpenDirectory(entry.Name), false, nil).Key(key)
+			uiapp.JourneyTraceElementLayout(traceName, open, s.browseLayoutKey())
+			open.OnClick(func() {
+				asyncBrowseDirectory(s, browser, filepath.Join(s.BrowsePath, entry.Name))
+			})
 		}
 		if count == 0 {
-			ui.Text(c, messages.PickerNoFolders()).FillWidth().Padding(8, 12).TextColor(theme.TextMuted)
+			ui.Text(messages.PickerNoFolders()).Style(style.Width(style.Fill), style.Padding(8, 12), style.TextColor(style.Palette.TextMuted))
 		}
 	}, func() {
 		traceName := "manage.select-directory"
-		destination := strings.TrimSpace(s.browsePathDraft)
-		selectDirectory := ui.Button(uiapp.JourneyTraceContextKey(c, traceName, s.BrowsePath, s.browseLayoutKey()), messages.PickerSelectDirectory()).Height(32).
-			Disabled(s.BrowseLoading || destination == "")
-		uiapp.JourneyTraceElementLayout(c, traceName, selectDirectory, s.browseLayoutKey())
-		if selectDirectory.Clicked() {
-			startBrowseDirectory(c, s, browser, destination, true)
-		}
+		loading := s.BrowseLoading
+		selectDirectory := ui.Button(messages.PickerSelectDirectory()).Key(uiapp.JourneyTraceKey(traceName, s.BrowsePath, s.browseLayoutKey())).Style(style.Height(32)).
+			Disabled(func() bool { return loading || strings.TrimSpace(draftPath.Get()) == "" })
+		uiapp.JourneyTraceElementLayout(traceName, selectDirectory, s.browseLayoutKey())
+		selectDirectory.OnClick(func() {
+			startBrowseDirectory(s, browser, strings.TrimSpace(draftPath.Peek()), true)
+		})
 	})
 }
 
@@ -246,21 +272,26 @@ func (s *ManageLibraryState) closeWebBrowse() {
 	s.cancelWebBrowseRead()
 	s.webBrowseOpen, s.webPathDraft = false, nil
 	s.BrowsePath, s.browsePathDraft, s.BrowseError = "", "", ""
+	s.browseSelection = nil
 	s.BrowseEntries = nil
 	s.BrowseLoading = false
 }
 
-func asyncBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser manageDirectoryBrowser, path string) {
-	startBrowseDirectory(c, s, browser, path, false)
+func asyncBrowseDirectory(s *ManageLibraryState, browser manageDirectoryBrowser, path string) {
+	startBrowseDirectory(s, browser, path, false)
 }
 
-func startBrowseDirectory(c *ui.Context, s *ManageLibraryState, browser manageDirectoryBrowser, path string, confirm bool) {
+func startBrowseDirectory(s *ManageLibraryState, browser manageDirectoryBrowser, path string, confirm bool) {
+	messages := locales.In(ui.Current().Locale())
+	s.mu.Lock()
 	ctx, request := s.beginWebBrowseRead()
 	s.BrowsePath, s.browsePathDraft = path, path
+	s.mu.Unlock()
+	s.Refresh()
 	go func() {
 		entries, err := manageListDirectory(ctx, browser, path)
 		err = webBrowseResultError(ctx, err)
-		setBrowseResult(c, s, request, path, entries, err, confirm)
+		setBrowseResult(s, messages, request, path, entries, err, confirm)
 		operation := "browse"
 		if confirm {
 			operation = "select-directory"
@@ -316,8 +347,7 @@ func webBrowseResultError(ctx context.Context, err error) error {
 	return err
 }
 
-func setBrowseResult(c *ui.Context, s *ManageLibraryState, request uint64, path string, entries []uiapp.DirectoryEntry, err error, confirm bool) {
-	messages := locales.In(c.Locale())
+func setBrowseResult(s *ManageLibraryState, messages locales.Messages, request uint64, path string, entries []uiapp.DirectoryEntry, err error, confirm bool) {
 	s.mu.Lock()
 	if request != s.browseRequest {
 		s.mu.Unlock()
@@ -341,5 +371,5 @@ func setBrowseResult(c *ui.Context, s *ManageLibraryState, request uint64, path 
 		}
 	}
 	s.mu.Unlock()
-	c.Invalidate()
+	s.Refresh()
 }

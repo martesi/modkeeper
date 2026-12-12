@@ -35,7 +35,9 @@ func In(locale string) Messages { return Messages{locale} }
 
 // CommonActionCancel says "Cancel"
 // in the language the app shows.
-func CommonActionCancel() string { return In(i18n.Locale()).CommonActionCancel() }
+func CommonActionCancel() string {
+	return i18n.Say(func(l string) string { return In(l).CommonActionCancel() })
+}
 
 // CommonActionCancel says "Cancel"
 // in the language of msgs.
@@ -45,7 +47,9 @@ func (msgs Messages) CommonActionCancel() string {
 
 // CommonActionClose says "Close"
 // in the language the app shows.
-func CommonActionClose() string { return In(i18n.Locale()).CommonActionClose() }
+func CommonActionClose() string {
+	return i18n.Say(func(l string) string { return In(l).CommonActionClose() })
+}
 
 // CommonActionClose says "Close"
 // in the language of msgs.
@@ -55,7 +59,9 @@ func (msgs Messages) CommonActionClose() string {
 
 // CommonActionInProgress says "Action in progress"
 // in the language the app shows.
-func CommonActionInProgress() string { return In(i18n.Locale()).CommonActionInProgress() }
+func CommonActionInProgress() string {
+	return i18n.Say(func(l string) string { return In(l).CommonActionInProgress() })
+}
 
 // CommonActionInProgress says "Action in progress"
 // in the language of msgs.
@@ -65,7 +71,9 @@ func (msgs Messages) CommonActionInProgress() string {
 
 // CommonActionPending says "{action}…"
 // in the language the app shows.
-func CommonActionPending(action string) string { return In(i18n.Locale()).CommonActionPending(action) }
+func CommonActionPending(action string) string {
+	return i18n.Say(func(l string) string { return In(l).CommonActionPending(action) })
+}
 
 // CommonActionPending says "{action}…"
 // in the language of msgs.
@@ -75,7 +83,9 @@ func (msgs Messages) CommonActionPending(action string) string {
 
 // CommonActionRetry says "Retry"
 // in the language the app shows.
-func CommonActionRetry() string { return In(i18n.Locale()).CommonActionRetry() }
+func CommonActionRetry() string {
+	return i18n.Say(func(l string) string { return In(l).CommonActionRetry() })
+}
 
 // CommonActionRetry says "Retry"
 // in the language of msgs.
@@ -85,7 +95,9 @@ func (msgs Messages) CommonActionRetry() string {
 
 // CommonAppName says "ModKeeper"
 // in the language the app shows.
-func CommonAppName() string { return In(i18n.Locale()).CommonAppName() }
+func CommonAppName() string {
+	return i18n.Say(func(l string) string { return In(l).CommonAppName() })
+}
 
 // CommonAppName says "ModKeeper"
 // in the language of msgs.
@@ -96,7 +108,7 @@ func (msgs Messages) CommonAppName() string {
 // CommonArchiveDropRejected says "Archive drop rejected: {detail}"
 // in the language the app shows.
 func CommonArchiveDropRejected(detail string) string {
-	return In(i18n.Locale()).CommonArchiveDropRejected(detail)
+	return i18n.Say(func(l string) string { return In(l).CommonArchiveDropRejected(detail) })
 }
 
 // CommonArchiveDropRejected says "Archive drop rejected: {detail}"
@@ -107,7 +119,9 @@ func (msgs Messages) CommonArchiveDropRejected(detail string) string {
 
 // CommonConnectFailed says "Could not connect: {detail}"
 // in the language the app shows.
-func CommonConnectFailed(detail string) string { return In(i18n.Locale()).CommonConnectFailed(detail) }
+func CommonConnectFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).CommonConnectFailed(detail) })
+}
 
 // CommonConnectFailed says "Could not connect: {detail}"
 // in the language of msgs.
@@ -117,7 +131,9 @@ func (msgs Messages) CommonConnectFailed(detail string) string {
 
 // CommonConnecting says "Connecting…"
 // in the language the app shows.
-func CommonConnecting() string { return In(i18n.Locale()).CommonConnecting() }
+func CommonConnecting() string {
+	return i18n.Say(func(l string) string { return In(l).CommonConnecting() })
+}
 
 // CommonConnecting says "Connecting…"
 // in the language of msgs.
@@ -127,7 +143,9 @@ func (msgs Messages) CommonConnecting() string {
 
 // CommonNavCollapseNavigation says "Collapse navigation"
 // in the language the app shows.
-func CommonNavCollapseNavigation() string { return In(i18n.Locale()).CommonNavCollapseNavigation() }
+func CommonNavCollapseNavigation() string {
+	return i18n.Say(func(l string) string { return In(l).CommonNavCollapseNavigation() })
+}
 
 // CommonNavCollapseNavigation says "Collapse navigation"
 // in the language of msgs.
@@ -137,7 +155,9 @@ func (msgs Messages) CommonNavCollapseNavigation() string {
 
 // CommonNavExpandNavigation says "Expand navigation"
 // in the language the app shows.
-func CommonNavExpandNavigation() string { return In(i18n.Locale()).CommonNavExpandNavigation() }
+func CommonNavExpandNavigation() string {
+	return i18n.Say(func(l string) string { return In(l).CommonNavExpandNavigation() })
+}
 
 // CommonNavExpandNavigation says "Expand navigation"
 // in the language of msgs.
@@ -147,7 +167,9 @@ func (msgs Messages) CommonNavExpandNavigation() string {
 
 // CommonNavHeading says "Navigation"
 // in the language the app shows.
-func CommonNavHeading() string { return In(i18n.Locale()).CommonNavHeading() }
+func CommonNavHeading() string {
+	return i18n.Say(func(l string) string { return In(l).CommonNavHeading() })
+}
 
 // CommonNavHeading says "Navigation"
 // in the language of msgs.
@@ -157,7 +179,9 @@ func (msgs Messages) CommonNavHeading() string {
 
 // CommonNavPrimaryNavigation says "Main navigation"
 // in the language the app shows.
-func CommonNavPrimaryNavigation() string { return In(i18n.Locale()).CommonNavPrimaryNavigation() }
+func CommonNavPrimaryNavigation() string {
+	return i18n.Say(func(l string) string { return In(l).CommonNavPrimaryNavigation() })
+}
 
 // CommonNavPrimaryNavigation says "Main navigation"
 // in the language of msgs.
@@ -167,7 +191,9 @@ func (msgs Messages) CommonNavPrimaryNavigation() string {
 
 // CommonNavSearchArea says "Search bar"
 // in the language the app shows.
-func CommonNavSearchArea() string { return In(i18n.Locale()).CommonNavSearchArea() }
+func CommonNavSearchArea() string {
+	return i18n.Say(func(l string) string { return In(l).CommonNavSearchArea() })
+}
 
 // CommonNavSearchArea says "Search bar"
 // in the language of msgs.
@@ -177,7 +203,9 @@ func (msgs Messages) CommonNavSearchArea() string {
 
 // CommonNavSettings says "Settings"
 // in the language the app shows.
-func CommonNavSettings() string { return In(i18n.Locale()).CommonNavSettings() }
+func CommonNavSettings() string {
+	return i18n.Say(func(l string) string { return In(l).CommonNavSettings() })
+}
 
 // CommonNavSettings says "Settings"
 // in the language of msgs.
@@ -187,7 +215,9 @@ func (msgs Messages) CommonNavSettings() string {
 
 // CommonNavTasks says "Tasks"
 // in the language the app shows.
-func CommonNavTasks() string { return In(i18n.Locale()).CommonNavTasks() }
+func CommonNavTasks() string {
+	return i18n.Say(func(l string) string { return In(l).CommonNavTasks() })
+}
 
 // CommonNavTasks says "Tasks"
 // in the language of msgs.
@@ -197,7 +227,9 @@ func (msgs Messages) CommonNavTasks() string {
 
 // CommonWarningDetail says "Warning: {detail}"
 // in the language the app shows.
-func CommonWarningDetail(detail string) string { return In(i18n.Locale()).CommonWarningDetail(detail) }
+func CommonWarningDetail(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).CommonWarningDetail(detail) })
+}
 
 // CommonWarningDetail says "Warning: {detail}"
 // in the language of msgs.
@@ -207,7 +239,9 @@ func (msgs Messages) CommonWarningDetail(detail string) string {
 
 // CommonWindowClose says "Close window"
 // in the language the app shows.
-func CommonWindowClose() string { return In(i18n.Locale()).CommonWindowClose() }
+func CommonWindowClose() string {
+	return i18n.Say(func(l string) string { return In(l).CommonWindowClose() })
+}
 
 // CommonWindowClose says "Close window"
 // in the language of msgs.
@@ -217,7 +251,9 @@ func (msgs Messages) CommonWindowClose() string {
 
 // CommonWindowMaximize says "Maximize window"
 // in the language the app shows.
-func CommonWindowMaximize() string { return In(i18n.Locale()).CommonWindowMaximize() }
+func CommonWindowMaximize() string {
+	return i18n.Say(func(l string) string { return In(l).CommonWindowMaximize() })
+}
 
 // CommonWindowMaximize says "Maximize window"
 // in the language of msgs.
@@ -227,7 +263,9 @@ func (msgs Messages) CommonWindowMaximize() string {
 
 // CommonWindowMinimize says "Minimize window"
 // in the language the app shows.
-func CommonWindowMinimize() string { return In(i18n.Locale()).CommonWindowMinimize() }
+func CommonWindowMinimize() string {
+	return i18n.Say(func(l string) string { return In(l).CommonWindowMinimize() })
+}
 
 // CommonWindowMinimize says "Minimize window"
 // in the language of msgs.
@@ -237,7 +275,9 @@ func (msgs Messages) CommonWindowMinimize() string {
 
 // CommonWindowRestore says "Restore window"
 // in the language the app shows.
-func CommonWindowRestore() string { return In(i18n.Locale()).CommonWindowRestore() }
+func CommonWindowRestore() string {
+	return i18n.Say(func(l string) string { return In(l).CommonWindowRestore() })
+}
 
 // CommonWindowRestore says "Restore window"
 // in the language of msgs.
@@ -247,7 +287,9 @@ func (msgs Messages) CommonWindowRestore() string {
 
 // CommonWindowTitle says "Modkeeper"
 // in the language the app shows.
-func CommonWindowTitle() string { return In(i18n.Locale()).CommonWindowTitle() }
+func CommonWindowTitle() string {
+	return i18n.Say(func(l string) string { return In(l).CommonWindowTitle() })
+}
 
 // CommonWindowTitle says "Modkeeper"
 // in the language of msgs.
@@ -257,7 +299,9 @@ func (msgs Messages) CommonWindowTitle() string {
 
 // CommonWindowTitleBar says "Title bar"
 // in the language the app shows.
-func CommonWindowTitleBar() string { return In(i18n.Locale()).CommonWindowTitleBar() }
+func CommonWindowTitleBar() string {
+	return i18n.Say(func(l string) string { return In(l).CommonWindowTitleBar() })
+}
 
 // CommonWindowTitleBar says "Title bar"
 // in the language of msgs.
@@ -267,7 +311,9 @@ func (msgs Messages) CommonWindowTitleBar() string {
 
 // CommonWorkspaceContent says "Workspace content"
 // in the language the app shows.
-func CommonWorkspaceContent() string { return In(i18n.Locale()).CommonWorkspaceContent() }
+func CommonWorkspaceContent() string {
+	return i18n.Say(func(l string) string { return In(l).CommonWorkspaceContent() })
+}
 
 // CommonWorkspaceContent says "Workspace content"
 // in the language of msgs.
@@ -277,7 +323,9 @@ func (msgs Messages) CommonWorkspaceContent() string {
 
 // ErrorLibraryBusy says "A task is in progress. Retry when it finishes."
 // in the language the app shows.
-func ErrorLibraryBusy() string { return In(i18n.Locale()).ErrorLibraryBusy() }
+func ErrorLibraryBusy() string {
+	return i18n.Say(func(l string) string { return In(l).ErrorLibraryBusy() })
+}
 
 // ErrorLibraryBusy says "A task is in progress. Retry when it finishes."
 // in the language of msgs.
@@ -287,7 +335,9 @@ func (msgs Messages) ErrorLibraryBusy() string {
 
 // LibraryActionsAddFolder says "Add Folder"
 // in the language the app shows.
-func LibraryActionsAddFolder() string { return In(i18n.Locale()).LibraryActionsAddFolder() }
+func LibraryActionsAddFolder() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsAddFolder() })
+}
 
 // LibraryActionsAddFolder says "Add Folder"
 // in the language of msgs.
@@ -297,7 +347,9 @@ func (msgs Messages) LibraryActionsAddFolder() string {
 
 // LibraryActionsAddMod says "Add Mod"
 // in the language the app shows.
-func LibraryActionsAddMod() string { return In(i18n.Locale()).LibraryActionsAddMod() }
+func LibraryActionsAddMod() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsAddMod() })
+}
 
 // LibraryActionsAddMod says "Add Mod"
 // in the language of msgs.
@@ -307,7 +359,9 @@ func (msgs Messages) LibraryActionsAddMod() string {
 
 // LibraryActionsManageLibraries says "Manage libraries"
 // in the language the app shows.
-func LibraryActionsManageLibraries() string { return In(i18n.Locale()).LibraryActionsManageLibraries() }
+func LibraryActionsManageLibraries() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsManageLibraries() })
+}
 
 // LibraryActionsManageLibraries says "Manage libraries"
 // in the language of msgs.
@@ -317,7 +371,9 @@ func (msgs Messages) LibraryActionsManageLibraries() string {
 
 // LibraryActionsSync says "Sync"
 // in the language the app shows.
-func LibraryActionsSync() string { return In(i18n.Locale()).LibraryActionsSync() }
+func LibraryActionsSync() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsSync() })
+}
 
 // LibraryActionsSync says "Sync"
 // in the language of msgs.
@@ -327,7 +383,9 @@ func (msgs Messages) LibraryActionsSync() string {
 
 // LibraryBulkCancelDelete says "Cancel delete"
 // in the language the app shows.
-func LibraryBulkCancelDelete() string { return In(i18n.Locale()).LibraryBulkCancelDelete() }
+func LibraryBulkCancelDelete() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryBulkCancelDelete() })
+}
 
 // LibraryBulkCancelDelete says "Cancel delete"
 // in the language of msgs.
@@ -337,7 +395,9 @@ func (msgs Messages) LibraryBulkCancelDelete() string {
 
 // LibraryBulkConfirmDelete says "Confirm delete"
 // in the language the app shows.
-func LibraryBulkConfirmDelete() string { return In(i18n.Locale()).LibraryBulkConfirmDelete() }
+func LibraryBulkConfirmDelete() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryBulkConfirmDelete() })
+}
 
 // LibraryBulkConfirmDelete says "Confirm delete"
 // in the language of msgs.
@@ -347,7 +407,9 @@ func (msgs Messages) LibraryBulkConfirmDelete() string {
 
 // LibraryBulkDeleteModsQuestion says "Delete selected mods?"
 // in the language the app shows.
-func LibraryBulkDeleteModsQuestion() string { return In(i18n.Locale()).LibraryBulkDeleteModsQuestion() }
+func LibraryBulkDeleteModsQuestion() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryBulkDeleteModsQuestion() })
+}
 
 // LibraryBulkDeleteModsQuestion says "Delete selected mods?"
 // in the language of msgs.
@@ -357,7 +419,9 @@ func (msgs Messages) LibraryBulkDeleteModsQuestion() string {
 
 // LibraryBulkDeleteSelected says "Delete selected"
 // in the language the app shows.
-func LibraryBulkDeleteSelected() string { return In(i18n.Locale()).LibraryBulkDeleteSelected() }
+func LibraryBulkDeleteSelected() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryBulkDeleteSelected() })
+}
 
 // LibraryBulkDeleteSelected says "Delete selected"
 // in the language of msgs.
@@ -367,7 +431,9 @@ func (msgs Messages) LibraryBulkDeleteSelected() string {
 
 // LibraryBulkDisableSelected says "Disable selected"
 // in the language the app shows.
-func LibraryBulkDisableSelected() string { return In(i18n.Locale()).LibraryBulkDisableSelected() }
+func LibraryBulkDisableSelected() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryBulkDisableSelected() })
+}
 
 // LibraryBulkDisableSelected says "Disable selected"
 // in the language of msgs.
@@ -377,7 +443,9 @@ func (msgs Messages) LibraryBulkDisableSelected() string {
 
 // LibraryBulkEnableSelected says "Enable selected"
 // in the language the app shows.
-func LibraryBulkEnableSelected() string { return In(i18n.Locale()).LibraryBulkEnableSelected() }
+func LibraryBulkEnableSelected() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryBulkEnableSelected() })
+}
 
 // LibraryBulkEnableSelected says "Enable selected"
 // in the language of msgs.
@@ -387,7 +455,9 @@ func (msgs Messages) LibraryBulkEnableSelected() string {
 
 // LibraryCardDelete says "Delete mod"
 // in the language the app shows.
-func LibraryCardDelete() string { return In(i18n.Locale()).LibraryCardDelete() }
+func LibraryCardDelete() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryCardDelete() })
+}
 
 // LibraryCardDelete says "Delete mod"
 // in the language of msgs.
@@ -398,7 +468,7 @@ func (msgs Messages) LibraryCardDelete() string {
 // LibraryCardDeleteQuestion says "Delete {name}?"
 // in the language the app shows.
 func LibraryCardDeleteQuestion(name string) string {
-	return In(i18n.Locale()).LibraryCardDeleteQuestion(name)
+	return i18n.Say(func(l string) string { return In(l).LibraryCardDeleteQuestion(name) })
 }
 
 // LibraryCardDeleteQuestion says "Delete {name}?"
@@ -409,7 +479,9 @@ func (msgs Messages) LibraryCardDeleteQuestion(name string) string {
 
 // LibraryCardMore says "More options for {name}"
 // in the language the app shows.
-func LibraryCardMore(name string) string { return In(i18n.Locale()).LibraryCardMore(name) }
+func LibraryCardMore(name string) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryCardMore(name) })
+}
 
 // LibraryCardMore says "More options for {name}"
 // in the language of msgs.
@@ -419,7 +491,9 @@ func (msgs Messages) LibraryCardMore(name string) string {
 
 // LibraryCardEnabledMod says "Enabled: {name}"
 // in the language the app shows.
-func LibraryCardEnabledMod(name string) string { return In(i18n.Locale()).LibraryCardEnabledMod(name) }
+func LibraryCardEnabledMod(name string) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryCardEnabledMod(name) })
+}
 
 // LibraryCardEnabledMod says "Enabled: {name}"
 // in the language of msgs.
@@ -429,7 +503,9 @@ func (msgs Messages) LibraryCardEnabledMod(name string) string {
 
 // LibraryCardGroupName says "Mod details: {name}"
 // in the language the app shows.
-func LibraryCardGroupName(name string) string { return In(i18n.Locale()).LibraryCardGroupName(name) }
+func LibraryCardGroupName(name string) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryCardGroupName(name) })
+}
 
 // LibraryCardGroupName says "Mod details: {name}"
 // in the language of msgs.
@@ -439,7 +515,9 @@ func (msgs Messages) LibraryCardGroupName(name string) string {
 
 // LibraryCardSelectMod says "Select {name}"
 // in the language the app shows.
-func LibraryCardSelectMod(name string) string { return In(i18n.Locale()).LibraryCardSelectMod(name) }
+func LibraryCardSelectMod(name string) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryCardSelectMod(name) })
+}
 
 // LibraryCardSelectMod says "Select {name}"
 // in the language of msgs.
@@ -449,7 +527,9 @@ func (msgs Messages) LibraryCardSelectMod(name string) string {
 
 // LibraryEmptyActivateBody says "Create or select a modding profile to start managing installed mods."
 // in the language the app shows.
-func LibraryEmptyActivateBody() string { return In(i18n.Locale()).LibraryEmptyActivateBody() }
+func LibraryEmptyActivateBody() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryEmptyActivateBody() })
+}
 
 // LibraryEmptyActivateBody says "Create or select a modding profile to start managing installed mods."
 // in the language of msgs.
@@ -459,7 +539,9 @@ func (msgs Messages) LibraryEmptyActivateBody() string {
 
 // LibraryEmptyActivateTitle says "Activate a library"
 // in the language the app shows.
-func LibraryEmptyActivateTitle() string { return In(i18n.Locale()).LibraryEmptyActivateTitle() }
+func LibraryEmptyActivateTitle() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryEmptyActivateTitle() })
+}
 
 // LibraryEmptyActivateTitle says "Activate a library"
 // in the language of msgs.
@@ -469,7 +551,9 @@ func (msgs Messages) LibraryEmptyActivateTitle() string {
 
 // LibraryEmptyInstallBody says "Add an archive or mod folder to get started."
 // in the language the app shows.
-func LibraryEmptyInstallBody() string { return In(i18n.Locale()).LibraryEmptyInstallBody() }
+func LibraryEmptyInstallBody() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryEmptyInstallBody() })
+}
 
 // LibraryEmptyInstallBody says "Add an archive or mod folder to get started."
 // in the language of msgs.
@@ -479,7 +563,9 @@ func (msgs Messages) LibraryEmptyInstallBody() string {
 
 // LibraryEmptyNoMods says "No mods installed"
 // in the language the app shows.
-func LibraryEmptyNoMods() string { return In(i18n.Locale()).LibraryEmptyNoMods() }
+func LibraryEmptyNoMods() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryEmptyNoMods() })
+}
 
 // LibraryEmptyNoMods says "No mods installed"
 // in the language of msgs.
@@ -489,7 +575,9 @@ func (msgs Messages) LibraryEmptyNoMods() string {
 
 // LibraryEmptyUnavailable says "Library unavailable"
 // in the language the app shows.
-func LibraryEmptyUnavailable() string { return In(i18n.Locale()).LibraryEmptyUnavailable() }
+func LibraryEmptyUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryEmptyUnavailable() })
+}
 
 // LibraryEmptyUnavailable says "Library unavailable"
 // in the language of msgs.
@@ -500,7 +588,7 @@ func (msgs Messages) LibraryEmptyUnavailable() string {
 // LibraryHeaderSummary says "{name} · {count, plural, one {# mod installed} other {# mods installed}}"
 // in the language the app shows.
 func LibraryHeaderSummary(name string, count int) string {
-	return In(i18n.Locale()).LibraryHeaderSummary(name, count)
+	return i18n.Say(func(l string) string { return In(l).LibraryHeaderSummary(name, count) })
 }
 
 // LibraryHeaderSummary says "{name} · {count, plural, one {# mod installed} other {# mods installed}}"
@@ -512,7 +600,7 @@ func (msgs Messages) LibraryHeaderSummary(name string, count int) string {
 // LibraryHeaderSummaryVersion says "{name} · {count, plural, one {# mod installed} other {# mods installed}} · SPT {version}"
 // in the language the app shows.
 func LibraryHeaderSummaryVersion(name string, count int, version string) string {
-	return In(i18n.Locale()).LibraryHeaderSummaryVersion(name, count, version)
+	return i18n.Say(func(l string) string { return In(l).LibraryHeaderSummaryVersion(name, count, version) })
 }
 
 // LibraryHeaderSummaryVersion says "{name} · {count, plural, one {# mod installed} other {# mods installed}} · SPT {version}"
@@ -523,7 +611,9 @@ func (msgs Messages) LibraryHeaderSummaryVersion(name string, count int, version
 
 // LibraryHeaderTitle says "Library"
 // in the language the app shows.
-func LibraryHeaderTitle() string { return In(i18n.Locale()).LibraryHeaderTitle() }
+func LibraryHeaderTitle() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryHeaderTitle() })
+}
 
 // LibraryHeaderTitle says "Library"
 // in the language of msgs.
@@ -533,7 +623,9 @@ func (msgs Messages) LibraryHeaderTitle() string {
 
 // LibraryImportAddCount says "{count, plural, one {Add # mod} other {Add # mods}}"
 // in the language the app shows.
-func LibraryImportAddCount(count int) string { return In(i18n.Locale()).LibraryImportAddCount(count) }
+func LibraryImportAddCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportAddCount(count) })
+}
 
 // LibraryImportAddCount says "{count, plural, one {Add # mod} other {Add # mods}}"
 // in the language of msgs.
@@ -543,7 +635,9 @@ func (msgs Messages) LibraryImportAddCount(count int) string {
 
 // LibraryImportAddEntry says "Add {name}"
 // in the language the app shows.
-func LibraryImportAddEntry(name string) string { return In(i18n.Locale()).LibraryImportAddEntry(name) }
+func LibraryImportAddEntry(name string) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportAddEntry(name) })
+}
 
 // LibraryImportAddEntry says "Add {name}"
 // in the language of msgs.
@@ -553,7 +647,9 @@ func (msgs Messages) LibraryImportAddEntry(name string) string {
 
 // LibraryImportAddModDialog says "Add Mod"
 // in the language the app shows.
-func LibraryImportAddModDialog() string { return In(i18n.Locale()).LibraryImportAddModDialog() }
+func LibraryImportAddModDialog() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportAddModDialog() })
+}
 
 // LibraryImportAddModDialog says "Add Mod"
 // in the language of msgs.
@@ -564,7 +660,7 @@ func (msgs Messages) LibraryImportAddModDialog() string {
 // LibraryImportAddedEntry says "Added {name}"
 // in the language the app shows.
 func LibraryImportAddedEntry(name string) string {
-	return In(i18n.Locale()).LibraryImportAddedEntry(name)
+	return i18n.Say(func(l string) string { return In(l).LibraryImportAddedEntry(name) })
 }
 
 // LibraryImportAddedEntry says "Added {name}"
@@ -575,7 +671,9 @@ func (msgs Messages) LibraryImportAddedEntry(name string) string {
 
 // LibraryImportArchives says "Archives"
 // in the language the app shows.
-func LibraryImportArchives() string { return In(i18n.Locale()).LibraryImportArchives() }
+func LibraryImportArchives() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportArchives() })
+}
 
 // LibraryImportArchives says "Archives"
 // in the language of msgs.
@@ -585,7 +683,9 @@ func (msgs Messages) LibraryImportArchives() string {
 
 // LibraryImportBrowseFiles says "Browse files and folders"
 // in the language the app shows.
-func LibraryImportBrowseFiles() string { return In(i18n.Locale()).LibraryImportBrowseFiles() }
+func LibraryImportBrowseFiles() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportBrowseFiles() })
+}
 
 // LibraryImportBrowseFiles says "Browse files and folders"
 // in the language of msgs.
@@ -595,7 +695,9 @@ func (msgs Messages) LibraryImportBrowseFiles() string {
 
 // LibraryImportCloseAddMod says "Close Add Mod"
 // in the language the app shows.
-func LibraryImportCloseAddMod() string { return In(i18n.Locale()).LibraryImportCloseAddMod() }
+func LibraryImportCloseAddMod() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportCloseAddMod() })
+}
 
 // LibraryImportCloseAddMod says "Close Add Mod"
 // in the language of msgs.
@@ -605,7 +707,9 @@ func (msgs Messages) LibraryImportCloseAddMod() string {
 
 // LibraryImportHostEntries says "Host import entries"
 // in the language the app shows.
-func LibraryImportHostEntries() string { return In(i18n.Locale()).LibraryImportHostEntries() }
+func LibraryImportHostEntries() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportHostEntries() })
+}
 
 // LibraryImportHostEntries says "Host import entries"
 // in the language of msgs.
@@ -615,7 +719,9 @@ func (msgs Messages) LibraryImportHostEntries() string {
 
 // LibraryImportHostFailed says "Import failed. Check Tasks before retrying."
 // in the language the app shows.
-func LibraryImportHostFailed() string { return In(i18n.Locale()).LibraryImportHostFailed() }
+func LibraryImportHostFailed() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportHostFailed() })
+}
 
 // LibraryImportHostFailed says "Import failed. Check Tasks before retrying."
 // in the language of msgs.
@@ -625,7 +731,9 @@ func (msgs Messages) LibraryImportHostFailed() string {
 
 // LibraryImportInvalidReceipt says "The backend returned an invalid archive install receipt."
 // in the language the app shows.
-func LibraryImportInvalidReceipt() string { return In(i18n.Locale()).LibraryImportInvalidReceipt() }
+func LibraryImportInvalidReceipt() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportInvalidReceipt() })
+}
 
 // LibraryImportInvalidReceipt says "The backend returned an invalid archive install receipt."
 // in the language of msgs.
@@ -635,7 +743,9 @@ func (msgs Messages) LibraryImportInvalidReceipt() string {
 
 // LibraryImportItemCount says "{count, plural, one {# item} other {# items}}"
 // in the language the app shows.
-func LibraryImportItemCount(count int) string { return In(i18n.Locale()).LibraryImportItemCount(count) }
+func LibraryImportItemCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportItemCount(count) })
+}
 
 // LibraryImportItemCount says "{count, plural, one {# item} other {# items}}"
 // in the language of msgs.
@@ -645,7 +755,9 @@ func (msgs Messages) LibraryImportItemCount(count int) string {
 
 // LibraryImportNoEntries says "No mod folders or archives"
 // in the language the app shows.
-func LibraryImportNoEntries() string { return In(i18n.Locale()).LibraryImportNoEntries() }
+func LibraryImportNoEntries() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportNoEntries() })
+}
 
 // LibraryImportNoEntries says "No mod folders or archives"
 // in the language of msgs.
@@ -655,7 +767,9 @@ func (msgs Messages) LibraryImportNoEntries() string {
 
 // LibraryImportNotAccepted says "The backend did not accept the archive install."
 // in the language the app shows.
-func LibraryImportNotAccepted() string { return In(i18n.Locale()).LibraryImportNotAccepted() }
+func LibraryImportNotAccepted() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportNotAccepted() })
+}
 
 // LibraryImportNotAccepted says "The backend did not accept the archive install."
 // in the language of msgs.
@@ -665,7 +779,9 @@ func (msgs Messages) LibraryImportNotAccepted() string {
 
 // LibraryImportOpenHostFailed says "Cannot open the host import folder. Check the path and try again."
 // in the language the app shows.
-func LibraryImportOpenHostFailed() string { return In(i18n.Locale()).LibraryImportOpenHostFailed() }
+func LibraryImportOpenHostFailed() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportOpenHostFailed() })
+}
 
 // LibraryImportOpenHostFailed says "Cannot open the host import folder. Check the path and try again."
 // in the language of msgs.
@@ -676,7 +792,7 @@ func (msgs Messages) LibraryImportOpenHostFailed() string {
 // LibraryImportPickerDescription says "Select mod folders or archive files to add to your library."
 // in the language the app shows.
 func LibraryImportPickerDescription() string {
-	return In(i18n.Locale()).LibraryImportPickerDescription()
+	return i18n.Say(func(l string) string { return In(l).LibraryImportPickerDescription() })
 }
 
 // LibraryImportPickerDescription says "Select mod folders or archive files to add to your library."
@@ -687,7 +803,9 @@ func (msgs Messages) LibraryImportPickerDescription() string {
 
 // LibraryImportQueueAdd says "+ Add"
 // in the language the app shows.
-func LibraryImportQueueAdd() string { return In(i18n.Locale()).LibraryImportQueueAdd() }
+func LibraryImportQueueAdd() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportQueueAdd() })
+}
 
 // LibraryImportQueueAdd says "+ Add"
 // in the language of msgs.
@@ -697,7 +815,9 @@ func (msgs Messages) LibraryImportQueueAdd() string {
 
 // LibraryImportQueueAdded says "✓ Added"
 // in the language the app shows.
-func LibraryImportQueueAdded() string { return In(i18n.Locale()).LibraryImportQueueAdded() }
+func LibraryImportQueueAdded() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportQueueAdded() })
+}
 
 // LibraryImportQueueAdded says "✓ Added"
 // in the language of msgs.
@@ -708,7 +828,7 @@ func (msgs Messages) LibraryImportQueueAdded() string {
 // LibraryImportQueuedCount says "{count, plural, one {# item selected to add} other {# items selected to add}}"
 // in the language the app shows.
 func LibraryImportQueuedCount(count int) string {
-	return In(i18n.Locale()).LibraryImportQueuedCount(count)
+	return i18n.Say(func(l string) string { return In(l).LibraryImportQueuedCount(count) })
 }
 
 // LibraryImportQueuedCount says "{count, plural, one {# item selected to add} other {# items selected to add}}"
@@ -720,7 +840,7 @@ func (msgs Messages) LibraryImportQueuedCount(count int) string {
 // LibraryImportRemoveSelection says "Remove {path}"
 // in the language the app shows.
 func LibraryImportRemoveSelection(path string) string {
-	return In(i18n.Locale()).LibraryImportRemoveSelection(path)
+	return i18n.Say(func(l string) string { return In(l).LibraryImportRemoveSelection(path) })
 }
 
 // LibraryImportRemoveSelection says "Remove {path}"
@@ -732,7 +852,7 @@ func (msgs Messages) LibraryImportRemoveSelection(path string) string {
 // LibraryImportSelectModArchives says "Select mod archives"
 // in the language the app shows.
 func LibraryImportSelectModArchives() string {
-	return In(i18n.Locale()).LibraryImportSelectModArchives()
+	return i18n.Say(func(l string) string { return In(l).LibraryImportSelectModArchives() })
 }
 
 // LibraryImportSelectModArchives says "Select mod archives"
@@ -743,7 +863,9 @@ func (msgs Messages) LibraryImportSelectModArchives() string {
 
 // LibraryImportSelected says "Selected to add"
 // in the language the app shows.
-func LibraryImportSelected() string { return In(i18n.Locale()).LibraryImportSelected() }
+func LibraryImportSelected() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryImportSelected() })
+}
 
 // LibraryImportSelected says "Selected to add"
 // in the language of msgs.
@@ -753,7 +875,9 @@ func (msgs Messages) LibraryImportSelected() string {
 
 // LibraryListLabel says "Mod list"
 // in the language the app shows.
-func LibraryListLabel() string { return In(i18n.Locale()).LibraryListLabel() }
+func LibraryListLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryListLabel() })
+}
 
 // LibraryListLabel says "Mod list"
 // in the language of msgs.
@@ -763,7 +887,9 @@ func (msgs Messages) LibraryListLabel() string {
 
 // LibraryListRowName says "Mod row: {name}"
 // in the language the app shows.
-func LibraryListRowName(name string) string { return In(i18n.Locale()).LibraryListRowName(name) }
+func LibraryListRowName(name string) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryListRowName(name) })
+}
 
 // LibraryListRowName says "Mod row: {name}"
 // in the language of msgs.
@@ -773,7 +899,9 @@ func (msgs Messages) LibraryListRowName(name string) string {
 
 // LibraryListTypeBoth says "Client + Server"
 // in the language the app shows.
-func LibraryListTypeBoth() string { return In(i18n.Locale()).LibraryListTypeBoth() }
+func LibraryListTypeBoth() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryListTypeBoth() })
+}
 
 // LibraryListTypeBoth says "Client + Server"
 // in the language of msgs.
@@ -783,7 +911,9 @@ func (msgs Messages) LibraryListTypeBoth() string {
 
 // LibraryListTypeBothCompact says "C + S"
 // in the language the app shows.
-func LibraryListTypeBothCompact() string { return In(i18n.Locale()).LibraryListTypeBothCompact() }
+func LibraryListTypeBothCompact() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryListTypeBothCompact() })
+}
 
 // LibraryListTypeBothCompact says "C + S"
 // in the language of msgs.
@@ -793,7 +923,9 @@ func (msgs Messages) LibraryListTypeBothCompact() string {
 
 // LibraryListTypeClient says "Client"
 // in the language the app shows.
-func LibraryListTypeClient() string { return In(i18n.Locale()).LibraryListTypeClient() }
+func LibraryListTypeClient() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryListTypeClient() })
+}
 
 // LibraryListTypeClient says "Client"
 // in the language of msgs.
@@ -803,7 +935,9 @@ func (msgs Messages) LibraryListTypeClient() string {
 
 // LibraryListTypeServer says "Server"
 // in the language the app shows.
-func LibraryListTypeServer() string { return In(i18n.Locale()).LibraryListTypeServer() }
+func LibraryListTypeServer() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryListTypeServer() })
+}
 
 // LibraryListTypeServer says "Server"
 // in the language of msgs.
@@ -813,7 +947,9 @@ func (msgs Messages) LibraryListTypeServer() string {
 
 // LibraryListTypeUnknown says "Unknown"
 // in the language the app shows.
-func LibraryListTypeUnknown() string { return In(i18n.Locale()).LibraryListTypeUnknown() }
+func LibraryListTypeUnknown() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryListTypeUnknown() })
+}
 
 // LibraryListTypeUnknown says "Unknown"
 // in the language of msgs.
@@ -824,7 +960,7 @@ func (msgs Messages) LibraryListTypeUnknown() string {
 // LibraryManageActionFailed says "The library operation failed: {detail}"
 // in the language the app shows.
 func LibraryManageActionFailed(detail string) string {
-	return In(i18n.Locale()).LibraryManageActionFailed(detail)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageActionFailed(detail) })
 }
 
 // LibraryManageActionFailed says "The library operation failed: {detail}"
@@ -835,7 +971,9 @@ func (msgs Messages) LibraryManageActionFailed(detail string) string {
 
 // LibraryManageActiveLibrary says "Active library"
 // in the language the app shows.
-func LibraryManageActiveLibrary() string { return In(i18n.Locale()).LibraryManageActiveLibrary() }
+func LibraryManageActiveLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageActiveLibrary() })
+}
 
 // LibraryManageActiveLibrary says "Active library"
 // in the language of msgs.
@@ -845,7 +983,9 @@ func (msgs Messages) LibraryManageActiveLibrary() string {
 
 // LibraryManageAddLibraryTab says "Add library"
 // in the language the app shows.
-func LibraryManageAddLibraryTab() string { return In(i18n.Locale()).LibraryManageAddLibraryTab() }
+func LibraryManageAddLibraryTab() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageAddLibraryTab() })
+}
 
 // LibraryManageAddLibraryTab says "Add library"
 // in the language of msgs.
@@ -855,7 +995,9 @@ func (msgs Messages) LibraryManageAddLibraryTab() string {
 
 // LibraryManageBrowse says "Browse"
 // in the language the app shows.
-func LibraryManageBrowse() string { return In(i18n.Locale()).LibraryManageBrowse() }
+func LibraryManageBrowse() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageBrowse() })
+}
 
 // LibraryManageBrowse says "Browse"
 // in the language of msgs.
@@ -865,7 +1007,9 @@ func (msgs Messages) LibraryManageBrowse() string {
 
 // LibraryManageBrowseExpanded says "Browse ▴"
 // in the language the app shows.
-func LibraryManageBrowseExpanded() string { return In(i18n.Locale()).LibraryManageBrowseExpanded() }
+func LibraryManageBrowseExpanded() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageBrowseExpanded() })
+}
 
 // LibraryManageBrowseExpanded says "Browse ▴"
 // in the language of msgs.
@@ -875,7 +1019,9 @@ func (msgs Messages) LibraryManageBrowseExpanded() string {
 
 // LibraryManageBrowseGamePath says "Browse game path"
 // in the language the app shows.
-func LibraryManageBrowseGamePath() string { return In(i18n.Locale()).LibraryManageBrowseGamePath() }
+func LibraryManageBrowseGamePath() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageBrowseGamePath() })
+}
 
 // LibraryManageBrowseGamePath says "Browse game path"
 // in the language of msgs.
@@ -885,7 +1031,9 @@ func (msgs Messages) LibraryManageBrowseGamePath() string {
 
 // LibraryManageCancelDeletion says "Cancel library deletion"
 // in the language the app shows.
-func LibraryManageCancelDeletion() string { return In(i18n.Locale()).LibraryManageCancelDeletion() }
+func LibraryManageCancelDeletion() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageCancelDeletion() })
+}
 
 // LibraryManageCancelDeletion says "Cancel library deletion"
 // in the language of msgs.
@@ -895,7 +1043,9 @@ func (msgs Messages) LibraryManageCancelDeletion() string {
 
 // LibraryManageClose says "Close manage library"
 // in the language the app shows.
-func LibraryManageClose() string { return In(i18n.Locale()).LibraryManageClose() }
+func LibraryManageClose() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageClose() })
+}
 
 // LibraryManageClose says "Close manage library"
 // in the language of msgs.
@@ -905,7 +1055,9 @@ func (msgs Messages) LibraryManageClose() string {
 
 // LibraryManageCloseDialog says "Close manage library"
 // in the language the app shows.
-func LibraryManageCloseDialog() string { return In(i18n.Locale()).LibraryManageCloseDialog() }
+func LibraryManageCloseDialog() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageCloseDialog() })
+}
 
 // LibraryManageCloseDialog says "Close manage library"
 // in the language of msgs.
@@ -915,7 +1067,9 @@ func (msgs Messages) LibraryManageCloseDialog() string {
 
 // LibraryManageConfirmDeletion says "Confirm library deletion"
 // in the language the app shows.
-func LibraryManageConfirmDeletion() string { return In(i18n.Locale()).LibraryManageConfirmDeletion() }
+func LibraryManageConfirmDeletion() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageConfirmDeletion() })
+}
 
 // LibraryManageConfirmDeletion says "Confirm library deletion"
 // in the language of msgs.
@@ -926,7 +1080,7 @@ func (msgs Messages) LibraryManageConfirmDeletion() string {
 // LibraryManageCopyGamePath says "Copy game path {name}"
 // in the language the app shows.
 func LibraryManageCopyGamePath(name string) string {
-	return In(i18n.Locale()).LibraryManageCopyGamePath(name)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageCopyGamePath(name) })
 }
 
 // LibraryManageCopyGamePath says "Copy game path {name}"
@@ -938,7 +1092,7 @@ func (msgs Messages) LibraryManageCopyGamePath(name string) string {
 // LibraryManageCopyLibraryPath says "Copy library path {name}"
 // in the language the app shows.
 func LibraryManageCopyLibraryPath(name string) string {
-	return In(i18n.Locale()).LibraryManageCopyLibraryPath(name)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageCopyLibraryPath(name) })
 }
 
 // LibraryManageCopyLibraryPath says "Copy library path {name}"
@@ -949,7 +1103,9 @@ func (msgs Messages) LibraryManageCopyLibraryPath(name string) string {
 
 // LibraryManageCopyMethod says "Copy"
 // in the language the app shows.
-func LibraryManageCopyMethod() string { return In(i18n.Locale()).LibraryManageCopyMethod() }
+func LibraryManageCopyMethod() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageCopyMethod() })
+}
 
 // LibraryManageCopyMethod says "Copy"
 // in the language of msgs.
@@ -959,7 +1115,9 @@ func (msgs Messages) LibraryManageCopyMethod() string {
 
 // LibraryManageCreateLibrary says "Create library"
 // in the language the app shows.
-func LibraryManageCreateLibrary() string { return In(i18n.Locale()).LibraryManageCreateLibrary() }
+func LibraryManageCreateLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageCreateLibrary() })
+}
 
 // LibraryManageCreateLibrary says "Create library"
 // in the language of msgs.
@@ -969,7 +1127,9 @@ func (msgs Messages) LibraryManageCreateLibrary() string {
 
 // LibraryManageDefaultRootLabel says "Default library root"
 // in the language the app shows.
-func LibraryManageDefaultRootLabel() string { return In(i18n.Locale()).LibraryManageDefaultRootLabel() }
+func LibraryManageDefaultRootLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDefaultRootLabel() })
+}
 
 // LibraryManageDefaultRootLabel says "Default library root"
 // in the language of msgs.
@@ -979,7 +1139,9 @@ func (msgs Messages) LibraryManageDefaultRootLabel() string {
 
 // LibraryManageDeleteLibrary says "Delete Library"
 // in the language the app shows.
-func LibraryManageDeleteLibrary() string { return In(i18n.Locale()).LibraryManageDeleteLibrary() }
+func LibraryManageDeleteLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteLibrary() })
+}
 
 // LibraryManageDeleteLibrary says "Delete Library"
 // in the language of msgs.
@@ -990,7 +1152,7 @@ func (msgs Messages) LibraryManageDeleteLibrary() string {
 // LibraryManageDeleteLibraryDescription says "The library entry is removed from Modkeeper."
 // in the language the app shows.
 func LibraryManageDeleteLibraryDescription() string {
-	return In(i18n.Locale()).LibraryManageDeleteLibraryDescription()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteLibraryDescription() })
 }
 
 // LibraryManageDeleteLibraryDescription says "The library entry is removed from Modkeeper."
@@ -1002,7 +1164,7 @@ func (msgs Messages) LibraryManageDeleteLibraryDescription() string {
 // LibraryManageDeleteLibraryFiles says "Delete library files"
 // in the language the app shows.
 func LibraryManageDeleteLibraryFiles() string {
-	return In(i18n.Locale()).LibraryManageDeleteLibraryFiles()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteLibraryFiles() })
 }
 
 // LibraryManageDeleteLibraryFiles says "Delete library files"
@@ -1014,7 +1176,7 @@ func (msgs Messages) LibraryManageDeleteLibraryFiles() string {
 // LibraryManageDeleteLibraryNamed says "Delete Library {name}"
 // in the language the app shows.
 func LibraryManageDeleteLibraryNamed(name string) string {
-	return In(i18n.Locale()).LibraryManageDeleteLibraryNamed(name)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteLibraryNamed(name) })
 }
 
 // LibraryManageDeleteLibraryNamed says "Delete Library {name}"
@@ -1026,7 +1188,7 @@ func (msgs Messages) LibraryManageDeleteLibraryNamed(name string) string {
 // LibraryManageDeleteLibraryTitle says "Delete {name}?"
 // in the language the app shows.
 func LibraryManageDeleteLibraryTitle(name string) string {
-	return In(i18n.Locale()).LibraryManageDeleteLibraryTitle(name)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteLibraryTitle(name) })
 }
 
 // LibraryManageDeleteLibraryTitle says "Delete {name}?"
@@ -1038,7 +1200,7 @@ func (msgs Messages) LibraryManageDeleteLibraryTitle(name string) string {
 // LibraryManageDeploymentMethodLabel says "Deployment method"
 // in the language the app shows.
 func LibraryManageDeploymentMethodLabel() string {
-	return In(i18n.Locale()).LibraryManageDeploymentMethodLabel()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeploymentMethodLabel() })
 }
 
 // LibraryManageDeploymentMethodLabel says "Deployment method"
@@ -1050,7 +1212,7 @@ func (msgs Messages) LibraryManageDeploymentMethodLabel() string {
 // LibraryManageDeploymentPolicySection says "Game Runtime and Deployment"
 // in the language the app shows.
 func LibraryManageDeploymentPolicySection() string {
-	return In(i18n.Locale()).LibraryManageDeploymentPolicySection()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeploymentPolicySection() })
 }
 
 // LibraryManageDeploymentPolicySection says "Game Runtime and Deployment"
@@ -1061,7 +1223,9 @@ func (msgs Messages) LibraryManageDeploymentPolicySection() string {
 
 // LibraryManageDialogA11y says "Manage Library dialog"
 // in the language the app shows.
-func LibraryManageDialogA11y() string { return In(i18n.Locale()).LibraryManageDialogA11y() }
+func LibraryManageDialogA11y() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDialogA11y() })
+}
 
 // LibraryManageDialogA11y says "Manage Library dialog"
 // in the language of msgs.
@@ -1072,7 +1236,7 @@ func (msgs Messages) LibraryManageDialogA11y() string {
 // LibraryManageDialogDescription says "Configure paths for your modding libraries."
 // in the language the app shows.
 func LibraryManageDialogDescription() string {
-	return In(i18n.Locale()).LibraryManageDialogDescription()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDialogDescription() })
 }
 
 // LibraryManageDialogDescription says "Configure paths for your modding libraries."
@@ -1083,7 +1247,9 @@ func (msgs Messages) LibraryManageDialogDescription() string {
 
 // LibraryManageDialogTitle says "Manage Library"
 // in the language the app shows.
-func LibraryManageDialogTitle() string { return In(i18n.Locale()).LibraryManageDialogTitle() }
+func LibraryManageDialogTitle() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDialogTitle() })
+}
 
 // LibraryManageDialogTitle says "Manage Library"
 // in the language of msgs.
@@ -1093,7 +1259,9 @@ func (msgs Messages) LibraryManageDialogTitle() string {
 
 // LibraryManageFormA11y says "Library form"
 // in the language the app shows.
-func LibraryManageFormA11y() string { return In(i18n.Locale()).LibraryManageFormA11y() }
+func LibraryManageFormA11y() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageFormA11y() })
+}
 
 // LibraryManageFormA11y says "Library form"
 // in the language of msgs.
@@ -1103,7 +1271,9 @@ func (msgs Messages) LibraryManageFormA11y() string {
 
 // LibraryManageGamePath says "Game path"
 // in the language the app shows.
-func LibraryManageGamePath() string { return In(i18n.Locale()).LibraryManageGamePath() }
+func LibraryManageGamePath() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageGamePath() })
+}
 
 // LibraryManageGamePath says "Game path"
 // in the language of msgs.
@@ -1113,7 +1283,9 @@ func (msgs Messages) LibraryManageGamePath() string {
 
 // LibraryManageGamePathRequired says "game path is required"
 // in the language the app shows.
-func LibraryManageGamePathRequired() string { return In(i18n.Locale()).LibraryManageGamePathRequired() }
+func LibraryManageGamePathRequired() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageGamePathRequired() })
+}
 
 // LibraryManageGamePathRequired says "game path is required"
 // in the language of msgs.
@@ -1123,7 +1295,9 @@ func (msgs Messages) LibraryManageGamePathRequired() string {
 
 // LibraryManageGameRuntime says "Game runtime"
 // in the language the app shows.
-func LibraryManageGameRuntime() string { return In(i18n.Locale()).LibraryManageGameRuntime() }
+func LibraryManageGameRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageGameRuntime() })
+}
 
 // LibraryManageGameRuntime says "Game runtime"
 // in the language of msgs.
@@ -1133,7 +1307,9 @@ func (msgs Messages) LibraryManageGameRuntime() string {
 
 // LibraryManageLegacyCopyFirst says "Legacy copy-first (existing library)"
 // in the language the app shows.
-func LibraryManageLegacyCopyFirst() string { return In(i18n.Locale()).LibraryManageLegacyCopyFirst() }
+func LibraryManageLegacyCopyFirst() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageLegacyCopyFirst() })
+}
 
 // LibraryManageLegacyCopyFirst says "Legacy copy-first (existing library)"
 // in the language of msgs.
@@ -1143,7 +1319,9 @@ func (msgs Messages) LibraryManageLegacyCopyFirst() string {
 
 // LibraryManageLibraries says "Libraries"
 // in the language the app shows.
-func LibraryManageLibraries() string { return In(i18n.Locale()).LibraryManageLibraries() }
+func LibraryManageLibraries() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageLibraries() })
+}
 
 // LibraryManageLibraries says "Libraries"
 // in the language of msgs.
@@ -1153,7 +1331,9 @@ func (msgs Messages) LibraryManageLibraries() string {
 
 // LibraryManageLibraryName says "Name"
 // in the language the app shows.
-func LibraryManageLibraryName() string { return In(i18n.Locale()).LibraryManageLibraryName() }
+func LibraryManageLibraryName() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageLibraryName() })
+}
 
 // LibraryManageLibraryName says "Name"
 // in the language of msgs.
@@ -1163,7 +1343,9 @@ func (msgs Messages) LibraryManageLibraryName() string {
 
 // LibraryManageLibraryRootLabel says "Library root"
 // in the language the app shows.
-func LibraryManageLibraryRootLabel() string { return In(i18n.Locale()).LibraryManageLibraryRootLabel() }
+func LibraryManageLibraryRootLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageLibraryRootLabel() })
+}
 
 // LibraryManageLibraryRootLabel says "Library root"
 // in the language of msgs.
@@ -1173,7 +1355,9 @@ func (msgs Messages) LibraryManageLibraryRootLabel() string {
 
 // LibraryManageLoadingLibrary says "Loading library…"
 // in the language the app shows.
-func LibraryManageLoadingLibrary() string { return In(i18n.Locale()).LibraryManageLoadingLibrary() }
+func LibraryManageLoadingLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageLoadingLibrary() })
+}
 
 // LibraryManageLoadingLibrary says "Loading library…"
 // in the language of msgs.
@@ -1183,7 +1367,9 @@ func (msgs Messages) LibraryManageLoadingLibrary() string {
 
 // LibraryManageLinkMethod says "Symbolic link"
 // in the language the app shows.
-func LibraryManageLinkMethod() string { return In(i18n.Locale()).LibraryManageLinkMethod() }
+func LibraryManageLinkMethod() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageLinkMethod() })
+}
 
 // LibraryManageLinkMethod says "Symbolic link"
 // in the language of msgs.
@@ -1193,7 +1379,9 @@ func (msgs Messages) LibraryManageLinkMethod() string {
 
 // LibraryManageLinuxRuntime says "Linux"
 // in the language the app shows.
-func LibraryManageLinuxRuntime() string { return In(i18n.Locale()).LibraryManageLinuxRuntime() }
+func LibraryManageLinuxRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageLinuxRuntime() })
+}
 
 // LibraryManageLinuxRuntime says "Linux"
 // in the language of msgs.
@@ -1204,7 +1392,7 @@ func (msgs Messages) LibraryManageLinuxRuntime() string {
 // LibraryManageNativeBrowseFailed says "Could not open the directory chooser. Enter the game path or try Browse again."
 // in the language the app shows.
 func LibraryManageNativeBrowseFailed() string {
-	return In(i18n.Locale()).LibraryManageNativeBrowseFailed()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageNativeBrowseFailed() })
 }
 
 // LibraryManageNativeBrowseFailed says "Could not open the directory chooser. Enter the game path or try Browse again."
@@ -1215,7 +1403,9 @@ func (msgs Messages) LibraryManageNativeBrowseFailed() string {
 
 // LibraryManageNewTab says "+ New"
 // in the language the app shows.
-func LibraryManageNewTab() string { return In(i18n.Locale()).LibraryManageNewTab() }
+func LibraryManageNewTab() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageNewTab() })
+}
 
 // LibraryManageNewTab says "+ New"
 // in the language of msgs.
@@ -1226,7 +1416,7 @@ func (msgs Messages) LibraryManageNewTab() string {
 // LibraryManageOpenFailed says "Could not load the libraries: {detail}"
 // in the language the app shows.
 func LibraryManageOpenFailed(detail string) string {
-	return In(i18n.Locale()).LibraryManageOpenFailed(detail)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageOpenFailed(detail) })
 }
 
 // LibraryManageOpenFailed says "Could not load the libraries: {detail}"
@@ -1238,7 +1428,7 @@ func (msgs Messages) LibraryManageOpenFailed(detail string) string {
 // LibraryManageOpenGamePath says "Open game path {name}"
 // in the language the app shows.
 func LibraryManageOpenGamePath(name string) string {
-	return In(i18n.Locale()).LibraryManageOpenGamePath(name)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageOpenGamePath(name) })
 }
 
 // LibraryManageOpenGamePath says "Open game path {name}"
@@ -1250,7 +1440,7 @@ func (msgs Messages) LibraryManageOpenGamePath(name string) string {
 // LibraryManageOpenLibraryPath says "Open library path {name}"
 // in the language the app shows.
 func LibraryManageOpenLibraryPath(name string) string {
-	return In(i18n.Locale()).LibraryManageOpenLibraryPath(name)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageOpenLibraryPath(name) })
 }
 
 // LibraryManageOpenLibraryPath says "Open library path {name}"
@@ -1261,7 +1451,9 @@ func (msgs Messages) LibraryManageOpenLibraryPath(name string) string {
 
 // LibraryManagePathUnreachable says "Path unreachable"
 // in the language the app shows.
-func LibraryManagePathUnreachable() string { return In(i18n.Locale()).LibraryManagePathUnreachable() }
+func LibraryManagePathUnreachable() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManagePathUnreachable() })
+}
 
 // LibraryManagePathUnreachable says "Path unreachable"
 // in the language of msgs.
@@ -1271,7 +1463,9 @@ func (msgs Messages) LibraryManagePathUnreachable() string {
 
 // LibraryManagePathsSection says "Installation Paths"
 // in the language the app shows.
-func LibraryManagePathsSection() string { return In(i18n.Locale()).LibraryManagePathsSection() }
+func LibraryManagePathsSection() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManagePathsSection() })
+}
 
 // LibraryManagePathsSection says "Installation Paths"
 // in the language of msgs.
@@ -1282,7 +1476,7 @@ func (msgs Messages) LibraryManagePathsSection() string {
 // LibraryManagePolicyUnavailable says "Deployment policy unavailable for this library state"
 // in the language the app shows.
 func LibraryManagePolicyUnavailable() string {
-	return In(i18n.Locale()).LibraryManagePolicyUnavailable()
+	return i18n.Say(func(l string) string { return In(l).LibraryManagePolicyUnavailable() })
 }
 
 // LibraryManagePolicyUnavailable says "Deployment policy unavailable for this library state"
@@ -1293,7 +1487,9 @@ func (msgs Messages) LibraryManagePolicyUnavailable() string {
 
 // LibraryManageRebuildCache says "Rebuild Cache"
 // in the language the app shows.
-func LibraryManageRebuildCache() string { return In(i18n.Locale()).LibraryManageRebuildCache() }
+func LibraryManageRebuildCache() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageRebuildCache() })
+}
 
 // LibraryManageRebuildCache says "Rebuild Cache"
 // in the language of msgs.
@@ -1304,7 +1500,7 @@ func (msgs Messages) LibraryManageRebuildCache() string {
 // LibraryManageRebuildCacheTooltip says "Rebuild cache"
 // in the language the app shows.
 func LibraryManageRebuildCacheTooltip() string {
-	return In(i18n.Locale()).LibraryManageRebuildCacheTooltip()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageRebuildCacheTooltip() })
 }
 
 // LibraryManageRebuildCacheTooltip says "Rebuild cache"
@@ -1315,7 +1511,9 @@ func (msgs Messages) LibraryManageRebuildCacheTooltip() string {
 
 // LibraryManageRemoveEntry says "Remove entry"
 // in the language the app shows.
-func LibraryManageRemoveEntry() string { return In(i18n.Locale()).LibraryManageRemoveEntry() }
+func LibraryManageRemoveEntry() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageRemoveEntry() })
+}
 
 // LibraryManageRemoveEntry says "Remove entry"
 // in the language of msgs.
@@ -1326,7 +1524,7 @@ func (msgs Messages) LibraryManageRemoveEntry() string {
 // LibraryManageRemoveEntryPath says "Remove entry {path}"
 // in the language the app shows.
 func LibraryManageRemoveEntryPath(path string) string {
-	return In(i18n.Locale()).LibraryManageRemoveEntryPath(path)
+	return i18n.Say(func(l string) string { return In(l).LibraryManageRemoveEntryPath(path) })
 }
 
 // LibraryManageRemoveEntryPath says "Remove entry {path}"
@@ -1337,7 +1535,9 @@ func (msgs Messages) LibraryManageRemoveEntryPath(path string) string {
 
 // LibraryManageRootPreviewEmpty says "Defaults to .mod_keeper under Game path"
 // in the language the app shows.
-func LibraryManageRootPreviewEmpty() string { return In(i18n.Locale()).LibraryManageRootPreviewEmpty() }
+func LibraryManageRootPreviewEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageRootPreviewEmpty() })
+}
 
 // LibraryManageRootPreviewEmpty says "Defaults to .mod_keeper under Game path"
 // in the language of msgs.
@@ -1347,7 +1547,9 @@ func (msgs Messages) LibraryManageRootPreviewEmpty() string {
 
 // LibraryManageRename says "Rename {name}"
 // in the language the app shows.
-func LibraryManageRename(name string) string { return In(i18n.Locale()).LibraryManageRename(name) }
+func LibraryManageRename(name string) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageRename(name) })
+}
 
 // LibraryManageRename says "Rename {name}"
 // in the language of msgs.
@@ -1357,7 +1559,9 @@ func (msgs Messages) LibraryManageRename(name string) string {
 
 // LibraryManageSaveName says "Save"
 // in the language the app shows.
-func LibraryManageSaveName() string { return In(i18n.Locale()).LibraryManageSaveName() }
+func LibraryManageSaveName() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageSaveName() })
+}
 
 // LibraryManageSaveName says "Save"
 // in the language of msgs.
@@ -1368,7 +1572,7 @@ func (msgs Messages) LibraryManageSaveName() string {
 // LibraryManageSaveBeforeActivation says "Save your changes before you activate another library."
 // in the language the app shows.
 func LibraryManageSaveBeforeActivation() string {
-	return In(i18n.Locale()).LibraryManageSaveBeforeActivation()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageSaveBeforeActivation() })
 }
 
 // LibraryManageSaveBeforeActivation says "Save your changes before you activate another library."
@@ -1379,7 +1583,9 @@ func (msgs Messages) LibraryManageSaveBeforeActivation() string {
 
 // LibraryManageSavingSettings says "Saving…"
 // in the language the app shows.
-func LibraryManageSavingSettings() string { return In(i18n.Locale()).LibraryManageSavingSettings() }
+func LibraryManageSavingSettings() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageSavingSettings() })
+}
 
 // LibraryManageSavingSettings says "Saving…"
 // in the language of msgs.
@@ -1390,7 +1596,7 @@ func (msgs Messages) LibraryManageSavingSettings() string {
 // LibraryManagePolicySaveAfterRename says "Name saved. Deployment policy not saved. {message}"
 // in the language the app shows.
 func LibraryManagePolicySaveAfterRename(message string) string {
-	return In(i18n.Locale()).LibraryManagePolicySaveAfterRename(message)
+	return i18n.Say(func(l string) string { return In(l).LibraryManagePolicySaveAfterRename(message) })
 }
 
 // LibraryManagePolicySaveAfterRename says "Name saved. Deployment policy not saved. {message}"
@@ -1401,7 +1607,9 @@ func (msgs Messages) LibraryManagePolicySaveAfterRename(message string) string {
 
 // LibraryManageSelectDirectory says "Select directory"
 // in the language the app shows.
-func LibraryManageSelectDirectory() string { return In(i18n.Locale()).LibraryManageSelectDirectory() }
+func LibraryManageSelectDirectory() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageSelectDirectory() })
+}
 
 // LibraryManageSelectDirectory says "Select directory"
 // in the language of msgs.
@@ -1411,7 +1619,9 @@ func (msgs Messages) LibraryManageSelectDirectory() string {
 
 // LibraryManageActivateLibrary says "Activate"
 // in the language the app shows.
-func LibraryManageActivateLibrary() string { return In(i18n.Locale()).LibraryManageActivateLibrary() }
+func LibraryManageActivateLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageActivateLibrary() })
+}
 
 // LibraryManageActivateLibrary says "Activate"
 // in the language of msgs.
@@ -1421,7 +1631,9 @@ func (msgs Messages) LibraryManageActivateLibrary() string {
 
 // LibraryManageTargetRuntime says "Target runtime"
 // in the language the app shows.
-func LibraryManageTargetRuntime() string { return In(i18n.Locale()).LibraryManageTargetRuntime() }
+func LibraryManageTargetRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageTargetRuntime() })
+}
 
 // LibraryManageTargetRuntime says "Target runtime"
 // in the language of msgs.
@@ -1432,7 +1644,7 @@ func (msgs Messages) LibraryManageTargetRuntime() string {
 // LibraryManageUnknownPolicyOption says "Unknown"
 // in the language the app shows.
 func LibraryManageUnknownPolicyOption() string {
-	return In(i18n.Locale()).LibraryManageUnknownPolicyOption()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageUnknownPolicyOption() })
 }
 
 // LibraryManageUnknownPolicyOption says "Unknown"
@@ -1443,7 +1655,9 @@ func (msgs Messages) LibraryManageUnknownPolicyOption() string {
 
 // LibraryManageUnreadable says "Unreadable library"
 // in the language the app shows.
-func LibraryManageUnreadable() string { return In(i18n.Locale()).LibraryManageUnreadable() }
+func LibraryManageUnreadable() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageUnreadable() })
+}
 
 // LibraryManageUnreadable says "Unreadable library"
 // in the language of msgs.
@@ -1454,7 +1668,7 @@ func (msgs Messages) LibraryManageUnreadable() string {
 // LibraryManageUnreadableDescription says "This registered library could not be read. It can only be removed from the list."
 // in the language the app shows.
 func LibraryManageUnreadableDescription() string {
-	return In(i18n.Locale()).LibraryManageUnreadableDescription()
+	return i18n.Say(func(l string) string { return In(l).LibraryManageUnreadableDescription() })
 }
 
 // LibraryManageUnreadableDescription says "This registered library could not be read. It can only be removed from the list."
@@ -1465,7 +1679,9 @@ func (msgs Messages) LibraryManageUnreadableDescription() string {
 
 // LibraryManageWindowsRuntime says "Windows"
 // in the language the app shows.
-func LibraryManageWindowsRuntime() string { return In(i18n.Locale()).LibraryManageWindowsRuntime() }
+func LibraryManageWindowsRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageWindowsRuntime() })
+}
 
 // LibraryManageWindowsRuntime says "Windows"
 // in the language of msgs.
@@ -1475,7 +1691,9 @@ func (msgs Messages) LibraryManageWindowsRuntime() string {
 
 // LibrarySyncCauseDeployment says "Deployment failed. Check the game and library files."
 // in the language the app shows.
-func LibrarySyncCauseDeployment() string { return In(i18n.Locale()).LibrarySyncCauseDeployment() }
+func LibrarySyncCauseDeployment() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySyncCauseDeployment() })
+}
 
 // LibrarySyncCauseDeployment says "Deployment failed. Check the game and library files."
 // in the language of msgs.
@@ -1485,7 +1703,9 @@ func (msgs Messages) LibrarySyncCauseDeployment() string {
 
 // LibrarySyncCauseDiscovery says "Could not discover the game layout. Check the game folder."
 // in the language the app shows.
-func LibrarySyncCauseDiscovery() string { return In(i18n.Locale()).LibrarySyncCauseDiscovery() }
+func LibrarySyncCauseDiscovery() string {
+	return i18n.Say(func(l string) string { return In(l).LibrarySyncCauseDiscovery() })
+}
 
 // LibrarySyncCauseDiscovery says "Could not discover the game layout. Check the game folder."
 // in the language of msgs.
@@ -1496,7 +1716,7 @@ func (msgs Messages) LibrarySyncCauseDiscovery() string {
 // LibrarySyncCauseDiskStateUncertain says "Sync files may have changed, and the dirty state could not be restored. Check the game and library before syncing again."
 // in the language the app shows.
 func LibrarySyncCauseDiskStateUncertain() string {
-	return In(i18n.Locale()).LibrarySyncCauseDiskStateUncertain()
+	return i18n.Say(func(l string) string { return In(l).LibrarySyncCauseDiskStateUncertain() })
 }
 
 // LibrarySyncCauseDiskStateUncertain says "Sync files may have changed, and the dirty state could not be restored. Check the game and library before syncing again."
@@ -1508,7 +1728,7 @@ func (msgs Messages) LibrarySyncCauseDiskStateUncertain() string {
 // LibrarySyncCauseFinalPersistence says "Could not save the sync state. Check library storage."
 // in the language the app shows.
 func LibrarySyncCauseFinalPersistence() string {
-	return In(i18n.Locale()).LibrarySyncCauseFinalPersistence()
+	return i18n.Say(func(l string) string { return In(l).LibrarySyncCauseFinalPersistence() })
 }
 
 // LibrarySyncCauseFinalPersistence says "Could not save the sync state. Check library storage."
@@ -1520,7 +1740,7 @@ func (msgs Messages) LibrarySyncCauseFinalPersistence() string {
 // LibrarySyncCauseInitialPersistence says "Could not save the dirty state before sync. Check library storage."
 // in the language the app shows.
 func LibrarySyncCauseInitialPersistence() string {
-	return In(i18n.Locale()).LibrarySyncCauseInitialPersistence()
+	return i18n.Say(func(l string) string { return In(l).LibrarySyncCauseInitialPersistence() })
 }
 
 // LibrarySyncCauseInitialPersistence says "Could not save the dirty state before sync. Check library storage."
@@ -1532,7 +1752,7 @@ func (msgs Messages) LibrarySyncCauseInitialPersistence() string {
 // LibraryTaskHistoryDismiss says "Dismiss {operation} for {library}"
 // in the language the app shows.
 func LibraryTaskHistoryDismiss(operation string, library string) string {
-	return In(i18n.Locale()).LibraryTaskHistoryDismiss(operation, library)
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryDismiss(operation, library) })
 }
 
 // LibraryTaskHistoryDismiss says "Dismiss {operation} for {library}"
@@ -1543,7 +1763,9 @@ func (msgs Messages) LibraryTaskHistoryDismiss(operation string, library string)
 
 // LibraryTaskHistoryEmptyState says "No events yet."
 // in the language the app shows.
-func LibraryTaskHistoryEmptyState() string { return In(i18n.Locale()).LibraryTaskHistoryEmptyState() }
+func LibraryTaskHistoryEmptyState() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryEmptyState() })
+}
 
 // LibraryTaskHistoryEmptyState says "No events yet."
 // in the language of msgs.
@@ -1553,7 +1775,9 @@ func (msgs Messages) LibraryTaskHistoryEmptyState() string {
 
 // LibraryTaskHistoryLog says "Show log ({count})"
 // in the language the app shows.
-func LibraryTaskHistoryLog(count int) string { return In(i18n.Locale()).LibraryTaskHistoryLog(count) }
+func LibraryTaskHistoryLog(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryLog(count) })
+}
 
 // LibraryTaskHistoryLog says "Show log ({count})"
 // in the language of msgs.
@@ -1564,7 +1788,7 @@ func (msgs Messages) LibraryTaskHistoryLog(count int) string {
 // LibraryTaskHistoryOperationCacheRebuild says "Cache rebuild"
 // in the language the app shows.
 func LibraryTaskHistoryOperationCacheRebuild() string {
-	return In(i18n.Locale()).LibraryTaskHistoryOperationCacheRebuild()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryOperationCacheRebuild() })
 }
 
 // LibraryTaskHistoryOperationCacheRebuild says "Cache rebuild"
@@ -1576,7 +1800,7 @@ func (msgs Messages) LibraryTaskHistoryOperationCacheRebuild() string {
 // LibraryTaskHistoryOperationDownload says "Download"
 // in the language the app shows.
 func LibraryTaskHistoryOperationDownload() string {
-	return In(i18n.Locale()).LibraryTaskHistoryOperationDownload()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryOperationDownload() })
 }
 
 // LibraryTaskHistoryOperationDownload says "Download"
@@ -1588,7 +1812,7 @@ func (msgs Messages) LibraryTaskHistoryOperationDownload() string {
 // LibraryTaskHistoryOperationSync says "Sync"
 // in the language the app shows.
 func LibraryTaskHistoryOperationSync() string {
-	return In(i18n.Locale()).LibraryTaskHistoryOperationSync()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryOperationSync() })
 }
 
 // LibraryTaskHistoryOperationSync says "Sync"
@@ -1600,7 +1824,7 @@ func (msgs Messages) LibraryTaskHistoryOperationSync() string {
 // LibraryTaskHistoryOperationUnknown says "Unknown task"
 // in the language the app shows.
 func LibraryTaskHistoryOperationUnknown() string {
-	return In(i18n.Locale()).LibraryTaskHistoryOperationUnknown()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryOperationUnknown() })
 }
 
 // LibraryTaskHistoryOperationUnknown says "Unknown task"
@@ -1612,7 +1836,7 @@ func (msgs Messages) LibraryTaskHistoryOperationUnknown() string {
 // LibraryTaskHistoryOperationUpload says "Import"
 // in the language the app shows.
 func LibraryTaskHistoryOperationUpload() string {
-	return In(i18n.Locale()).LibraryTaskHistoryOperationUpload()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryOperationUpload() })
 }
 
 // LibraryTaskHistoryOperationUpload says "Import"
@@ -1624,7 +1848,7 @@ func (msgs Messages) LibraryTaskHistoryOperationUpload() string {
 // LibraryTaskHistoryStatusCancelled says "Cancelled"
 // in the language the app shows.
 func LibraryTaskHistoryStatusCancelled() string {
-	return In(i18n.Locale()).LibraryTaskHistoryStatusCancelled()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryStatusCancelled() })
 }
 
 // LibraryTaskHistoryStatusCancelled says "Cancelled"
@@ -1636,7 +1860,7 @@ func (msgs Messages) LibraryTaskHistoryStatusCancelled() string {
 // LibraryTaskHistoryStatusFailure says "Failed"
 // in the language the app shows.
 func LibraryTaskHistoryStatusFailure() string {
-	return In(i18n.Locale()).LibraryTaskHistoryStatusFailure()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryStatusFailure() })
 }
 
 // LibraryTaskHistoryStatusFailure says "Failed"
@@ -1648,7 +1872,7 @@ func (msgs Messages) LibraryTaskHistoryStatusFailure() string {
 // LibraryTaskHistoryStatusPartialFailure says "Completed with errors"
 // in the language the app shows.
 func LibraryTaskHistoryStatusPartialFailure() string {
-	return In(i18n.Locale()).LibraryTaskHistoryStatusPartialFailure()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryStatusPartialFailure() })
 }
 
 // LibraryTaskHistoryStatusPartialFailure says "Completed with errors"
@@ -1660,7 +1884,7 @@ func (msgs Messages) LibraryTaskHistoryStatusPartialFailure() string {
 // LibraryTaskHistoryStatusSuccess says "Completed"
 // in the language the app shows.
 func LibraryTaskHistoryStatusSuccess() string {
-	return In(i18n.Locale()).LibraryTaskHistoryStatusSuccess()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryStatusSuccess() })
 }
 
 // LibraryTaskHistoryStatusSuccess says "Completed"
@@ -1672,7 +1896,7 @@ func (msgs Messages) LibraryTaskHistoryStatusSuccess() string {
 // LibraryTaskHistoryStatusUnknown says "Outcome unknown"
 // in the language the app shows.
 func LibraryTaskHistoryStatusUnknown() string {
-	return In(i18n.Locale()).LibraryTaskHistoryStatusUnknown()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskHistoryStatusUnknown() })
 }
 
 // LibraryTaskHistoryStatusUnknown says "Outcome unknown"
@@ -1684,7 +1908,7 @@ func (msgs Messages) LibraryTaskHistoryStatusUnknown() string {
 // LibraryTaskResultUnknownArchive says "Unknown archive"
 // in the language the app shows.
 func LibraryTaskResultUnknownArchive() string {
-	return In(i18n.Locale()).LibraryTaskResultUnknownArchive()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskResultUnknownArchive() })
 }
 
 // LibraryTaskResultUnknownArchive says "Unknown archive"
@@ -1696,7 +1920,7 @@ func (msgs Messages) LibraryTaskResultUnknownArchive() string {
 // LibraryTaskStageCacheNormalize says "Preparing cache"
 // in the language the app shows.
 func LibraryTaskStageCacheNormalize() string {
-	return In(i18n.Locale()).LibraryTaskStageCacheNormalize()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageCacheNormalize() })
 }
 
 // LibraryTaskStageCacheNormalize says "Preparing cache"
@@ -1707,7 +1931,9 @@ func (msgs Messages) LibraryTaskStageCacheNormalize() string {
 
 // LibraryTaskStageCachePersist says "Saving cache"
 // in the language the app shows.
-func LibraryTaskStageCachePersist() string { return In(i18n.Locale()).LibraryTaskStageCachePersist() }
+func LibraryTaskStageCachePersist() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageCachePersist() })
+}
 
 // LibraryTaskStageCachePersist says "Saving cache"
 // in the language of msgs.
@@ -1717,7 +1943,9 @@ func (msgs Messages) LibraryTaskStageCachePersist() string {
 
 // LibraryTaskStageCacheScan says "Scanning library"
 // in the language the app shows.
-func LibraryTaskStageCacheScan() string { return In(i18n.Locale()).LibraryTaskStageCacheScan() }
+func LibraryTaskStageCacheScan() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageCacheScan() })
+}
 
 // LibraryTaskStageCacheScan says "Scanning library"
 // in the language of msgs.
@@ -1727,7 +1955,9 @@ func (msgs Messages) LibraryTaskStageCacheScan() string {
 
 // LibraryTaskStageCancelled says "Import cancelled"
 // in the language the app shows.
-func LibraryTaskStageCancelled() string { return In(i18n.Locale()).LibraryTaskStageCancelled() }
+func LibraryTaskStageCancelled() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageCancelled() })
+}
 
 // LibraryTaskStageCancelled says "Import cancelled"
 // in the language of msgs.
@@ -1737,7 +1967,9 @@ func (msgs Messages) LibraryTaskStageCancelled() string {
 
 // LibraryTaskStageCompleted says "Finishing"
 // in the language the app shows.
-func LibraryTaskStageCompleted() string { return In(i18n.Locale()).LibraryTaskStageCompleted() }
+func LibraryTaskStageCompleted() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageCompleted() })
+}
 
 // LibraryTaskStageCompleted says "Finishing"
 // in the language of msgs.
@@ -1747,7 +1979,9 @@ func (msgs Messages) LibraryTaskStageCompleted() string {
 
 // LibraryTaskStageFailed says "Finishing with an error"
 // in the language the app shows.
-func LibraryTaskStageFailed() string { return In(i18n.Locale()).LibraryTaskStageFailed() }
+func LibraryTaskStageFailed() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageFailed() })
+}
 
 // LibraryTaskStageFailed says "Finishing with an error"
 // in the language of msgs.
@@ -1757,7 +1991,9 @@ func (msgs Messages) LibraryTaskStageFailed() string {
 
 // LibraryTaskStageForgeDownload says "Downloading"
 // in the language the app shows.
-func LibraryTaskStageForgeDownload() string { return In(i18n.Locale()).LibraryTaskStageForgeDownload() }
+func LibraryTaskStageForgeDownload() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageForgeDownload() })
+}
 
 // LibraryTaskStageForgeDownload says "Downloading"
 // in the language of msgs.
@@ -1767,7 +2003,9 @@ func (msgs Messages) LibraryTaskStageForgeDownload() string {
 
 // LibraryTaskStageForgeInstall says "Installing from Forge"
 // in the language the app shows.
-func LibraryTaskStageForgeInstall() string { return In(i18n.Locale()).LibraryTaskStageForgeInstall() }
+func LibraryTaskStageForgeInstall() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageForgeInstall() })
+}
 
 // LibraryTaskStageForgeInstall says "Installing from Forge"
 // in the language of msgs.
@@ -1777,7 +2015,9 @@ func (msgs Messages) LibraryTaskStageForgeInstall() string {
 
 // LibraryTaskStageForgeMetadata says "Reading Forge details"
 // in the language the app shows.
-func LibraryTaskStageForgeMetadata() string { return In(i18n.Locale()).LibraryTaskStageForgeMetadata() }
+func LibraryTaskStageForgeMetadata() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageForgeMetadata() })
+}
 
 // LibraryTaskStageForgeMetadata says "Reading Forge details"
 // in the language of msgs.
@@ -1787,7 +2027,9 @@ func (msgs Messages) LibraryTaskStageForgeMetadata() string {
 
 // LibraryTaskStageForgeParent says "Checking addon requirements"
 // in the language the app shows.
-func LibraryTaskStageForgeParent() string { return In(i18n.Locale()).LibraryTaskStageForgeParent() }
+func LibraryTaskStageForgeParent() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageForgeParent() })
+}
 
 // LibraryTaskStageForgeParent says "Checking addon requirements"
 // in the language of msgs.
@@ -1797,7 +2039,9 @@ func (msgs Messages) LibraryTaskStageForgeParent() string {
 
 // LibraryTaskStageForgeSize says "Verifying download"
 // in the language the app shows.
-func LibraryTaskStageForgeSize() string { return In(i18n.Locale()).LibraryTaskStageForgeSize() }
+func LibraryTaskStageForgeSize() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageForgeSize() })
+}
 
 // LibraryTaskStageForgeSize says "Verifying download"
 // in the language of msgs.
@@ -1807,7 +2051,9 @@ func (msgs Messages) LibraryTaskStageForgeSize() string {
 
 // LibraryTaskStageForgeStage says "Preparing install"
 // in the language the app shows.
-func LibraryTaskStageForgeStage() string { return In(i18n.Locale()).LibraryTaskStageForgeStage() }
+func LibraryTaskStageForgeStage() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageForgeStage() })
+}
 
 // LibraryTaskStageForgeStage says "Preparing install"
 // in the language of msgs.
@@ -1817,7 +2063,9 @@ func (msgs Messages) LibraryTaskStageForgeStage() string {
 
 // LibraryTaskStageForgeVersions says "Checking versions"
 // in the language the app shows.
-func LibraryTaskStageForgeVersions() string { return In(i18n.Locale()).LibraryTaskStageForgeVersions() }
+func LibraryTaskStageForgeVersions() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageForgeVersions() })
+}
 
 // LibraryTaskStageForgeVersions says "Checking versions"
 // in the language of msgs.
@@ -1828,7 +2076,7 @@ func (msgs Messages) LibraryTaskStageForgeVersions() string {
 // LibraryTaskStageInstallArchive says "Installing archive"
 // in the language the app shows.
 func LibraryTaskStageInstallArchive() string {
-	return In(i18n.Locale()).LibraryTaskStageInstallArchive()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageInstallArchive() })
 }
 
 // LibraryTaskStageInstallArchive says "Installing archive"
@@ -1840,7 +2088,7 @@ func (msgs Messages) LibraryTaskStageInstallArchive() string {
 // LibraryTaskStageInstallArchives says "Preparing archives"
 // in the language the app shows.
 func LibraryTaskStageInstallArchives() string {
-	return In(i18n.Locale()).LibraryTaskStageInstallArchives()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageInstallArchives() })
 }
 
 // LibraryTaskStageInstallArchives says "Preparing archives"
@@ -1851,7 +2099,9 @@ func (msgs Messages) LibraryTaskStageInstallArchives() string {
 
 // LibraryTaskStageInstallCommit says "Finishing import"
 // in the language the app shows.
-func LibraryTaskStageInstallCommit() string { return In(i18n.Locale()).LibraryTaskStageInstallCommit() }
+func LibraryTaskStageInstallCommit() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageInstallCommit() })
+}
 
 // LibraryTaskStageInstallCommit says "Finishing import"
 // in the language of msgs.
@@ -1862,7 +2112,7 @@ func (msgs Messages) LibraryTaskStageInstallCommit() string {
 // LibraryTaskStagePartialFailure says "Finishing with some errors"
 // in the language the app shows.
 func LibraryTaskStagePartialFailure() string {
-	return In(i18n.Locale()).LibraryTaskStagePartialFailure()
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStagePartialFailure() })
 }
 
 // LibraryTaskStagePartialFailure says "Finishing with some errors"
@@ -1873,7 +2123,9 @@ func (msgs Messages) LibraryTaskStagePartialFailure() string {
 
 // LibraryTaskStageStarted says "Starting"
 // in the language the app shows.
-func LibraryTaskStageStarted() string { return In(i18n.Locale()).LibraryTaskStageStarted() }
+func LibraryTaskStageStarted() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageStarted() })
+}
 
 // LibraryTaskStageStarted says "Starting"
 // in the language of msgs.
@@ -1883,7 +2135,9 @@ func (msgs Messages) LibraryTaskStageStarted() string {
 
 // LibraryTaskStageSyncCleanup says "Cleaning up"
 // in the language the app shows.
-func LibraryTaskStageSyncCleanup() string { return In(i18n.Locale()).LibraryTaskStageSyncCleanup() }
+func LibraryTaskStageSyncCleanup() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageSyncCleanup() })
+}
 
 // LibraryTaskStageSyncCleanup says "Cleaning up"
 // in the language of msgs.
@@ -1893,7 +2147,9 @@ func (msgs Messages) LibraryTaskStageSyncCleanup() string {
 
 // LibraryTaskStageSyncDeploy says "Deploying files"
 // in the language the app shows.
-func LibraryTaskStageSyncDeploy() string { return In(i18n.Locale()).LibraryTaskStageSyncDeploy() }
+func LibraryTaskStageSyncDeploy() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageSyncDeploy() })
+}
 
 // LibraryTaskStageSyncDeploy says "Deploying files"
 // in the language of msgs.
@@ -1903,7 +2159,9 @@ func (msgs Messages) LibraryTaskStageSyncDeploy() string {
 
 // LibraryTaskStageSyncPersist says "Saving sync results"
 // in the language the app shows.
-func LibraryTaskStageSyncPersist() string { return In(i18n.Locale()).LibraryTaskStageSyncPersist() }
+func LibraryTaskStageSyncPersist() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageSyncPersist() })
+}
 
 // LibraryTaskStageSyncPersist says "Saving sync results"
 // in the language of msgs.
@@ -1913,7 +2171,9 @@ func (msgs Messages) LibraryTaskStageSyncPersist() string {
 
 // LibraryTaskStageSyncPlan says "Planning sync"
 // in the language the app shows.
-func LibraryTaskStageSyncPlan() string { return In(i18n.Locale()).LibraryTaskStageSyncPlan() }
+func LibraryTaskStageSyncPlan() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageSyncPlan() })
+}
 
 // LibraryTaskStageSyncPlan says "Planning sync"
 // in the language of msgs.
@@ -1923,7 +2183,9 @@ func (msgs Messages) LibraryTaskStageSyncPlan() string {
 
 // LibraryTaskStageSyncPreflight says "Checking files"
 // in the language the app shows.
-func LibraryTaskStageSyncPreflight() string { return In(i18n.Locale()).LibraryTaskStageSyncPreflight() }
+func LibraryTaskStageSyncPreflight() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageSyncPreflight() })
+}
 
 // LibraryTaskStageSyncPreflight says "Checking files"
 // in the language of msgs.
@@ -1933,7 +2195,9 @@ func (msgs Messages) LibraryTaskStageSyncPreflight() string {
 
 // LibraryTaskStageUnknown says "Task update"
 // in the language the app shows.
-func LibraryTaskStageUnknown() string { return In(i18n.Locale()).LibraryTaskStageUnknown() }
+func LibraryTaskStageUnknown() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryTaskStageUnknown() })
+}
 
 // LibraryTaskStageUnknown says "Task update"
 // in the language of msgs.
@@ -1943,7 +2207,9 @@ func (msgs Messages) LibraryTaskStageUnknown() string {
 
 // LibraryToolbarActionsLabel says "Bulk actions"
 // in the language the app shows.
-func LibraryToolbarActionsLabel() string { return In(i18n.Locale()).LibraryToolbarActionsLabel() }
+func LibraryToolbarActionsLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarActionsLabel() })
+}
 
 // LibraryToolbarActionsLabel says "Bulk actions"
 // in the language of msgs.
@@ -1953,7 +2219,9 @@ func (msgs Messages) LibraryToolbarActionsLabel() string {
 
 // LibraryToolbarControls says "Library controls"
 // in the language the app shows.
-func LibraryToolbarControls() string { return In(i18n.Locale()).LibraryToolbarControls() }
+func LibraryToolbarControls() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarControls() })
+}
 
 // LibraryToolbarControls says "Library controls"
 // in the language of msgs.
@@ -1963,7 +2231,9 @@ func (msgs Messages) LibraryToolbarControls() string {
 
 // LibraryToolbarFilterAll says "All statuses"
 // in the language the app shows.
-func LibraryToolbarFilterAll() string { return In(i18n.Locale()).LibraryToolbarFilterAll() }
+func LibraryToolbarFilterAll() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarFilterAll() })
+}
 
 // LibraryToolbarFilterAll says "All statuses"
 // in the language of msgs.
@@ -1973,7 +2243,9 @@ func (msgs Messages) LibraryToolbarFilterAll() string {
 
 // LibraryToolbarFilterDisabled says "Disabled only"
 // in the language the app shows.
-func LibraryToolbarFilterDisabled() string { return In(i18n.Locale()).LibraryToolbarFilterDisabled() }
+func LibraryToolbarFilterDisabled() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarFilterDisabled() })
+}
 
 // LibraryToolbarFilterDisabled says "Disabled only"
 // in the language of msgs.
@@ -1983,7 +2255,9 @@ func (msgs Messages) LibraryToolbarFilterDisabled() string {
 
 // LibraryToolbarFilterEnabled says "Enabled only"
 // in the language the app shows.
-func LibraryToolbarFilterEnabled() string { return In(i18n.Locale()).LibraryToolbarFilterEnabled() }
+func LibraryToolbarFilterEnabled() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarFilterEnabled() })
+}
 
 // LibraryToolbarFilterEnabled says "Enabled only"
 // in the language of msgs.
@@ -1993,7 +2267,9 @@ func (msgs Messages) LibraryToolbarFilterEnabled() string {
 
 // LibraryToolbarFilterLabel says "Filter"
 // in the language the app shows.
-func LibraryToolbarFilterLabel() string { return In(i18n.Locale()).LibraryToolbarFilterLabel() }
+func LibraryToolbarFilterLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarFilterLabel() })
+}
 
 // LibraryToolbarFilterLabel says "Filter"
 // in the language of msgs.
@@ -2004,7 +2280,7 @@ func (msgs Messages) LibraryToolbarFilterLabel() string {
 // LibraryToolbarHiddenSelection says "{count, plural, one {# hidden selection remains included in bulk actions} other {# hidden selections remain included …"
 // in the language the app shows.
 func LibraryToolbarHiddenSelection(count int) string {
-	return In(i18n.Locale()).LibraryToolbarHiddenSelection(count)
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarHiddenSelection(count) })
 }
 
 // LibraryToolbarHiddenSelection says "{count, plural, one {# hidden selection remains included in bulk actions} other {# hidden selections remain included …"
@@ -2015,7 +2291,9 @@ func (msgs Messages) LibraryToolbarHiddenSelection(count int) string {
 
 // LibraryToolbarPanel says "Library toolbar"
 // in the language the app shows.
-func LibraryToolbarPanel() string { return In(i18n.Locale()).LibraryToolbarPanel() }
+func LibraryToolbarPanel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarPanel() })
+}
 
 // LibraryToolbarPanel says "Library toolbar"
 // in the language of msgs.
@@ -2025,7 +2303,9 @@ func (msgs Messages) LibraryToolbarPanel() string {
 
 // LibraryToolbarSearchLabel says "Search mods"
 // in the language the app shows.
-func LibraryToolbarSearchLabel() string { return In(i18n.Locale()).LibraryToolbarSearchLabel() }
+func LibraryToolbarSearchLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSearchLabel() })
+}
 
 // LibraryToolbarSearchLabel says "Search mods"
 // in the language of msgs.
@@ -2036,7 +2316,7 @@ func (msgs Messages) LibraryToolbarSearchLabel() string {
 // LibraryToolbarSearchPlaceholder says "Search mods…"
 // in the language the app shows.
 func LibraryToolbarSearchPlaceholder() string {
-	return In(i18n.Locale()).LibraryToolbarSearchPlaceholder()
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSearchPlaceholder() })
 }
 
 // LibraryToolbarSearchPlaceholder says "Search mods…"
@@ -2047,7 +2327,9 @@ func (msgs Messages) LibraryToolbarSearchPlaceholder() string {
 
 // LibraryToolbarSelectAll says "Select all"
 // in the language the app shows.
-func LibraryToolbarSelectAll() string { return In(i18n.Locale()).LibraryToolbarSelectAll() }
+func LibraryToolbarSelectAll() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSelectAll() })
+}
 
 // LibraryToolbarSelectAll says "Select all"
 // in the language of msgs.
@@ -2058,7 +2340,7 @@ func (msgs Messages) LibraryToolbarSelectAll() string {
 // LibraryToolbarSelectAllVisible says "Select all visible"
 // in the language the app shows.
 func LibraryToolbarSelectAllVisible() string {
-	return In(i18n.Locale()).LibraryToolbarSelectAllVisible()
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSelectAllVisible() })
 }
 
 // LibraryToolbarSelectAllVisible says "Select all visible"
@@ -2070,7 +2352,7 @@ func (msgs Messages) LibraryToolbarSelectAllVisible() string {
 // LibraryToolbarSelectedCount says "{count, number} selected"
 // in the language the app shows.
 func LibraryToolbarSelectedCount(count int) string {
-	return In(i18n.Locale()).LibraryToolbarSelectedCount(count)
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSelectedCount(count) })
 }
 
 // LibraryToolbarSelectedCount says "{count, number} selected"
@@ -2081,7 +2363,9 @@ func (msgs Messages) LibraryToolbarSelectedCount(count int) string {
 
 // LibraryToolbarSortLabel says "Sort"
 // in the language the app shows.
-func LibraryToolbarSortLabel() string { return In(i18n.Locale()).LibraryToolbarSortLabel() }
+func LibraryToolbarSortLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSortLabel() })
+}
 
 // LibraryToolbarSortLabel says "Sort"
 // in the language of msgs.
@@ -2091,7 +2375,9 @@ func (msgs Messages) LibraryToolbarSortLabel() string {
 
 // LibraryToolbarSortName says "Name"
 // in the language the app shows.
-func LibraryToolbarSortName() string { return In(i18n.Locale()).LibraryToolbarSortName() }
+func LibraryToolbarSortName() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSortName() })
+}
 
 // LibraryToolbarSortName says "Name"
 // in the language of msgs.
@@ -2101,7 +2387,9 @@ func (msgs Messages) LibraryToolbarSortName() string {
 
 // LibraryToolbarSortNameAsc says "Name (A–Z)"
 // in the language the app shows.
-func LibraryToolbarSortNameAsc() string { return In(i18n.Locale()).LibraryToolbarSortNameAsc() }
+func LibraryToolbarSortNameAsc() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSortNameAsc() })
+}
 
 // LibraryToolbarSortNameAsc says "Name (A–Z)"
 // in the language of msgs.
@@ -2111,7 +2399,9 @@ func (msgs Messages) LibraryToolbarSortNameAsc() string {
 
 // LibraryToolbarSortNameDesc says "Name (Z–A)"
 // in the language the app shows.
-func LibraryToolbarSortNameDesc() string { return In(i18n.Locale()).LibraryToolbarSortNameDesc() }
+func LibraryToolbarSortNameDesc() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSortNameDesc() })
+}
 
 // LibraryToolbarSortNameDesc says "Name (Z–A)"
 // in the language of msgs.
@@ -2121,7 +2411,9 @@ func (msgs Messages) LibraryToolbarSortNameDesc() string {
 
 // LibraryToolbarSortStatusAsc says "Status (enabled first)"
 // in the language the app shows.
-func LibraryToolbarSortStatusAsc() string { return In(i18n.Locale()).LibraryToolbarSortStatusAsc() }
+func LibraryToolbarSortStatusAsc() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSortStatusAsc() })
+}
 
 // LibraryToolbarSortStatusAsc says "Status (enabled first)"
 // in the language of msgs.
@@ -2131,7 +2423,9 @@ func (msgs Messages) LibraryToolbarSortStatusAsc() string {
 
 // LibraryToolbarSortStatusDesc says "Status (disabled first)"
 // in the language the app shows.
-func LibraryToolbarSortStatusDesc() string { return In(i18n.Locale()).LibraryToolbarSortStatusDesc() }
+func LibraryToolbarSortStatusDesc() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarSortStatusDesc() })
+}
 
 // LibraryToolbarSortStatusDesc says "Status (disabled first)"
 // in the language of msgs.
@@ -2141,7 +2435,9 @@ func (msgs Messages) LibraryToolbarSortStatusDesc() string {
 
 // LibraryToolbarStatusLabel says "Status"
 // in the language the app shows.
-func LibraryToolbarStatusLabel() string { return In(i18n.Locale()).LibraryToolbarStatusLabel() }
+func LibraryToolbarStatusLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarStatusLabel() })
+}
 
 // LibraryToolbarStatusLabel says "Status"
 // in the language of msgs.
@@ -2151,7 +2447,9 @@ func (msgs Messages) LibraryToolbarStatusLabel() string {
 
 // LibraryToolbarTypeFilterAll says "All types"
 // in the language the app shows.
-func LibraryToolbarTypeFilterAll() string { return In(i18n.Locale()).LibraryToolbarTypeFilterAll() }
+func LibraryToolbarTypeFilterAll() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarTypeFilterAll() })
+}
 
 // LibraryToolbarTypeFilterAll says "All types"
 // in the language of msgs.
@@ -2161,7 +2459,9 @@ func (msgs Messages) LibraryToolbarTypeFilterAll() string {
 
 // LibraryToolbarTypeFilterBoth says "Client and server"
 // in the language the app shows.
-func LibraryToolbarTypeFilterBoth() string { return In(i18n.Locale()).LibraryToolbarTypeFilterBoth() }
+func LibraryToolbarTypeFilterBoth() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarTypeFilterBoth() })
+}
 
 // LibraryToolbarTypeFilterBoth says "Client and server"
 // in the language of msgs.
@@ -2172,7 +2472,7 @@ func (msgs Messages) LibraryToolbarTypeFilterBoth() string {
 // LibraryToolbarTypeFilterClient says "Client mods"
 // in the language the app shows.
 func LibraryToolbarTypeFilterClient() string {
-	return In(i18n.Locale()).LibraryToolbarTypeFilterClient()
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarTypeFilterClient() })
 }
 
 // LibraryToolbarTypeFilterClient says "Client mods"
@@ -2184,7 +2484,7 @@ func (msgs Messages) LibraryToolbarTypeFilterClient() string {
 // LibraryToolbarTypeFilterServer says "Server mods"
 // in the language the app shows.
 func LibraryToolbarTypeFilterServer() string {
-	return In(i18n.Locale()).LibraryToolbarTypeFilterServer()
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarTypeFilterServer() })
 }
 
 // LibraryToolbarTypeFilterServer says "Server mods"
@@ -2196,7 +2496,7 @@ func (msgs Messages) LibraryToolbarTypeFilterServer() string {
 // LibraryToolbarTypeFilterUnknown says "Unknown type"
 // in the language the app shows.
 func LibraryToolbarTypeFilterUnknown() string {
-	return In(i18n.Locale()).LibraryToolbarTypeFilterUnknown()
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarTypeFilterUnknown() })
 }
 
 // LibraryToolbarTypeFilterUnknown says "Unknown type"
@@ -2207,7 +2507,9 @@ func (msgs Messages) LibraryToolbarTypeFilterUnknown() string {
 
 // LibraryToolbarTypeLabel says "Type"
 // in the language the app shows.
-func LibraryToolbarTypeLabel() string { return In(i18n.Locale()).LibraryToolbarTypeLabel() }
+func LibraryToolbarTypeLabel() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarTypeLabel() })
+}
 
 // LibraryToolbarTypeLabel says "Type"
 // in the language of msgs.
@@ -2217,7 +2519,9 @@ func (msgs Messages) LibraryToolbarTypeLabel() string {
 
 // LibraryToolbarViewModeGrid says "Grid view"
 // in the language the app shows.
-func LibraryToolbarViewModeGrid() string { return In(i18n.Locale()).LibraryToolbarViewModeGrid() }
+func LibraryToolbarViewModeGrid() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarViewModeGrid() })
+}
 
 // LibraryToolbarViewModeGrid says "Grid view"
 // in the language of msgs.
@@ -2227,7 +2531,9 @@ func (msgs Messages) LibraryToolbarViewModeGrid() string {
 
 // LibraryToolbarViewModeList says "List view"
 // in the language the app shows.
-func LibraryToolbarViewModeList() string { return In(i18n.Locale()).LibraryToolbarViewModeList() }
+func LibraryToolbarViewModeList() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryToolbarViewModeList() })
+}
 
 // LibraryToolbarViewModeList says "List view"
 // in the language of msgs.
@@ -2237,7 +2543,9 @@ func (msgs Messages) LibraryToolbarViewModeList() string {
 
 // PickerCurrentPath says "Current path"
 // in the language the app shows.
-func PickerCurrentPath() string { return In(i18n.Locale()).PickerCurrentPath() }
+func PickerCurrentPath() string {
+	return i18n.Say(func(l string) string { return In(l).PickerCurrentPath() })
+}
 
 // PickerCurrentPath says "Current path"
 // in the language of msgs.
@@ -2247,7 +2555,9 @@ func (msgs Messages) PickerCurrentPath() string {
 
 // PickerDirectoryListA11y says "Directory list"
 // in the language the app shows.
-func PickerDirectoryListA11y() string { return In(i18n.Locale()).PickerDirectoryListA11y() }
+func PickerDirectoryListA11y() string {
+	return i18n.Say(func(l string) string { return In(l).PickerDirectoryListA11y() })
+}
 
 // PickerDirectoryListA11y says "Directory list"
 // in the language of msgs.
@@ -2257,7 +2567,9 @@ func (msgs Messages) PickerDirectoryListA11y() string {
 
 // PickerLoadingDirectory says "Loading directory…"
 // in the language the app shows.
-func PickerLoadingDirectory() string { return In(i18n.Locale()).PickerLoadingDirectory() }
+func PickerLoadingDirectory() string {
+	return i18n.Say(func(l string) string { return In(l).PickerLoadingDirectory() })
+}
 
 // PickerLoadingDirectory says "Loading directory…"
 // in the language of msgs.
@@ -2267,7 +2579,9 @@ func (msgs Messages) PickerLoadingDirectory() string {
 
 // PickerLoadingFiles says "Loading files…"
 // in the language the app shows.
-func PickerLoadingFiles() string { return In(i18n.Locale()).PickerLoadingFiles() }
+func PickerLoadingFiles() string {
+	return i18n.Say(func(l string) string { return In(l).PickerLoadingFiles() })
+}
 
 // PickerLoadingFiles says "Loading files…"
 // in the language of msgs.
@@ -2277,7 +2591,9 @@ func (msgs Messages) PickerLoadingFiles() string {
 
 // PickerNoFolders says "No folders"
 // in the language the app shows.
-func PickerNoFolders() string { return In(i18n.Locale()).PickerNoFolders() }
+func PickerNoFolders() string {
+	return i18n.Say(func(l string) string { return In(l).PickerNoFolders() })
+}
 
 // PickerNoFolders says "No folders"
 // in the language of msgs.
@@ -2287,7 +2603,9 @@ func (msgs Messages) PickerNoFolders() string {
 
 // PickerOpenDirectory says "Open directory {name}"
 // in the language the app shows.
-func PickerOpenDirectory(name string) string { return In(i18n.Locale()).PickerOpenDirectory(name) }
+func PickerOpenDirectory(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PickerOpenDirectory(name) })
+}
 
 // PickerOpenDirectory says "Open directory {name}"
 // in the language of msgs.
@@ -2297,7 +2615,9 @@ func (msgs Messages) PickerOpenDirectory(name string) string {
 
 // PickerOpenFolder says "Open folder {name}"
 // in the language the app shows.
-func PickerOpenFolder(name string) string { return In(i18n.Locale()).PickerOpenFolder(name) }
+func PickerOpenFolder(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PickerOpenFolder(name) })
+}
 
 // PickerOpenFolder says "Open folder {name}"
 // in the language of msgs.
@@ -2307,7 +2627,9 @@ func (msgs Messages) PickerOpenFolder(name string) string {
 
 // PickerParentFolder says "Parent folder"
 // in the language the app shows.
-func PickerParentFolder() string { return In(i18n.Locale()).PickerParentFolder() }
+func PickerParentFolder() string {
+	return i18n.Say(func(l string) string { return In(l).PickerParentFolder() })
+}
 
 // PickerParentFolder says "Parent folder"
 // in the language of msgs.
@@ -2317,7 +2639,9 @@ func (msgs Messages) PickerParentFolder() string {
 
 // PickerReadFailed says "Could not read the folder: {detail}"
 // in the language the app shows.
-func PickerReadFailed(detail string) string { return In(i18n.Locale()).PickerReadFailed(detail) }
+func PickerReadFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).PickerReadFailed(detail) })
+}
 
 // PickerReadFailed says "Could not read the folder: {detail}"
 // in the language of msgs.
@@ -2327,7 +2651,9 @@ func (msgs Messages) PickerReadFailed(detail string) string {
 
 // PickerReadTimeout says "Reading the folder timed out. Check the path and try again."
 // in the language the app shows.
-func PickerReadTimeout() string { return In(i18n.Locale()).PickerReadTimeout() }
+func PickerReadTimeout() string {
+	return i18n.Say(func(l string) string { return In(l).PickerReadTimeout() })
+}
 
 // PickerReadTimeout says "Reading the folder timed out. Check the path and try again."
 // in the language of msgs.
@@ -2337,7 +2663,9 @@ func (msgs Messages) PickerReadTimeout() string {
 
 // PickerSelectDirectory says "Select this directory"
 // in the language the app shows.
-func PickerSelectDirectory() string { return In(i18n.Locale()).PickerSelectDirectory() }
+func PickerSelectDirectory() string {
+	return i18n.Say(func(l string) string { return In(l).PickerSelectDirectory() })
+}
 
 // PickerSelectDirectory says "Select this directory"
 // in the language of msgs.
@@ -2347,7 +2675,9 @@ func (msgs Messages) PickerSelectDirectory() string {
 
 // RegistryA11yCompass says "Compass"
 // in the language the app shows.
-func RegistryA11yCompass() string { return In(i18n.Locale()).RegistryA11yCompass() }
+func RegistryA11yCompass() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryA11yCompass() })
+}
 
 // RegistryA11yCompass says "Compass"
 // in the language of msgs.
@@ -2357,7 +2687,9 @@ func (msgs Messages) RegistryA11yCompass() string {
 
 // RegistryA11yControls says "Registry controls"
 // in the language the app shows.
-func RegistryA11yControls() string { return In(i18n.Locale()).RegistryA11yControls() }
+func RegistryA11yControls() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryA11yControls() })
+}
 
 // RegistryA11yControls says "Registry controls"
 // in the language of msgs.
@@ -2367,7 +2699,9 @@ func (msgs Messages) RegistryA11yControls() string {
 
 // RegistryA11yDetailContent says "Registry detail content"
 // in the language the app shows.
-func RegistryA11yDetailContent() string { return In(i18n.Locale()).RegistryA11yDetailContent() }
+func RegistryA11yDetailContent() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryA11yDetailContent() })
+}
 
 // RegistryA11yDetailContent says "Registry detail content"
 // in the language of msgs.
@@ -2377,7 +2711,9 @@ func (msgs Messages) RegistryA11yDetailContent() string {
 
 // RegistryA11yDetails says "Registry details"
 // in the language the app shows.
-func RegistryA11yDetails() string { return In(i18n.Locale()).RegistryA11yDetails() }
+func RegistryA11yDetails() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryA11yDetails() })
+}
 
 // RegistryA11yDetails says "Registry details"
 // in the language of msgs.
@@ -2387,7 +2723,9 @@ func (msgs Messages) RegistryA11yDetails() string {
 
 // RegistryA11yResults says "Registry results"
 // in the language the app shows.
-func RegistryA11yResults() string { return In(i18n.Locale()).RegistryA11yResults() }
+func RegistryA11yResults() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryA11yResults() })
+}
 
 // RegistryA11yResults says "Registry results"
 // in the language of msgs.
@@ -2397,7 +2735,9 @@ func (msgs Messages) RegistryA11yResults() string {
 
 // RegistryA11ySearchError says "Search error"
 // in the language the app shows.
-func RegistryA11ySearchError() string { return In(i18n.Locale()).RegistryA11ySearchError() }
+func RegistryA11ySearchError() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryA11ySearchError() })
+}
 
 // RegistryA11ySearchError says "Search error"
 // in the language of msgs.
@@ -2407,7 +2747,9 @@ func (msgs Messages) RegistryA11ySearchError() string {
 
 // RegistryA11yThumbnail says "Thumbnail of {name}"
 // in the language the app shows.
-func RegistryA11yThumbnail(name string) string { return In(i18n.Locale()).RegistryA11yThumbnail(name) }
+func RegistryA11yThumbnail(name string) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryA11yThumbnail(name) })
+}
 
 // RegistryA11yThumbnail says "Thumbnail of {name}"
 // in the language of msgs.
@@ -2417,7 +2759,9 @@ func (msgs Messages) RegistryA11yThumbnail(name string) string {
 
 // RegistryActionsChooseVersion says "Choose install version"
 // in the language the app shows.
-func RegistryActionsChooseVersion() string { return In(i18n.Locale()).RegistryActionsChooseVersion() }
+func RegistryActionsChooseVersion() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsChooseVersion() })
+}
 
 // RegistryActionsChooseVersion says "Choose install version"
 // in the language of msgs.
@@ -2427,7 +2771,9 @@ func (msgs Messages) RegistryActionsChooseVersion() string {
 
 // RegistryActionsInstall says "Install"
 // in the language the app shows.
-func RegistryActionsInstall() string { return In(i18n.Locale()).RegistryActionsInstall() }
+func RegistryActionsInstall() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsInstall() })
+}
 
 // RegistryActionsInstall says "Install"
 // in the language of msgs.
@@ -2438,7 +2784,7 @@ func (msgs Messages) RegistryActionsInstall() string {
 // RegistryActionsInstallNamed says "Install {name}"
 // in the language the app shows.
 func RegistryActionsInstallNamed(name string) string {
-	return In(i18n.Locale()).RegistryActionsInstallNamed(name)
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsInstallNamed(name) })
 }
 
 // RegistryActionsInstallNamed says "Install {name}"
@@ -2450,7 +2796,7 @@ func (msgs Messages) RegistryActionsInstallNamed(name string) string {
 // RegistryActionsInstallVersion says "Install {version}"
 // in the language the app shows.
 func RegistryActionsInstallVersion(version string) string {
-	return In(i18n.Locale()).RegistryActionsInstallVersion(version)
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsInstallVersion(version) })
 }
 
 // RegistryActionsInstallVersion says "Install {version}"
@@ -2461,7 +2807,9 @@ func (msgs Messages) RegistryActionsInstallVersion(version string) string {
 
 // RegistryActionsInstalled says "Installed"
 // in the language the app shows.
-func RegistryActionsInstalled() string { return In(i18n.Locale()).RegistryActionsInstalled() }
+func RegistryActionsInstalled() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsInstalled() })
+}
 
 // RegistryActionsInstalled says "Installed"
 // in the language of msgs.
@@ -2471,7 +2819,9 @@ func (msgs Messages) RegistryActionsInstalled() string {
 
 // RegistryActionsMatch says "Match"
 // in the language the app shows.
-func RegistryActionsMatch() string { return In(i18n.Locale()).RegistryActionsMatch() }
+func RegistryActionsMatch() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsMatch() })
+}
 
 // RegistryActionsMatch says "Match"
 // in the language of msgs.
@@ -2481,7 +2831,9 @@ func (msgs Messages) RegistryActionsMatch() string {
 
 // RegistryActionsOpenInForge says "Open in Forge"
 // in the language the app shows.
-func RegistryActionsOpenInForge() string { return In(i18n.Locale()).RegistryActionsOpenInForge() }
+func RegistryActionsOpenInForge() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsOpenInForge() })
+}
 
 // RegistryActionsOpenInForge says "Open in Forge"
 // in the language of msgs.
@@ -2491,7 +2843,9 @@ func (msgs Messages) RegistryActionsOpenInForge() string {
 
 // RegistryActionsReinstall says "Reinstall"
 // in the language the app shows.
-func RegistryActionsReinstall() string { return In(i18n.Locale()).RegistryActionsReinstall() }
+func RegistryActionsReinstall() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsReinstall() })
+}
 
 // RegistryActionsReinstall says "Reinstall"
 // in the language of msgs.
@@ -2502,7 +2856,7 @@ func (msgs Messages) RegistryActionsReinstall() string {
 // RegistryActionsReinstallNamed says "Reinstall {name}"
 // in the language the app shows.
 func RegistryActionsReinstallNamed(name string) string {
-	return In(i18n.Locale()).RegistryActionsReinstallNamed(name)
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsReinstallNamed(name) })
 }
 
 // RegistryActionsReinstallNamed says "Reinstall {name}"
@@ -2513,7 +2867,9 @@ func (msgs Messages) RegistryActionsReinstallNamed(name string) string {
 
 // RegistryActionsViewOnForge says "Open on Forge"
 // in the language the app shows.
-func RegistryActionsViewOnForge() string { return In(i18n.Locale()).RegistryActionsViewOnForge() }
+func RegistryActionsViewOnForge() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsViewOnForge() })
+}
 
 // RegistryActionsViewOnForge says "Open on Forge"
 // in the language of msgs.
@@ -2523,7 +2879,9 @@ func (msgs Messages) RegistryActionsViewOnForge() string {
 
 // RegistryBadgeAddon says "Add-on"
 // in the language the app shows.
-func RegistryBadgeAddon() string { return In(i18n.Locale()).RegistryBadgeAddon() }
+func RegistryBadgeAddon() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryBadgeAddon() })
+}
 
 // RegistryBadgeAddon says "Add-on"
 // in the language of msgs.
@@ -2534,7 +2892,7 @@ func (msgs Messages) RegistryBadgeAddon() string {
 // RegistryBadgeExtends says "Extends {parentName}"
 // in the language the app shows.
 func RegistryBadgeExtends(parentName string) string {
-	return In(i18n.Locale()).RegistryBadgeExtends(parentName)
+	return i18n.Say(func(l string) string { return In(l).RegistryBadgeExtends(parentName) })
 }
 
 // RegistryBadgeExtends says "Extends {parentName}"
@@ -2545,7 +2903,9 @@ func (msgs Messages) RegistryBadgeExtends(parentName string) string {
 
 // RegistryBadgeFika says "Fika compatible"
 // in the language the app shows.
-func RegistryBadgeFika() string { return In(i18n.Locale()).RegistryBadgeFika() }
+func RegistryBadgeFika() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryBadgeFika() })
+}
 
 // RegistryBadgeFika says "Fika compatible"
 // in the language of msgs.
@@ -2555,7 +2915,9 @@ func (msgs Messages) RegistryBadgeFika() string {
 
 // RegistryBadgeFikaIncompatible says "No Fika compatibility"
 // in the language the app shows.
-func RegistryBadgeFikaIncompatible() string { return In(i18n.Locale()).RegistryBadgeFikaIncompatible() }
+func RegistryBadgeFikaIncompatible() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryBadgeFikaIncompatible() })
+}
 
 // RegistryBadgeFikaIncompatible says "No Fika compatibility"
 // in the language of msgs.
@@ -2565,7 +2927,9 @@ func (msgs Messages) RegistryBadgeFikaIncompatible() string {
 
 // RegistryBadgeMod says "Mod"
 // in the language the app shows.
-func RegistryBadgeMod() string { return In(i18n.Locale()).RegistryBadgeMod() }
+func RegistryBadgeMod() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryBadgeMod() })
+}
 
 // RegistryBadgeMod says "Mod"
 // in the language of msgs.
@@ -2575,7 +2939,9 @@ func (msgs Messages) RegistryBadgeMod() string {
 
 // RegistryBadgeSpt says "SPT {version}"
 // in the language the app shows.
-func RegistryBadgeSpt(version string) string { return In(i18n.Locale()).RegistryBadgeSpt(version) }
+func RegistryBadgeSpt(version string) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryBadgeSpt(version) })
+}
 
 // RegistryBadgeSpt says "SPT {version}"
 // in the language of msgs.
@@ -2585,7 +2951,9 @@ func (msgs Messages) RegistryBadgeSpt(version string) string {
 
 // RegistryBadgeStandalone says "Standalone"
 // in the language the app shows.
-func RegistryBadgeStandalone() string { return In(i18n.Locale()).RegistryBadgeStandalone() }
+func RegistryBadgeStandalone() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryBadgeStandalone() })
+}
 
 // RegistryBadgeStandalone says "Standalone"
 // in the language of msgs.
@@ -2595,7 +2963,9 @@ func (msgs Messages) RegistryBadgeStandalone() string {
 
 // RegistryDetailAddonHeading says "ADD-ON DETAILS"
 // in the language the app shows.
-func RegistryDetailAddonHeading() string { return In(i18n.Locale()).RegistryDetailAddonHeading() }
+func RegistryDetailAddonHeading() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailAddonHeading() })
+}
 
 // RegistryDetailAddonHeading says "ADD-ON DETAILS"
 // in the language of msgs.
@@ -2606,7 +2976,7 @@ func (msgs Messages) RegistryDetailAddonHeading() string {
 // RegistryDetailArchiveSafetyNote says "Archive structure and safety are verified locally upon download."
 // in the language the app shows.
 func RegistryDetailArchiveSafetyNote() string {
-	return In(i18n.Locale()).RegistryDetailArchiveSafetyNote()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailArchiveSafetyNote() })
 }
 
 // RegistryDetailArchiveSafetyNote says "Archive structure and safety are verified locally upon download."
@@ -2618,7 +2988,7 @@ func (msgs Messages) RegistryDetailArchiveSafetyNote() string {
 // RegistryDetailArchiveSafetyTitle says "Archive safety"
 // in the language the app shows.
 func RegistryDetailArchiveSafetyTitle() string {
-	return In(i18n.Locale()).RegistryDetailArchiveSafetyTitle()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailArchiveSafetyTitle() })
 }
 
 // RegistryDetailArchiveSafetyTitle says "Archive safety"
@@ -2629,7 +2999,9 @@ func (msgs Messages) RegistryDetailArchiveSafetyTitle() string {
 
 // RegistryDetailClose says "Close details"
 // in the language the app shows.
-func RegistryDetailClose() string { return In(i18n.Locale()).RegistryDetailClose() }
+func RegistryDetailClose() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailClose() })
+}
 
 // RegistryDetailClose says "Close details"
 // in the language of msgs.
@@ -2639,7 +3011,9 @@ func (msgs Messages) RegistryDetailClose() string {
 
 // RegistryDetailCompatibleOnly says "Compatible versions only"
 // in the language the app shows.
-func RegistryDetailCompatibleOnly() string { return In(i18n.Locale()).RegistryDetailCompatibleOnly() }
+func RegistryDetailCompatibleOnly() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailCompatibleOnly() })
+}
 
 // RegistryDetailCompatibleOnly says "Compatible versions only"
 // in the language of msgs.
@@ -2649,7 +3023,9 @@ func (msgs Messages) RegistryDetailCompatibleOnly() string {
 
 // RegistryDetailLatestVersion says "Latest"
 // in the language the app shows.
-func RegistryDetailLatestVersion() string { return In(i18n.Locale()).RegistryDetailLatestVersion() }
+func RegistryDetailLatestVersion() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailLatestVersion() })
+}
 
 // RegistryDetailLatestVersion says "Latest"
 // in the language of msgs.
@@ -2660,7 +3036,7 @@ func (msgs Messages) RegistryDetailLatestVersion() string {
 // RegistryDetailLocalModVersion says "{name} — v{version}"
 // in the language the app shows.
 func RegistryDetailLocalModVersion(name string, version string) string {
-	return In(i18n.Locale()).RegistryDetailLocalModVersion(name, version)
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailLocalModVersion(name, version) })
 }
 
 // RegistryDetailLocalModVersion says "{name} — v{version}"
@@ -2672,7 +3048,7 @@ func (msgs Messages) RegistryDetailLocalModVersion(name string, version string) 
 // RegistryDetailMatchDescription says "Choose a local mod to record its Forge identity and version. This does not download or change files."
 // in the language the app shows.
 func RegistryDetailMatchDescription() string {
-	return In(i18n.Locale()).RegistryDetailMatchDescription()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchDescription() })
 }
 
 // RegistryDetailMatchDescription says "Choose a local mod to record its Forge identity and version. This does not download or change files."
@@ -2684,7 +3060,7 @@ func (msgs Messages) RegistryDetailMatchDescription() string {
 // RegistryDetailMatchExistingInstallLabel says "Local mod"
 // in the language the app shows.
 func RegistryDetailMatchExistingInstallLabel() string {
-	return In(i18n.Locale()).RegistryDetailMatchExistingInstallLabel()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchExistingInstallLabel() })
 }
 
 // RegistryDetailMatchExistingInstallLabel says "Local mod"
@@ -2695,7 +3071,9 @@ func (msgs Messages) RegistryDetailMatchExistingInstallLabel() string {
 
 // RegistryDetailMatchHeader says "MATCH EXISTING INSTALL"
 // in the language the app shows.
-func RegistryDetailMatchHeader() string { return In(i18n.Locale()).RegistryDetailMatchHeader() }
+func RegistryDetailMatchHeader() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchHeader() })
+}
 
 // RegistryDetailMatchHeader says "MATCH EXISTING INSTALL"
 // in the language of msgs.
@@ -2706,7 +3084,7 @@ func (msgs Messages) RegistryDetailMatchHeader() string {
 // RegistryDetailMatchNoLocalMods says "No local mods to match."
 // in the language the app shows.
 func RegistryDetailMatchNoLocalMods() string {
-	return In(i18n.Locale()).RegistryDetailMatchNoLocalMods()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchNoLocalMods() })
 }
 
 // RegistryDetailMatchNoLocalMods says "No local mods to match."
@@ -2718,7 +3096,7 @@ func (msgs Messages) RegistryDetailMatchNoLocalMods() string {
 // RegistryDetailMatchSelectPlaceholder says "Select a local mod..."
 // in the language the app shows.
 func RegistryDetailMatchSelectPlaceholder() string {
-	return In(i18n.Locale()).RegistryDetailMatchSelectPlaceholder()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchSelectPlaceholder() })
 }
 
 // RegistryDetailMatchSelectPlaceholder says "Select a local mod..."
@@ -2729,7 +3107,9 @@ func (msgs Messages) RegistryDetailMatchSelectPlaceholder() string {
 
 // RegistryDetailModHeading says "MOD DETAILS"
 // in the language the app shows.
-func RegistryDetailModHeading() string { return In(i18n.Locale()).RegistryDetailModHeading() }
+func RegistryDetailModHeading() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailModHeading() })
+}
 
 // RegistryDetailModHeading says "MOD DETAILS"
 // in the language of msgs.
@@ -2740,7 +3120,7 @@ func (msgs Messages) RegistryDetailModHeading() string {
 // RegistryDetailParentRequiredLabel says "Required parent mod and version"
 // in the language the app shows.
 func RegistryDetailParentRequiredLabel() string {
-	return In(i18n.Locale()).RegistryDetailParentRequiredLabel()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailParentRequiredLabel() })
 }
 
 // RegistryDetailParentRequiredLabel says "Required parent mod and version"
@@ -2752,7 +3132,7 @@ func (msgs Messages) RegistryDetailParentRequiredLabel() string {
 // RegistryDetailParentRequirement says "Requires: {name} ({constraint})"
 // in the language the app shows.
 func RegistryDetailParentRequirement(constraint string, name string) string {
-	return In(i18n.Locale()).RegistryDetailParentRequirement(constraint, name)
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailParentRequirement(constraint, name) })
 }
 
 // RegistryDetailParentRequirement says "Requires: {name} ({constraint})"
@@ -2764,7 +3144,7 @@ func (msgs Messages) RegistryDetailParentRequirement(constraint string, name str
 // RegistryDetailParentRequirements says "Parent Mod Requirement"
 // in the language the app shows.
 func RegistryDetailParentRequirements() string {
-	return In(i18n.Locale()).RegistryDetailParentRequirements()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailParentRequirements() })
 }
 
 // RegistryDetailParentRequirements says "Parent Mod Requirement"
@@ -2776,7 +3156,7 @@ func (msgs Messages) RegistryDetailParentRequirements() string {
 // RegistryDetailParentStatusLabel says "Parent mod status"
 // in the language the app shows.
 func RegistryDetailParentStatusLabel() string {
-	return In(i18n.Locale()).RegistryDetailParentStatusLabel()
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailParentStatusLabel() })
 }
 
 // RegistryDetailParentStatusLabel says "Parent mod status"
@@ -2788,7 +3168,7 @@ func (msgs Messages) RegistryDetailParentStatusLabel() string {
 // RegistryDetailVersion says "v{version}"
 // in the language the app shows.
 func RegistryDetailVersion(version string) string {
-	return In(i18n.Locale()).RegistryDetailVersion(version)
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailVersion(version) })
 }
 
 // RegistryDetailVersion says "v{version}"
@@ -2800,7 +3180,7 @@ func (msgs Messages) RegistryDetailVersion(version string) string {
 // RegistryDetailVersionCount says "{count, plural, one {# version} other {# versions}}"
 // in the language the app shows.
 func RegistryDetailVersionCount(count int) string {
-	return In(i18n.Locale()).RegistryDetailVersionCount(count)
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailVersionCount(count) })
 }
 
 // RegistryDetailVersionCount says "{count, plural, one {# version} other {# versions}}"
@@ -2812,7 +3192,7 @@ func (msgs Messages) RegistryDetailVersionCount(count int) string {
 // RegistryDetailVersionGroup says "Version {version}"
 // in the language the app shows.
 func RegistryDetailVersionGroup(version string) string {
-	return In(i18n.Locale()).RegistryDetailVersionGroup(version)
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailVersionGroup(version) })
 }
 
 // RegistryDetailVersionGroup says "Version {version}"
@@ -2823,7 +3203,9 @@ func (msgs Messages) RegistryDetailVersionGroup(version string) string {
 
 // RegistryDetailVersionsGroup says "Version and compatibility details"
 // in the language the app shows.
-func RegistryDetailVersionsGroup() string { return In(i18n.Locale()).RegistryDetailVersionsGroup() }
+func RegistryDetailVersionsGroup() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailVersionsGroup() })
+}
 
 // RegistryDetailVersionsGroup says "Version and compatibility details"
 // in the language of msgs.
@@ -2833,7 +3215,9 @@ func (msgs Messages) RegistryDetailVersionsGroup() string {
 
 // RegistryDetailVersionsHeader says "VERSIONS & COMPATIBILITY"
 // in the language the app shows.
-func RegistryDetailVersionsHeader() string { return In(i18n.Locale()).RegistryDetailVersionsHeader() }
+func RegistryDetailVersionsHeader() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailVersionsHeader() })
+}
 
 // RegistryDetailVersionsHeader says "VERSIONS & COMPATIBILITY"
 // in the language of msgs.
@@ -2844,7 +3228,7 @@ func (msgs Messages) RegistryDetailVersionsHeader() string {
 // RegistryEmptyNoLibraryDescription says "Select or create an SPT library to browse compatible mods."
 // in the language the app shows.
 func RegistryEmptyNoLibraryDescription() string {
-	return In(i18n.Locale()).RegistryEmptyNoLibraryDescription()
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptyNoLibraryDescription() })
 }
 
 // RegistryEmptyNoLibraryDescription says "Select or create an SPT library to browse compatible mods."
@@ -2855,7 +3239,9 @@ func (msgs Messages) RegistryEmptyNoLibraryDescription() string {
 
 // RegistryEmptyNoLibraryTitle says "No Active SPT Library"
 // in the language the app shows.
-func RegistryEmptyNoLibraryTitle() string { return In(i18n.Locale()).RegistryEmptyNoLibraryTitle() }
+func RegistryEmptyNoLibraryTitle() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptyNoLibraryTitle() })
+}
 
 // RegistryEmptyNoLibraryTitle says "No Active SPT Library"
 // in the language of msgs.
@@ -2866,7 +3252,7 @@ func (msgs Messages) RegistryEmptyNoLibraryTitle() string {
 // RegistryEmptyNoResults says "No results for “{query}”. No matching mods were found for SPT {sptVersion}."
 // in the language the app shows.
 func RegistryEmptyNoResults(query string, sptVersion string) string {
-	return In(i18n.Locale()).RegistryEmptyNoResults(query, sptVersion)
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptyNoResults(query, sptVersion) })
 }
 
 // RegistryEmptyNoResults says "No results for “{query}”. No matching mods were found for SPT {sptVersion}."
@@ -2878,7 +3264,7 @@ func (msgs Messages) RegistryEmptyNoResults(query string, sptVersion string) str
 // RegistryEmptyNoResultsBlankUnknownSpt says "No results found."
 // in the language the app shows.
 func RegistryEmptyNoResultsBlankUnknownSpt() string {
-	return In(i18n.Locale()).RegistryEmptyNoResultsBlankUnknownSpt()
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptyNoResultsBlankUnknownSpt() })
 }
 
 // RegistryEmptyNoResultsBlankUnknownSpt says "No results found."
@@ -2890,7 +3276,7 @@ func (msgs Messages) RegistryEmptyNoResultsBlankUnknownSpt() string {
 // RegistryEmptyNoResultsSimple says "No mods found. No matching mods were found for SPT {sptVersion}."
 // in the language the app shows.
 func RegistryEmptyNoResultsSimple(sptVersion string) string {
-	return In(i18n.Locale()).RegistryEmptyNoResultsSimple(sptVersion)
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptyNoResultsSimple(sptVersion) })
 }
 
 // RegistryEmptyNoResultsSimple says "No mods found. No matching mods were found for SPT {sptVersion}."
@@ -2902,7 +3288,7 @@ func (msgs Messages) RegistryEmptyNoResultsSimple(sptVersion string) string {
 // RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”."
 // in the language the app shows.
 func RegistryEmptyNoResultsUnknownSpt(query string) string {
-	return In(i18n.Locale()).RegistryEmptyNoResultsUnknownSpt(query)
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptyNoResultsUnknownSpt(query) })
 }
 
 // RegistryEmptyNoResultsUnknownSpt says "No results for “{query}”."
@@ -2913,7 +3299,9 @@ func (msgs Messages) RegistryEmptyNoResultsUnknownSpt(query string) string {
 
 // RegistryEmptyResultsTitle says "No Registry results"
 // in the language the app shows.
-func RegistryEmptyResultsTitle() string { return In(i18n.Locale()).RegistryEmptyResultsTitle() }
+func RegistryEmptyResultsTitle() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptyResultsTitle() })
+}
 
 // RegistryEmptyResultsTitle says "No Registry results"
 // in the language of msgs.
@@ -2924,7 +3312,7 @@ func (msgs Messages) RegistryEmptyResultsTitle() string {
 // RegistryEmptySearchDescription says "Search Forge to find mods and add-ons."
 // in the language the app shows.
 func RegistryEmptySearchDescription() string {
-	return In(i18n.Locale()).RegistryEmptySearchDescription()
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptySearchDescription() })
 }
 
 // RegistryEmptySearchDescription says "Search Forge to find mods and add-ons."
@@ -2935,7 +3323,9 @@ func (msgs Messages) RegistryEmptySearchDescription() string {
 
 // RegistryEmptySearchTitle says "Search the Registry"
 // in the language the app shows.
-func RegistryEmptySearchTitle() string { return In(i18n.Locale()).RegistryEmptySearchTitle() }
+func RegistryEmptySearchTitle() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptySearchTitle() })
+}
 
 // RegistryEmptySearchTitle says "Search the Registry"
 // in the language of msgs.
@@ -2945,7 +3335,9 @@ func (msgs Messages) RegistryEmptySearchTitle() string {
 
 // RegistryEntityParentMod says "Parent Mod"
 // in the language the app shows.
-func RegistryEntityParentMod() string { return In(i18n.Locale()).RegistryEntityParentMod() }
+func RegistryEntityParentMod() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryEntityParentMod() })
+}
 
 // RegistryEntityParentMod says "Parent Mod"
 // in the language of msgs.
@@ -2955,7 +3347,9 @@ func (msgs Messages) RegistryEntityParentMod() string {
 
 // RegistryHeaderSubtitle says "Forge Mod Directory"
 // in the language the app shows.
-func RegistryHeaderSubtitle() string { return In(i18n.Locale()).RegistryHeaderSubtitle() }
+func RegistryHeaderSubtitle() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryHeaderSubtitle() })
+}
 
 // RegistryHeaderSubtitle says "Forge Mod Directory"
 // in the language of msgs.
@@ -2965,7 +3359,9 @@ func (msgs Messages) RegistryHeaderSubtitle() string {
 
 // RegistryHeaderTitle says "Registry"
 // in the language the app shows.
-func RegistryHeaderTitle() string { return In(i18n.Locale()).RegistryHeaderTitle() }
+func RegistryHeaderTitle() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryHeaderTitle() })
+}
 
 // RegistryHeaderTitle says "Registry"
 // in the language of msgs.
@@ -2976,7 +3372,7 @@ func (msgs Messages) RegistryHeaderTitle() string {
 // RegistryInstallIncompatibleConfirm says "Install anyway"
 // in the language the app shows.
 func RegistryInstallIncompatibleConfirm() string {
-	return In(i18n.Locale()).RegistryInstallIncompatibleConfirm()
+	return i18n.Say(func(l string) string { return In(l).RegistryInstallIncompatibleConfirm() })
 }
 
 // RegistryInstallIncompatibleConfirm says "Install anyway"
@@ -2988,7 +3384,7 @@ func (msgs Messages) RegistryInstallIncompatibleConfirm() string {
 // RegistryInstallIncompatiblePrompt says "This version may not support your SPT version. Install anyway?"
 // in the language the app shows.
 func RegistryInstallIncompatiblePrompt() string {
-	return In(i18n.Locale()).RegistryInstallIncompatiblePrompt()
+	return i18n.Say(func(l string) string { return In(l).RegistryInstallIncompatiblePrompt() })
 }
 
 // RegistryInstallIncompatiblePrompt says "This version may not support your SPT version. Install anyway?"
@@ -3000,7 +3396,7 @@ func (msgs Messages) RegistryInstallIncompatiblePrompt() string {
 // RegistryInstallIncompatibleTitle says "Compatibility warning"
 // in the language the app shows.
 func RegistryInstallIncompatibleTitle() string {
-	return In(i18n.Locale()).RegistryInstallIncompatibleTitle()
+	return i18n.Say(func(l string) string { return In(l).RegistryInstallIncompatibleTitle() })
 }
 
 // RegistryInstallIncompatibleTitle says "Compatibility warning"
@@ -3012,7 +3408,7 @@ func (msgs Messages) RegistryInstallIncompatibleTitle() string {
 // RegistryItemTooltip says "{name} — {summary}"
 // in the language the app shows.
 func RegistryItemTooltip(name string, summary string) string {
-	return In(i18n.Locale()).RegistryItemTooltip(name, summary)
+	return i18n.Say(func(l string) string { return In(l).RegistryItemTooltip(name, summary) })
 }
 
 // RegistryItemTooltip says "{name} — {summary}"
@@ -3023,7 +3419,9 @@ func (msgs Messages) RegistryItemTooltip(name string, summary string) string {
 
 // RegistryParentNotInstalled says "Required parent is not installed"
 // in the language the app shows.
-func RegistryParentNotInstalled() string { return In(i18n.Locale()).RegistryParentNotInstalled() }
+func RegistryParentNotInstalled() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryParentNotInstalled() })
+}
 
 // RegistryParentNotInstalled says "Required parent is not installed"
 // in the language of msgs.
@@ -3034,7 +3432,7 @@ func (msgs Messages) RegistryParentNotInstalled() string {
 // RegistryParentRequirementSatisfied says "Parent requirement satisfied"
 // in the language the app shows.
 func RegistryParentRequirementSatisfied() string {
-	return In(i18n.Locale()).RegistryParentRequirementSatisfied()
+	return i18n.Say(func(l string) string { return In(l).RegistryParentRequirementSatisfied() })
 }
 
 // RegistryParentRequirementSatisfied says "Parent requirement satisfied"
@@ -3046,7 +3444,7 @@ func (msgs Messages) RegistryParentRequirementSatisfied() string {
 // RegistryParentRequirementUnverified says "Parent requirement unverified"
 // in the language the app shows.
 func RegistryParentRequirementUnverified() string {
-	return In(i18n.Locale()).RegistryParentRequirementUnverified()
+	return i18n.Say(func(l string) string { return In(l).RegistryParentRequirementUnverified() })
 }
 
 // RegistryParentRequirementUnverified says "Parent requirement unverified"
@@ -3057,7 +3455,9 @@ func (msgs Messages) RegistryParentRequirementUnverified() string {
 
 // RegistryParentStandalone says "Standalone add-on"
 // in the language the app shows.
-func RegistryParentStandalone() string { return In(i18n.Locale()).RegistryParentStandalone() }
+func RegistryParentStandalone() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryParentStandalone() })
+}
 
 // RegistryParentStandalone says "Standalone add-on"
 // in the language of msgs.
@@ -3067,7 +3467,9 @@ func (msgs Messages) RegistryParentStandalone() string {
 
 // RegistryParentVersionMismatch says "Parent version does not satisfy requirement"
 // in the language the app shows.
-func RegistryParentVersionMismatch() string { return In(i18n.Locale()).RegistryParentVersionMismatch() }
+func RegistryParentVersionMismatch() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryParentVersionMismatch() })
+}
 
 // RegistryParentVersionMismatch says "Parent version does not satisfy requirement"
 // in the language of msgs.
@@ -3078,7 +3480,7 @@ func (msgs Messages) RegistryParentVersionMismatch() string {
 // RegistryParentVersionUnverified says "Parent version unverified"
 // in the language the app shows.
 func RegistryParentVersionUnverified() string {
-	return In(i18n.Locale()).RegistryParentVersionUnverified()
+	return i18n.Say(func(l string) string { return In(l).RegistryParentVersionUnverified() })
 }
 
 // RegistryParentVersionUnverified says "Parent version unverified"
@@ -3089,7 +3491,9 @@ func (msgs Messages) RegistryParentVersionUnverified() string {
 
 // RegistrySearchLabel says "Search Forge"
 // in the language the app shows.
-func RegistrySearchLabel() string { return In(i18n.Locale()).RegistrySearchLabel() }
+func RegistrySearchLabel() string {
+	return i18n.Say(func(l string) string { return In(l).RegistrySearchLabel() })
+}
 
 // RegistrySearchLabel says "Search Forge"
 // in the language of msgs.
@@ -3099,7 +3503,9 @@ func (msgs Messages) RegistrySearchLabel() string {
 
 // RegistrySearchPlaceholder says "Search Forge mods and add-ons…"
 // in the language the app shows.
-func RegistrySearchPlaceholder() string { return In(i18n.Locale()).RegistrySearchPlaceholder() }
+func RegistrySearchPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).RegistrySearchPlaceholder() })
+}
 
 // RegistrySearchPlaceholder says "Search Forge mods and add-ons…"
 // in the language of msgs.
@@ -3109,7 +3515,9 @@ func (msgs Messages) RegistrySearchPlaceholder() string {
 
 // RegistryStatusLoading says "Loading Registry…"
 // in the language the app shows.
-func RegistryStatusLoading() string { return In(i18n.Locale()).RegistryStatusLoading() }
+func RegistryStatusLoading() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusLoading() })
+}
 
 // RegistryStatusLoading says "Loading Registry…"
 // in the language of msgs.
@@ -3119,7 +3527,9 @@ func (msgs Messages) RegistryStatusLoading() string {
 
 // RegistryStatusOffline says "Offline"
 // in the language the app shows.
-func RegistryStatusOffline() string { return In(i18n.Locale()).RegistryStatusOffline() }
+func RegistryStatusOffline() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusOffline() })
+}
 
 // RegistryStatusOffline says "Offline"
 // in the language of msgs.
@@ -3130,7 +3540,7 @@ func (msgs Messages) RegistryStatusOffline() string {
 // RegistryStatusRetryAfter says "Forge rate limit reached. Retry after {retryAt, time, short}"
 // in the language the app shows.
 func RegistryStatusRetryAfter(retryAt time.Time) string {
-	return In(i18n.Locale()).RegistryStatusRetryAfter(retryAt)
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusRetryAfter(retryAt) })
 }
 
 // RegistryStatusRetryAfter says "Forge rate limit reached. Retry after {retryAt, time, short}"
@@ -3141,7 +3551,9 @@ func (msgs Messages) RegistryStatusRetryAfter(retryAt time.Time) string {
 
 // RegistryStatusRetrySearch says "Retry Search"
 // in the language the app shows.
-func RegistryStatusRetrySearch() string { return In(i18n.Locale()).RegistryStatusRetrySearch() }
+func RegistryStatusRetrySearch() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusRetrySearch() })
+}
 
 // RegistryStatusRetrySearch says "Retry Search"
 // in the language of msgs.
@@ -3152,7 +3564,7 @@ func (msgs Messages) RegistryStatusRetrySearch() string {
 // RegistryStatusScopeBindingUnavailable says "Registry search cannot verify the active scope on this backend"
 // in the language the app shows.
 func RegistryStatusScopeBindingUnavailable() string {
-	return In(i18n.Locale()).RegistryStatusScopeBindingUnavailable()
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusScopeBindingUnavailable() })
 }
 
 // RegistryStatusScopeBindingUnavailable says "Registry search cannot verify the active scope on this backend"
@@ -3164,7 +3576,7 @@ func (msgs Messages) RegistryStatusScopeBindingUnavailable() string {
 // RegistryStatusSearchFailedTitle says "Forge search failed"
 // in the language the app shows.
 func RegistryStatusSearchFailedTitle() string {
-	return In(i18n.Locale()).RegistryStatusSearchFailedTitle()
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusSearchFailedTitle() })
 }
 
 // RegistryStatusSearchFailedTitle says "Forge search failed"
@@ -3176,7 +3588,7 @@ func (msgs Messages) RegistryStatusSearchFailedTitle() string {
 // RegistryStatusSearchFailure says "Forge search failed: {detail}"
 // in the language the app shows.
 func RegistryStatusSearchFailure(detail string) string {
-	return In(i18n.Locale()).RegistryStatusSearchFailure(detail)
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusSearchFailure(detail) })
 }
 
 // RegistryStatusSearchFailure says "Forge search failed: {detail}"
@@ -3188,7 +3600,7 @@ func (msgs Messages) RegistryStatusSearchFailure(detail string) string {
 // RegistryStatusSearchHTTP says "Forge returned {status}. Retry the search in a moment."
 // in the language the app shows.
 func RegistryStatusSearchHTTP(status string) string {
-	return In(i18n.Locale()).RegistryStatusSearchHTTP(status)
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusSearchHTTP(status) })
 }
 
 // RegistryStatusSearchHTTP says "Forge returned {status}. Retry the search in a moment."
@@ -3200,7 +3612,7 @@ func (msgs Messages) RegistryStatusSearchHTTP(status string) string {
 // RegistryStatusServiceUnavailable says "Registry service is not available."
 // in the language the app shows.
 func RegistryStatusServiceUnavailable() string {
-	return In(i18n.Locale()).RegistryStatusServiceUnavailable()
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusServiceUnavailable() })
 }
 
 // RegistryStatusServiceUnavailable says "Registry service is not available."
@@ -3212,7 +3624,7 @@ func (msgs Messages) RegistryStatusServiceUnavailable() string {
 // RegistryStatusSptCompatibleBadge says "SPT Compatible"
 // in the language the app shows.
 func RegistryStatusSptCompatibleBadge() string {
-	return In(i18n.Locale()).RegistryStatusSptCompatibleBadge()
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusSptCompatibleBadge() })
 }
 
 // RegistryStatusSptCompatibleBadge says "SPT Compatible"
@@ -3224,7 +3636,7 @@ func (msgs Messages) RegistryStatusSptCompatibleBadge() string {
 // RegistryStatusSptIncompatibleBadge says "SPT Incompatible"
 // in the language the app shows.
 func RegistryStatusSptIncompatibleBadge() string {
-	return In(i18n.Locale()).RegistryStatusSptIncompatibleBadge()
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusSptIncompatibleBadge() })
 }
 
 // RegistryStatusSptIncompatibleBadge says "SPT Incompatible"
@@ -3235,7 +3647,9 @@ func (msgs Messages) RegistryStatusSptIncompatibleBadge() string {
 
 // RegistryStatusSptUnknown says "Compatibility unknown"
 // in the language the app shows.
-func RegistryStatusSptUnknown() string { return In(i18n.Locale()).RegistryStatusSptUnknown() }
+func RegistryStatusSptUnknown() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusSptUnknown() })
+}
 
 // RegistryStatusSptUnknown says "Compatibility unknown"
 // in the language of msgs.
@@ -3246,7 +3660,7 @@ func (msgs Messages) RegistryStatusSptUnknown() string {
 // RegistryStatusStaleCacheNotice says "Showing cached Registry results. Install is unavailable until fresh results load."
 // in the language the app shows.
 func RegistryStatusStaleCacheNotice() string {
-	return In(i18n.Locale()).RegistryStatusStaleCacheNotice()
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusStaleCacheNotice() })
 }
 
 // RegistryStatusStaleCacheNotice says "Showing cached Registry results. Install is unavailable until fresh results load."
@@ -3257,7 +3671,9 @@ func (msgs Messages) RegistryStatusStaleCacheNotice() string {
 
 // RegistryToolbarGridView says "Grid view"
 // in the language the app shows.
-func RegistryToolbarGridView() string { return In(i18n.Locale()).RegistryToolbarGridView() }
+func RegistryToolbarGridView() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarGridView() })
+}
 
 // RegistryToolbarGridView says "Grid view"
 // in the language of msgs.
@@ -3267,7 +3683,9 @@ func (msgs Messages) RegistryToolbarGridView() string {
 
 // RegistryToolbarListView says "List view"
 // in the language the app shows.
-func RegistryToolbarListView() string { return In(i18n.Locale()).RegistryToolbarListView() }
+func RegistryToolbarListView() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarListView() })
+}
 
 // RegistryToolbarListView says "List view"
 // in the language of msgs.
@@ -3277,7 +3695,9 @@ func (msgs Messages) RegistryToolbarListView() string {
 
 // RegistryToolbarNextPage says "Next page"
 // in the language the app shows.
-func RegistryToolbarNextPage() string { return In(i18n.Locale()).RegistryToolbarNextPage() }
+func RegistryToolbarNextPage() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarNextPage() })
+}
 
 // RegistryToolbarNextPage says "Next page"
 // in the language of msgs.
@@ -3288,7 +3708,7 @@ func (msgs Messages) RegistryToolbarNextPage() string {
 // RegistryToolbarPageInfo says "Page {current} of {total}"
 // in the language the app shows.
 func RegistryToolbarPageInfo(current int, total int) string {
-	return In(i18n.Locale()).RegistryToolbarPageInfo(current, total)
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarPageInfo(current, total) })
 }
 
 // RegistryToolbarPageInfo says "Page {current} of {total}"
@@ -3299,7 +3719,9 @@ func (msgs Messages) RegistryToolbarPageInfo(current int, total int) string {
 
 // RegistryToolbarPrevPage says "Previous page"
 // in the language the app shows.
-func RegistryToolbarPrevPage() string { return In(i18n.Locale()).RegistryToolbarPrevPage() }
+func RegistryToolbarPrevPage() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarPrevPage() })
+}
 
 // RegistryToolbarPrevPage says "Previous page"
 // in the language of msgs.
@@ -3310,7 +3732,7 @@ func (msgs Messages) RegistryToolbarPrevPage() string {
 // RegistryToolbarSortForgeDefault says "Forge default"
 // in the language the app shows.
 func RegistryToolbarSortForgeDefault() string {
-	return In(i18n.Locale()).RegistryToolbarSortForgeDefault()
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSortForgeDefault() })
 }
 
 // RegistryToolbarSortForgeDefault says "Forge default"
@@ -3321,7 +3743,9 @@ func (msgs Messages) RegistryToolbarSortForgeDefault() string {
 
 // RegistryToolbarSortLabel says "Sort Registry results"
 // in the language the app shows.
-func RegistryToolbarSortLabel() string { return In(i18n.Locale()).RegistryToolbarSortLabel() }
+func RegistryToolbarSortLabel() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSortLabel() })
+}
 
 // RegistryToolbarSortLabel says "Sort Registry results"
 // in the language of msgs.
@@ -3331,7 +3755,9 @@ func (msgs Messages) RegistryToolbarSortLabel() string {
 
 // RegistryToolbarSortName says "Name (A–Z)"
 // in the language the app shows.
-func RegistryToolbarSortName() string { return In(i18n.Locale()).RegistryToolbarSortName() }
+func RegistryToolbarSortName() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSortName() })
+}
 
 // RegistryToolbarSortName says "Name (A–Z)"
 // in the language of msgs.
@@ -3341,7 +3767,9 @@ func (msgs Messages) RegistryToolbarSortName() string {
 
 // RegistryToolbarSptAll says "All SPT versions"
 // in the language the app shows.
-func RegistryToolbarSptAll() string { return In(i18n.Locale()).RegistryToolbarSptAll() }
+func RegistryToolbarSptAll() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSptAll() })
+}
 
 // RegistryToolbarSptAll says "All SPT versions"
 // in the language of msgs.
@@ -3351,7 +3779,9 @@ func (msgs Messages) RegistryToolbarSptAll() string {
 
 // RegistryToolbarSptFilterHelp says "Filters mods only. Add-ons are not filtered."
 // in the language the app shows.
-func RegistryToolbarSptFilterHelp() string { return In(i18n.Locale()).RegistryToolbarSptFilterHelp() }
+func RegistryToolbarSptFilterHelp() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSptFilterHelp() })
+}
 
 // RegistryToolbarSptFilterHelp says "Filters mods only. Add-ons are not filtered."
 // in the language of msgs.
@@ -3361,7 +3791,9 @@ func (msgs Messages) RegistryToolbarSptFilterHelp() string {
 
 // RegistryToolbarSptFilterLabel says "Mod SPT version"
 // in the language the app shows.
-func RegistryToolbarSptFilterLabel() string { return In(i18n.Locale()).RegistryToolbarSptFilterLabel() }
+func RegistryToolbarSptFilterLabel() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSptFilterLabel() })
+}
 
 // RegistryToolbarSptFilterLabel says "Mod SPT version"
 // in the language of msgs.
@@ -3371,7 +3803,9 @@ func (msgs Messages) RegistryToolbarSptFilterLabel() string {
 
 // RegistryToolbarSptLibrary says "Active library"
 // in the language the app shows.
-func RegistryToolbarSptLibrary() string { return In(i18n.Locale()).RegistryToolbarSptLibrary() }
+func RegistryToolbarSptLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSptLibrary() })
+}
 
 // RegistryToolbarSptLibrary says "Active library"
 // in the language of msgs.
@@ -3381,7 +3815,9 @@ func (msgs Messages) RegistryToolbarSptLibrary() string {
 
 // RegistryToolbarSptLoading says "Loading SPT versions…"
 // in the language the app shows.
-func RegistryToolbarSptLoading() string { return In(i18n.Locale()).RegistryToolbarSptLoading() }
+func RegistryToolbarSptLoading() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSptLoading() })
+}
 
 // RegistryToolbarSptLoading says "Loading SPT versions…"
 // in the language of msgs.
@@ -3391,7 +3827,9 @@ func (msgs Messages) RegistryToolbarSptLoading() string {
 
 // RegistryToolbarSptUnavailable says "SPT versions unavailable. Reopen to retry."
 // in the language the app shows.
-func RegistryToolbarSptUnavailable() string { return In(i18n.Locale()).RegistryToolbarSptUnavailable() }
+func RegistryToolbarSptUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarSptUnavailable() })
+}
 
 // RegistryToolbarSptUnavailable says "SPT versions unavailable. Reopen to retry."
 // in the language of msgs.
@@ -3402,7 +3840,7 @@ func (msgs Messages) RegistryToolbarSptUnavailable() string {
 // RegistryToolbarUnknownPageInfo says "Page {current} of ?"
 // in the language the app shows.
 func RegistryToolbarUnknownPageInfo(current int) string {
-	return In(i18n.Locale()).RegistryToolbarUnknownPageInfo(current)
+	return i18n.Say(func(l string) string { return In(l).RegistryToolbarUnknownPageInfo(current) })
 }
 
 // RegistryToolbarUnknownPageInfo says "Page {current} of ?"
@@ -3413,7 +3851,9 @@ func (msgs Messages) RegistryToolbarUnknownPageInfo(current int) string {
 
 // RegistryVersionSizeKB says "{size, number, integer} KB"
 // in the language the app shows.
-func RegistryVersionSizeKB(size float64) string { return In(i18n.Locale()).RegistryVersionSizeKB(size) }
+func RegistryVersionSizeKB(size float64) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryVersionSizeKB(size) })
+}
 
 // RegistryVersionSizeKB says "{size, number, integer} KB"
 // in the language of msgs.
@@ -3423,7 +3863,9 @@ func (msgs Messages) RegistryVersionSizeKB(size float64) string {
 
 // RegistryVersionSizeMB says "{size, number, ::.0} MB"
 // in the language the app shows.
-func RegistryVersionSizeMB(size float64) string { return In(i18n.Locale()).RegistryVersionSizeMB(size) }
+func RegistryVersionSizeMB(size float64) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryVersionSizeMB(size) })
+}
 
 // RegistryVersionSizeMB says "{size, number, ::.0} MB"
 // in the language of msgs.
@@ -3433,7 +3875,9 @@ func (msgs Messages) RegistryVersionSizeMB(size float64) string {
 
 // RegistryVersionSizeUnknown says "—"
 // in the language the app shows.
-func RegistryVersionSizeUnknown() string { return In(i18n.Locale()).RegistryVersionSizeUnknown() }
+func RegistryVersionSizeUnknown() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryVersionSizeUnknown() })
+}
 
 // RegistryVersionSizeUnknown says "—"
 // in the language of msgs.
@@ -3443,7 +3887,9 @@ func (msgs Messages) RegistryVersionSizeUnknown() string {
 
 // SettingsA11yPanel says "Settings panel"
 // in the language the app shows.
-func SettingsA11yPanel() string { return In(i18n.Locale()).SettingsA11yPanel() }
+func SettingsA11yPanel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsA11yPanel() })
+}
 
 // SettingsA11yPanel says "Settings panel"
 // in the language of msgs.
@@ -3453,7 +3899,9 @@ func (msgs Messages) SettingsA11yPanel() string {
 
 // SettingsA11yScroll says "Settings scroll"
 // in the language the app shows.
-func SettingsA11yScroll() string { return In(i18n.Locale()).SettingsA11yScroll() }
+func SettingsA11yScroll() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsA11yScroll() })
+}
 
 // SettingsA11yScroll says "Settings scroll"
 // in the language of msgs.
@@ -3463,7 +3911,9 @@ func (msgs Messages) SettingsA11yScroll() string {
 
 // SettingsAccentBlue says "Blue"
 // in the language the app shows.
-func SettingsAccentBlue() string { return In(i18n.Locale()).SettingsAccentBlue() }
+func SettingsAccentBlue() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAccentBlue() })
+}
 
 // SettingsAccentBlue says "Blue"
 // in the language of msgs.
@@ -3473,7 +3923,9 @@ func (msgs Messages) SettingsAccentBlue() string {
 
 // SettingsAccentDefault says "Default"
 // in the language the app shows.
-func SettingsAccentDefault() string { return In(i18n.Locale()).SettingsAccentDefault() }
+func SettingsAccentDefault() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAccentDefault() })
+}
 
 // SettingsAccentDefault says "Default"
 // in the language of msgs.
@@ -3483,7 +3935,9 @@ func (msgs Messages) SettingsAccentDefault() string {
 
 // SettingsAccentDescription says "Custom branding color"
 // in the language the app shows.
-func SettingsAccentDescription() string { return In(i18n.Locale()).SettingsAccentDescription() }
+func SettingsAccentDescription() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAccentDescription() })
+}
 
 // SettingsAccentDescription says "Custom branding color"
 // in the language of msgs.
@@ -3493,7 +3947,9 @@ func (msgs Messages) SettingsAccentDescription() string {
 
 // SettingsAccentGreen says "Green"
 // in the language the app shows.
-func SettingsAccentGreen() string { return In(i18n.Locale()).SettingsAccentGreen() }
+func SettingsAccentGreen() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAccentGreen() })
+}
 
 // SettingsAccentGreen says "Green"
 // in the language of msgs.
@@ -3503,7 +3959,9 @@ func (msgs Messages) SettingsAccentGreen() string {
 
 // SettingsAccentLabel says "Accent Color"
 // in the language the app shows.
-func SettingsAccentLabel() string { return In(i18n.Locale()).SettingsAccentLabel() }
+func SettingsAccentLabel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAccentLabel() })
+}
 
 // SettingsAccentLabel says "Accent Color"
 // in the language of msgs.
@@ -3513,7 +3971,9 @@ func (msgs Messages) SettingsAccentLabel() string {
 
 // SettingsAccentOrange says "Orange"
 // in the language the app shows.
-func SettingsAccentOrange() string { return In(i18n.Locale()).SettingsAccentOrange() }
+func SettingsAccentOrange() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAccentOrange() })
+}
 
 // SettingsAccentOrange says "Orange"
 // in the language of msgs.
@@ -3523,7 +3983,9 @@ func (msgs Messages) SettingsAccentOrange() string {
 
 // SettingsAccentPink says "Pink"
 // in the language the app shows.
-func SettingsAccentPink() string { return In(i18n.Locale()).SettingsAccentPink() }
+func SettingsAccentPink() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAccentPink() })
+}
 
 // SettingsAccentPink says "Pink"
 // in the language of msgs.
@@ -3533,7 +3995,9 @@ func (msgs Messages) SettingsAccentPink() string {
 
 // SettingsAppearanceDark says "Dark"
 // in the language the app shows.
-func SettingsAppearanceDark() string { return In(i18n.Locale()).SettingsAppearanceDark() }
+func SettingsAppearanceDark() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAppearanceDark() })
+}
 
 // SettingsAppearanceDark says "Dark"
 // in the language of msgs.
@@ -3543,7 +4007,9 @@ func (msgs Messages) SettingsAppearanceDark() string {
 
 // SettingsAppearanceDescription says "Light, dark, or system preference"
 // in the language the app shows.
-func SettingsAppearanceDescription() string { return In(i18n.Locale()).SettingsAppearanceDescription() }
+func SettingsAppearanceDescription() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAppearanceDescription() })
+}
 
 // SettingsAppearanceDescription says "Light, dark, or system preference"
 // in the language of msgs.
@@ -3553,7 +4019,9 @@ func (msgs Messages) SettingsAppearanceDescription() string {
 
 // SettingsAppearanceLabel says "App Theme"
 // in the language the app shows.
-func SettingsAppearanceLabel() string { return In(i18n.Locale()).SettingsAppearanceLabel() }
+func SettingsAppearanceLabel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAppearanceLabel() })
+}
 
 // SettingsAppearanceLabel says "App Theme"
 // in the language of msgs.
@@ -3563,7 +4031,9 @@ func (msgs Messages) SettingsAppearanceLabel() string {
 
 // SettingsAppearanceLight says "Light"
 // in the language the app shows.
-func SettingsAppearanceLight() string { return In(i18n.Locale()).SettingsAppearanceLight() }
+func SettingsAppearanceLight() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAppearanceLight() })
+}
 
 // SettingsAppearanceLight says "Light"
 // in the language of msgs.
@@ -3573,7 +4043,9 @@ func (msgs Messages) SettingsAppearanceLight() string {
 
 // SettingsAppearanceSystem says "System"
 // in the language the app shows.
-func SettingsAppearanceSystem() string { return In(i18n.Locale()).SettingsAppearanceSystem() }
+func SettingsAppearanceSystem() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAppearanceSystem() })
+}
 
 // SettingsAppearanceSystem says "System"
 // in the language of msgs.
@@ -3584,7 +4056,7 @@ func (msgs Messages) SettingsAppearanceSystem() string {
 // SettingsErrorApplyAppearance says "Settings saved, but applying appearance failed: {detail}"
 // in the language the app shows.
 func SettingsErrorApplyAppearance(detail string) string {
-	return In(i18n.Locale()).SettingsErrorApplyAppearance(detail)
+	return i18n.Say(func(l string) string { return In(l).SettingsErrorApplyAppearance(detail) })
 }
 
 // SettingsErrorApplyAppearance says "Settings saved, but applying appearance failed: {detail}"
@@ -3596,7 +4068,7 @@ func (msgs Messages) SettingsErrorApplyAppearance(detail string) string {
 // SettingsErrorRefresh says "Saved settings, but refreshing settings failed: {detail}"
 // in the language the app shows.
 func SettingsErrorRefresh(detail string) string {
-	return In(i18n.Locale()).SettingsErrorRefresh(detail)
+	return i18n.Say(func(l string) string { return In(l).SettingsErrorRefresh(detail) })
 }
 
 // SettingsErrorRefresh says "Saved settings, but refreshing settings failed: {detail}"
@@ -3608,7 +4080,7 @@ func (msgs Messages) SettingsErrorRefresh(detail string) string {
 // SettingsErrorRefreshForgeEndpoint says "Saved Forge endpoint, but refreshing settings failed: {detail}"
 // in the language the app shows.
 func SettingsErrorRefreshForgeEndpoint(detail string) string {
-	return In(i18n.Locale()).SettingsErrorRefreshForgeEndpoint(detail)
+	return i18n.Say(func(l string) string { return In(l).SettingsErrorRefreshForgeEndpoint(detail) })
 }
 
 // SettingsErrorRefreshForgeEndpoint says "Saved Forge endpoint, but refreshing settings failed: {detail}"
@@ -3619,7 +4091,9 @@ func (msgs Messages) SettingsErrorRefreshForgeEndpoint(detail string) string {
 
 // SettingsErrorSave says "Could not save settings: {detail}"
 // in the language the app shows.
-func SettingsErrorSave(detail string) string { return In(i18n.Locale()).SettingsErrorSave(detail) }
+func SettingsErrorSave(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsErrorSave(detail) })
+}
 
 // SettingsErrorSave says "Could not save settings: {detail}"
 // in the language of msgs.
@@ -3630,7 +4104,7 @@ func (msgs Messages) SettingsErrorSave(detail string) string {
 // SettingsErrorSaveForgeEndpoint says "Could not save Forge endpoint: {detail}"
 // in the language the app shows.
 func SettingsErrorSaveForgeEndpoint(detail string) string {
-	return In(i18n.Locale()).SettingsErrorSaveForgeEndpoint(detail)
+	return i18n.Say(func(l string) string { return In(l).SettingsErrorSaveForgeEndpoint(detail) })
 }
 
 // SettingsErrorSaveForgeEndpoint says "Could not save Forge endpoint: {detail}"
@@ -3641,7 +4115,9 @@ func (msgs Messages) SettingsErrorSaveForgeEndpoint(detail string) string {
 
 // SettingsHeaderSubtitle says "Configure application preferences"
 // in the language the app shows.
-func SettingsHeaderSubtitle() string { return In(i18n.Locale()).SettingsHeaderSubtitle() }
+func SettingsHeaderSubtitle() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHeaderSubtitle() })
+}
 
 // SettingsHeaderSubtitle says "Configure application preferences"
 // in the language of msgs.
@@ -3651,7 +4127,9 @@ func (msgs Messages) SettingsHeaderSubtitle() string {
 
 // SettingsHeaderTitle says "Settings"
 // in the language the app shows.
-func SettingsHeaderTitle() string { return In(i18n.Locale()).SettingsHeaderTitle() }
+func SettingsHeaderTitle() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHeaderTitle() })
+}
 
 // SettingsHeaderTitle says "Settings"
 // in the language of msgs.
@@ -3662,7 +4140,7 @@ func (msgs Messages) SettingsHeaderTitle() string {
 // SettingsInstallEnableDescription says "Newly installed mods are enabled automatically. Sync the library to deploy them."
 // in the language the app shows.
 func SettingsInstallEnableDescription() string {
-	return In(i18n.Locale()).SettingsInstallEnableDescription()
+	return i18n.Say(func(l string) string { return In(l).SettingsInstallEnableDescription() })
 }
 
 // SettingsInstallEnableDescription says "Newly installed mods are enabled automatically. Sync the library to deploy them."
@@ -3673,7 +4151,9 @@ func (msgs Messages) SettingsInstallEnableDescription() string {
 
 // SettingsInstallEnableLabel says "Enable mods after installation"
 // in the language the app shows.
-func SettingsInstallEnableLabel() string { return In(i18n.Locale()).SettingsInstallEnableLabel() }
+func SettingsInstallEnableLabel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsInstallEnableLabel() })
+}
 
 // SettingsInstallEnableLabel says "Enable mods after installation"
 // in the language of msgs.
@@ -3683,7 +4163,9 @@ func (msgs Messages) SettingsInstallEnableLabel() string {
 
 // SettingsLanguageDescription says "App display language"
 // in the language the app shows.
-func SettingsLanguageDescription() string { return In(i18n.Locale()).SettingsLanguageDescription() }
+func SettingsLanguageDescription() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsLanguageDescription() })
+}
 
 // SettingsLanguageDescription says "App display language"
 // in the language of msgs.
@@ -3693,7 +4175,9 @@ func (msgs Messages) SettingsLanguageDescription() string {
 
 // SettingsLanguageLabel says "Interface Language"
 // in the language the app shows.
-func SettingsLanguageLabel() string { return In(i18n.Locale()).SettingsLanguageLabel() }
+func SettingsLanguageLabel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsLanguageLabel() })
+}
 
 // SettingsLanguageLabel says "Interface Language"
 // in the language of msgs.
@@ -3703,7 +4187,9 @@ func (msgs Messages) SettingsLanguageLabel() string {
 
 // SettingsLanguageSystem says "System"
 // in the language the app shows.
-func SettingsLanguageSystem() string { return In(i18n.Locale()).SettingsLanguageSystem() }
+func SettingsLanguageSystem() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsLanguageSystem() })
+}
 
 // SettingsLanguageSystem says "System"
 // in the language of msgs.
@@ -3713,7 +4199,9 @@ func (msgs Messages) SettingsLanguageSystem() string {
 
 // SettingsLoadFailed says "Settings could not be loaded."
 // in the language the app shows.
-func SettingsLoadFailed() string { return In(i18n.Locale()).SettingsLoadFailed() }
+func SettingsLoadFailed() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsLoadFailed() })
+}
 
 // SettingsLoadFailed says "Settings could not be loaded."
 // in the language of msgs.
@@ -3724,7 +4212,7 @@ func (msgs Messages) SettingsLoadFailed() string {
 // SettingsRegistryWarnIncompatibleDescription says "Show a warning when a version does not support this library’s SPT version."
 // in the language the app shows.
 func SettingsRegistryWarnIncompatibleDescription() string {
-	return In(i18n.Locale()).SettingsRegistryWarnIncompatibleDescription()
+	return i18n.Say(func(l string) string { return In(l).SettingsRegistryWarnIncompatibleDescription() })
 }
 
 // SettingsRegistryWarnIncompatibleDescription says "Show a warning when a version does not support this library’s SPT version."
@@ -3736,7 +4224,7 @@ func (msgs Messages) SettingsRegistryWarnIncompatibleDescription() string {
 // SettingsRegistryWarnIncompatibleLabel says "Warn before installing incompatible Forge versions"
 // in the language the app shows.
 func SettingsRegistryWarnIncompatibleLabel() string {
-	return In(i18n.Locale()).SettingsRegistryWarnIncompatibleLabel()
+	return i18n.Say(func(l string) string { return In(l).SettingsRegistryWarnIncompatibleLabel() })
 }
 
 // SettingsRegistryWarnIncompatibleLabel says "Warn before installing incompatible Forge versions"
@@ -3747,7 +4235,9 @@ func (msgs Messages) SettingsRegistryWarnIncompatibleLabel() string {
 
 // SettingsUnavailable says "Settings unavailable"
 // in the language the app shows.
-func SettingsUnavailable() string { return In(i18n.Locale()).SettingsUnavailable() }
+func SettingsUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUnavailable() })
+}
 
 // SettingsUnavailable says "Settings unavailable"
 // in the language of msgs.
@@ -3758,7 +4248,7 @@ func (msgs Messages) SettingsUnavailable() string {
 // SettingsUnavailableDetail says "Settings unavailable: {detail}"
 // in the language the app shows.
 func SettingsUnavailableDetail(detail string) string {
-	return In(i18n.Locale()).SettingsUnavailableDetail(detail)
+	return i18n.Say(func(l string) string { return In(l).SettingsUnavailableDetail(detail) })
 }
 
 // SettingsUnavailableDetail says "Settings unavailable: {detail}"
@@ -3769,7 +4259,9 @@ func (msgs Messages) SettingsUnavailableDetail(detail string) string {
 
 // TaskCenterActive says "Active Tasks"
 // in the language the app shows.
-func TaskCenterActive() string { return In(i18n.Locale()).TaskCenterActive() }
+func TaskCenterActive() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterActive() })
+}
 
 // TaskCenterActive says "Active Tasks"
 // in the language of msgs.
@@ -3779,7 +4271,9 @@ func (msgs Messages) TaskCenterActive() string {
 
 // TaskCenterActiveCount says "{count, number, integer}"
 // in the language the app shows.
-func TaskCenterActiveCount(count int) string { return In(i18n.Locale()).TaskCenterActiveCount(count) }
+func TaskCenterActiveCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterActiveCount(count) })
+}
 
 // TaskCenterActiveCount says "{count, number, integer}"
 // in the language of msgs.
@@ -3790,7 +4284,7 @@ func (msgs Messages) TaskCenterActiveCount(count int) string {
 // TaskCenterActiveStage says "{operation} · {stage}"
 // in the language the app shows.
 func TaskCenterActiveStage(operation string, stage string) string {
-	return In(i18n.Locale()).TaskCenterActiveStage(operation, stage)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterActiveStage(operation, stage) })
 }
 
 // TaskCenterActiveStage says "{operation} · {stage}"
@@ -3802,7 +4296,7 @@ func (msgs Messages) TaskCenterActiveStage(operation string, stage string) strin
 // TaskCenterArchiveError says "{archive}: {reason}"
 // in the language the app shows.
 func TaskCenterArchiveError(archive string, reason string) string {
-	return In(i18n.Locale()).TaskCenterArchiveError(archive, reason)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterArchiveError(archive, reason) })
 }
 
 // TaskCenterArchiveError says "{archive}: {reason}"
@@ -3813,7 +4307,9 @@ func (msgs Messages) TaskCenterArchiveError(archive string, reason string) strin
 
 // TaskCenterArchiveFailed says "Install failed"
 // in the language the app shows.
-func TaskCenterArchiveFailed() string { return In(i18n.Locale()).TaskCenterArchiveFailed() }
+func TaskCenterArchiveFailed() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterArchiveFailed() })
+}
 
 // TaskCenterArchiveFailed says "Install failed"
 // in the language of msgs.
@@ -3823,7 +4319,9 @@ func (msgs Messages) TaskCenterArchiveFailed() string {
 
 // TaskCenterArchiveIO says "A file operation failed"
 // in the language the app shows.
-func TaskCenterArchiveIO() string { return In(i18n.Locale()).TaskCenterArchiveIO() }
+func TaskCenterArchiveIO() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterArchiveIO() })
+}
 
 // TaskCenterArchiveIO says "A file operation failed"
 // in the language of msgs.
@@ -3833,7 +4331,9 @@ func (msgs Messages) TaskCenterArchiveIO() string {
 
 // TaskCenterArchiveMissing says "File not found"
 // in the language the app shows.
-func TaskCenterArchiveMissing() string { return In(i18n.Locale()).TaskCenterArchiveMissing() }
+func TaskCenterArchiveMissing() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterArchiveMissing() })
+}
 
 // TaskCenterArchiveMissing says "File not found"
 // in the language of msgs.
@@ -3843,7 +4343,9 @@ func (msgs Messages) TaskCenterArchiveMissing() string {
 
 // TaskCenterArchiveUnreadable says "Could not read the archive"
 // in the language the app shows.
-func TaskCenterArchiveUnreadable() string { return In(i18n.Locale()).TaskCenterArchiveUnreadable() }
+func TaskCenterArchiveUnreadable() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterArchiveUnreadable() })
+}
 
 // TaskCenterArchiveUnreadable says "Could not read the archive"
 // in the language of msgs.
@@ -3853,7 +4355,9 @@ func (msgs Messages) TaskCenterArchiveUnreadable() string {
 
 // TaskCenterArchiveUnsupported says "Unsupported archive format"
 // in the language the app shows.
-func TaskCenterArchiveUnsupported() string { return In(i18n.Locale()).TaskCenterArchiveUnsupported() }
+func TaskCenterArchiveUnsupported() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterArchiveUnsupported() })
+}
 
 // TaskCenterArchiveUnsupported says "Unsupported archive format"
 // in the language of msgs.
@@ -3864,7 +4368,7 @@ func (msgs Messages) TaskCenterArchiveUnsupported() string {
 // TaskCenterCancelError says "Could not cancel task: {detail}"
 // in the language the app shows.
 func TaskCenterCancelError(detail string) string {
-	return In(i18n.Locale()).TaskCenterCancelError(detail)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterCancelError(detail) })
 }
 
 // TaskCenterCancelError says "Could not cancel task: {detail}"
@@ -3875,7 +4379,9 @@ func (msgs Messages) TaskCenterCancelError(detail string) string {
 
 // TaskCenterCancelTask says "Cancel {task}"
 // in the language the app shows.
-func TaskCenterCancelTask(task string) string { return In(i18n.Locale()).TaskCenterCancelTask(task) }
+func TaskCenterCancelTask(task string) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterCancelTask(task) })
+}
 
 // TaskCenterCancelTask says "Cancel {task}"
 // in the language of msgs.
@@ -3885,7 +4391,9 @@ func (msgs Messages) TaskCenterCancelTask(task string) string {
 
 // TaskCenterClearHistory says "Clear history"
 // in the language the app shows.
-func TaskCenterClearHistory() string { return In(i18n.Locale()).TaskCenterClearHistory() }
+func TaskCenterClearHistory() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterClearHistory() })
+}
 
 // TaskCenterClearHistory says "Clear history"
 // in the language of msgs.
@@ -3895,7 +4403,9 @@ func (msgs Messages) TaskCenterClearHistory() string {
 
 // TaskCenterClearHistoryLabel says "Clear task history"
 // in the language the app shows.
-func TaskCenterClearHistoryLabel() string { return In(i18n.Locale()).TaskCenterClearHistoryLabel() }
+func TaskCenterClearHistoryLabel() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterClearHistoryLabel() })
+}
 
 // TaskCenterClearHistoryLabel says "Clear task history"
 // in the language of msgs.
@@ -3905,7 +4415,9 @@ func (msgs Messages) TaskCenterClearHistoryLabel() string {
 
 // TaskCenterContent says "Task Center content"
 // in the language the app shows.
-func TaskCenterContent() string { return In(i18n.Locale()).TaskCenterContent() }
+func TaskCenterContent() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterContent() })
+}
 
 // TaskCenterContent says "Task Center content"
 // in the language of msgs.
@@ -3916,7 +4428,7 @@ func (msgs Messages) TaskCenterContent() string {
 // TaskCenterDateTime says "{timestamp, date, medium}, {timestamp, time, short}"
 // in the language the app shows.
 func TaskCenterDateTime(timestamp time.Time) string {
-	return In(i18n.Locale()).TaskCenterDateTime(timestamp)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterDateTime(timestamp) })
 }
 
 // TaskCenterDateTime says "{timestamp, date, medium}, {timestamp, time, short}"
@@ -3927,7 +4439,9 @@ func (msgs Messages) TaskCenterDateTime(timestamp time.Time) string {
 
 // TaskCenterDescription says "Background downloads, syncs, and recent activity"
 // in the language the app shows.
-func TaskCenterDescription() string { return In(i18n.Locale()).TaskCenterDescription() }
+func TaskCenterDescription() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterDescription() })
+}
 
 // TaskCenterDescription says "Background downloads, syncs, and recent activity"
 // in the language of msgs.
@@ -3937,7 +4451,9 @@ func (msgs Messages) TaskCenterDescription() string {
 
 // TaskCenterHideLog says "Hide log ({count})"
 // in the language the app shows.
-func TaskCenterHideLog(count int) string { return In(i18n.Locale()).TaskCenterHideLog(count) }
+func TaskCenterHideLog(count int) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterHideLog(count) })
+}
 
 // TaskCenterHideLog says "Hide log ({count})"
 // in the language of msgs.
@@ -3947,7 +4463,9 @@ func (msgs Messages) TaskCenterHideLog(count int) string {
 
 // TaskCenterHistoryCount says "{count, plural, one {# item} other {# items}}"
 // in the language the app shows.
-func TaskCenterHistoryCount(count int) string { return In(i18n.Locale()).TaskCenterHistoryCount(count) }
+func TaskCenterHistoryCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterHistoryCount(count) })
+}
 
 // TaskCenterHistoryCount says "{count, plural, one {# item} other {# items}}"
 // in the language of msgs.
@@ -3961,7 +4479,7 @@ func (msgs Messages) TaskCenterHistoryCount(count int) string {
 // Accessible name for a recent task when more than one task has the same
 // title.
 func TaskCenterHistoryEntryName(title string, position int) string {
-	return In(i18n.Locale()).TaskCenterHistoryEntryName(title, position)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterHistoryEntryName(title, position) })
 }
 
 // TaskCenterHistoryEntryName says "{title}, entry {position}"
@@ -3976,7 +4494,7 @@ func (msgs Messages) TaskCenterHistoryEntryName(title string, position int) stri
 // TaskCenterHistorySaveError says "Could not save task history: {detail}"
 // in the language the app shows.
 func TaskCenterHistorySaveError(detail string) string {
-	return In(i18n.Locale()).TaskCenterHistorySaveError(detail)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterHistorySaveError(detail) })
 }
 
 // TaskCenterHistorySaveError says "Could not save task history: {detail}"
@@ -3988,7 +4506,7 @@ func (msgs Messages) TaskCenterHistorySaveError(detail string) string {
 // TaskCenterHistoryTitle says "{operation} · Library: {library}"
 // in the language the app shows.
 func TaskCenterHistoryTitle(operation string, library string) string {
-	return In(i18n.Locale()).TaskCenterHistoryTitle(operation, library)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterHistoryTitle(operation, library) })
 }
 
 // TaskCenterHistoryTitle says "{operation} · Library: {library}"
@@ -3999,7 +4517,9 @@ func (msgs Messages) TaskCenterHistoryTitle(operation string, library string) st
 
 // TaskCenterLatestCompleted says "Latest task completed"
 // in the language the app shows.
-func TaskCenterLatestCompleted() string { return In(i18n.Locale()).TaskCenterLatestCompleted() }
+func TaskCenterLatestCompleted() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterLatestCompleted() })
+}
 
 // TaskCenterLatestCompleted says "Latest task completed"
 // in the language of msgs.
@@ -4009,7 +4529,9 @@ func (msgs Messages) TaskCenterLatestCompleted() string {
 
 // TaskCenterLogCompleted says "Operation completed"
 // in the language the app shows.
-func TaskCenterLogCompleted() string { return In(i18n.Locale()).TaskCenterLogCompleted() }
+func TaskCenterLogCompleted() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterLogCompleted() })
+}
 
 // TaskCenterLogCompleted says "Operation completed"
 // in the language of msgs.
@@ -4019,7 +4541,9 @@ func (msgs Messages) TaskCenterLogCompleted() string {
 
 // TaskCenterLogError says "Error: {message}"
 // in the language the app shows.
-func TaskCenterLogError(message string) string { return In(i18n.Locale()).TaskCenterLogError(message) }
+func TaskCenterLogError(message string) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterLogError(message) })
+}
 
 // TaskCenterLogError says "Error: {message}"
 // in the language of msgs.
@@ -4029,7 +4553,9 @@ func (msgs Messages) TaskCenterLogError(message string) string {
 
 // TaskCenterLogFailed says "Operation failed"
 // in the language the app shows.
-func TaskCenterLogFailed() string { return In(i18n.Locale()).TaskCenterLogFailed() }
+func TaskCenterLogFailed() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterLogFailed() })
+}
 
 // TaskCenterLogFailed says "Operation failed"
 // in the language of msgs.
@@ -4039,7 +4565,9 @@ func (msgs Messages) TaskCenterLogFailed() string {
 
 // TaskCenterLogPartialFailure says "Operation completed with some failures"
 // in the language the app shows.
-func TaskCenterLogPartialFailure() string { return In(i18n.Locale()).TaskCenterLogPartialFailure() }
+func TaskCenterLogPartialFailure() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterLogPartialFailure() })
+}
 
 // TaskCenterLogPartialFailure says "Operation completed with some failures"
 // in the language of msgs.
@@ -4050,7 +4578,7 @@ func (msgs Messages) TaskCenterLogPartialFailure() string {
 // TaskCenterLogWarning says "Warning: {message}"
 // in the language the app shows.
 func TaskCenterLogWarning(message string) string {
-	return In(i18n.Locale()).TaskCenterLogWarning(message)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterLogWarning(message) })
 }
 
 // TaskCenterLogWarning says "Warning: {message}"
@@ -4061,7 +4589,9 @@ func (msgs Messages) TaskCenterLogWarning(message string) string {
 
 // TaskCenterNoActive says "No active tasks."
 // in the language the app shows.
-func TaskCenterNoActive() string { return In(i18n.Locale()).TaskCenterNoActive() }
+func TaskCenterNoActive() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterNoActive() })
+}
 
 // TaskCenterNoActive says "No active tasks."
 // in the language of msgs.
@@ -4071,7 +4601,9 @@ func (msgs Messages) TaskCenterNoActive() string {
 
 // TaskCenterPage says "Task Center page"
 // in the language the app shows.
-func TaskCenterPage() string { return In(i18n.Locale()).TaskCenterPage() }
+func TaskCenterPage() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterPage() })
+}
 
 // TaskCenterPage says "Task Center page"
 // in the language of msgs.
@@ -4081,7 +4613,9 @@ func (msgs Messages) TaskCenterPage() string {
 
 // TaskCenterPercent says "{ratio, number, percent}"
 // in the language the app shows.
-func TaskCenterPercent(ratio float64) string { return In(i18n.Locale()).TaskCenterPercent(ratio) }
+func TaskCenterPercent(ratio float64) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterPercent(ratio) })
+}
 
 // TaskCenterPercent says "{ratio, number, percent}"
 // in the language of msgs.
@@ -4091,7 +4625,9 @@ func (msgs Messages) TaskCenterPercent(ratio float64) string {
 
 // TaskCenterProgressWorking says "Working"
 // in the language the app shows.
-func TaskCenterProgressWorking() string { return In(i18n.Locale()).TaskCenterProgressWorking() }
+func TaskCenterProgressWorking() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterProgressWorking() })
+}
 
 // TaskCenterProgressWorking says "Working"
 // in the language of msgs.
@@ -4101,7 +4637,9 @@ func (msgs Messages) TaskCenterProgressWorking() string {
 
 // TaskCenterRecentHistory says "Recent History"
 // in the language the app shows.
-func TaskCenterRecentHistory() string { return In(i18n.Locale()).TaskCenterRecentHistory() }
+func TaskCenterRecentHistory() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterRecentHistory() })
+}
 
 // TaskCenterRecentHistory says "Recent History"
 // in the language of msgs.
@@ -4112,7 +4650,7 @@ func (msgs Messages) TaskCenterRecentHistory() string {
 // TaskCenterRetryError says "Could not retry task: {detail}"
 // in the language the app shows.
 func TaskCenterRetryError(detail string) string {
-	return In(i18n.Locale()).TaskCenterRetryError(detail)
+	return i18n.Say(func(l string) string { return In(l).TaskCenterRetryError(detail) })
 }
 
 // TaskCenterRetryError says "Could not retry task: {detail}"
@@ -4123,7 +4661,9 @@ func (msgs Messages) TaskCenterRetryError(detail string) string {
 
 // TaskCenterRetrySavingHistory says "Retry saving task history"
 // in the language the app shows.
-func TaskCenterRetrySavingHistory() string { return In(i18n.Locale()).TaskCenterRetrySavingHistory() }
+func TaskCenterRetrySavingHistory() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterRetrySavingHistory() })
+}
 
 // TaskCenterRetrySavingHistory says "Retry saving task history"
 // in the language of msgs.
@@ -4133,7 +4673,9 @@ func (msgs Messages) TaskCenterRetrySavingHistory() string {
 
 // TaskCenterRetryTask says "Retry {task}"
 // in the language the app shows.
-func TaskCenterRetryTask(task string) string { return In(i18n.Locale()).TaskCenterRetryTask(task) }
+func TaskCenterRetryTask(task string) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterRetryTask(task) })
+}
 
 // TaskCenterRetryTask says "Retry {task}"
 // in the language of msgs.
@@ -4143,7 +4685,9 @@ func (msgs Messages) TaskCenterRetryTask(task string) string {
 
 // TaskCenterTitle says "Task Center"
 // in the language the app shows.
-func TaskCenterTitle() string { return In(i18n.Locale()).TaskCenterTitle() }
+func TaskCenterTitle() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterTitle() })
+}
 
 // TaskCenterTitle says "Task Center"
 // in the language of msgs.
@@ -4153,7 +4697,9 @@ func (msgs Messages) TaskCenterTitle() string {
 
 // TaskCenterToggleLog says "Toggle task log {task}"
 // in the language the app shows.
-func TaskCenterToggleLog(task string) string { return In(i18n.Locale()).TaskCenterToggleLog(task) }
+func TaskCenterToggleLog(task string) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterToggleLog(task) })
+}
 
 // TaskCenterToggleLog says "Toggle task log {task}"
 // in the language of msgs.
@@ -4163,7 +4709,9 @@ func (msgs Messages) TaskCenterToggleLog(task string) string {
 
 // TasksLoadFailed says "Tasks could not be loaded."
 // in the language the app shows.
-func TasksLoadFailed() string { return In(i18n.Locale()).TasksLoadFailed() }
+func TasksLoadFailed() string {
+	return i18n.Say(func(l string) string { return In(l).TasksLoadFailed() })
+}
 
 // TasksLoadFailed says "Tasks could not be loaded."
 // in the language of msgs.
@@ -4174,7 +4722,7 @@ func (msgs Messages) TasksLoadFailed() string {
 // TasksUnavailableDetail says "Task Center unavailable: {detail}"
 // in the language the app shows.
 func TasksUnavailableDetail(detail string) string {
-	return In(i18n.Locale()).TasksUnavailableDetail(detail)
+	return i18n.Say(func(l string) string { return In(l).TasksUnavailableDetail(detail) })
 }
 
 // TasksUnavailableDetail says "Task Center unavailable: {detail}"
@@ -4185,7 +4733,9 @@ func (msgs Messages) TasksUnavailableDetail(detail string) string {
 
 // WebLoading says "Loading Modkeeper…"
 // in the language the app shows.
-func WebLoading() string { return In(i18n.Locale()).WebLoading() }
+func WebLoading() string {
+	return i18n.Say(func(l string) string { return In(l).WebLoading() })
+}
 
 // WebLoading says "Loading Modkeeper…"
 // in the language of msgs.
@@ -4195,7 +4745,9 @@ func (msgs Messages) WebLoading() string {
 
 // WebStartFailed says "Modkeeper could not start. Check the server assets and reload."
 // in the language the app shows.
-func WebStartFailed() string { return In(i18n.Locale()).WebStartFailed() }
+func WebStartFailed() string {
+	return i18n.Say(func(l string) string { return In(l).WebStartFailed() })
+}
 
 // WebStartFailed says "Modkeeper could not start. Check the server assets and reload."
 // in the language of msgs.

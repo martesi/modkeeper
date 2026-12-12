@@ -20,7 +20,7 @@ func TestManageLibraryShortDialogKeepsFooterOutsideFormScroll(t *testing.T) {
 	s := NewManageLibraryState()
 	s.Idle = true
 	open := true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, 560, 400)
+	tester := ui.NewTester(func() { ManageLibraryDialog(b, uiapp.Light(), &open, s) }, 560, 400)
 	body, bodyOK := tester.Find("Library form")
 	title, titleOK := tester.Find("Manage Library")
 	tabs, tabsOK := tester.Find("Libraries")
@@ -30,7 +30,7 @@ func TestManageLibraryShortDialogKeepsFooterOutsideFormScroll(t *testing.T) {
 		title.Y+title.H > tabs.Y || tabs.Y+tabs.H > body.Y || rebuild.Bounds.Y < body.Y+body.H {
 		t.Fatalf("expected fixed title, tabs and footer around the form scroll: title=%+v tabs=%+v body=%+v rebuild=%+v", title, tabs, body, rebuild)
 	}
-	tester.Scroll(body.X+body.W/2, body.Y+body.H/2, 0, 610)
+	tester.Scroll(ui.Point{X: body.X + body.W/2, Y: body.Y + body.H/2}, 0, 610)
 	titleAfter, _ := tester.Find("Manage Library")
 	tabsAfter, _ := tester.Find("Libraries")
 	rebuildAfter, _ := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
@@ -48,9 +48,9 @@ func TestManageLibraryPolicyControlWidths(t *testing.T) {
 	s := NewManageLibraryState()
 	s.Idle = true
 	open := true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, s) }, 1280, 1024)
+	tester := ui.NewTester(func() { ManageLibraryDialog(b, uiapp.Light(), &open, s) }, 1280, 1024)
 	for _, width := range []int{1280, 560} {
-		tester.SetSize(width, 700)
+		tester.Resize(float32(width), float32(700))
 		dialog, present := tester.Find("Manage Library dialog")
 		if !present || dialog.W != float32(min(640, width-48)) {
 			t.Fatalf("viewport %d: dialog width = %.1f (found=%t)", width, dialog.W, present)
@@ -74,7 +74,7 @@ func TestManageLibraryPolicyControlGap(t *testing.T) {
 	for _, width := range []int{560, 1408} {
 		s := NewManageLibraryState()
 		s.Idle = true
-		tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, width, 1600)
+		tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, float32(width), 1600)
 		runtime, runtimeOK := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
 		method, methodOK := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
 		gap := method.Bounds.Y - runtime.Bounds.Y - runtime.Bounds.H

@@ -32,8 +32,8 @@ func TestManageLibraryBrowseShowsOnePathAndDirectoryList(t *testing.T) {
 	state.BrowsePath, state.browsePathDraft = browseRoot, browseRoot
 	state.BrowseEntries = entries
 	open := true
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryDialog(c, backend, uiapp.Light(), &open, state)
+	tester := ui.NewTester(func() {
+		ManageLibraryDialog(backend, uiapp.Light(), &open, state)
 	}, 900, 700)
 
 	field, found := tester.AccessByRole(ui.RoleTextField, "Game path")
@@ -100,8 +100,8 @@ func TestManageLibraryTypedPickerSeparatesNavigationAndSelection(t *testing.T) {
 	state := NewManageLibraryState()
 	state.Adding, state.GameRoot = true, fixture.Env.GameRoot
 	backend := uiapp.NewDesktopBackend(fixture.App, nil)
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryViewWithState(c, backend, uiapp.Light(), state)
+	tester := ui.NewTester(func() {
+		ManageLibraryViewWithState(backend, uiapp.Light(), state)
 	}, 560, 878)
 
 	typeManageGamePath(t, tester, destination)
@@ -159,8 +159,8 @@ func TestManageLibraryIgnoresObsoleteDirectoryConfirmation(t *testing.T) {
 			done := make(chan string, 1)
 			state.SetAsyncCompletionHookForTesting(func(operation string, _ error) { done <- operation })
 			open := true
-			tester := ui.NewTester(func(c *ui.Context) {
-				ManageLibraryDialog(c, backend, uiapp.Light(), &open, state)
+			tester := ui.NewTester(func() {
+				ManageLibraryDialog(backend, uiapp.Light(), &open, state)
 			}, 800, 700)
 			if err := tester.Click("Select this directory"); err != nil {
 				t.Fatal(err)
@@ -176,7 +176,11 @@ func TestManageLibraryIgnoresObsoleteDirectoryConfirmation(t *testing.T) {
 			}
 			switch action {
 			case "edit":
-				typeManageGamePath(t, tester, "/latest")
+				typeManageGamePath(t, tester, "/lat")
+				if !tester.Focused("Game path") {
+					t.Fatal("canceling a pending read must keep focus on the path being edited")
+				}
+				tester.Type("est")
 			case "close Browse":
 				if err := tester.Click("Browse game path"); err != nil {
 					t.Fatal(err)
@@ -256,8 +260,8 @@ func TestManageLibraryCloseBrowseKeepsConfirmedPath(t *testing.T) {
 	s.Adding, s.webBrowseOpen, s.GameRoot = true, true, confirmed
 	s.BrowsePath, s.browsePathDraft = browseRoot, filepath.Join(browseRoot, "unconfirmed")
 	backend := uiapp.NewDesktopBackend(fixture.App, nil)
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryViewWithState(c, backend, uiapp.Light(), s)
+	tester := ui.NewTester(func() {
+		ManageLibraryViewWithState(backend, uiapp.Light(), s)
 	}, 900, 700)
 	if err := tester.Click("Browse game path"); err != nil {
 		t.Fatal(err)

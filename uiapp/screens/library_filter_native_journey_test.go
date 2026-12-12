@@ -112,8 +112,8 @@ func TestNativeHeadlessLibraryFiltersSwitchesViewsAndUpdatesMod(t *testing.T) {
 	state.SetAsyncCompletionHookForTesting(func(operation string, err error) {
 		completions <- libraryMutationCompletion{operation: operation, err: err}
 	})
-	view := testkit.NewView(t, func(c *ui.Context) {
-		LibraryViewWithActions(c, b, uiapp.Light(), state, nil, nil, nil)
+	view := testkit.NewView(t, func() {
+		LibraryViewWithActions(b, uiapp.Light(), state, nil, nil, nil)
 	}, 1200, 800)
 	view.ClickWhenVisible(t, "List view")
 	requireLibraryVisibleIDs(t, view, namesByID, allIDs, allIDs...)

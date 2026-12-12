@@ -28,14 +28,14 @@ func TestRootAppearancePreviewsAndSavesLatestWithoutWorkspaceCapture(t *testing.
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, _ *uiapp.EventBus, _ func()) uiapp.RootScreens {
 		settings, err := screens.NewSettings(b)
 		if err != nil {
-			return uiapp.RootScreens{Library: func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, err.Error()) }}
+			return uiapp.RootScreens{Library: func(_ uiapp.Theme) { ui.Text(err.Error()) }}
 		}
 		settings.SetAsyncCompletionHookForTesting(func(err error) { completed <- err })
 		return uiapp.RootScreens{
-			Library: func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, "Library") },
-			Settings: func(c *ui.Context, theme uiapp.Theme) {
+			Library: func(_ uiapp.Theme) { ui.Text("Library") },
+			Settings: func(theme uiapp.Theme) {
 				got = theme
-				settings.ViewWithTheme(c, theme)
+				settings.ViewWithTheme(theme)
 			},
 			SetSettingsChanged: func(changed func(config.AppSettings)) { settings.OnSettingsChanged = changed },
 		}

@@ -278,10 +278,10 @@ func waitForPolicyRootWithBounds(tester *ui.Tester, started time.Time, backend *
 
 func TestWaitForPolicyRootAllowsMoreThan1000Frames(t *testing.T) {
 	framesRendered := 0
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
 		framesRendered++
 		if framesRendered > 2000 {
-			ui.Text(c, "Library")
+			ui.Text("Library")
 		}
 	}, 800, 600)
 	started := time.Now()
@@ -298,7 +298,7 @@ func TestWaitForPolicyRootAllowsMoreThan1000Frames(t *testing.T) {
 }
 
 func TestWaitForPolicyRootTimeoutReportsDiagnostics(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {}, 800, 600)
+	tester := ui.NewTester(func() {}, 800, 600)
 	started := time.Now()
 	_, err := waitForPolicyRootWithBounds(tester, started, &rootInitTimingBackend{startedAt: started}, 2*time.Millisecond, 0)
 	if err == nil {

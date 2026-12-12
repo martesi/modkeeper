@@ -36,7 +36,7 @@ func TestRootLibraryCombinedTypeBadgeFitsAtNarrowWidth(t *testing.T) {
 				bus := uiapp.NewEventBus()
 				backend := rootLibraryBadgeBackend{uiapp.NewDesktopBackend(fixture.App, bus)}
 				installRootScreens(new(uiapp.Theme))
-				tester := ui.NewTester(uiapp.NewRootViewWithSystemPreference(backend, bus, false), width, 800)
+				tester := ui.NewTester(uiapp.NewRootViewWithSystemPreference(backend, bus, false), float32(width), 800)
 				waitForRoot(t, tester)
 				installedLibraryState.View = view
 				tester.Frame()

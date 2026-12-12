@@ -212,7 +212,7 @@ func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport u
 	return nil
 }
 
-func uniqueRegistryMissingParentAccessNode(nodes []ui.AccessInfo, role ui.Role, name string) (ui.AccessInfo, error) {
+func uniqueRegistryMissingParentAccessNode(nodes []ui.AccessInfo, role ui.AccessRole, name string) (ui.AccessInfo, error) {
 	var found ui.AccessInfo
 	count := 0
 	for _, node := range nodes {

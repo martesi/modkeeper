@@ -3,13 +3,13 @@ package screens
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 )
 
-func libraryEmptyTitleStyle(theme uiapp.Theme) (float32, ui.Color) {
-	return theme.FontBody, ui.Color{R: uint8(theme.MutedForeground >> 24), G: uint8(theme.MutedForeground >> 16), B: uint8(theme.MutedForeground >> 8), A: uint8(theme.MutedForeground)}
+func libraryEmptyTitleStyle(theme uiapp.Theme) (float32, s.Color) {
+	return theme.FontBody, s.RGBA(uint8(theme.MutedForeground>>24), uint8(theme.MutedForeground>>16), uint8(theme.MutedForeground>>8), float32(uint8(theme.MutedForeground))/255)
 }
 
 func lessMod(a, b models.ModSummary, sortMode string) bool {

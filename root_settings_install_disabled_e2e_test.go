@@ -111,7 +111,7 @@ func settingsInstallJourneyChild(t *testing.T, root string) {
 	if !found || !initial.Checked {
 		t.Fatalf("Enable mods after installation initial value = %+v, found=%t; want checked", initial, found)
 	}
-	tester.ClickAt(initial.Bounds.X+initial.Bounds.W/2, initial.Bounds.Y+initial.Bounds.H/2)
+	tester.ClickAt(ui.Point{X: initial.Bounds.X + initial.Bounds.W/2, Y: initial.Bounds.Y + initial.Bounds.H/2})
 	if !waitForDesktopRootSwitch(t, tester, "Enable mods after installation", false) {
 		t.Fatal("Settings RoleSwitch did not become unchecked after clicking its bounds")
 	}

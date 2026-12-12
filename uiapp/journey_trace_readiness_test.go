@@ -7,84 +7,55 @@ import (
 )
 
 func TestJourneyTraceLayoutDoesNotReusePreviousListingBounds(t *testing.T) {
-	listing := "home"
-	var observed []ui.Rect
-	tester := ui.NewTester(func(c *ui.Context) {
-		bounds := ui.Button(journeyTraceKey(c, "select", listing, "ready"), "Select this directory").Bounds()
-		observed = append(observed, bounds)
-		if bounds.W <= 0 || bounds.H <= 0 {
-			c.Invalidate()
-		}
+	listing := ui.NewSignal("home")
+	initial := map[string]ui.Rect{}
+	settled := map[string]ui.Rect{}
+	tester := ui.NewTester(func() {
+		ui.Button("Change listing").OnClick(func() { listing.Set("game") })
+		ui.DynamicOn(listing.Get, func(path string) {
+			el := ui.Button("Select this directory").Key(JourneyTraceKey("select", path, "ready"))
+			initial[path] = el.Bounds()
+			size := el.Size()
+			ui.Effect(func() {
+				if size.Get().Width > 0 {
+					settled[path] = el.Bounds()
+				}
+			})
+		})
 	}, 800, 600)
 	tester.Frame()
-	if len(observed) == 0 || observed[len(observed)-1].W <= 0 {
-		t.Fatalf("initial listing has no bounds: %+v", observed)
+	if settled["home"].W <= 0 {
+		t.Fatalf("initial listing has no bounds: %+v", settled)
 	}
-	listing = "game"
-	observed = nil
+	if err := tester.Click("Change listing"); err != nil {
+		t.Fatal(err)
+	}
 	tester.Frame()
-	if len(observed) == 0 || (observed[0].W > 0 && observed[0].H > 0) {
-		t.Fatalf("changed listing reused bounds: %+v", observed)
-	}
-	last := observed[len(observed)-1]
-	if last.W <= 0 || last.H <= 0 {
-		t.Fatalf("changed listing has no bounds: %+v", observed)
-	}
-}
-
-func TestJourneyTraceNavRequestsOneFrameForNewBounds(t *testing.T) {
-	if !journeyTraceNeedsFrame(ui.Rect{}, false) || journeyTraceNeedsFrame(ui.Rect{}, true) {
-		t.Fatal("empty bounds must request exactly one follow-up frame")
-	}
-	if journeyTraceNeedsFrame(ui.Rect{W: 10, H: 10}, false) {
-		t.Fatal("populated bounds must not request a frame")
+	if initial["game"].W > 0 || settled["game"].W <= 0 {
+		t.Fatalf("changed listing bounds: initial=%+v settled=%+v", initial, settled)
 	}
 }
 
 func TestJourneyTraceNavPublishesBoundsAfterFirstFrame(t *testing.T) {
-	shown, requested := false, false
+	shown := ui.NewSignal(false)
 	var bounds ui.Rect
-	tester := ui.NewTester(func(c *ui.Context) {
-		if shown {
-			bounds = ui.Button(c, "Registry").Bounds()
-			if journeyTraceNeedsFrame(bounds, requested) {
-				requested = true
-				c.Invalidate()
-			}
-		}
+	tester := ui.NewTester(func() {
+		ui.Button("Show navigation").OnClick(func() { shown.Set(true) })
+		ui.Show(shown.Get, func() {
+			el := ui.Button("Registry")
+			size := el.Size()
+			ui.Effect(func() {
+				if size.Get().Width > 0 {
+					bounds = el.Bounds()
+				}
+			})
+		})
 	}, 800, 600)
-	shown = true
+	if err := tester.Click("Show navigation"); err != nil {
+		t.Fatal(err)
+	}
 	tester.Frame()
-	if !requested || bounds.W <= 0 || bounds.H <= 0 {
-		t.Fatalf("follow-up frame did not publish bounds: requested=%v bounds=%+v", requested, bounds)
-	}
-}
-
-func TestJourneyTraceReadinessLifecycle(t *testing.T) {
-	var state journeyTraceReadiness
-	zero, positive := ui.Rect{}, ui.Rect{X: 10, Y: 20, W: 32, H: 32}
-	var published *ui.Rect
-	requests := 0
-	update := func(bounds *ui.Rect) {
-		state.update(bounds, func() { value := *bounds; published = &value }, func() { published = nil }, func() { requests++ })
-	}
-	update(&zero)
-	update(&zero)
-	if requests != 1 || published == nil || *published != zero {
-		t.Fatalf("empty bounds: requests=%d published=%v", requests, published)
-	}
-	update(nil)
-	if published != nil {
-		t.Fatal("clear retained the trace")
-	}
-	update(&zero)
-	update(&zero)
-	update(&positive)
-	if requests != 2 || published == nil || *published != positive {
-		t.Fatalf("reopen: requests=%d published=%v", requests, published)
-	}
-	update(nil)
-	if published != nil {
-		t.Fatal("clear retained the populated trace")
+	if bounds.W <= 0 || bounds.H <= 0 {
+		t.Fatalf("follow-up frame did not publish bounds: %+v", bounds)
 	}
 }

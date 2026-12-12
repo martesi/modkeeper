@@ -36,16 +36,16 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 		installedLibraryState, installedRegistryState, installedManageState = library, registry, manageState
 		settings, settingsErr := screens.NewSettings(b)
 		return uiapp.RootScreens{
-			Library: func(c *ui.Context, theme uiapp.Theme) {
-				screens.LibraryViewWithActions(c, b, theme, library, manage, nil, nil)
+			Library: func(theme uiapp.Theme) {
+				screens.LibraryViewWithActions(b, theme, library, manage, nil, nil)
 			},
-			Registry: func(c *ui.Context, theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(c, registry) },
-			Settings: func(c *ui.Context, theme uiapp.Theme) {
+			Registry: func(theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(registry) },
+			Settings: func(theme uiapp.Theme) {
 				*settingsTheme = theme
 				if settingsErr == nil {
-					settings.ViewWithTheme(c, theme)
+					settings.ViewWithTheme(theme)
 				} else {
-					ui.Text(c, "Settings unavailable")
+					ui.Text("Settings unavailable")
 				}
 			},
 			SetSettingsChanged: func(changed func(config.AppSettings)) {
@@ -61,18 +61,24 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 			OnManageOpen:           manageState.Open,
 			OnManageClose:          manageState.Close,
 			ManageActivationStatus: manageState.ViewActivationStatus,
-			ManageLibrary:          func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
-			TaskCenter: func(c *ui.Context) {
+			ManageLibrary:          func(theme uiapp.Theme) { screens.ManageLibraryViewWithState(b, theme, manageState) },
+			TaskCenter: func() {
 				if taskCenterErr != nil {
-					ui.Text(c, "Task Center unavailable: "+taskCenterErr.Error())
+					ui.Text("Task Center unavailable: " + taskCenterErr.Error())
 					return
 				}
-				installedTaskCenter.View(c)
+				installedTaskCenter.View()
 			},
 			SetSearchQuery: func(query string) {
 				library.Search = query
+				library.Refresh()
 			},
-			LibrarySearchQuery:     func() string { return library.Search },
+			LibrarySearchQuery: func() string { return library.Search },
+			SyncSessionState: func(*uiapp.SessionState) {
+				library.Refresh()
+				manageState.Refresh()
+				registry.Refresh()
+			},
 			SetRegistrySearchQuery: registry.SetQuery,
 			SubmitRegistrySearch:   registry.SubmitSearch,
 			RegisterTask: func(taskID, libraryID string, operation models.TaskOperation) {
@@ -140,10 +146,10 @@ func waitForRootWithClock(tester *ui.Tester, timeout time.Duration, now func() t
 
 func TestWaitForRootAllowsMoreThan1000Frames(t *testing.T) {
 	framesRendered := 0
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
 		framesRendered++
 		if framesRendered > 2000 {
-			ui.Text(c, "Library")
+			ui.Text("Library")
 		}
 	}, 800, 600)
 	now := deterministicRootWaitClock()
@@ -157,7 +163,7 @@ func TestWaitForRootAllowsMoreThan1000Frames(t *testing.T) {
 }
 
 func TestWaitForRootTimeoutReportsDiagnostics(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) { ui.Text(c, "Connecting…") }, 800, 600)
+	tester := ui.NewTester(func() { ui.Text("Connecting…") }, 800, 600)
 	_, err := waitForRootWithClock(tester, 2*time.Millisecond, deterministicRootWaitClock())
 	if err == nil {
 		t.Fatal("wait unexpectedly succeeded without Library readiness")
@@ -171,7 +177,7 @@ func TestWaitForRootTimeoutReportsDiagnostics(t *testing.T) {
 
 func TestWaitForRootReturnsConnectionFailurePromptly(t *testing.T) {
 	const connectionError = "Could not connect: backend offline"
-	tester := ui.NewTester(func(c *ui.Context) { ui.Text(c, connectionError) }, 800, 600)
+	tester := ui.NewTester(func() { ui.Text(connectionError) }, 800, 600)
 	frames, err := waitForRootWithClock(tester, time.Second, deterministicRootWaitClock())
 	if err == nil || err.Error() != "root startup failed: "+connectionError {
 		t.Fatalf("connection failure = %v; want the rendered startup error", err)

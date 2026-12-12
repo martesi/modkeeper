@@ -2,104 +2,110 @@ package uiapp
 
 import (
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
-func (m *rootModel) view(c *ui.Context, window *mygo.Window) {
+func (m *rootModel) view(window *mygo.Window) {
 	m.mu.RLock()
 	screens := m.screens
-	dropError := m.dropError
 	m.mu.RUnlock()
 	if screens.SyncSessionState != nil {
-		screens.SyncSessionState(m.state)
+		ui.Effect(func() {
+			_ = m.revision.Get()
+			screens.SyncSessionState(m.state)
+		})
 	}
-	applyMyGoTheme(c, m.theme)
-	registryRendered := false
-	content := func(c *ui.Context) {
-		if dropError != "" {
-			ui.Text(c, locales.CommonArchiveDropRejected(dropError)).TextColor(color(m.theme.Danger))
+	applyMyGoTheme(m.theme)
+	content := func(destination MKDestination) {
+		if destination != MKRegistry {
+			JourneyTraceClear("registry.detail-close")
 		}
+		ui.DynamicOn(func() string {
+			_ = m.revision.Get()
+			m.mu.RLock()
+			defer m.mu.RUnlock()
+			return m.dropError
+		}, func(dropError string) {
+			if dropError != "" {
+				ui.Text(locales.CommonArchiveDropRejected(dropError)).Style(s.TextColor(color(m.theme.Danger)))
+			}
+		})
 		if m.configWarning != "" {
-			ui.Text(c, locales.CommonWarningDetail(m.configWarning)).TextColor(color(m.theme.Warning))
+			ui.Text(locales.CommonWarningDetail(m.configWarning)).Style(s.TextColor(color(m.theme.Warning)))
 		}
-		if !m.showManage && screens.ManageActivationStatus != nil {
-			screens.ManageActivationStatus(c)
+		if screens.ManageActivationStatus != nil {
+			ui.Show(func() bool { return !m.showManage.Get() }, screens.ManageActivationStatus)
 		}
-		switch m.destination {
+		switch destination {
 		case MKLibrary:
 			if screens.Library != nil {
-				screens.Library(c, m.theme)
+				screens.Library(m.theme)
 			}
 		case MKRegistry:
 			if screens.Registry != nil {
-				registryRendered = true
-				screens.Registry(c, m.theme)
+				screens.Registry(m.theme)
 			}
 		case MKTasks:
-			ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Label(locales.TaskCenterContent()).Children(func() {
-				ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-					ui.Column(c).Width(896).MaxWidthPercent(100).MinWidth(0).Label(locales.TaskCenterPage()).Children(func() {
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(locales.TaskCenterContent()).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+					ui.Column().Style(s.Width(896), s.MaxWidth(s.Percent(100)), s.MinWidth(0)).Label(locales.TaskCenterPage()).Children(func() {
 						if screens.TaskCenter != nil {
-							screens.TaskCenter(c)
+							screens.TaskCenter()
 						} else {
-							MKEmptyState(c, m.theme, locales.TaskCenterTitle(), locales.TasksLoadFailed())
+							MKEmptyState(m.theme, locales.TaskCenterTitle(), locales.TasksLoadFailed())
 						}
 					})
 				})
 			})
 		case MKSettings:
 			if screens.Settings != nil {
-				screens.Settings(c, m.theme)
+				screens.Settings(m.theme)
 			} else {
-				MKEmptyState(c, m.theme, locales.SettingsUnavailable(), locales.SettingsLoadFailed())
+				MKEmptyState(m.theme, locales.SettingsUnavailable(), locales.SettingsLoadFailed())
 			}
 		}
 	}
-	var searchValue *string
-	var onSearchChange func(string)
-	var onSearch func(*ui.Context, string)
-	searchPlaceholder := ""
-	switch m.destination {
-	case MKLibrary:
-		if screens.LibrarySearchQuery != nil {
-			m.searchQuery = screens.LibrarySearchQuery()
-		}
-		searchValue = &m.searchQuery
-		searchPlaceholder = locales.LibraryToolbarSearchPlaceholder()
-		onSearchChange = screens.SetSearchQuery
-	case MKRegistry:
-		searchValue = &m.registrySearchQuery
-		searchPlaceholder = locales.RegistrySearchPlaceholder()
-		onSearchChange = screens.SetRegistrySearchQuery
-		onSearch = screens.SubmitRegistrySearch
-	}
-	MKShellView(c, MKShellOptions{
-		Theme: m.theme, Selected: m.destination, Window: window,
+	MKShellView(MKShellOptions{
+		Theme: m.theme, Window: window,
 		NavigationCollapsed: &m.navigationCollapsed,
-		SearchPlaceholder:   searchPlaceholder,
-		SearchValue:         searchValue,
-		OnSearchChange:      onSearchChange,
-		OnSubmitSearch:      onSearch,
-		SearchShortcut:      !m.showManage,
+		SearchShortcut:      true,
+		searchBlocked:       m.showManage.Peek,
 		ContentTopAligned:   true,
 		ContentFullWidth:    true,
-		OnNavigate:          func(destination MKDestination) { m.destination = destination },
-		Content:             content,
+		OnNavigate:          m.destination.Set,
+		page:                m.destination,
+		pageContent:         content,
+		pageSearch: func(destination MKDestination, options *MKShellOptions) {
+			switch destination {
+			case MKLibrary:
+				if screens.LibrarySearchQuery != nil {
+					m.searchQuery = screens.LibrarySearchQuery()
+				}
+				options.SearchValue = &m.searchQuery
+				options.SearchPlaceholder = locales.LibraryToolbarSearchPlaceholder()
+				options.OnSearchChange = screens.SetSearchQuery
+			case MKRegistry:
+				options.SearchValue = &m.registrySearchQuery
+				options.SearchPlaceholder = locales.RegistrySearchPlaceholder()
+				options.OnSearchChange = screens.SetRegistrySearchQuery
+				options.OnSubmitSearch = screens.SubmitRegistrySearch
+			}
+		},
 	})
-	if !registryRendered {
-		JourneyTraceClear("registry.detail-close")
-	}
-	if m.showManage {
-		m.manageDialog(c)
-	}
-	JourneyTrace("root", map[string]any{
-		"destination": string(m.destination),
-		"manageOpen":  m.showManage,
-		"tasksOpen":   m.destination == MKTasks,
+	m.manageDialog()
+	ui.Effect(func() {
+		destination := m.destination.Get()
+		JourneyTrace("root", map[string]any{
+			"destination": string(destination),
+			"manageOpen":  m.showManage.Get(),
+			"tasksOpen":   destination == MKTasks,
+		})
 	})
 }
 
-func applyMyGoTheme(c *ui.Context, theme Theme) {
+func applyMyGoTheme(theme Theme) {
+	c := ui.Current()
 	c.SetTheme(MKMyGoTheme(theme))
 }

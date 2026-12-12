@@ -47,7 +47,7 @@ func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
 	bindRegistryTestResultsScope(state)
 	state.resultsPage, state.resultsModPage, state.resultsAddonPage = 1, 1, 1
 	state.resultsPageKnown = true
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 
 	if err := tester.Click("Retry target"); err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestRegistryFailedQueryWithPreviousResultsRetriesRequestedQuery(t *testing.
 		}
 	}}
 	state := registryState(backend)
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1200, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1200, 800)
 	waitForText(t, tester, oldItem)
 	if err := tester.Click(locales.RegistrySearchLabel()); err != nil {
 		t.Fatal(err)
@@ -105,6 +105,7 @@ func TestRegistryFailedQueryWithPreviousResultsRetriesRequestedQuery(t *testing.
 	state.mu.Lock()
 	state.debounceDeadline = time.Now().Add(-time.Millisecond)
 	state.mu.Unlock()
+	state.Refresh()
 	tester.Frame()
 	waitForRegistryAsync(t, state)
 	tester.Frame()
@@ -140,5 +141,25 @@ func waitForRegistryAsync(t *testing.T, state *RegistryState) {
 	defer cancel()
 	if err := state.WaitForAsyncWorkForTesting(ctx); err != nil {
 		t.Fatalf("wait for Registry operation: %v", err)
+	}
+}
+
+func TestRegistryRateLimitExpiresWithoutFurtherInput(t *testing.T) {
+	state := registryState(&registryBackend{})
+	state.Error = "Forge returned HTTP 429"
+	state.retryOperation = registryRetrySearch
+	state.RateLimitedUntil = time.Now().Add(time.Minute)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 700)
+	button, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryStatusRetrySearch())
+	filter, found := tester.AccessByRole(ui.RolePopUpButton, locales.RegistryToolbarSptFilterLabel())
+	if !ok || !found || !button.Disabled || !filter.Disabled {
+		t.Fatalf("rate limit did not disable the controls: retry=%+v filter=%+v", button, filter)
+	}
+	tester.Advance(time.Minute)
+	tester.Frame()
+	button, ok = tester.AccessByRole(ui.RoleButton, locales.RegistryStatusRetrySearch())
+	filter, found = tester.AccessByRole(ui.RolePopUpButton, locales.RegistryToolbarSptFilterLabel())
+	if !ok || !found || button.Disabled || filter.Disabled {
+		t.Fatalf("expired rate limit did not enable the controls: retry=%+v filter=%+v", button, filter)
 	}
 }

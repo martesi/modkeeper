@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/netimage"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/internal/testnetwork"
 )
@@ -48,12 +47,8 @@ func TestRegistryThumbnailLoadingAndFallback(t *testing.T) {
 		{"untrusted", "https://example.invalid/image.png", "registry.thumbnail.fallback"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var imageError error
-			tester := ui.NewTester(func(c *ui.Context) {
-				registryAvatar(c, "Example", models.ForgeKindMod, &tc.url, server.URL, 48)
-				if tc.name == "failed" {
-					_, imageError = netimage.Load(c, tc.url, netimage.Options{MaxSide: 144})
-				}
+			tester := ui.NewTester(func() {
+				registryAvatar("Example", models.ForgeKindMod, &tc.url, server.URL, 48)
 			}, 100, 100)
 			if tc.name == "supplied" || tc.name == "failed" {
 				select {
@@ -71,7 +66,7 @@ func TestRegistryThumbnailLoadingAndFallback(t *testing.T) {
 			}
 			deadline := time.Now().Add(2 * time.Second)
 			for time.Now().Before(deadline) {
-				if _, ok := tester.Find(tc.want); ok && (tc.name != "failed" || imageError != nil) {
+				if _, ok := tester.Find(tc.want); ok {
 					return
 				}
 				time.Sleep(time.Millisecond)
