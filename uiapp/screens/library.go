@@ -121,6 +121,7 @@ func LibraryViewWithActions(backend libraryMutator, theme uiapp.Theme, state *Li
 	c := ui.Current()
 	revision := ui.NewSignal(uint64(0))
 	search := ui.NewSignal(state.Search)
+	scroll := ui.NewScrollState()
 	state.mu.Lock()
 	state.refresh = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
 	state.mu.Unlock()
@@ -132,11 +133,11 @@ func LibraryViewWithActions(backend libraryMutator, theme uiapp.Theme, state *Li
 	windowSize := c.Size()
 	ui.Dynamic(func() {
 		_ = revision.Get()
-		libraryContent(backend, theme, state, search, windowSize.Get().Width, onManage, onImport, onSync)
+		libraryContent(backend, theme, state, search, scroll, windowSize.Get().Width, onManage, onImport, onSync)
 	})
 }
 
-func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibraryState, search *ui.Signal[string], viewportWidth float32, onManage, onImport, onSync func()) {
+func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibraryState, search *ui.Signal[string], scroll *ui.ScrollState, viewportWidth float32, onManage, onImport, onSync func()) {
 	if state.View != "list" {
 		state.View = "grid"
 	}
@@ -162,6 +163,7 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 		ui.Text(message)
 	}
 	if w == nil || w.ActiveLibraryID == nil {
+		scroll.ScrollTo(0, 0)
 		state.ConfirmDelete, state.deleteModID = false, ""
 		state.prepareLocateMod(nil)
 		empty := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(theme.SpaceUnit*3))
@@ -188,6 +190,9 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 		"activeLibraryId": lid, "libraryName": activeLibraryName(w, lid),
 		"modCount": len(mods), "hostRuntime": activeHostRuntime(w, lid),
 	})
+	if state.LibraryID != lid {
+		scroll.ScrollTo(0, 0)
+	}
 	state.prune(lid, mods)
 	state.prepareLocateMod(mods)
 	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween), style.ZIndex(1)).Style(style.Margin(0, 0, 16)).Children(func() {
@@ -375,7 +380,7 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			}).Style(style.Width(320))
 		})
 	}
-	list := ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.LibraryListLabel())
+	list := ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.LibraryListLabel())
 	list.Children(func() {
 		renderMod := func(m models.ModSummary) {
 			selectMod := func() {

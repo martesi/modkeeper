@@ -270,8 +270,21 @@ func TestLibraryListScrollsToLaterMods(t *testing.T) {
 	if after, found := tester.Find("Library toolbar"); !found || after != toolbar {
 		t.Fatalf("toolbar moved with the scrolling cards: before=%+v after=%+v", toolbar, after)
 	}
+	selected := "Select Mod 74"
+	bounds, found := tester.Find(selected)
+	if !found {
+		t.Fatal("scrolled checkbox is missing")
+	}
 	if err := tester.Click("Select Mod 74"); err != nil {
 		t.Fatalf("later list row was not reachable after scrolling: %v (%q)", err, tester.Texts())
+	}
+	if after, found := tester.Find(selected); !found || after.Y != bounds.Y {
+		t.Fatalf("selecting a mod moved the scrolled list: before=%+v after=%+v", bounds, after)
+	}
+	state.Refresh()
+	tester.Frame()
+	if after, found := tester.Find(selected); !found || after.Y != bounds.Y {
+		t.Fatalf("refreshing the workspace moved the scrolled list: before=%+v after=%+v", bounds, after)
 	}
 	if !state.Selection["m74"] {
 		t.Fatal("scrolled row was not selected")
