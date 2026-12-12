@@ -237,8 +237,8 @@ func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme, resul
 				ui.Icon(registryCompassIcon).Style(style.Width(40), style.Height(40), style.TextColor(style.RGBA(uint8(t.MutedForeground>>24), uint8(t.MutedForeground>>16), uint8(t.MutedForeground>>8), float32(uint8(t.MutedForeground))/255))).Label(locales.RegistryA11yCompass())
 				ui.Text(locales.RegistryEmptyNoLibraryTitle()).Style(style.FontSize(t.FontBody+3), style.FontWeight(style.Bold), style.TextColor(style.RGBA(uint8(t.Foreground>>24), uint8(t.Foreground>>16), uint8(t.Foreground>>8), float32(uint8(t.Foreground))/255)))
 				ui.Text(locales.RegistryEmptyNoLibraryDescription()).Style(style.FontSize(t.FontBody), style.TextColor(style.RGBA(uint8(t.MutedForeground>>24), uint8(t.MutedForeground>>16), uint8(t.MutedForeground>>8), float32(uint8(t.MutedForeground))/255)))
-				uiapp.MKPrimaryButton(t, locales.LibraryActionsManageLibraries(), uiapp.MKButtonOptions{}).
-					Style(style.Padding(6, 4)).OnClick(s.OnManageLibraries)
+				uiapp.MKPrimaryButton(t, locales.RegistryEmptyManageLibraries(), uiapp.MKButtonOptions{}).
+					Style(style.Padding(6, 4), style.FontSize(t.FontSmall)).OnClick(s.OnManageLibraries)
 			})
 			return
 		}

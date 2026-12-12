@@ -54,13 +54,13 @@ func TestRegistryNoLibraryStateAndSearch(t *testing.T) {
 	managed := false
 	state.OnManageLibraries = func() { managed = true }
 	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
-	if !tester.HasText("No Active SPT Library") || !tester.HasText("Select or create an SPT library to browse compatible mods.") || !tester.HasText(locales.LibraryActionsManageLibraries()) {
+	if !tester.HasText("No Active SPT Library") || !tester.HasText("Select or create an SPT library to browse compatible mods.") || !tester.HasText(locales.RegistryEmptyManageLibraries()) {
 		t.Fatalf("expected no-library action, got %q", tester.Texts())
 	}
 	if _, ok := tester.AccessNamed("Compass"); !ok {
 		t.Fatal("centered compass icon is missing")
 	}
-	button, ok := tester.AccessByRole(ui.RoleButton, locales.LibraryActionsManageLibraries())
+	button, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryEmptyManageLibraries())
 	if !ok || button.Bounds.W > 200 || button.Bounds.H > 48 {
 		t.Fatalf("manage libraries button should be compact, got %+v (present=%v)", button.Bounds, ok)
 	}
@@ -73,7 +73,7 @@ func TestRegistryNoLibraryStateAndSearch(t *testing.T) {
 	if title.Bounds.Y < icon.Bounds.Y+icon.Bounds.H+8 || helper.Bounds.Y < title.Bounds.Y+title.Bounds.H+8 || button.Bounds.Y < helper.Bounds.Y+helper.Bounds.H+8 {
 		t.Fatalf("empty state elements are too tightly spaced: icon=%+v title=%+v helper=%+v button=%+v", icon.Bounds, title.Bounds, helper.Bounds, button.Bounds)
 	}
-	if err := tester.Click(locales.LibraryActionsManageLibraries()); err != nil {
+	if err := tester.Click(locales.RegistryEmptyManageLibraries()); err != nil {
 		t.Fatal(err)
 	}
 	if !managed {

@@ -3225,6 +3225,18 @@ func (msgs Messages) RegistryDetailVersionsHeader() string {
 	return Catalog.Format(msgs.locale, "registryDetailVersionsHeader", nil)
 }
 
+// RegistryEmptyManageLibraries says "Manage Libraries"
+// in the language the app shows.
+func RegistryEmptyManageLibraries() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryEmptyManageLibraries() })
+}
+
+// RegistryEmptyManageLibraries says "Manage Libraries"
+// in the language of msgs.
+func (msgs Messages) RegistryEmptyManageLibraries() string {
+	return Catalog.Format(msgs.locale, "registryEmptyManageLibraries", nil)
+}
+
 // RegistryEmptyNoLibraryDescription says "Select or create an SPT library to browse compatible mods."
 // in the language the app shows.
 func RegistryEmptyNoLibraryDescription() string {
