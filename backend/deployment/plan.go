@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/martes/modkeeper/backend/linker"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/backend/spt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 
 func targetPath(l Layout, p string) string {
 	parts := strings.Split(filepath.ToSlash(p), "/")
-	if parts[0] == "SPT" {
+	if parts[0] == "SPT" || parts[0] == "SPT_Runtime" {
 		return pathKey(filepath.Join(filepath.Dir(l.Rules.ServerExe), filepath.FromSlash(strings.Join(parts[1:], "/"))))
 	}
 	return pathKey(p)
@@ -124,7 +125,7 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 		}
 		owners[p][id] = true
 	}
-	for _, root := range []string{"SPT/user/mods", "BepInEx/plugins"} {
+	for _, root := range ProtectedPaths(l.Rules) {
 		for _, p := range ancestors(root) {
 			add(p, "__SYSTEM__")
 		}
@@ -139,7 +140,14 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 			return nil, nil, nil, collision(mod.ID)
 		}
 		ids[mod.ID] = true
-		root := filepath.Join(l.Paths().Mods, mod.ID)
+		sourceRoot := filepath.Join("mods", mod.ID)
+		if !contained(l.LibraryRoot, sourceRoot, true) {
+			return nil, nil, nil, collision(mod.ID)
+		}
+		root := filepath.Join(l.LibraryRoot, sourceRoot)
+		if _, err := spt.PackageServerMods(os.DirFS(root), spt.LegacyServerMods); err != nil {
+			return nil, nil, nil, ioError(err)
+		}
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -154,13 +162,14 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 			if err != nil {
 				return err
 			}
-			if strings.EqualFold(strings.Split(filepath.ToSlash(rel), "/")[0], "SPT_Runtime") && pathKey(filepath.Dir(l.Rules.ServerExe)) != pathKey("SPT") {
+			rel = pathKey(rel)
+			if strings.SplitN(rel, "/", 2)[0] == "SPT_Runtime" && !strings.HasPrefix(rel, spt.RuntimeServerMods+"/") {
 				return collision(rel)
 			}
-			rel = pathKey(rel)
+			target := targetPath(l, rel)
 			files[mod.ID] = append(files[mod.ID], rel)
-			claims = append(claims, sourceClaim{ModID: mod.ID, Relative: rel, Target: targetPath(l, rel)})
-			for _, p := range ancestors(rel) {
+			claims = append(claims, sourceClaim{ModID: mod.ID, Relative: rel, Target: target})
+			for _, p := range ancestors(target) {
 				add(p, mod.ID)
 			}
 			return nil
@@ -370,7 +379,8 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 			p := ""
 			for _, part := range parts {
 				p = pathKey(filepath.Join(p, part))
-				if len(owners[p]) != 1 {
+				target := targetPath(l, p)
+				if len(owners[target]) != 1 {
 					continue
 				}
 				source := filepath.Join(l.Paths().Mods, id, p)
@@ -378,7 +388,6 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 				if err != nil {
 					return DeploymentPlan{}, ioError(err)
 				}
-				target := targetPath(l, p)
 				kind := fileKind
 				if meta.IsDir() {
 					kind = dirKind

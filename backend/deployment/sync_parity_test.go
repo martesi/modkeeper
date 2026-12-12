@@ -294,7 +294,7 @@ func TestSyncSPTRuntimeMappingAttributesCasePrefixAliases(t *testing.T) {
 	l.Rules.ServerExe = filepath.Join("SPT_Runtime", "SPT.Server.exe")
 	l.Rules.ServerMods = filepath.Join("SPT_Runtime", "user", "mods")
 	upper := mod(t, l, "upper", map[string]string{"SPT/user/mods/Case/a.dll": "a"})
-	lower := mod(t, l, "lower", map[string]string{"SPT/user/mods/case/b.dll": "b"})
+	lower := mod(t, l, "lower", map[string]string{"SPT_Runtime/user/mods/case/b.dll": "b"})
 	independent := mod(t, l, "independent", map[string]string{"BepInEx/plugins/Independent/c.dll": "c"})
 	report, err := SyncWithPolicy(context.Background(), l, []models.Mod{lower, independent, upper}, models.DeploymentPolicy{
 		TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopy,
