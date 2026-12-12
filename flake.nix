@@ -56,6 +56,7 @@
             acl
             chromium
             imagemagick
+            xclip
             xdpyinfo
             xdotool
             xprop
