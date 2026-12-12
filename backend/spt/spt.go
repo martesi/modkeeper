@@ -4,6 +4,7 @@ package spt
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -160,17 +161,39 @@ func MetadataDirs(gameRoot string) []string {
 	return dirs
 }
 
-// NormalizeStagingRoot reports the canonical staged layout without changing the source.
-func NormalizeStagingRoot(root string) (string, error) {
-	old := filepath.Join(root, "SPT")
-	new := filepath.Join(root, "SPT_Runtime")
-	_, oe := os.Stat(old)
-	_, ne := os.Stat(new)
-	if oe == nil && ne == nil {
+const (
+	LegacyServerMods  = "SPT/user/mods"
+	RuntimeServerMods = "SPT_Runtime/user/mods"
+)
+
+// PackageServerMods selects the source directory only. It never rewrites packages.
+func PackageServerMods(root fs.FS, serverMods string) (string, error) {
+	switch filepath.ToSlash(serverMods) {
+	case LegacyServerMods, RuntimeServerMods:
+	default:
+		return serverMods, nil
+	}
+	entries, err := fs.ReadDir(root, ".")
+	if err != nil {
+		return "", err
+	}
+	legacy, runtime := false, false
+	for _, entry := range entries {
+		switch {
+		case strings.EqualFold(entry.Name(), "SPT"):
+			legacy = true
+		case strings.EqualFold(entry.Name(), "SPT_Runtime"):
+			if entry.Name() != "SPT_Runtime" || !entry.IsDir() {
+				return "", fail("ParseError", "Mod package requires a directory named SPT_Runtime")
+			}
+			runtime = true
+		}
+	}
+	if legacy && runtime {
 		return "", fail("ParseError", "Mod package contains both SPT and SPT_Runtime folders")
 	}
-	if ne == nil {
-		return old, nil
+	if runtime {
+		return RuntimeServerMods, nil
 	}
-	return old, nil
+	return LegacyServerMods, nil
 }

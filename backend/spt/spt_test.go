@@ -58,17 +58,28 @@ func TestSyncingRediscoversTheServerLayoutBeforeVersionValidation(t *testing.T) 
 func TestStagingAcceptsOldAndNewRootsWithoutMutatingSource(t *testing.T) {
 	root := t.TempDir()
 	put(t, filepath.Join(root, "SPT_Runtime/user/mods/a/mod.dll"), "")
-	staged, err := NormalizeStagingRoot(root)
+	staged, err := PackageServerMods(os.DirFS(root), LegacyServerMods)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if staged != filepath.Join(root, "SPT") {
+	if staged != RuntimeServerMods {
 		t.Fatal(staged)
 	}
 	if _, err := os.Stat(filepath.Join(root, "SPT_Runtime/user/mods/a/mod.dll")); err != nil {
 		t.Fatal("source mutated")
 	}
 }
+func TestPackageServerModsRejectsMixedRoots(t *testing.T) {
+	root := t.TempDir()
+	put(t, filepath.Join(root, RuntimeServerMods, "a", "mod.dll"), "")
+	put(t, filepath.Join(root, LegacyServerMods, "b", "mod.dll"), "")
+	_, err := PackageServerMods(os.DirFS(root), LegacyServerMods)
+	var coded *models.Error
+	if !errors.As(err, &coded) || coded.Code != models.ParseError {
+		t.Fatalf("mixed package roots: got %v", err)
+	}
+}
+
 func TestServerMetadataTakesPrecedenceAndInvalidDataIsRejected(t *testing.T) {
 	root := t.TempDir()
 	put(t, filepath.Join(root, "SPT/SPT.Server.exe"), "")

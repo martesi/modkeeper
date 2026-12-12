@@ -4,6 +4,7 @@ package library
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,9 +16,9 @@ import (
 )
 
 func TestSyncRefusesWhileNativeSPTServerRuns(t *testing.T) {
-	executable, err := exec.LookPath("sleep")
+	executable, err := os.Executable()
 	if err != nil {
-		t.Skip("sleep is required for a native process fixture")
+		t.Fatal(err)
 	}
 	data, err := os.ReadFile(executable)
 	if err != nil {
@@ -38,7 +39,15 @@ func TestSyncRefusesWhileNativeSPTServerRuns(t *testing.T) {
 	if err := os.WriteFile(linux, data, 0755); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), linux, "30")
+	// Keep the child alive until the parent closes its input. Some systems
+	// provide sleep as a multicall executable that cannot run when renamed.
+	cmd := exec.CommandContext(t.Context(), linux, "-test.run=^TestNativeSPTProcessFixture$")
+	cmd.Env = append(os.Environ(), "MODKEEPER_NATIVE_SPT_PROCESS_FIXTURE=1")
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -62,15 +71,26 @@ func TestSyncRefusesWhileNativeSPTServerRuns(t *testing.T) {
 	if _, err := os.Lstat(target); !os.IsNotExist(err) {
 		t.Fatalf("refused Sync touched its target: %v", err)
 	}
-	if err := cmd.Process.Kill(); err != nil {
+	if err := input.Close(); err != nil {
 		t.Fatal(err)
 	}
-	_ = cmd.Wait()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := svc.SyncMods(models.SyncModsInput{TaskID: "native-spt-stopped", LibraryID: id}, nil); err != nil {
 		t.Fatalf("Sync with native server stopped: %v", err)
 	}
 	svc.Wait()
 	if content, err := os.ReadFile(target); err != nil || string(content) != "payload" {
 		t.Fatalf("Sync after stopping server: read %q (%v)", content, err)
+	}
+}
+
+func TestNativeSPTProcessFixture(t *testing.T) {
+	if os.Getenv("MODKEEPER_NATIVE_SPT_PROCESS_FIXTURE") != "1" {
+		return
+	}
+	if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
+		t.Fatal(err)
 	}
 }
