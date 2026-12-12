@@ -13,19 +13,19 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # Keep Pango off Go's headless Tester path. These tests use MyGo's
-          # fallback metrics; this does not validate native Pango geometry.
+          # MyGo 1.0 uses Pango to shape text in both Tester and native windows.
           headlessTestLibs = with pkgs; [
+            cairo
             dbus
+            fontconfig
             glib
             gtk4
             libsoup_3
             openssl
+            pango
             webkitgtk_6_0
           ];
-          # Native UI rendering uses Pango, alongside the headless Tester's
-          # other runtime libraries.
-          webviewLibs = headlessTestLibs ++ [ pkgs.pango pkgs.vulkan-loader ];
+          webviewLibs = headlessTestLibs ++ [ pkgs.vulkan-loader ];
           # wails3 bundles its own go-task, but the Taskfile entry points are
           # also run directly from the shell, which needs the CLI.
           goPackages = [ pkgs.go pkgs.go-task pkgs.wails3 pkgs.xvfb-run ];

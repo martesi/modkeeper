@@ -145,12 +145,11 @@ func waitForRootWithClock(tester *ui.Tester, timeout time.Duration, now func() t
 }
 
 func TestWaitForRootAllowsMoreThan1000Frames(t *testing.T) {
-	framesRendered := 0
+	ready := ui.NewSignal(false)
 	tester := ui.NewTester(func() {
-		framesRendered++
-		if framesRendered > 2000 {
-			ui.Text("Library")
-		}
+		// Tester advances its clock by 16 ms per frame without rebuilding the view.
+		ui.Current().After(32*time.Second, func() { ready.Set(true) })
+		ui.Show(ready.Get, func() { ui.Text("Library") })
 	}, 800, 600)
 	now := deterministicRootWaitClock()
 	frames, err := waitForRootWithClock(tester, time.Second, now)
