@@ -12,6 +12,7 @@ import (
 	"github.com/martes/modkeeper/backend/archive"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/modfs"
+	"github.com/martes/modkeeper/backend/spt"
 )
 
 type ProcessInspector interface {
@@ -113,7 +114,11 @@ func stagePath(ctx context.Context, root *os.Root, input, destination, serverMod
 		defer source.Close()
 		folder := contextFS{ctx: ctx, root: source.FS()}
 		// Reject ordinary folders before walking or copying their entire tree.
-		server, _ := fs.Stat(folder, filepath.ToSlash(serverMods))
+		packagedServerMods, err := spt.PackageServerMods(folder, serverMods)
+		if err != nil {
+			return err
+		}
+		server, _ := fs.Stat(folder, filepath.ToSlash(packagedServerMods))
 		client, _ := fs.Stat(folder, filepath.ToSlash(clientPlugins))
 		if ctx.Err() != nil {
 			return ctx.Err()

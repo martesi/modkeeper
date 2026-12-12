@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/backend/spt"
 	"github.com/zeebo/blake3"
 )
 
@@ -29,7 +30,11 @@ func Scan(root string, serverMods, clientPlugins string) (ModFS, error) {
 // ScanFS recognizes the same layout in an unpacked, volume-confined folder.
 func ScanFS(ctx context.Context, root fs.FS, serverMods, clientPlugins string) (ModFS, error) {
 	out := ModFS{Files: []string{}, Executables: []string{}}
-	err := fs.WalkDir(root, ".", func(rel string, entry fs.DirEntry, err error) error {
+	serverMods, err := spt.PackageServerMods(root, serverMods)
+	if err != nil {
+		return out, err
+	}
+	err = fs.WalkDir(root, ".", func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
