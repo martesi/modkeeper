@@ -604,6 +604,10 @@ func (s *Service) assertGameOrServerStopped() error {
 		filepath.Join(s.active.GameRoot, rules.ClientExe),
 		filepath.Join(s.active.GameRoot, rules.ServerExe),
 	}
+	// The official package can contain both Windows and Linux server binaries.
+	if runtime.GOOS == "linux" && filepath.Base(rules.ServerExe) != spt.LinuxServerExe {
+		paths = append(paths, filepath.Join(s.active.GameRoot, filepath.Dir(rules.ServerExe), spt.LinuxServerExe))
+	}
 	return registry.ProcessGuard{Inspector: s.Inspector}.AssertStopped(paths, models.GameOrServerRunning)
 }
 

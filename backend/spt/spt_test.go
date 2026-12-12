@@ -102,3 +102,23 @@ func TestAmbiguousServerRootsAreRejected(t *testing.T) {
 		t.Fatal("expected ambiguity")
 	}
 }
+
+func TestReadVersionNativeSPTRuntime(t *testing.T) {
+	root := t.TempDir()
+	put(t, filepath.Join(root, "SPT_Runtime", "SPT.Server.Linux"), "")
+	put(t, filepath.Join(root, "SPT_Runtime", "SPT.Server.Linux.deps.json"),
+		`{"runtimeTarget":{"name":"net10/linux-x64"},"targets":{"net10/linux-x64":{"SPT.Server.Linux/5.0.0-BEM":{}}}}`)
+	rules, err := Discover(root)
+	if err != nil || rules.ServerExe != filepath.Join("SPT_Runtime", "SPT.Server.Linux") {
+		t.Fatalf("discover native server: %+v (%v)", rules, err)
+	}
+	got, err := ReadVersion(root)
+	if err != nil || got != "5.0.0" {
+		t.Fatalf("native server version = %q (%v), want 5.0.0", got, err)
+	}
+	put(t, filepath.Join(root, "SPT", "SPT.Server.exe"), "")
+	var coded *models.Error
+	if _, err := Discover(root); !errors.As(err, &coded) || coded.Code != models.ParseError {
+		t.Fatalf("mixed server installations: got %v, want ambiguity", err)
+	}
+}
