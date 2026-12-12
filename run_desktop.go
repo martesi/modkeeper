@@ -1,0 +1,311 @@
+//go:build !server
+
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"log"
+	"path/filepath"
+	"sync"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend"
+	"github.com/martes/modkeeper/backend/config"
+	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
+	"github.com/martes/modkeeper/uiapp/screens"
+)
+
+func runPlatform(appBackend *backend.App) { runDesktop(appBackend) }
+
+func init() { uiapp.RegisterRootScreens(desktopRootScreens) }
+
+var RootView = uiapp.NewRootView
+
+var desktopTaskStateDir string
+
+func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+	return desktopRootScreensWithRegistryHook(b, bus, manage, nil)
+}
+
+func desktopRootScreensWithRegistryHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, registryHook, nil, nil, nil)
+}
+
+func desktopRootScreensWithSettingsCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), settingsCompletionHook func(error)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, func(settings *screens.Settings) {
+		settings.SetAsyncCompletionHookForTesting(settingsCompletionHook)
+	}, nil, nil)
+}
+
+func desktopRootScreensWithLibraryCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), libraryHook func(*screens.LibraryState)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, nil, libraryHook, nil)
+}
+
+func desktopRootScreensWithManageCompletionHook(b uiapp.Backend, bus *uiapp.EventBus, manage func(), manageHook func(string, error)) uiapp.RootScreens {
+	return desktopRootScreensWithHooks(b, bus, manage, nil, nil, nil, func(state *screens.ManageLibraryState) {
+		state.SetAsyncCompletionHookForTesting(manageHook)
+	})
+}
+
+func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings), libraryHook func(*screens.LibraryState), manageHook func(*screens.ManageLibraryState), taskCenterReady ...func(*screens.TaskCenter)) uiapp.RootScreens {
+	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewDesktopTaskHistoryStore(desktopTaskStateDir), b)
+	if len(taskCenterReady) > 0 {
+		taskCenterReady[0](tasks)
+	}
+	registry := &screens.RegistryState{Backend: b, ShellLayout: true, TitlebarSearch: true}
+	if registryHook != nil {
+		registryHook(registry)
+	}
+	registry.OnManageLibraries = manage
+	var registryMu sync.Mutex
+	libraryState := screens.NewLibraryState()
+	libraryState.TitlebarSearch = true
+	if libraryHook != nil {
+		libraryHook(libraryState)
+	}
+	var invalidate func()
+	manageState := screens.NewManageLibraryState()
+	manageState.SupportsOpenPath = true
+	if manageHook != nil {
+		manageHook(manageState)
+	}
+	libraryState.ManageState = manageState
+	settings, settingsErr := screens.NewSettings(b)
+	if settingsErr == nil && settingsHook != nil {
+		settingsHook(settings)
+	}
+	install := func(paths []string, libraryID string, err error) {
+		refresh := invalidate
+		if err != nil && err != context.Canceled {
+			libraryState.SetError(fmt.Errorf("Open mod picker: %w", err))
+			if refresh != nil {
+				refresh()
+			}
+		} else if len(paths) != 0 && libraryID != "" {
+			go func() {
+				input := models.InstallModArchivesInput{
+					TaskID: "import-" + rand.Text(), LibraryID: libraryID, ArchivePaths: paths,
+				}
+				if err := screens.InstallArchivesWithAdmission(bus.SessionState(), b, input); err != nil {
+					libraryState.SetError(fmt.Errorf("Import mods: %w", err))
+					if refresh != nil {
+						refresh()
+					}
+				}
+			}()
+		}
+	}
+	if manageState.SelectDirectory != nil {
+		libraryState.PickModFolder = func() {
+			libraryID := libraryState.LibraryID
+			manageState.SelectDirectory(context.Background(), func(path string, err error) {
+				if path == "" {
+					install(nil, libraryID, err)
+				} else {
+					install([]string{path}, libraryID, err)
+				}
+			})
+		}
+	}
+	return uiapp.RootScreens{
+		Library: func(c *ui.Context, theme uiapp.Theme) {
+			invalidate = c.Invalidate
+			screens.LibraryViewWithActions(c, b, theme, libraryState, manage, func() {
+				libraryID := libraryState.LibraryID
+				mygo.App.WhenReady(func() {
+					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+						Title: locales.LibraryImportSelectModArchives(), Multiple: true,
+						Filters: []mygo.FileFilter{{Name: locales.LibraryImportArchives(), Extensions: []string{"zip", "7z"}}},
+					})
+					install(paths, libraryID, err)
+				})
+			}, func() { go syncActiveLibrary(b, tasks) })
+		},
+		Registry: func(c *ui.Context, theme uiapp.Theme) {
+			invalidate = c.Invalidate
+			registryMu.Lock()
+			defer registryMu.Unlock()
+			registry.Theme = theme
+			screens.RegistryView(c, registry)
+		},
+		SetSearchQuery: func(query string) {
+			libraryState.Search = query
+		},
+		SetRegistrySearchQuery: func(query string) {
+			registryMu.Lock()
+			registry.SetQuery(query)
+			registryMu.Unlock()
+			if setter, ok := b.(interface{ SetRegistryQuery(string) }); ok {
+				setter.SetRegistryQuery(query)
+			}
+			if invalidate != nil {
+				invalidate()
+			}
+		},
+		SubmitRegistrySearch: func(c *ui.Context, query string) {
+			registryMu.Lock()
+			defer registryMu.Unlock()
+			registry.SubmitSearch(c, query)
+		},
+		LibrarySearchQuery: func() string { return libraryState.Search },
+		LocateMod: func(id string) {
+			libraryState.LocateModID = id
+		},
+		Settings: func(c *ui.Context, theme uiapp.Theme) {
+			if settingsErr == nil {
+				settings.ViewWithTheme(c, theme)
+			} else {
+				ui.Text(c, locales.SettingsUnavailableDetail(settingsErr.Error()))
+			}
+		},
+		SetSettingsChanged: func(changed func(config.AppSettings)) {
+			if settings != nil {
+				settings.OnSettingsChanged = changed
+			}
+		},
+		OnManageOpen:  manageState.Open,
+		OnManageClose: manageState.Close,
+
+		ManageActivationStatus: manageState.ViewActivationStatus,
+		ManageLibrary:          func(c *ui.Context, theme uiapp.Theme) { screens.ManageLibraryViewWithState(c, b, theme, manageState) },
+		TaskCenter: func(c *ui.Context) {
+			if tasksErr != nil {
+				ui.Text(c, locales.TasksUnavailableDetail(tasksErr.Error()))
+				return
+			}
+			tasks.View(c)
+		},
+		RegisterTask: func(taskID, libraryID string, operation models.TaskOperation) {
+			if tasks != nil {
+				tasks.Register(taskID, libraryID, operation)
+			}
+		},
+		HandleFileDrop: func(paths []string) error {
+			workspace, err := b.GetLibraryWorkspace()
+			if err != nil {
+				libraryState.SetError(fmt.Errorf("load library for dropped archives: %w", err))
+				return err
+			}
+			if workspace == nil || workspace.ActiveLibraryID == nil {
+				err = fmt.Errorf("cannot install dropped archives without an active library")
+				libraryState.SetError(err)
+				return err
+			}
+			var taskID [16]byte
+			if _, err = rand.Read(taskID[:]); err != nil {
+				libraryState.SetError(fmt.Errorf("create file-drop task ID: %w", err))
+				return err
+			}
+			state := b.(interface{ SessionState() *uiapp.SessionState }).SessionState()
+			err = screens.InstallArchivesWithAdmission(state, b, models.InstallModArchivesInput{
+				TaskID:       "drop-" + hex.EncodeToString(taskID[:]),
+				LibraryID:    *workspace.ActiveLibraryID,
+				ArchivePaths: paths,
+			})
+			libraryState.SetError(err)
+			return err
+		},
+		SyncSessionState: func(state *uiapp.SessionState) {
+			registryMu.Lock()
+			defer registryMu.Unlock()
+			busy := make(map[string]bool)
+			for _, attempt := range state.TaskAttempts() {
+				if !attempt.Completed {
+					busy[attempt.LibraryID] = true
+				}
+			}
+			registry.BusyLibraryIDs = busy
+		},
+	}
+}
+
+func syncActiveLibrary(b uiapp.Backend, tasks *screens.TaskCenter) {
+	workspace, err := b.GetLibraryWorkspace()
+	if err != nil {
+		log.Printf("modkeeper: load library for sync: %v", err)
+		return
+	}
+	if workspace == nil || workspace.ActiveLibraryID == nil {
+		return
+	}
+	var id [12]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		log.Printf("modkeeper: create sync task ID: %v", err)
+		return
+	}
+	taskID := "sync-" + hex.EncodeToString(id[:])
+	if tasks != nil {
+		tasks.Register(taskID, *workspace.ActiveLibraryID, models.TaskOperationSync)
+	}
+	if _, err := b.SyncMods(models.SyncModsInput{LibraryID: *workspace.ActiveLibraryID, TaskID: taskID}); err != nil {
+		log.Printf("modkeeper: sync library: %v", err)
+	}
+}
+
+func runDesktop(appBackend *backend.App) {
+	desktopTaskStateDir = filepath.Dir(appBackend.ConfigPath)
+	bus := uiapp.NewEventBus()
+	uiBackend := uiapp.NewDesktopBackend(appBackend, bus)
+	if appBackend.InitErr == nil {
+		if err := appBackend.Start(); err != nil {
+			log.Printf("modkeeper: startup load failed: %v", err)
+		}
+	}
+
+	var taskCenterMu sync.Mutex
+	var taskCenter *screens.TaskCenter
+	var stopped bool
+	defer func() {
+		taskCenterMu.Lock()
+		stopped = true
+		center := taskCenter
+		taskCenterMu.Unlock()
+		if err := center.Close(); err != nil {
+			log.Printf("modkeeper: could not save task history: %v", err)
+		}
+	}()
+
+	mygo.App.SetName("Modkeeper")
+	mygo.App.WhenReady(func() {
+		var window *mygo.Window
+		selectDirectory := nativeDirectoryPicker(func() *mygo.Window { return window })
+		uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
+			return desktopRootScreensWithHooks(b, bus, manage, nil, nil, nil, func(state *screens.ManageLibraryState) {
+				state.SelectDirectory = selectDirectory
+			}, func(center *screens.TaskCenter) {
+				taskCenterMu.Lock()
+				if stopped {
+					taskCenterMu.Unlock()
+					if err := center.Close(); err != nil {
+						log.Printf("modkeeper: could not save task history: %v", err)
+					}
+					return
+				}
+				taskCenter = center
+				taskCenterMu.Unlock()
+			})
+		})
+		window = mygo.NewWindow(mygo.WindowOptions{
+			Title:             locales.CommonWindowTitle(),
+			Width:             1200,
+			Height:            800,
+			TitleBarStyle:     mygo.TitleBarHidden,
+			HideWindowButtons: true,
+			Content:           ui.View(uiapp.NewDesktopRootView(uiBackend, bus, func() *mygo.Window { return window })),
+		})
+		window.OnFileDrop(func(event *mygo.FileDropEvent) {
+			if err := uiapp.DispatchDroppedArchives(bus.SessionState(), event.Paths); err != nil {
+				log.Printf("modkeeper: install dropped archives: %v", err)
+			}
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Printf("modkeeper: desktop application failed: %v", err)
+	}
+}

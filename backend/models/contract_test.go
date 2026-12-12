@@ -2,9 +2,11 @@ package models
 
 import (
 	"encoding/json"
+	"strconv"
+	"testing"
+
 	"github.com/BurntSushi/toml"
 	"github.com/martes/modkeeper/backend/config"
-	"testing"
 )
 
 func assertJSON(t *testing.T, value any, want string) {
@@ -15,6 +17,32 @@ func assertJSON(t *testing.T, value any, want string) {
 	}
 	if string(got) != want {
 		t.Fatalf("got %s\nwant %s", got, want)
+	}
+}
+
+func TestTaskProgressCapabilityWireDistinguishesMissing(t *testing.T) {
+	cancellable := false
+	encoded, err := json.Marshal(TaskProgressEvent{TaskID: "task", Cancellable: &cancellable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if string(fields["cancellable"]) != "false" {
+		t.Fatalf("explicit non-cancellable capability = %s, want false", fields["cancellable"])
+	}
+	encoded, err = json.Marshal(TaskProgressEvent{TaskID: "legacy-task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields = nil
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if _, present := fields["cancellable"]; present {
+		t.Fatalf("unknown legacy capability was serialized: %s", encoded)
 	}
 }
 func TestLibraryEntryWireShapes(t *testing.T) {
@@ -39,9 +67,23 @@ func TestLibraryEntryWireShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestOperationAcceptedWireIncludesCancellationCapability(t *testing.T) {
+	for _, cancellable := range []bool{false, true} {
+		assertJSON(t, OperationAccepted{Accepted: true, Cancellable: &cancellable, ExecutionID: "execution", AdmissionCursor: 3, ServerEpoch: "epoch"}, `{"accepted":true,"cancellable":`+strconv.FormatBool(cancellable)+`,"executionId":"execution","admissionCursor":3,"serverEpoch":"epoch"}`)
+	}
+	var legacy OperationAccepted
+	if err := json.Unmarshal([]byte(`{"accepted":true,"executionId":"old-execution"}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if legacy.Cancellable != nil {
+		t.Fatalf("legacy receipt capability = %v, want unknown", *legacy.Cancellable)
+	}
+}
+
 func TestExistingCompletionEventPayloadsKeepTheirWireShapes(t *testing.T) {
-	workspace := LibraryWorkspace{Libraries: []LibraryEntry{}, ModsByLibraryID: map[string][]ModSummary{}, ToolsByLibraryID: map[string][]ToolSummary{}, Settings: config.DefaultSettings()}
-	const wire = `{"libraries":[],"modsByLibraryId":{},"toolsByLibraryId":{},"settings":{"theme":"system","accentColor":"default","language":"en-US","enableModsOnInstall":true,"warnIncompatibleForgeInstall":true,"forgeEndpoint":""}}`
+	workspace := LibraryWorkspace{ServerEpoch: "epoch", WorkspaceRevision: 1, Libraries: []LibraryEntry{}, ModsByLibraryID: map[string][]ModSummary{}, ToolsByLibraryID: map[string][]ToolSummary{}, Settings: config.DefaultSettings()}
+	const wire = `{"serverEpoch":"epoch","workspaceRevision":1,"libraries":[],"modsByLibraryId":{},"toolsByLibraryId":{},"settings":{"theme":"system","accentColor":"default","language":"en-US","enableModsOnInstall":true,"warnIncompatibleForgeInstall":true,"forgeEndpoint":""}}`
 	for _, kind := range []string{WorkspaceEventSyncCompleted, WorkspaceEventModInstallCompleted, WorkspaceEventCacheRebuildCompleted} {
 		event := WorkspaceEvent{Type: kind, TaskID: "task", LibraryID: "library", Workspace: workspace}
 		middle := `"failures":[],`
@@ -64,7 +106,7 @@ func TestExistingCompletionEventPayloadsKeepTheirWireShapes(t *testing.T) {
 }
 
 func TestSyncFailureCompletionRoundTripsCauseAndModFailures(t *testing.T) {
-	event := WorkspaceEvent{Type: WorkspaceEventSyncCompleted, TaskID: "task", LibraryID: "library", Status: SyncFailure, Cause: SyncCauseFinalPersistence, Failures: []ModFailure{{ModID: "mod", Error: Error{Code: "Unexpected"}}}}
+	event := WorkspaceEvent{Type: WorkspaceEventSyncCompleted, TaskID: "task", LibraryID: "library", ExecutionID: "execution", ClientAttemptID: "attempt", Status: SyncFailure, Cause: SyncCauseFinalPersistence, Failures: []ModFailure{{ModID: "mod", Error: Error{Code: "Unexpected"}}}}
 	data, err := json.Marshal(event)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +115,7 @@ func TestSyncFailureCompletionRoundTripsCauseAndModFailures(t *testing.T) {
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if decoded.Status != event.Status || decoded.Cause != event.Cause || len(decoded.Failures.([]ModFailure)) != 1 {
+	if decoded.ExecutionID != event.ExecutionID || decoded.ClientAttemptID != event.ClientAttemptID || decoded.Status != event.Status || decoded.Cause != event.Cause || len(decoded.Failures.([]ModFailure)) != 1 {
 		t.Fatalf("completion round trip: %+v", decoded)
 	}
 }

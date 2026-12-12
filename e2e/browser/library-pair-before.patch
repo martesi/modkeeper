@@ -1,0 +1,98 @@
+diff --git a/uiapp/screens/library.go b/uiapp/screens/library.go
+index af173b1..fbb0c9d 100644
+--- a/uiapp/screens/library.go
++++ b/uiapp/screens/library.go
+@@ -16 +16 @@ import (
+-func libraryAvatar(c *ui.Context, name string, size float32) {
++func libraryAvatar(c *ui.Context, name string, size float32) ui.Element {
+@@ -22 +22 @@ func libraryAvatar(c *ui.Context, name string, size float32) {
+-	ui.Box(c).Size(size, size).Shrink(0).Radius(4).Background(theme.SurfaceHover).Center().Label("avatar." + name).Children(func() {
++	return ui.Box(c).Size(size, size).Shrink(0).Radius(4).Background(theme.SurfaceHover).Center().Label("avatar." + name).Children(func() {
+@@ -148,0 +149 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
++	libraryPairTraceFrame(c, state.View)
+@@ -174,0 +176 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
++			uiapp.JourneyTraceElement("library.manage", button)
+@@ -187,0 +190,4 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
++	uiapp.JourneyTrace("library.state", map[string]any{
++		"activeLibraryId": lid, "libraryName": activeLibraryName(w, lid),
++		"modCount": len(mods), "hostRuntime": activeHostRuntime(w, lid),
++	})
+@@ -192 +198,3 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-			if libraryControl(c, "Manage Library", libraryManageIcon, false, false, false).Clicked() {
++			manage := libraryControl(c, "Manage Library", libraryManageIcon, false, false, false)
++			uiapp.JourneyTraceElement("library.manage", manage)
++			if manage.Clicked() {
+@@ -195 +203,3 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-			if libraryControl(c, "Sync", librarySyncIcon, false, false, false).Clicked() {
++			sync := libraryControl(c, "Sync", librarySyncIcon, false, false, false)
++			uiapp.JourneyTraceElement("library.sync", sync)
++			if sync.Clicked() {
+@@ -270 +280 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-	uiapp.MKPanel(c, theme, func() {
++	toolbar := uiapp.MKPanel(c, theme, func() {
+@@ -343 +353,3 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-					if libraryControl(c, view.label, view.icon, state.View == view.value, false, false).Clicked() {
++					control := libraryControl(c, view.label, view.icon, state.View == view.value, false, false)
++					libraryPairTrace(c, "view."+view.value, control)
++					if control.Clicked() {
+@@ -352,0 +365 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
++	libraryPairTrace(c, "toolbar", toolbar)
+@@ -373 +386,2 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-		ui.Row(c).FillWidth().Padding(4, 12).Gap(8).AlignItems(ui.Center).Label("mod-list-header").Children(func() {
++		header := ui.Row(c).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center).Label("mod-list-header")
++		header.Children(func() {
+@@ -376,3 +390,6 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-			ui.Text(c, "Name").FontSize(theme.FontSmall).Grow(1).MinWidth(0).TextColor(c.Theme().TextMuted)
+-			ui.Text(c, "Type").FontSize(theme.FontSmall).Width(110).Shrink(0).TextColor(c.Theme().TextMuted)
+-			ui.Text(c, "Enabled").FontSize(theme.FontSmall).Width(70).Shrink(0).TextColor(c.Theme().TextMuted)
++			name := ui.Text(c, "Name").FontSize(theme.FontSmall).Grow(1).MinWidth(0).TextColor(c.Theme().TextMuted)
++			libraryPairTrace(c, "header.name", name)
++			typeHeader := ui.Text(c, "Type").FontSize(theme.FontSmall).Width(110).Shrink(0).TextColor(c.Theme().TextMuted)
++			libraryPairTrace(c, "header.type", typeHeader)
++			statusHeader := ui.Text(c, "Enabled").FontSize(theme.FontSmall).Width(70).Shrink(0).TextColor(c.Theme().TextMuted)
++			libraryPairTrace(c, "header.status", statusHeader)
+@@ -379,0 +397 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
++		libraryPairTrace(c, "list.header", header)
+@@ -386 +404,3 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-				if ui.Checkbox(c, &chosen, "").Label("Select " + m.Name).Shrink(0).Clicked() {
++				check := ui.Checkbox(c, &chosen, "").Label("Select " + m.Name).Shrink(0)
++				libraryPairTrace(c, "check."+m.Name, check)
++				if check.Clicked() {
+@@ -396 +416,3 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-				if ui.Switch(c, &enabled).Label("Enabled: " + m.Name).Shrink(0).Changed() {
++				control := ui.Switch(c, &enabled).Label("Enabled: " + m.Name).Shrink(0)
++				libraryPairTrace(c, "status."+m.Name, control)
++				if control.Changed() {
+@@ -427,4 +449,7 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
+-					libraryAvatar(c, m.Name, 24)
+-					ui.Text(c, m.Name).FontSize(theme.FontBody).SingleLine().Grow(1).MinWidth(0)
+-					ui.Text(c, string(m.Type)).FontSize(theme.FontSmall).Width(110).Shrink(0).TextColor(c.Theme().TextMuted)
+-					enableMod()
++					avatar := libraryAvatar(c, m.Name, 24)
++					libraryPairTrace(c, "avatar."+m.Name, avatar)
++					name := ui.Text(c, m.Name).FontSize(theme.FontBody).SingleLine().Grow(1).MinWidth(0)
++					libraryPairTrace(c, "name."+m.Name, name)
++					typeLabel := ui.Text(c, string(m.Type)).FontSize(theme.FontSmall).Width(110).Shrink(0).TextColor(c.Theme().TextMuted)
++					libraryPairTrace(c, "type."+m.Name, typeLabel)
++					ui.Box(c).Width(70).Shrink(0).Padding(0, 0, 0, 8).Children(enableMod)
+@@ -431,0 +457 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
++				libraryPairTrace(c, "row."+m.Name, row)
+@@ -476,0 +503,18 @@ func LibraryViewWithActions(c *ui.Context, backend libraryMutator, theme uiapp.T
++func activeLibraryName(workspace *models.LibraryWorkspace, id string) string {
++	for _, entry := range workspace.Libraries {
++		if entry.Summary != nil && entry.Summary.ID == id {
++			return entry.Summary.Name
++		}
++	}
++	return ""
++}
++
++func activeHostRuntime(workspace *models.LibraryWorkspace, id string) string {
++	for _, entry := range workspace.Libraries {
++		if entry.Summary != nil && entry.Summary.ID == id {
++			return entry.Summary.HostRuntime
++		}
++	}
++	return ""
++}
++

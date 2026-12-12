@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#17191d" />
+    <title>{{.Title}}</title>
+  </head>
+  <body>
+    <main id="app" aria-live="polite" data-start-error="{{.StartFailed}}">{{.Loading}}</main>
+    <script src="/wasm_exec.js"></script>
+    <script>
+      const app = document.getElementById("app");
+      const go = new Go();
+      WebAssembly.instantiateStreaming(fetch("/modkeeper.wasm"), go.importObject)
+        .then(({ instance }) => go.run(instance))
+        .catch((error) => {
+          console.error("Could not start Modkeeper", error);
+          app.textContent = app.dataset.startError;
+        });
+    </script>
+  </body>
+</html>

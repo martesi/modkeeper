@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/forge"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/modmanager"
@@ -44,26 +45,29 @@ func (s *Service) ForgeInstallHooks() forge.InstallHooks {
 
 // admitForgeDownload asserts the active library, captures the stage root, and
 // only then reserves the task ID. The lock is not held across the download.
-func (s *Service) admitForgeDownload(input forge.ForgeDownloadVersionInput) (string, string, error) {
+func (s *Service) admitForgeDownload(input forge.ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
 	if input.TaskID == "" || input.LibraryID == "" {
-		return "", "", models.Fail(models.ParseError, "taskId and libraryId are required")
+		return "", "", models.OperationAccepted{}, models.Fail(models.ParseError, "taskId and libraryId are required")
 	}
 	s.libraryMu.RLock()
 	if s.active == nil {
 		s.libraryMu.RUnlock()
-		return "", "", models.Fail(models.NoActiveLibrary)
+		return "", "", models.OperationAccepted{}, models.Fail(models.NoActiveLibrary)
 	}
 	if s.active.manifest.ID != input.LibraryID {
 		s.libraryMu.RUnlock()
-		return "", "", models.Fail(models.InvalidLibrary, input.LibraryID)
+		return "", "", models.OperationAccepted{}, models.Fail(models.InvalidLibrary, input.LibraryID)
 	}
 	spt, root := s.active.manifest.SPTVersion, s.active.StagingDir
 	s.libraryMu.RUnlock()
-	if err := s.Registry.AcquireTaskWithCancellable(input.TaskID, input.LibraryID, func() {}, false); err != nil {
-		return "", "", err
+	cancellable := false
+	cursor, err := s.Registry.AdmitTask(input.TaskID, input.LibraryID, func() {}, cancellable)
+	if err != nil {
+		return "", "", models.OperationAccepted{}, err
 	}
 	s.beginTask()
-	return spt, root, nil
+	receipt := models.OperationAccepted{Accepted: true, Cancellable: &cancellable, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: input.ClientAttemptID}
+	return spt, root, receipt, nil
 }
 
 func (s *Service) releaseForgeTask(taskID string) {
@@ -71,7 +75,7 @@ func (s *Service) releaseForgeTask(taskID string) {
 	s.endTask()
 }
 
-func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, installErr error) {
+func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, receipt models.OperationAccepted, installErr error) {
 	failures := []models.ArchiveFailure{}
 	if installErr != nil {
 		failures = append(failures, models.ArchiveFailure{
@@ -80,10 +84,12 @@ func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, in
 		})
 	}
 	s.sendWorkspaceSnapshot(models.WorkspaceEvent{
-		Type:      models.WorkspaceEventModInstallCompleted,
-		TaskID:    input.TaskID,
-		LibraryID: input.LibraryID,
-		Failures:  failures,
+		Type:            models.WorkspaceEventModInstallCompleted,
+		TaskID:          input.TaskID,
+		LibraryID:       input.LibraryID,
+		ExecutionID:     receipt.ExecutionID,
+		ClientAttemptID: receipt.ClientAttemptID,
+		Failures:        failures,
 	})
 }
 

@@ -21,25 +21,37 @@ type entry struct {
 }
 
 func Extract(archivePath, destination string) error {
-	ext := strings.ToLower(filepath.Ext(archivePath))
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return fail("UnhandledCompression", err)
+	}
+	defer f.Close()
+	return ExtractFile(f, archivePath, destination)
+}
+
+// ExtractFile extracts an already-open archive, including one opened through a rooted filesystem.
+func ExtractFile(f *os.File, name, destination string) error {
+	info, err := f.Stat()
+	if err != nil {
+		return fail("UnhandledCompression", err)
+	}
+	ext := strings.ToLower(filepath.Ext(name))
 	var entries []entry
 	switch ext {
 	case ".zip":
-		r, err := zip.OpenReader(archivePath)
+		r, err := zip.NewReader(f, info.Size())
 		if err != nil {
 			return fail("UnhandledCompression", err)
 		}
-		defer r.Close()
 		for _, f := range r.File {
 			f := f
 			entries = append(entries, entry{f.Name, f.FileInfo().IsDir(), f.Mode(), f.Open})
 		}
 	case ".7z":
-		r, err := sevenzip.OpenReader(archivePath)
+		r, err := sevenzip.NewReader(f, info.Size())
 		if err != nil {
 			return fail("UnhandledCompression", err)
 		}
-		defer r.Close()
 		for _, f := range r.File {
 			f := f
 			entries = append(entries, entry{f.Name, f.FileInfo().IsDir(), f.Mode(), f.Open})

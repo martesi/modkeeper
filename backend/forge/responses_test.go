@@ -1,16 +1,20 @@
 package forge
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
 func TestAddonDetailResolvesIncompleteParent(t *testing.T) {
@@ -24,7 +28,7 @@ func TestAddonDetailResolvesIncompleteParent(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"data":{"id":1,"guid":"p","name":"parent"}}`)
 	})
-	o, stale, err := s.detail("addon", 2)
+	o, stale, err := s.detail(context.Background(), s.endpoint(), "addon", 2)
 	if err != nil || stale {
 		t.Fatal(err)
 	}
@@ -56,7 +60,7 @@ func TestFindVersionReadsLaterPagesAndCapsAt100(t *testing.T) {
 			fmt.Fprint(w, `{"data":[],"meta":{"last_page":200}}`)
 		}
 	})
-	v, stale, err := s.findVersion("mod", 1, 9, "4")
+	v, stale, err := s.findVersion(context.Background(), s.endpoint(), "mod", 1, 9, "4")
 	if err != nil || stale || v["id"] != uint64(9) || count != 2 {
 		t.Fatal(v, stale, err, count)
 	}
@@ -65,7 +69,7 @@ func TestFindVersionReadsLaterPagesAndCapsAt100(t *testing.T) {
 		u := fmt.Sprintf("%s/mod/1/versions?filter%%5Bspt_version%%5D=4&include=dependencies&page=%d&per_page=50", s.BaseURL, p)
 		s.Client.cache[u] = CachedResponse{time.Now(), json.RawMessage(`{"data":[]}`)}
 	}
-	_, _, err = s.findVersion("mod", 1, 10, "4")
+	_, _, err = s.findVersion(context.Background(), s.endpoint(), "mod", 1, 10, "4")
 	assertCode(t, err, "ParseError")
 	if count != 2 {
 		t.Fatal("pagination cap failed", count)
@@ -82,6 +86,81 @@ func TestDownloadSizeMismatchRemovesGeneratedArchive(t *testing.T) {
 		t.Fatal(files, err)
 	}
 }
+
+func TestDownloadVersionBlocksMetadataDerivedArchiveURLBeforeTransport(t *testing.T) {
+	t.Setenv(testnetwork.PolicyEnv, "")
+	if !testnetwork.Enabled() {
+		t.Fatal("Go test binary did not enable the default loopback-only policy")
+	}
+
+	metadataLink := "https://files.sp-mod.com/mods/metadata/archive.zip"
+	var apiRequests atomic.Int32
+	service := testService(t, func(w http.ResponseWriter, r *http.Request) {
+		apiRequests.Add(1)
+		switch r.URL.Path {
+		case "/mod/1":
+			fmt.Fprint(w, `{"data":{"id":1,"guid":"g","name":"Example"}}`)
+		case "/mod/1/versions":
+			fmt.Fprintf(w, `{"data":[{"id":2,"version":"1.0.0","link":%q,"content_length":3}]}`, metadataLink)
+		default:
+			t.Errorf("unexpected Forge fixture path %q", r.URL.Path)
+		}
+	})
+	probe := &forgeTransportProbe{}
+	service.Client.HTTP.Transport = probe.transport()
+
+	stageRoot := filepath.Join(t.TempDir(), "archive-stage")
+	completed := make(chan error, 1)
+	released := make(chan string, 1)
+	var installCalls atomic.Int32
+	service.Hooks = InstallHooks{
+		Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+			return "4.0.11", stageRoot, models.OperationAccepted{
+				Accepted: true, ExecutionID: "inert-forge-download", AdmissionCursor: 1, ServerEpoch: "fixture",
+			}, nil
+		},
+		Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error {
+			installCalls.Add(1)
+			return nil
+		},
+		SendProgress: func(models.TaskProgressEvent) error { return nil },
+		Complete:     func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, err error) { completed <- err },
+		Release:      func(taskID string) { released <- taskID },
+	}
+	if _, err := service.DownloadVersion(ForgeDownloadVersionInput{
+		TaskID: "inert-task", LibraryID: "fixture-library", Kind: "mod", ItemID: 1, VersionID: 2,
+	}); err != nil {
+		t.Fatalf("metadata download was not admitted: %v", err)
+	}
+	select {
+	case err := <-completed:
+		assertCode(t, err, "IOError")
+		if !strings.Contains(err.Error(), "test network policy") {
+			t.Fatalf("metadata archive error = %v, want policy rejection", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("metadata archive request did not complete")
+	}
+	select {
+	case taskID := <-released:
+		if taskID != "inert-task" {
+			t.Fatalf("released task = %q, want inert-task", taskID)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("metadata archive task was not released")
+	}
+	if apiRequests.Load() != 2 {
+		t.Fatalf("loopback Forge fixture received %d metadata requests, want detail and versions", apiRequests.Load())
+	}
+	if installCalls.Load() != 0 {
+		t.Fatalf("install hook ran %d times after the metadata URL was rejected", installCalls.Load())
+	}
+	probe.assertUnused(t)
+	if _, err := os.Stat(stageRoot); !os.IsNotExist(err) {
+		t.Fatalf("rejected metadata URL created archive staging root: %v", err)
+	}
+}
+
 func TestMatchInstalledModPassesSelectedIdentityAndAddonConstraint(t *testing.T) {
 	s := testService(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "versions") {
@@ -126,7 +205,7 @@ func TestStaleMetadataCannotInstallOrMatch(t *testing.T) {
 	u := s.BaseURL + "/mod/1"
 	s.Client.cache[u] = CachedResponse{time.Now().Add(-48 * time.Hour), json.RawMessage(`{"data":{"id":1,"guid":"g","name":"n"}}`)}
 	for _, action := range []string{"installing", "matching"} {
-		_, _, err := s.metadata("mod", 1, 2, "4", action, func(models.TaskProgressStage, *float64) {})
+		_, _, err := s.metadata(s.endpoint(), "mod", 1, 2, "4", action, func(models.TaskProgressStage, *float64) {})
 		assertCode(t, err, "IOError")
 	}
 }
@@ -143,7 +222,7 @@ func TestRateQuotaWaitsForTenSecondAndMinuteWindows(t *testing.T) {
 				c.requests = append(c.requests, stamp)
 			}
 			start := time.Now()
-			if err := c.acquire(); err != nil {
+			if err := c.acquire(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			if time.Since(start) < 10*time.Millisecond {
@@ -187,7 +266,7 @@ func TestSingleResponseObjectsEmbedStale(t *testing.T) {
 		u.RawQuery = q.Encode()
 		s.Client.cache[u.String()] = CachedResponse{StoredAt: expired, Body: json.RawMessage(body)}
 	}
-	prime("mods", map[string]string{"filter[spt_version]": "4.0.11", "page": "1", "per_page": "20"}, `{"data":[{"id":1,"guid":"g","name":"n"}]}`)
+	prime("mods", map[string]string{"filter[spt_version]": "4.0.11", "include": "versions", "page": "1", "per_page": "20"}, `{"data":[{"id":1,"guid":"g","name":"n"}]}`)
 	prime("addons", map[string]string{"include": "mod", "page": "1", "per_page": "20"}, `{"data":[{"id":2,"guid":"a","name":"a"}]}`)
 	prime("mod/1", nil, `{"data":{"id":1,"guid":"g","name":"n"}}`)
 	prime("addon/2", map[string]string{"include": "mod"}, `{"data":{"id":2,"guid":"a","name":"a","mod_id":1}}`)

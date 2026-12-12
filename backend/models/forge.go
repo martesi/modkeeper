@@ -28,6 +28,7 @@ type ForgeSearchItem struct {
 	ParentModDetailURL   *string   `json:"parentModDetailUrl"`
 	ModVersionConstraint *string   `json:"modVersionConstraint"`
 	IsDetached           *bool     `json:"isDetached"`
+	SPTConstraints       []string  `json:"sptConstraints,omitempty"`
 }
 
 type ForgeSearchPage struct {
@@ -37,9 +38,11 @@ type ForgeSearchPage struct {
 }
 
 type ForgeSearchResponse struct {
-	SPTVersion string          `json:"sptVersion"`
-	Mods       ForgeSearchPage `json:"mods"`
-	Addons     ForgeSearchPage `json:"addons"`
+	SPTVersion      string          `json:"sptVersion"`
+	Mods            ForgeSearchPage `json:"mods"`
+	Addons          ForgeSearchPage `json:"addons"`
+	ScopeToken      string          `json:"scopeToken,omitempty"`
+	ScopeTokenStale bool            `json:"scopeTokenStale,omitempty"`
 }
 
 type ForgeAddonParent struct {
@@ -89,9 +92,10 @@ type ForgeVersion struct {
 }
 
 type ForgeVersionsPage struct {
-	Kind       ForgeKind      `json:"kind"`
-	ItemID     uint32         `json:"itemId"`
-	Versions   []ForgeVersion `json:"versions"`
-	Pagination ForgePageInfo  `json:"pagination"`
-	Stale      bool           `json:"stale"`
+	Kind               ForgeKind      `json:"kind"`
+	ItemID             uint32         `json:"itemId"`
+	Versions           []ForgeVersion `json:"versions"`
+	Pagination         ForgePageInfo  `json:"pagination"`
+	SPTVersionFiltered *bool          `json:"sptVersionFiltered,omitempty"`
+	Stale              bool           `json:"stale"`
 }

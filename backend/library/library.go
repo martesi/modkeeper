@@ -403,6 +403,9 @@ type Service struct {
 	policySyncDir          func(string) error
 	modWrites              sync.Mutex
 	configMu               sync.RWMutex
+	revisionMu             sync.Mutex
+	workspaceRevision      uint64
+	checkpointSampled      func()
 }
 
 // DeriveLibraryRoot returns the default library location for a game install.
@@ -600,6 +603,10 @@ func (s *Service) assertGameOrServerStopped() error {
 	paths := []string{
 		filepath.Join(s.active.GameRoot, rules.ClientExe),
 		filepath.Join(s.active.GameRoot, rules.ServerExe),
+	}
+	// The official package can contain both Windows and Linux server binaries.
+	if runtime.GOOS == "linux" && filepath.Base(rules.ServerExe) != spt.LinuxServerExe {
+		paths = append(paths, filepath.Join(s.active.GameRoot, filepath.Dir(rules.ServerExe), spt.LinuxServerExe))
 	}
 	return registry.ProcessGuard{Inspector: s.Inspector}.AssertStopped(paths, models.GameOrServerRunning)
 }
@@ -886,6 +893,18 @@ func (s *Service) GetSettings() config.AppSettings {
 func (s *Service) SaveSettings(v config.AppSettings) (config.AppSettings, error) {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
+	return s.saveSettingsLocked(v)
+}
+
+func (s *Service) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	settings := s.Store.Config.Settings
+	patch.Apply(&settings)
+	return s.saveSettingsLocked(settings)
+}
+
+func (s *Service) saveSettingsLocked(v config.AppSettings) (config.AppSettings, error) {
 	old := s.Store.Config.Settings
 	s.Store.Config.Settings = v
 	if e := s.Store.Save(); e != nil {

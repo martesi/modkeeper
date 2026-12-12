@@ -4,6 +4,7 @@ package spt
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,10 +19,15 @@ type Rules struct {
 	ServerMods, ServerExe, ServerRegistry, ClientPlugins, ClientConfig, ClientExe string
 }
 
-func defaults(server string) Rules {
+const (
+	windowsServerExe = "SPT.Server.exe"
+	LinuxServerExe   = "SPT.Server.Linux"
+)
+
+func defaults(server, exe string) Rules {
 	return Rules{
 		ServerMods:     filepath.Join(server, "user", "mods"),
-		ServerExe:      filepath.Join(server, "SPT.Server.exe"),
+		ServerExe:      filepath.Join(server, exe),
 		ServerRegistry: filepath.Join(server, "user", "sptRegistry", "registry.json"),
 		ClientPlugins:  filepath.Join("BepInEx", "plugins"),
 		ClientConfig:   filepath.Join("BepInEx", "config"),
@@ -31,18 +37,27 @@ func defaults(server string) Rules {
 
 // Discover recognizes exactly the standard and SPT_Runtime server layouts.
 func Discover(gameRoot string) (Rules, error) {
-	standard := filepath.Join(gameRoot, "SPT", "SPT.Server.exe")
-	runtime := filepath.Join(gameRoot, "SPT_Runtime", "SPT.Server.exe")
-	_, se := os.Stat(standard)
-	_, re := os.Stat(runtime)
-	s, r := se == nil, re == nil
-	if s && r {
+	standard := serverExecutable(filepath.Join(gameRoot, "SPT"))
+	runtime := serverExecutable(filepath.Join(gameRoot, "SPT_Runtime"))
+	if standard != "" && runtime != "" {
 		return Rules{}, fail("ParseError", "Both SPT and SPT_Runtime contain a server; select an installation with only one server")
 	}
-	if r {
-		return defaults("SPT_Runtime"), nil
+	if runtime != "" {
+		return defaults("SPT_Runtime", runtime), nil
 	}
-	return defaults("SPT"), nil
+	if standard == "" {
+		standard = windowsServerExe
+	}
+	return defaults("SPT", standard), nil
+}
+
+func serverExecutable(root string) string {
+	for _, name := range []string{windowsServerExe, LinuxServerExe} {
+		if info, err := os.Stat(filepath.Join(root, name)); err == nil && info.Mode().IsRegular() {
+			return name
+		}
+	}
+	return ""
 }
 
 // fail keeps local call sites terse while emitting the shared wire contract.
@@ -64,7 +79,8 @@ func ReadVersion(gameRoot string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	deps := filepath.Join(gameRoot, filepath.Dir(rules.ServerExe), "SPT.Server.deps.json")
+	assembly := strings.TrimSuffix(filepath.Base(rules.ServerExe), ".exe")
+	deps := filepath.Join(gameRoot, filepath.Dir(rules.ServerExe), assembly+".deps.json")
 	content, err := os.ReadFile(deps)
 	if err == nil {
 		var doc struct {
@@ -85,11 +101,11 @@ func ReadVersion(gameRoot string) (string, error) {
 		}
 		found := ""
 		for key := range target {
-			if strings.HasPrefix(key, "SPT.Server/") {
+			if name, ok := strings.CutPrefix(key, assembly+"/"); ok {
 				if found != "" {
 					return "", fail("ParseError", "Multiple server versions in dependencies")
 				}
-				found = strings.TrimPrefix(key, "SPT.Server/")
+				found = name
 			}
 		}
 		if found == "" {
@@ -138,24 +154,46 @@ func ValidateVersion(_ Rules, version string) error {
 func MetadataDirs(gameRoot string) []string {
 	var dirs []string
 	for _, name := range []string{"SPT", "SPT_Runtime"} {
-		if _, err := os.Stat(filepath.Join(gameRoot, name, "SPT.Server.exe")); err == nil {
+		if serverExecutable(filepath.Join(gameRoot, name)) != "" {
 			dirs = append(dirs, filepath.Join(gameRoot, name))
 		}
 	}
 	return dirs
 }
 
-// NormalizeStagingRoot reports the canonical staged layout without changing the source.
-func NormalizeStagingRoot(root string) (string, error) {
-	old := filepath.Join(root, "SPT")
-	new := filepath.Join(root, "SPT_Runtime")
-	_, oe := os.Stat(old)
-	_, ne := os.Stat(new)
-	if oe == nil && ne == nil {
+const (
+	LegacyServerMods  = "SPT/user/mods"
+	RuntimeServerMods = "SPT_Runtime/user/mods"
+)
+
+// PackageServerMods selects the source directory only. It never rewrites packages.
+func PackageServerMods(root fs.FS, serverMods string) (string, error) {
+	switch filepath.ToSlash(serverMods) {
+	case LegacyServerMods, RuntimeServerMods:
+	default:
+		return serverMods, nil
+	}
+	entries, err := fs.ReadDir(root, ".")
+	if err != nil {
+		return "", err
+	}
+	legacy, runtime := false, false
+	for _, entry := range entries {
+		switch {
+		case strings.EqualFold(entry.Name(), "SPT"):
+			legacy = true
+		case strings.EqualFold(entry.Name(), "SPT_Runtime"):
+			if entry.Name() != "SPT_Runtime" || !entry.IsDir() {
+				return "", fail("ParseError", "Mod package requires a directory named SPT_Runtime")
+			}
+			runtime = true
+		}
+	}
+	if legacy && runtime {
 		return "", fail("ParseError", "Mod package contains both SPT and SPT_Runtime folders")
 	}
-	if ne == nil {
-		return old, nil
+	if runtime {
+		return RuntimeServerMods, nil
 	}
-	return old, nil
+	return LegacyServerMods, nil
 }

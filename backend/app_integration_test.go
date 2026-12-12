@@ -896,7 +896,9 @@ func TestPurgeProcessCrashHelper(t *testing.T) {
 	}
 	if err := deployment.PurgeWithProgress(layout, nil, func() {
 		fmt.Println("KILL_POINT_PURGE_QUARANTINED")
-		select {}
+		for {
+			time.Sleep(time.Second)
+		}
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -58,17 +58,28 @@ func TestSyncingRediscoversTheServerLayoutBeforeVersionValidation(t *testing.T) 
 func TestStagingAcceptsOldAndNewRootsWithoutMutatingSource(t *testing.T) {
 	root := t.TempDir()
 	put(t, filepath.Join(root, "SPT_Runtime/user/mods/a/mod.dll"), "")
-	staged, err := NormalizeStagingRoot(root)
+	staged, err := PackageServerMods(os.DirFS(root), LegacyServerMods)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if staged != filepath.Join(root, "SPT") {
+	if staged != RuntimeServerMods {
 		t.Fatal(staged)
 	}
 	if _, err := os.Stat(filepath.Join(root, "SPT_Runtime/user/mods/a/mod.dll")); err != nil {
 		t.Fatal("source mutated")
 	}
 }
+func TestPackageServerModsRejectsMixedRoots(t *testing.T) {
+	root := t.TempDir()
+	put(t, filepath.Join(root, RuntimeServerMods, "a", "mod.dll"), "")
+	put(t, filepath.Join(root, LegacyServerMods, "b", "mod.dll"), "")
+	_, err := PackageServerMods(os.DirFS(root), LegacyServerMods)
+	var coded *models.Error
+	if !errors.As(err, &coded) || coded.Code != models.ParseError {
+		t.Fatalf("mixed package roots: got %v", err)
+	}
+}
+
 func TestServerMetadataTakesPrecedenceAndInvalidDataIsRejected(t *testing.T) {
 	root := t.TempDir()
 	put(t, filepath.Join(root, "SPT/SPT.Server.exe"), "")
@@ -89,5 +100,25 @@ func TestAmbiguousServerRootsAreRejected(t *testing.T) {
 	put(t, filepath.Join(root, "SPT_Runtime/SPT.Server.exe"), "")
 	if _, err := Discover(root); err == nil {
 		t.Fatal("expected ambiguity")
+	}
+}
+
+func TestReadVersionNativeSPTRuntime(t *testing.T) {
+	root := t.TempDir()
+	put(t, filepath.Join(root, "SPT_Runtime", "SPT.Server.Linux"), "")
+	put(t, filepath.Join(root, "SPT_Runtime", "SPT.Server.Linux.deps.json"),
+		`{"runtimeTarget":{"name":"net10/linux-x64"},"targets":{"net10/linux-x64":{"SPT.Server.Linux/5.0.0-BEM":{}}}}`)
+	rules, err := Discover(root)
+	if err != nil || rules.ServerExe != filepath.Join("SPT_Runtime", "SPT.Server.Linux") {
+		t.Fatalf("discover native server: %+v (%v)", rules, err)
+	}
+	got, err := ReadVersion(root)
+	if err != nil || got != "5.0.0" {
+		t.Fatalf("native server version = %q (%v), want 5.0.0", got, err)
+	}
+	put(t, filepath.Join(root, "SPT", "SPT.Server.exe"), "")
+	var coded *models.Error
+	if _, err := Discover(root); !errors.As(err, &coded) || coded.Code != models.ParseError {
+		t.Fatalf("mixed server installations: got %v, want ambiguity", err)
 	}
 }

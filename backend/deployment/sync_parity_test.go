@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/martes/modkeeper/backend/linker"
@@ -266,23 +267,28 @@ func TestSyncSPTRuntimeMappingWithCopyAndLinkMethods(t *testing.T) {
 		{method: models.DeploymentMethodCopy, kind: linker.Copy},
 		{method: models.DeploymentMethodLink, kind: linker.Symlink},
 	} {
-		t.Run(string(tc.method), func(t *testing.T) {
-			l := fixture(t)
-			l.Rules.ServerExe = filepath.Join("SPT_Runtime", "SPT.Server.exe")
-			l.Rules.ServerMods = filepath.Join("SPT_Runtime", "user", "mods")
-			m := mod(t, l, "mapped", map[string]string{"SPT/user/mods/A/file": "payload"})
-			if _, err := SyncWithMethod(context.Background(), l, []models.Mod{m}, tc.method, nil); err != nil {
-				t.Fatal(err)
-			}
-			mapped := filepath.Join(l.GameRoot, "SPT_Runtime/user/mods/A/file")
-			content(t, mapped, "payload")
-			absent(t, filepath.Join(l.GameRoot, "SPT/user/mods/A/file"))
-			state, err := LoadState(l)
-			must(t, err)
-			if len(state.Artifacts) != 1 || state.Artifacts[0].Kind != tc.kind {
-				t.Fatalf("mapped deployment state = %+v, want kind %q", state.Artifacts, tc.kind)
-			}
-		})
+		for _, packageRoot := range []string{"SPT", "SPT_Runtime"} {
+			t.Run(string(tc.method)+"/"+packageRoot, func(t *testing.T) {
+				l := fixture(t)
+				l.Rules.ServerExe = filepath.Join("SPT_Runtime", "SPT.Server.exe")
+				l.Rules.ServerMods = filepath.Join("SPT_Runtime", "user", "mods")
+				m := mod(t, l, "mapped", map[string]string{filepath.Join(packageRoot, "user", "mods", "A", "file"): "payload"})
+				if _, err := SyncWithMethod(context.Background(), l, []models.Mod{m}, tc.method, nil); err != nil {
+					t.Fatal(err)
+				}
+				mapped := filepath.Join(l.GameRoot, "SPT_Runtime/user/mods/A/file")
+				content(t, mapped, "payload")
+				absent(t, filepath.Join(l.GameRoot, "SPT/user/mods/A/file"))
+				state, err := LoadState(l)
+				must(t, err)
+				if len(state.Artifacts) != 1 || state.Artifacts[0].Kind != tc.kind {
+					t.Fatalf("mapped deployment state = %+v, want kind %q", state.Artifacts, tc.kind)
+				}
+				if source := state.Artifacts[0].Source; !strings.HasPrefix(source, filepath.Join("mods", "mapped", packageRoot)+string(filepath.Separator)) {
+					t.Fatalf("deployment state lost the original package root: %s", source)
+				}
+			})
+		}
 	}
 }
 
@@ -294,7 +300,7 @@ func TestSyncSPTRuntimeMappingAttributesCasePrefixAliases(t *testing.T) {
 	l.Rules.ServerExe = filepath.Join("SPT_Runtime", "SPT.Server.exe")
 	l.Rules.ServerMods = filepath.Join("SPT_Runtime", "user", "mods")
 	upper := mod(t, l, "upper", map[string]string{"SPT/user/mods/Case/a.dll": "a"})
-	lower := mod(t, l, "lower", map[string]string{"SPT/user/mods/case/b.dll": "b"})
+	lower := mod(t, l, "lower", map[string]string{"SPT_Runtime/user/mods/case/b.dll": "b"})
 	independent := mod(t, l, "independent", map[string]string{"BepInEx/plugins/Independent/c.dll": "c"})
 	report, err := SyncWithPolicy(context.Background(), l, []models.Mod{lower, independent, upper}, models.DeploymentPolicy{
 		TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopy,
