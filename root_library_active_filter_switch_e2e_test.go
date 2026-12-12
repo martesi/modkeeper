@@ -407,7 +407,7 @@ func awaitLibraryActiveFilterToggleCompletion(t *testing.T, completions <-chan l
 	}
 }
 
-func clickLibraryActiveFilterControl(t *testing.T, tester *ui.Tester, role ui.Role, name string) {
+func clickLibraryActiveFilterControl(t *testing.T, tester *ui.Tester, role ui.AccessRole, name string) {
 	t.Helper()
 	control, err := uniqueSettingsInstallAccessNode(tester.AccessAll(), role, name)
 	if err != nil {

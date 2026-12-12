@@ -77,7 +77,7 @@ func TestSettingsNarrowRowsWrapControlsInsidePanel(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create settings screen: %v", err)
 		}
-		return uiapp.RootScreens{Settings: func(c *ui.Context, theme uiapp.Theme) { settings.ViewWithTheme(c, theme) }}
+		return uiapp.RootScreens{Settings: func(theme uiapp.Theme) { settings.ViewWithTheme(theme) }}
 	})
 	tester := ui.NewTester(uiapp.NewRootView(backend, nil), 560, 600)
 	deadline := time.Now().Add(2 * time.Second)
@@ -137,7 +137,7 @@ func TestSettingsDrawsDividersBetweenRowsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	theme := uiapp.Light()
-	tester := ui.NewTester(func(c *ui.Context) { screen.ViewWithTheme(c, theme) }, 1200, 800)
+	tester := ui.NewTester(func() { screen.ViewWithTheme(theme) }, 1200, 800)
 	panel, ok := tester.Find("Settings panel")
 	if !ok {
 		t.Fatal("settings panel is missing")
@@ -167,7 +167,7 @@ func TestSettingsControlsStayInsideRootShell(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create settings screen: %v", err)
 		}
-		return uiapp.RootScreens{Settings: func(c *ui.Context, theme uiapp.Theme) { settings.ViewWithTheme(c, theme) }}
+		return uiapp.RootScreens{Settings: func(theme uiapp.Theme) { settings.ViewWithTheme(theme) }}
 	})
 	tester := ui.NewTester(uiapp.NewRootView(backend, nil), 1440, 900)
 	initDeadline := time.Now().Add(2 * time.Second)
@@ -227,14 +227,17 @@ func TestSettingsLanguageLabelStoresCanonicalCode(t *testing.T) {
 	if !ok || current.Value != "System" {
 		t.Fatalf("system selection missing: %+v", current)
 	}
-	tester.ClickAt(current.Bounds.X+current.Bounds.W/2, current.Bounds.Y+current.Bounds.H/2)
-	if _, found := tester.AccessByRole(ui.RoleOption, "English"); !found {
-		t.Fatalf("configured English catalog not offered: %+v", tester.Texts())
+	tester.ClickAt(ui.Point{X: current.Bounds.X + current.Bounds.W/2, Y: current.Bounds.Y + current.Bounds.H/2})
+	if option, found := tester.AccessByRole(ui.RoleListItem, "English"); !found || !option.Selectable || option.Selected {
+		t.Fatalf("configured English catalog not offered as an unselected choice: %+v", option)
 	}
-	if _, found := tester.AccessByRole(ui.RoleOption, "en-XA"); found {
+	if option, found := tester.AccessByRole(ui.RoleListItem, "System"); !found || !option.Selected {
+		t.Fatalf("System is not the selected choice: %+v", option)
+	}
+	if _, found := tester.AccessByRole(ui.RoleListItem, "en-XA"); found {
 		t.Fatal("pseudo-locale is not a shipping choice")
 	}
-	if _, found := tester.AccessByRole(ui.RoleOption, "French"); found {
+	if _, found := tester.AccessByRole(ui.RoleListItem, "French"); found {
 		t.Fatal("language without a catalog is not a choice")
 	}
 	tester.Key(0, ui.KeyEnd)
@@ -243,9 +246,16 @@ func TestSettingsLanguageLabelStoresCanonicalCode(t *testing.T) {
 	if !ok || current.Value != "English" || application.chosen != "en" {
 		t.Fatalf("English did not dispatch the catalog tag: %+v, %v", current, application.selections)
 	}
-	tester.ClickAt(current.Bounds.X+current.Bounds.W/2, current.Bounds.Y+current.Bounds.H/2)
+	tester.ClickAt(ui.Point{X: current.Bounds.X + current.Bounds.W/2, Y: current.Bounds.Y + current.Bounds.H/2})
+	if option, found := tester.AccessByRole(ui.RoleListItem, "English"); !found || !option.Selected {
+		t.Fatalf("English selection is not exposed on reopen: %+v", option)
+	}
 	tester.Key(0, ui.KeyHome)
 	tester.Key(0, ui.KeyEnter)
+	current, ok = tester.AccessByRole(ui.RolePopUpButton, label)
+	if !ok || current.Value != "System" {
+		t.Fatalf("System selection did not return: %+v", current)
+	}
 	if len(application.selections) != 2 || application.selections[0] != "en" || application.selections[1] != "" {
 		t.Fatalf("language selector did not dispatch English then System: %v", application.selections)
 	}
@@ -407,7 +417,7 @@ func TestSettingsNarrowRowsStackAndControlsFit(t *testing.T) {
 		t.Fatal(err)
 	}
 	const width, height = 560, 600
-	tester := ui.NewTester(screen.View, width, height)
+	tester := ui.NewTester(screen.View, float32(width), float32(height))
 	label, found := tester.Find("Enable mods after installation")
 	control, hasControl := tester.AccessByRole(ui.RoleSwitch, "Enable mods after installation")
 	if !found || !hasControl || control.Bounds.Y < label.Y+label.H {

@@ -111,7 +111,7 @@ func (b *asyncLibraryBackend) OpenPath(path string) error {
 func TestManageLibraryShowsRegisteredLibrary(t *testing.T) {
 	id := "lib"
 	b := &asyncLibraryBackend{libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, Libraries: []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: id, Name: "Main", GameRoot: "/game", LibraryRoot: "/mods"})}}}, done: make(chan struct{})}
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryView(c, b, uiapp.Light()) }, 800, 600)
+	tester := ui.NewTester(func() { ManageLibraryView(b, uiapp.Light()) }, 800, 600)
 	if !tester.HasText("Manage Library") || !tester.HasText("Main") {
 		t.Fatalf("missing library management content: %q", tester.Texts())
 	}
@@ -122,10 +122,10 @@ func TestManageLibraryCreateShowsLabelsAtNarrowWidth(t *testing.T) {
 	open := true
 	state := NewManageLibraryState()
 	const width = 560
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryDialog(c, b, uiapp.Light(), &open, state)
+	tester := ui.NewTester(func() {
+		ManageLibraryDialog(b, uiapp.Light(), &open, state)
 	}, 1200, 800)
-	tester.SetSize(width, 600)
+	tester.Resize(float32(width), float32(600))
 	closeButton, hasClose := tester.AccessByRole(ui.RoleButton, "Close manage library")
 	if !hasClose || closeButton.Bounds.W <= 0 || closeButton.Bounds.H <= 0 || closeButton.Bounds.X < 0 || closeButton.Bounds.Y < 0 || closeButton.Bounds.X+closeButton.Bounds.W > width || closeButton.Bounds.Y+closeButton.Bounds.H > 600 {
 		t.Errorf("close button must be fully inside the narrow viewport: bounds=%+v present=%t", closeButton.Bounds, hasClose)
@@ -154,12 +154,12 @@ func TestManageLibraryCreateShowsLabelsAtNarrowWidth(t *testing.T) {
 		t.Fatalf("root preview must follow the typed game path: %q", tester.Texts())
 	}
 	for _, name := range []string{"Game path", "Name"} {
-		label, hasLabel := tester.Find(name)
+		label, hasLabel := tester.AccessByRole(ui.RoleText, name)
 		input, hasInput := tester.AccessByRole(ui.RoleTextField, name)
-		if !hasLabel || !hasInput || label.H <= 0 || label.Y+label.H > input.Bounds.Y ||
+		if !hasLabel || !hasInput || label.Bounds.H <= 0 || label.Bounds.Y+label.Bounds.H > input.Bounds.Y ||
 			input.Bounds.X < 0 || input.Bounds.W <= 0 || input.Bounds.X+input.Bounds.W > width {
 			t.Errorf("%s: visible label above a named input within the dialog; label=%+v present=%t, input=%+v present=%t",
-				name, label, hasLabel, input.Bounds, hasInput)
+				name, label.Bounds, hasLabel, input.Bounds, hasInput)
 		}
 	}
 	for _, name := range []string{"Browse game path", "Create library"} {
@@ -173,8 +173,8 @@ func TestManageLibraryCreateShowsLabelsAtNarrowWidth(t *testing.T) {
 func TestManageLibraryCloseTargetIsUsableAtNarrowWidth(t *testing.T) {
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{}}
 	open := true
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState())
+	tester := ui.NewTester(func() {
+		ManageLibraryDialog(b, uiapp.Light(), &open, NewManageLibraryState())
 	}, 560, 600)
 	closeButton, found := tester.AccessByRole(ui.RoleButton, "Close manage library")
 	if !found || closeButton.Bounds.W < 32 || closeButton.Bounds.H < 32 ||
@@ -188,7 +188,7 @@ func TestManageLibraryCreateAndActivate(t *testing.T) {
 	b := &asyncLibraryBackend{libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}}}, done: make(chan struct{})}
 	state := NewManageLibraryState()
 	state.GameRoot = "/tmp/game"
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), state) }, 800, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), state) }, 800, 700)
 	if err := tester.Click("Add library"); err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestManageLibraryDeleteFilesResetsOnOpen(t *testing.T) {
 func TestManageLibraryUnreadableEntryRemoveIsNonDestructive(t *testing.T) {
 	b := &asyncLibraryBackend{libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{models.StubEntry("/unreadable")}}}, done: make(chan struct{})}
 	s := NewManageLibraryState()
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 800, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 800, 700)
 	if err := tester.Click("Remove entry /unreadable"); err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestManageLibraryPolicyRequiresKnownIdleActiveLibrary(t *testing.T) {
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, Libraries: []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: id, Name: "Main", HostRuntime: "linux", TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy})}}}
 	s := NewManageLibraryState()
 	s.Busy = true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
 	if save, ok := tester.AccessByRole(ui.RoleButton, "Save"); !ok || !save.Disabled {
 		t.Fatal("policy save available while library busy")
 	}
@@ -247,7 +247,7 @@ func TestManageLibraryPolicyRemainsDisabledWhenUncertain(t *testing.T) {
 	}}
 	s := NewManageLibraryState()
 	s.Idle = true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
 	for _, label := range []string{"Target runtime", "Deployment method", "Save"} {
 		role := ui.RolePopUpButton
 		if label == "Save" {
@@ -283,7 +283,7 @@ func TestManageLibraryPolicyUsesAuthoritativeSessionIdleState(t *testing.T) {
 			// These stale view flags deliberately disagree with the session.
 			s.Idle = !tc.wantIdle
 			s.Busy = !tc.wantIdle
-			tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
+			tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
 			if runtime, ok := tester.AccessByRole(ui.RolePopUpButton, "Target runtime"); !ok || runtime.Disabled == tc.wantIdle {
 				t.Fatalf("runtime control = %+v, found=%t, want idle=%t", runtime, ok, tc.wantIdle)
 			}
@@ -317,7 +317,7 @@ func TestManageLibraryBrowseDoesNotBlockFrameAndSurfacesErrors(t *testing.T) {
 	}
 	s := NewManageLibraryState()
 	s.Adding = true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
 	clicked := make(chan error, 1)
 	go func() { clicked <- tester.Click("Browse game path") }()
 	select {
@@ -358,7 +358,7 @@ func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
 	s := NewManageLibraryState()
 	s.Adding, s.webBrowseOpen = true, true
 	s.BrowsePath, s.browsePathDraft = "/absolute", "/absolute/entered"
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
 	if err := tester.Click("Game path"); err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +405,7 @@ func TestManageLibraryBrowseSurfacesHomeDirectoryError(t *testing.T) {
 	}
 	s := NewManageLibraryState()
 	s.Adding = true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
 	if err := tester.Click("Browse game path"); err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +423,7 @@ func TestManageLibraryBrowseSurfacesHomeDirectoryError(t *testing.T) {
 func TestManageLibraryCopiesPath(t *testing.T) {
 	id := "lib"
 	b := &asyncLibraryBackend{libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, Libraries: []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: id, Name: "Main", GameRoot: "/game", LibraryRoot: "/mods"})}}}, done: make(chan struct{})}
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), NewManageLibraryState()) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), NewManageLibraryState()) }, 900, 700)
 	if err := tester.Click("Copy game path Main"); err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestManageLibraryOpensPathWhenSupported(t *testing.T) {
 	b := &asyncLibraryBackend{libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, Libraries: []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: id, Name: "Main", GameRoot: "/game", LibraryRoot: "/mods"})}}}, done: make(chan struct{})}
 	s := NewManageLibraryState()
 	s.SupportsOpenPath = true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryViewWithState(c, b, uiapp.Light(), s) }, 900, 700)
+	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
 	if err := tester.Click("Open library path Main"); err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +460,7 @@ func TestManageLibraryProfilesShowOneDetailWithinModal(t *testing.T) {
 	}}
 	open := true
 	state := NewManageLibraryState()
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, state) }, 1200, 800)
+	tester := ui.NewTester(func() { ManageLibraryDialog(b, uiapp.Light(), &open, state) }, 1200, 800)
 	tab, ok := tester.AccessByRole(ui.RoleTab, "Main")
 	if !ok || !tab.Selected || tester.HasText("Create library") || !tester.HasText("/main/game") || tester.HasText("/second/game") {
 		t.Fatalf("active profile must be the only initial detail: %q", tester.Texts())
@@ -469,7 +469,7 @@ func TestManageLibraryProfilesShowOneDetailWithinModal(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, width := range []int{1200, 560} {
-		tester.SetSize(width, 700)
+		tester.Resize(float32(width), float32(700))
 		dialog, hasDialog := tester.Find("Manage Library dialog")
 		label, hasLabel := tester.Find("Name")
 		rename, hasRename := tester.AccessByRole(ui.RoleTextField, "Rename Second")
@@ -496,11 +496,11 @@ func TestManageDialogNarrowGameRootFollowsLabelGroup(t *testing.T) {
 		})},
 	}}
 	open := true
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState())
+	tester := ui.NewTester(func() {
+		ManageLibraryDialog(b, uiapp.Light(), &open, NewManageLibraryState())
 	}, 560, 700)
 	for _, width := range []int{560, 1200} {
-		tester.SetSize(width, 700)
+		tester.Resize(float32(width), float32(700))
 		dialog, found := tester.Find("Manage Library dialog")
 		paths, pathsOK := tester.Find("Installation Paths")
 		root, rootOK := tester.Find("Game path")
@@ -515,7 +515,7 @@ func TestManageDialogNarrowGameRootFollowsLabelGroup(t *testing.T) {
 func TestManageDialogCloseButtonTarget(t *testing.T) {
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{}}
 	open := true
-	tester := ui.NewTester(func(c *ui.Context) { ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState()) }, 1200, 800)
+	tester := ui.NewTester(func() { ManageLibraryDialog(b, uiapp.Light(), &open, NewManageLibraryState()) }, 1200, 800)
 	assertManageDialogCloseTarget(t, tester)
 	if err := tester.Click("Close manage library"); err != nil {
 		t.Fatal(err)
@@ -534,8 +534,8 @@ func TestManageDialogWideGeometryMatchesStitchWidth(t *testing.T) {
 		})},
 	}}
 	open := true
-	tester := ui.NewTester(func(c *ui.Context) {
-		ManageLibraryDialog(c, b, uiapp.Light(), &open, NewManageLibraryState())
+	tester := ui.NewTester(func() {
+		ManageLibraryDialog(b, uiapp.Light(), &open, NewManageLibraryState())
 	}, 1200, 800)
 	dialog, ok := tester.Find("Manage Library dialog")
 	if !ok || dialog.W != 640 || dialog.X != 280 || dialog.Y < 24 || dialog.Y+dialog.H > 776 {

@@ -12,6 +12,7 @@ import (
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
@@ -52,27 +53,27 @@ func TestRegistryNoLibraryStateAndSearch(t *testing.T) {
 	state := &RegistryState{Backend: &registryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}}}, Theme: uiapp.Light()}
 	managed := false
 	state.OnManageLibraries = func() { managed = true }
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
-	if !tester.HasText("No Active SPT Library") || !tester.HasText("Select or create an SPT library to browse compatible mods.") || !tester.HasText("Manage Libraries") {
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	if !tester.HasText("No Active SPT Library") || !tester.HasText("Select or create an SPT library to browse compatible mods.") || !tester.HasText(locales.RegistryEmptyManageLibraries()) {
 		t.Fatalf("expected no-library action, got %q", tester.Texts())
 	}
-	if _, ok := tester.Access("Compass"); !ok {
+	if _, ok := tester.AccessNamed("Compass"); !ok {
 		t.Fatal("centered compass icon is missing")
 	}
-	button, ok := tester.AccessByRole(ui.RoleButton, "Manage Libraries")
+	button, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryEmptyManageLibraries())
 	if !ok || button.Bounds.W > 200 || button.Bounds.H > 48 {
 		t.Fatalf("manage libraries button should be compact, got %+v (present=%v)", button.Bounds, ok)
 	}
-	icon, _ := tester.Access("Compass")
-	title, _ := tester.Access("No Active SPT Library")
-	helper, _ := tester.Access("Select or create an SPT library to browse compatible mods.")
+	icon, _ := tester.AccessNamed("Compass")
+	title, _ := tester.AccessNamed("No Active SPT Library")
+	helper, _ := tester.AccessNamed("Select or create an SPT library to browse compatible mods.")
 	if icon.Bounds.H < 40 || title.Bounds.H < 16 || helper.Bounds.H < 13 || button.Bounds.W > 128 {
 		t.Fatalf("empty state hierarchy/action should match the reference: icon=%+v title=%+v helper=%+v button=%+v", icon.Bounds, title.Bounds, helper.Bounds, button.Bounds)
 	}
 	if title.Bounds.Y < icon.Bounds.Y+icon.Bounds.H+8 || helper.Bounds.Y < title.Bounds.Y+title.Bounds.H+8 || button.Bounds.Y < helper.Bounds.Y+helper.Bounds.H+8 {
 		t.Fatalf("empty state elements are too tightly spaced: icon=%+v title=%+v helper=%+v button=%+v", icon.Bounds, title.Bounds, helper.Bounds, button.Bounds)
 	}
-	if err := tester.Click("Manage Libraries"); err != nil {
+	if err := tester.Click(locales.RegistryEmptyManageLibraries()); err != nil {
 		t.Fatal(err)
 	}
 	if !managed {
@@ -85,7 +86,7 @@ func TestRegistryActiveLibraryGatesEmptyState(t *testing.T) {
 	state.Backend.(*registryBackend).workspace = &models.LibraryWorkspace{ActiveLibraryID: stringPointer("active"), Libraries: nil}
 	state.Results = emptyResponse("3.8.3")
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if tester.HasText("No Active SPT Library") || !tester.HasText("No Registry results") {
 		t.Fatalf("active library should show Registry even when library list is empty, got %q", tester.Texts())
 	}
@@ -94,7 +95,7 @@ func TestRegistryActiveLibraryGatesEmptyState(t *testing.T) {
 func TestRegistryStartsBrowseWithEmptyQuery(t *testing.T) {
 	backend := &registryBackend{}
 	state := registryState(backend)
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if calls := backend.searchCalls.Load(); calls != 1 {
 		t.Fatalf("initial empty-query browse calls=%d; want 1", calls)
 	}
@@ -108,7 +109,7 @@ func TestRegistryDetailUsesSideInspector(t *testing.T) {
 	bindRegistryTestResultsScope(state)
 	state.SelectedItem = &item
 	state.Detail = &models.ForgeDetail{Name: "Inspector detail", Kind: models.ForgeKindMod, ID: 7}
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	var result ui.AccessInfo
 	resultOK := false
 	for _, node := range tester.AccessAll() {
@@ -117,7 +118,7 @@ func TestRegistryDetailUsesSideInspector(t *testing.T) {
 			break
 		}
 	}
-	detail, detailOK := tester.Access("Inspector detail")
+	detail, detailOK := tester.AccessNamed("Inspector detail")
 	if !resultOK || !detailOK || detail.Bounds.X < result.Bounds.X+result.Bounds.W {
 		t.Fatalf("expected detail inspector beside results: result=%+v (%v), detail=%+v (%v)", result.Bounds, resultOK, detail.Bounds, detailOK)
 	}
@@ -128,9 +129,9 @@ func TestRegistryToolbarAndInspectorParity(t *testing.T) {
 	state.Results = responseWithMod("Demo result")
 	bindRegistryTestResultsScope(state)
 	state.Detail = &models.ForgeDetail{Name: "Demo details"}
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 600, 650)
+	tester := ui.NewTester(func() { RegistryView(state) }, 600, 650)
 	for _, label := range []string{"Search Forge", "Sort Registry results", "Grid view", "List view", "Previous page", "Next page", "Close details"} {
-		node, ok := tester.Access(label)
+		node, ok := tester.AccessNamed(label)
 		if !ok || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > 600 {
 			t.Errorf("%s missing or outside the window: %+v", label, node.Bounds)
 		}
@@ -179,13 +180,13 @@ func TestRegistryDelayedOlderSearchCannotReplaceNewerQuery(t *testing.T) {
 	state.mu.Lock()
 	state.Query = "old"
 	state.mu.Unlock()
-	state.search(nil)
+	state.search()
 	<-oldStarted
 	state.mu.Lock()
 	state.Query = "new"
 	state.Page = 1
 	state.mu.Unlock()
-	state.search(nil)
+	state.search()
 	<-newReturned
 	for i := 0; i < 100; i++ {
 		state.mu.Lock()
@@ -217,7 +218,7 @@ func TestRegistrySetQueryDuringHeldProductionRootSearch(t *testing.T) {
 	}}
 	state := registryState(backend)
 	state.SetQuery("held")
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	// Initial browse is immediate, so schedule a held query through the setter.
 	state.SetQuery("held")
 	time.Sleep(301 * time.Millisecond)
@@ -252,7 +253,7 @@ func TestRegistryTesterDebouncesSearch(t *testing.T) {
 	backend := &registryBackend{}
 	state := registryState(backend)
 	state.Query = "query"
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if calls := backend.searchCalls.Load(); calls != 0 {
 		t.Fatalf("search ran before debounce: %d", calls)
 	}
@@ -268,7 +269,7 @@ func TestRegistryConfirmationCancelsWhenLibraryChanges(t *testing.T) {
 	called := false
 	state := &RegistryState{PendingLibraryID: "old", Backend: &registryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: stringPointer("new")}}, SelectedVersion: &models.ForgeVersion{ID: 4}, ConfirmIncompatible: true}
 	state.OnInstall = func(string, models.ForgeVersion) { called = true }
-	state.ConfirmInstall(nil, state.Backend.(*registryBackend).workspace)
+	state.ConfirmInstall(state.Backend.(*registryBackend).workspace)
 	if called {
 		t.Fatal("confirmation installed into a different active library")
 	}
@@ -298,7 +299,7 @@ func TestRegistryTesterFlows(t *testing.T) {
 				state.Results = tc.response
 				bindRegistryTestResultsScope(state)
 			}
-			tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1100, 800)
+			tester := ui.NewTester(func() { RegistryView(state) }, 1100, 800)
 			if tc.err != nil {
 				waitForText(t, tester, tc.want)
 			}
@@ -320,12 +321,13 @@ func TestRegistryVersionFilteringAndWarningConfirmation(t *testing.T) {
 	goodConstraint, badConstraint := "^3.0.0", ">=9.0.0"
 	state.Versions = &models.ForgeVersionsPage{Kind: models.ForgeKindMod, ItemID: 5, Versions: []models.ForgeVersion{{Kind: models.ForgeKindMod, ItemID: 5, ID: 7, Version: "1.0.0", SPTVersionConstraint: &goodConstraint}, {Kind: models.ForgeKindMod, ItemID: 5, ID: 8, Version: "2.0.0", SPTVersionConstraint: &badConstraint}}}
 	state.CompatibleOnly = true
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if !tester.HasText("Install 1.0.0") || tester.HasText("Install 2.0.0") {
 		t.Fatalf("compatibility filter failed: %q", tester.Texts())
 	}
-	state.CompatibleOnly = false
-	tester.Frame()
+	if err := tester.Click(locales.RegistryDetailCompatibleOnly()); err != nil {
+		t.Fatal(err)
+	}
 	if err := tester.Click("Install 2.0.0"); err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +385,7 @@ func TestRegistryInstallGating(t *testing.T) {
 			}
 			calls := 0
 			state.OnInstall = func(string, models.ForgeVersion) { calls++ }
-			tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 			_ = tester.Click("Install 1.0.0")
 			if tc.want {
 				deadline := time.Now().Add(time.Second)
@@ -438,17 +440,17 @@ func TestRegistryKeyboardActivationRejectsNestedButton(t *testing.T) {
 		}
 	}
 	rowActivations, nestedActivations := 0, 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		row := ui.Button(c, "Registry item")
+	tester := ui.NewTester(func() {
+		row := ui.Button("Registry item")
 		row.Children(func() {
-			nested := ui.Button(c, "Nested action")
-			if nested.Clicked() {
+			nested := ui.Button("Nested action")
+			nested.OnClick(func() {
 				nestedActivations++
-			}
+			})
 		})
-		if row.Clicked() {
+		row.OnClick(func() {
 			rowActivations++
-		}
+		})
 	}, 600, 300)
 	if err := tester.Click("Nested action"); err != nil {
 		t.Fatal(err)

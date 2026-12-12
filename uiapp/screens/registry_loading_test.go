@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 			}}
 			state := registryState(backend)
 			state.ShellLayout = true
-			tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 720)
+			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 720)
 			waitForRequest := func(want request) {
 				t.Helper()
 				select {
@@ -99,6 +100,7 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 				state.mu.Lock()
 				state.debounceDeadline = time.Now().Add(-time.Millisecond)
 				state.mu.Unlock()
+				state.Refresh()
 				tester.Frame()
 				waitForRequest(request{"test", 1})
 				nextPage(true)
@@ -119,7 +121,7 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 				}
 			}
 			if action == "page" {
-				tester.ClickAt(duringRefresh.X+duringRefresh.W/2, duringRefresh.Y+duringRefresh.H/2)
+				tester.ClickAt(ui.Point{X: duringRefresh.X + duringRefresh.W/2, Y: duringRefresh.Y + duringRefresh.H/2})
 				if state.SelectedItem != nil || busy() != track {
 					t.Fatal("retained card interrupted the new page request")
 				}
@@ -145,5 +147,57 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRegistryLoadingKeepsVisibleScrollPosition(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	var complete sync.Once
+	defer complete.Do(func() { close(release) })
+	backend := &registryBackend{search: func(query string, page, addonPage, _ uint32) (*models.ForgeSearchResponse, error) {
+		if query != "" {
+			close(started)
+			<-release
+		}
+		response := emptyResponse("4.0.11")
+		for i := range 30 {
+			response.Mods.Items = append(response.Mods.Items, searchItem(models.ForgeKindMod, uint32(i+1), fmt.Sprintf("Fixture mod %02d", i)))
+		}
+		response.Mods.Pagination = models.ForgePageInfo{CurrentPage: &page, LastPage: uint32Pointer(1)}
+		response.Addons.Pagination = models.ForgePageInfo{CurrentPage: &addonPage, LastPage: uint32Pointer(1)}
+		return response, nil
+	}}
+	state := registryState(backend)
+	state.View = "list"
+	tester := ui.NewTester(func() { RegistryView(state) }, 1024, 600)
+	waitForText(t, tester, "Fixture mod 00")
+	scroller, ok := tester.AccessByRole(ui.RoleScroll, locales.RegistryA11yResults())
+	if !ok {
+		t.Fatal("missing results scroller")
+	}
+	const marker = "Fixture mod 09"
+	before, _ := tester.Find(marker)
+	tester.Scroll(ui.Point{X: scroller.Bounds.X + 30, Y: scroller.Bounds.Y + 30}, 0, 240)
+	scrolled, ok := tester.Find(marker)
+	if !ok || scrolled.Y >= before.Y {
+		t.Fatalf("fixture did not scroll: initial=%+v scrolled=%+v", before, scrolled)
+	}
+	state.SubmitSearch("replacement")
+	tester.Frame()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("replacement search did not start")
+	}
+	busy, ok := tester.Find(marker)
+	if !ok || busy.Y != scrolled.Y {
+		t.Fatalf("loading replaced the results scroll position: scrolled=%+v loading=%+v", scrolled, busy)
+	}
+	complete.Do(func() { close(release) })
+	waitForRegistryAsync(t, state)
+	tester.Frame()
+	ready, ok := tester.Find(marker)
+	if !ok || ready.Y != scrolled.Y {
+		t.Fatalf("new results replaced the scroll position: scrolled=%+v ready=%+v", scrolled, ready)
 	}
 }

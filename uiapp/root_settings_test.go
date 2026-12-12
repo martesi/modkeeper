@@ -99,7 +99,7 @@ func rootSettingsSaveChangesRegistryWarningBehaviorChild(t *testing.T, root stri
 	if !ok {
 		t.Fatal("warning preference switch is missing")
 	}
-	tester.ClickAt(switchControl.Bounds.X+switchControl.Bounds.W/2, switchControl.Bounds.Y+switchControl.Bounds.H/2)
+	tester.ClickAt(ui.Point{X: switchControl.Bounds.X + switchControl.Bounds.W/2, Y: switchControl.Bounds.Y + switchControl.Bounds.H/2})
 	select {
 	case saved := <-settingsChanged:
 		if saved.WarnIncompatibleForgeInstall {
@@ -179,12 +179,12 @@ func rootSettingsEndpointSaveChild(t *testing.T, root string) {
 		settings, err := screens.NewSettings(b)
 		if err != nil {
 			setupErrors <- err
-			return uiapp.RootScreens{Library: func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, "Library") }}
+			return uiapp.RootScreens{Library: func(_ uiapp.Theme) { ui.Text("Library") }}
 		}
 		settings.SetAsyncCompletionHookForTesting(func(err error) { completed <- err })
 		return uiapp.RootScreens{
-			Library:  func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, "Library") },
-			Settings: func(c *ui.Context, theme uiapp.Theme) { settings.ViewWithTheme(c, theme) },
+			Library:  func(_ uiapp.Theme) { ui.Text("Library") },
+			Settings: func(theme uiapp.Theme) { settings.ViewWithTheme(theme) },
 			SetSettingsChanged: func(changed func(config.AppSettings)) {
 				settings.OnSettingsChanged = changed
 			},

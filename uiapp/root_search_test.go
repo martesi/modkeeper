@@ -16,11 +16,11 @@ func TestRootSearchKeepsSeparatePageQueriesAndSubmitsRegistry(t *testing.T) {
 	var library, registry, submitted string
 	uiapp.RegisterRootScreens(func(_ uiapp.Backend, _ *uiapp.EventBus, _ func()) uiapp.RootScreens {
 		return uiapp.RootScreens{
-			Library:                func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, "Library") },
+			Library:                func(_ uiapp.Theme) { ui.Text("Library") },
 			SetSearchQuery:         func(query string) { library = query },
 			LibrarySearchQuery:     func() string { return library },
 			SetRegistrySearchQuery: func(query string) { registry = query },
-			SubmitRegistrySearch:   func(_ *ui.Context, query string) { submitted = query },
+			SubmitRegistrySearch:   func(query string) { submitted = query },
 		}
 	})
 	tester := ui.NewTester(uiapp.NewRootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), 1200, 800)

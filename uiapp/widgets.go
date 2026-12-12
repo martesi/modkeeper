@@ -1,28 +1,33 @@
 package uiapp
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
 // MKAccentSwatches builds accessible circular accent choices.
-func MKAccentSwatches(c *ui.Context, theme Theme, selected string, onSelect func(string)) ui.Element {
-	row := ui.Row(c).Gap(theme.SpaceUnit * 2).AlignItems(ui.Center)
+func MKAccentSwatches(theme Theme, selected string, onSelect func(string)) ui.Element {
+	choice := ui.NewSignal(selected)
+	row := ui.Row().Style(s.Gap(theme.SpaceUnit*2), s.Align(s.Center))
 	row.Children(func() {
 		for _, swatch := range logic.AccentSwatches {
 			value := swatch.Value
-			e := ui.RadioBase(c, &selected, value).Label(accentSwatchLabel(value)).Width(28).Height(28).Padding(3).Radius(99)
-			if e.Changed() && onSelect != nil {
-				onSelect(value)
-			}
+			e := ui.RadioBase(choice, value).Label(accentSwatchLabel(value)).Style(s.Width(28), s.Height(28), s.Padding(3), s.Radius(99))
+			e.OnChange(func() {
+				if onSelect != nil {
+					onSelect(value)
+				}
+			})
+			ui.Watch(func() bool { return choice.Get() == value }, func(_, _ bool) { e.Repaint() })
 			e.Draw(func(p *ui.Painter, r ui.Rect) {
 				swatchColor := color(accentSwatchColor(theme, value))
-				if selected == value {
+				if choice.Peek() == value {
 					p.Fill(r, swatchColor, 99)
-					p.Stroke(r, ui.Color{R: 255, G: 255, B: 255, A: 255}, 99, 2)
+					p.Border(r, s.RGB(255, 255, 255), 2, 99)
 					halo := ui.Rect{X: r.X - 2, Y: r.Y - 2, W: r.W + 4, H: r.H + 4}
-					p.Stroke(halo, swatchColor, 99, 2)
+					p.Border(halo, swatchColor, 2, 99)
 				} else {
 					swatchColor.A = 140
 					p.Fill(r, swatchColor, 99)
@@ -34,49 +39,49 @@ func MKAccentSwatches(c *ui.Context, theme Theme, selected string, onSelect func
 }
 
 // MKSegmented builds a compact, accessible segmented radio group.
-func MKSegmented(c *ui.Context, theme Theme, options []string, index int, onSelect func(int)) ui.Element {
-	parts := ui.SegmentedBase(c, &index, len(options))
-	parts.Track.Padding(3).Radius(4).Border(1, color(theme.Border)).Background(color(theme.Muted)).Children(func() {
-		for i, option := range options {
-			seg := parts.Segment(i).Height(28).Padding(6, 12).Radius(3).Label(option)
-			if i == index {
-				seg.Background(color(theme.Surface)).TextColor(color(theme.Foreground))
-			}
-			seg.Children(func() { ui.Text(c, option).SingleLine() })
+func MKSegmented(theme Theme, options []string, index int, onSelect func(int)) ui.Element {
+	choice := ui.NewSignal(index)
+	parts := ui.SegmentedBase(choice)
+	parts.Group.Style(s.Padding(3), s.Radius(4), s.BorderWidth(1), s.BorderColor(color(theme.Border)),
+		s.Background(color(theme.Muted))).Children(func() {
+		for _, option := range options {
+			seg := parts.Segment().Style(s.Height(28), s.Padding(6, 12), s.Radius(3),
+				s.Checked(s.Background(color(theme.Surface)), s.TextColor(color(theme.Foreground)))).Label(option)
+			seg.Children(func() { ui.Text(option).Style(s.SingleLine(true)) })
+		}
+	}).OnChange(func() {
+		if index := choice.Peek(); onSelect != nil && index >= 0 && index < len(options) {
+			onSelect(index)
 		}
 	})
-	if parts.Track.Changed() && onSelect != nil && index >= 0 && index < len(options) {
-		onSelect(index)
-	}
-	return parts.Track
+	return parts.Group
 }
 
 // MKSearchField builds a focusable search pill with a shortcut badge.
-func MKSearchField(c *ui.Context, theme Theme, placeholder, shortcut string, value *string) ui.Element {
-	box := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(6, 12).Radius(999).Background(color(theme.Surface)).Border(1, color(theme.Border))
+func MKSearchField(theme Theme, placeholder, shortcut string, value *string) ui.Element {
+	box := ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 12), s.Radius(999), s.Background(color(theme.Surface)), s.BorderWidth(1), s.BorderColor(color(theme.Border)))
 	box.Children(func() {
-		input := ui.TextInputBase(c, value).Label(placeholder).Placeholder(placeholder).FillWidth()
-		_ = input
-		ui.Badge(c, shortcut).Padding(2, 6).Radius(6).Background(color(theme.Muted)).TextColor(color(theme.MutedForeground))
+		text := ui.NewSignal(*value)
+		ui.TextInputBase(text).Placeholder(placeholder).Label(placeholder).Style(s.Width(s.Fill)).
+			OnChange(func() { *value = text.Peek() })
+		ui.Badge(shortcut).Style(s.Padding(2, 6), s.Radius(6), s.Background(color(theme.Muted)), s.TextColor(color(theme.MutedForeground)))
 	})
 	return box
 }
 
 // MKNavRailItem builds a compact navigation rail row.
-func MKNavRailItem(c *ui.Context, theme Theme, label string, selected bool, onClick func()) ui.Element {
-	e := ui.ButtonBase(c).Label(label).FillWidth().Padding(8, 10).Radius(theme.Radius)
-	if e.Clicked() && onClick != nil {
-		onClick()
-	}
+func MKNavRailItem(theme Theme, label string, selected bool, onClick func()) ui.Element {
+	e := ui.ButtonBase().Label(label).Style(s.Width(s.Fill), s.Padding(8, 10), s.Radius(theme.Radius))
+	e.OnClick(onClick)
 	e.Children(func() {
-		row := ui.Row(c).Gap(8).AlignItems(ui.Center)
+		row := ui.Row().Style(s.Gap(8), s.Align(s.Center))
 		row.Children(func() {
-			bar := ui.Box(c).Width(3).Height(18).Radius(2)
+			bar := ui.Box().Style(s.Width(3), s.Height(18), s.Radius(2))
 			if selected {
-				bar.Background(color(theme.Primary))
+				bar.Style(s.Background(color(theme.Primary)))
 			}
-			ui.Text(c, "◈").TextColor(color(theme.MutedForeground))
-			ui.Text(c, label).TextColor(color(theme.Foreground))
+			ui.Text("◈").Style(s.TextColor(color(theme.MutedForeground)))
+			ui.Text(label).Style(s.TextColor(color(theme.Foreground)))
 		})
 	})
 	return e
@@ -89,24 +94,21 @@ type MKButtonOptions struct {
 }
 
 // MKPrimaryButton builds a prominent action button.
-func MKPrimaryButton(c *ui.Context, theme MKTheme, label string, options MKButtonOptions) ui.Element {
+func MKPrimaryButton(theme MKTheme, label string, options MKButtonOptions) ui.Element {
 	var e ui.Element
 	if options.Busy {
-		e = ui.PrimaryButton(c, "").Label(label)
+		e = ui.PrimaryButton("").Label(label)
 	} else {
-		e = ui.PrimaryButton(c, label)
+		e = ui.PrimaryButton(label)
 	}
-	e = e.
-		Padding(10, 16).
-		Radius(theme.Radius).
-		Background(color(theme.Primary)).
-		TextColor(color(theme.PrimaryText)).
+	e = e.Style(s.Padding(10, 16), s.Radius(theme.Radius), s.Background(color(theme.Primary)),
+		s.TextColor(color(theme.PrimaryText))).
 		Disabled(options.Disabled || options.Busy).
 		Busy(options.Busy)
 	if options.Busy {
 		e.Children(func() {
-			ui.Text(c, locales.CommonActionPending(label)).SingleLine()
-			ui.Spinner(c).Label(locales.CommonActionInProgress())
+			ui.Text(locales.CommonActionPending(label)).Style(s.SingleLine(true))
+			ui.Spinner().Label(locales.CommonActionInProgress())
 		})
 		e.Description(locales.CommonActionInProgress())
 	}
@@ -114,25 +116,21 @@ func MKPrimaryButton(c *ui.Context, theme MKTheme, label string, options MKButto
 }
 
 // MKSecondaryButton builds a neutral action button.
-func MKSecondaryButton(c *ui.Context, theme MKTheme, label string, options MKButtonOptions) ui.Element {
+func MKSecondaryButton(theme MKTheme, label string, options MKButtonOptions) ui.Element {
 	var e ui.Element
 	if options.Busy {
-		e = ui.Button(c, "").Label(label)
+		e = ui.Button("").Label(label)
 	} else {
-		e = ui.Button(c, label)
+		e = ui.Button(label)
 	}
-	e = e.
-		Padding(10, 16).
-		Radius(theme.Radius).
-		Background(color(theme.Secondary)).
-		TextColor(color(theme.SecondaryText)).
-		Border(1, color(theme.Border)).
+	e = e.Style(s.Padding(10, 16), s.Radius(theme.Radius), s.Background(color(theme.Secondary)),
+		s.TextColor(color(theme.SecondaryText)), s.BorderWidth(1), s.BorderColor(color(theme.Border))).
 		Disabled(options.Disabled || options.Busy).
 		Busy(options.Busy)
 	if options.Busy {
 		e.Children(func() {
-			ui.Text(c, locales.CommonActionPending(label)).SingleLine()
-			ui.Spinner(c).Label(locales.CommonActionInProgress())
+			ui.Text(locales.CommonActionPending(label)).Style(s.SingleLine(true))
+			ui.Spinner().Label(locales.CommonActionInProgress())
 		})
 		e.Description(locales.CommonActionInProgress())
 	}
@@ -140,21 +138,17 @@ func MKSecondaryButton(c *ui.Context, theme MKTheme, label string, options MKBut
 }
 
 // MKIconButton builds a named icon-only button. Children supplies its visual.
-func MKIconButton(c *ui.Context, theme MKTheme, accessibleName, tooltip string, options MKButtonOptions, children func()) ui.Element {
-	e := ui.Button(c, "").
+func MKIconButton(theme MKTheme, accessibleName, tooltip string, options MKButtonOptions, children func()) ui.Element {
+	e := ui.Button("").
 		Label(accessibleName).
 		Tooltip(tooltip).
-		Padding(theme.SpaceUnit*2).
-		Radius(theme.Radius).
-		Background(color(theme.Secondary)).
-		TextColor(color(theme.SecondaryText)).
-		Border(1, color(theme.Border)).
+		Style(s.Padding(theme.SpaceUnit*2), s.Radius(theme.Radius), s.Background(color(theme.Secondary)), s.TextColor(color(theme.SecondaryText)), s.BorderWidth(1), s.BorderColor(color(theme.Border))).
 		Disabled(options.Disabled || options.Busy).
 		Busy(options.Busy)
 	if options.Busy || children != nil {
 		e.Children(func() {
 			if options.Busy {
-				ui.Spinner(c).Label(locales.CommonActionInProgress())
+				ui.Spinner().Label(locales.CommonActionInProgress())
 			} else {
 				children()
 			}
@@ -164,14 +158,9 @@ func MKIconButton(c *ui.Context, theme MKTheme, accessibleName, tooltip string, 
 }
 
 // MKPanel builds a themed content card.
-func MKPanel(c *ui.Context, theme MKTheme, children func()) ui.Element {
-	e := ui.Column(c).
-		FillWidth().
-		Gap(theme.SpaceUnit*3).
-		Padding(theme.SpaceUnit*4).
-		Radius(theme.Radius).
-		Background(color(theme.Surface)).
-		Border(1, color(theme.Border))
+func MKPanel(theme MKTheme, children func()) ui.Element {
+	e := ui.Column().
+		Style(s.Width(s.Fill), s.Gap(theme.SpaceUnit*3), s.Padding(theme.SpaceUnit*4), s.Radius(theme.Radius), s.Background(color(theme.Surface)), s.BorderWidth(1), s.BorderColor(color(theme.Border)))
 	if children != nil {
 		e.Children(children)
 	}
@@ -179,53 +168,46 @@ func MKPanel(c *ui.Context, theme MKTheme, children func()) ui.Element {
 }
 
 // MKBadge builds a compact status label.
-func MKBadge(c *ui.Context, theme MKTheme, label string) ui.Element {
-	return ui.Badge(c, label).
-		Padding(theme.SpaceUnit, theme.SpaceUnit*2).
-		Radius(theme.Radius).
-		Background(color(theme.Muted)).
-		TextColor(color(theme.Foreground))
+func MKBadge(theme MKTheme, label string) ui.Element {
+	return ui.Badge(label).
+		Style(s.Padding(theme.SpaceUnit, theme.SpaceUnit*2), s.Radius(theme.Radius), s.Background(color(theme.Muted)), s.TextColor(color(theme.Foreground)))
 }
 
 // MKFormField builds a labeled field with optional helper or error text.
-func MKFormField(c *ui.Context, theme MKTheme, label, helper, problem string, control func()) ui.Element {
+func MKFormField(theme MKTheme, label, helper, problem string, control func()) ui.Element {
 	if control == nil {
 		control = func() {}
 	}
-	return ui.Field(c, label, control).
+	return ui.Field(label, control).
 		Description(helper).
 		Error(problem).
-		Gap(theme.SpaceUnit)
+		Style(s.Gap(theme.SpaceUnit)).Element
 }
 
 // MKProgress builds a labeled determinate or indeterminate progress bar.
-func MKProgress(c *ui.Context, theme MKTheme, label string, value float64) ui.Element {
-	e := ui.Progress(c, value).Label(label).TextColor(color(theme.Primary)).Background(color(theme.Muted))
+func MKProgress(theme MKTheme, label string, value float64) ui.Element {
+	e := ui.ProgressBar(value).Label(label).Style(s.TextColor(color(theme.Primary)), s.Background(color(theme.Muted)))
 	return e
 }
 
 // MKEmptyState builds a quiet placeholder for a screen with no content.
-func MKEmptyState(c *ui.Context, theme MKTheme, title, message string) ui.Element {
-	e := ui.Column(c).
-		FillWidth().
-		Gap(theme.SpaceUnit * 2).
-		Padding(theme.SpaceUnit * 8).
-		AlignItems(ui.Center).
-		Justify(ui.Center)
+func MKEmptyState(theme MKTheme, title, message string) ui.Element {
+	e := ui.Column().
+		Style(s.Width(s.Fill), s.Gap(theme.SpaceUnit*2), s.Padding(theme.SpaceUnit*8), s.Align(s.Center), s.Justify(s.Center))
 	e.Children(func() {
-		ui.Text(c, title).FontSize(theme.FontHeading).Bold().TextColor(color(theme.Foreground))
-		ui.Text(c, message).FontSize(theme.FontBody).TextColor(color(theme.MutedForeground))
+		ui.Text(title).Style(s.FontSize(theme.FontHeading), s.FontWeight(s.Bold), s.TextColor(color(theme.Foreground)))
+		ui.Text(message).Style(s.FontSize(theme.FontBody), s.TextColor(color(theme.MutedForeground)))
 	})
 	return e
 }
 
 // MKSectionHeader builds a section title with optional supporting text.
-func MKSectionHeader(c *ui.Context, theme MKTheme, title, subtitle string) ui.Element {
-	e := ui.Column(c).FillWidth().Gap(theme.SpaceUnit)
+func MKSectionHeader(theme MKTheme, title, subtitle string) ui.Element {
+	e := ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceUnit))
 	e.Children(func() {
-		ui.Text(c, title).FontSize(theme.FontHeading).FontWeight(500).TextColor(color(theme.Foreground))
+		ui.Text(title).Style(s.FontSize(theme.FontHeading), s.FontWeight(500), s.TextColor(color(theme.Foreground)))
 		if subtitle != "" {
-			ui.Text(c, subtitle).FontSize(theme.FontBody).TextColor(color(theme.MutedForeground))
+			ui.Text(subtitle).Style(s.FontSize(theme.FontBody), s.TextColor(color(theme.MutedForeground)))
 		}
 	})
 	return e

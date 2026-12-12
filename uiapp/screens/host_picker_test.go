@@ -47,11 +47,11 @@ func (b fixtureHostPicker) InstallHostModPaths(input models.InstallModArchivesIn
 func TestHostPickerSubmitsFoldersAndArchivesAsPaths(t *testing.T) {
 	backend := fixtureHostPicker{submitted: make(chan models.InstallModArchivesInput, 1)}
 	picker := &HostPicker{Backend: backend, State: uiapp.NewEventBus().SessionState()}
-	tester := ui.NewTester(func(c *ui.Context) {
-		if ui.Button(c, "Add Mod").Clicked() {
-			picker.Open("fixture-library", c.Invalidate)
-		}
-		picker.View(c, uiapp.Light())
+	tester := ui.NewTester(func() {
+		ui.Button("Add Mod").OnClick(func() {
+			picker.Open("fixture-library")
+		})
+		picker.View(uiapp.Light())
 	}, 1000, 800)
 	click := func(label string) {
 		t.Helper()
@@ -91,7 +91,7 @@ func TestHostPickerDialogKeepsActionsVisible(t *testing.T) {
 			selected: []string{"home/extra.zip"},
 			entries:  []uiapp.DirectoryEntry{{Name: "extra.zip"}, {Name: "mods", IsDir: true}},
 		}
-		tester := ui.NewTester(func(c *ui.Context) { picker.View(c, uiapp.Light()) }, size.width, size.height)
+		tester := ui.NewTester(func() { picker.View(uiapp.Light()) }, float32(size.width), float32(size.height))
 		panel, found := tester.AccessByRole(ui.RoleDialog, "Add Mod")
 		if !found || panel.Bounds.W != float32(min(640, size.width-48)) ||
 			panel.Bounds.Y < 16 || panel.Bounds.Y+panel.Bounds.H > float32(size.height-16) {
@@ -150,8 +150,8 @@ func TestHostPickerTypedPathsKeepQueueAndRejectObsoleteListings(t *testing.T) {
 		},
 	}
 	picker := &HostPicker{Backend: backend, State: uiapp.NewEventBus().SessionState()}
-	picker.Open("fixture-library", func() {})
-	tester := ui.NewTester(func(c *ui.Context) { picker.View(c, uiapp.Light()) }, 1000, 800)
+	picker.Open("fixture-library")
+	tester := ui.NewTester(func() { picker.View(uiapp.Light()) }, 1000, 800)
 	waitText := func(text string) {
 		t.Helper()
 		deadline := time.Now().Add(time.Second)
@@ -279,8 +279,8 @@ func TestHostPickerCloseCancelsInitialRead(t *testing.T) {
 		return uiapp.HostImportDirectory{}, ctx.Err()
 	}}
 	picker := &HostPicker{Backend: backend}
-	picker.Open("fixture-library", func() {})
-	tester := ui.NewTester(func(c *ui.Context) { picker.View(c, uiapp.Light()) }, 1000, 800)
+	picker.Open("fixture-library")
+	tester := ui.NewTester(func() { picker.View(uiapp.Light()) }, 1000, 800)
 	select {
 	case ctx := <-started:
 		tester.Key(0, ui.KeyEscape)

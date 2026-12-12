@@ -99,7 +99,7 @@ func TestRegistryScopeResetClearsInspectorAndIgnoresHeldDetail(t *testing.T) {
 	initialOpenGeneration := state.openGeneration
 	base.workspace.Settings.ForgeEndpoint = "http://127.0.0.1:12345"
 
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if state.SelectedItem != nil || state.Detail != nil || state.Versions != nil || state.SelectedVersion != nil || state.ConfirmIncompatible || state.PendingLibraryID != "" || state.MatchLocalModID != "" {
 		t.Fatalf("scope reset retained inspector or install-confirmation state: %+v", state)
 	}
@@ -123,6 +123,7 @@ func TestRegistryScopeResetClearsInspectorAndIgnoresHeldDetail(t *testing.T) {
 	}
 	heldGeneration := state.openGeneration
 	base.workspace.Settings.ForgeEndpoint = "http://127.0.0.1:12346"
+	state.Refresh()
 	tester.Frame()
 	if state.openGeneration <= heldGeneration || state.SelectedItem != nil || state.Detail != nil || state.Versions != nil {
 		t.Fatalf("new scope did not invalidate the held inspector request: generation=%d selected=%+v detail=%+v versions=%+v", state.openGeneration, state.SelectedItem, state.Detail, state.Versions)
@@ -165,7 +166,7 @@ func TestRegistryIgnoresHeldInspectorAfterServerScopeGenerationChangesWithSameSc
 	state.Query, state.debounceQuery = "same visible scope", "same visible scope"
 	state.Results = responseWithMod("Held scope result")
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if err := tester.Click("Held scope result"); err != nil {
 		t.Fatalf("open the Registry inspector before the generation change: %v; UI=%q", err, tester.Texts())
 	}
@@ -179,6 +180,7 @@ func TestRegistryIgnoresHeldInspectorAfterServerScopeGenerationChangesWithSameSc
 	updatedWorkspace.WorkspaceRevision++
 	updatedWorkspace.RegistryScopeToken = "admission-proof-A-generation-3"
 	backend.setSnapshot(&updatedWorkspace, 2)
+	state.Refresh()
 	tester.Frame()
 	if state.Detail != nil || state.SelectedItem != nil || state.openGeneration < 2 {
 		t.Fatalf("same-scope server generation change did not clear the old inspector: generation=%d selected=%+v detail=%+v", state.openGeneration, state.SelectedItem, state.Detail)

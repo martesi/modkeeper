@@ -36,7 +36,7 @@ func TestDesktopArchiveDropUsesSessionAdmission(t *testing.T) {
 	backend := &dropAttemptBackend{Backend: uiapp.NewDesktopBackend(fixture.App, bus)}
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, _ func()) uiapp.RootScreens {
 		return uiapp.RootScreens{
-			Library: func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, "Library") },
+			Library: func(_ uiapp.Theme) { ui.Text("Library") },
 			HandleFileDrop: func(paths []string) error {
 				workspace, err := b.GetLibraryWorkspace()
 				if err != nil || workspace.ActiveLibraryID == nil {
@@ -115,8 +115,8 @@ func TestBrowserRootArchiveImportCanReselectAfterFailedInstall(t *testing.T) {
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, _ func()) uiapp.RootScreens {
 		center, centerErr := screens.NewTaskCenter(bus, nil, b)
 		selectedBackend = b
-		return uiapp.RootScreens{Library: func(c *ui.Context, theme uiapp.Theme) {
-			screens.LibraryViewWithActions(c, b, theme, screens.NewLibraryState(), nil, func() {
+		return uiapp.RootScreens{Library: func(theme uiapp.Theme) {
+			screens.LibraryViewWithActions(b, theme, screens.NewLibraryState(), nil, func() {
 				selectionCount++
 				uploader, ok := b.(uiapp.ArchiveUploader)
 				if !ok {
@@ -142,12 +142,12 @@ func TestBrowserRootArchiveImportCanReselectAfterFailedInstall(t *testing.T) {
 				_, err = b.InstallModArchives(models.InstallModArchivesInput{TaskID: taskID, LibraryID: *workspace.ActiveLibraryID, ClientAttemptID: attempt.ClientAttemptID, ArchivePaths: []string{path}})
 				_ = err // Unknown outcomes are retained by the session wrapper.
 			}, nil)
-		}, TaskCenter: func(c *ui.Context) {
+		}, TaskCenter: func() {
 			if centerErr != nil {
-				ui.Text(c, centerErr.Error())
+				ui.Text(centerErr.Error())
 				return
 			}
-			center.View(c)
+			center.View()
 		}}
 	})
 	tester := ui.NewTester(uiapp.NewRootView(backend, bus), 1200, 800)

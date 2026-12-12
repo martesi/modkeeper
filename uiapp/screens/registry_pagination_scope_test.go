@@ -56,14 +56,15 @@ func TestRegistryDiscardsSearchAndInspectorAfterObservedScopeGenerationChanges(t
 			Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(addonPage), LastPage: uint32Pointer(1)}},
 		}, nil
 	}
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
-	state.search(nil)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	state.search()
 	select {
 	case <-started:
 	case <-time.After(time.Second):
 		t.Fatal("first Registry search did not start")
 	}
 	backend.setScopeGeneration(3) // the observed session scope changed away and back to A
+	state.Refresh()
 	tester.Frame()
 	if state.Page != 1 || state.Detail != nil || state.SelectedItem != nil ||
 		state.Results != nil && (state.resultsPage != 1 || len(state.Results.Mods.Items) == 0 || state.Results.Mods.Items[0].Name != "Current A generation result") {
@@ -138,8 +139,8 @@ func TestRegistryStaleTokenRefreshesBoundsAndCorrectsPage(t *testing.T) {
 
 	backend := &registryStaleTokenBackend{registryBackend: base}
 	state.Backend = backend
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
-	state.search(nil)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	state.search()
 	waitForRegistryAsync(t, state)
 	tester.Frame()
 	if len(backend.calls) != 2 || backend.calls[0].token != "old-token" || backend.calls[0].modPage != 3 || backend.calls[0].addonPage != 1 ||
@@ -163,7 +164,7 @@ func TestRegistryUsesScopedSearchCapabilityWhenAvailable(t *testing.T) {
 	scoped := &registryScopeRecordingBackend{registryBackend: base, calls: make(chan registryScopeCall, 1)}
 	state.Backend = scoped
 
-	state.search(nil)
+	state.search()
 	waitForRegistryAsync(t, state)
 	call := <-scoped.calls
 	want := registryScopeCall{
@@ -190,7 +191,7 @@ func TestRegistryFailsClosedWhenScopeBindingIsUnsupported(t *testing.T) {
 	state := registryState(base)
 	backend := &registryScopeFallbackBackend{registryBackend: base}
 	state.Backend = backend
-	state.search(nil)
+	state.search()
 	waitForRegistryAsync(t, state)
 	if backend.scopeCalls.Load() != 1 || base.searchCalls.Load() != 0 || state.Error == "" {
 		t.Fatalf("unsupported scope capability did not fail closed: scope checks=%d legacy searches=%d error=%q", backend.scopeCalls.Load(), base.searchCalls.Load(), state.Error)
@@ -221,7 +222,7 @@ func TestRegistryFailedPageSwitchHidesPreviousResultsAndRetainsRetry(t *testing.
 		response.Addons.Pagination = models.ForgePageInfo{CurrentPage: uint32Pointer(2), LastPage: uint32Pointer(2)}
 		return response, nil
 	}
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	if err := tester.Click("Next page"); err != nil {
 		t.Fatal(err)
 	}
@@ -286,9 +287,9 @@ func TestRegistryHeldSearchCannotCrossScopeChanges(t *testing.T) {
 				startedNew <- call
 				return responseWithMod("New scope response"), nil
 			}
-			tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1000, 800)
+			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 			tester.Frame()
-			state.search(nil)
+			state.search()
 			select {
 			case <-startedOld:
 			case <-time.After(time.Second):
@@ -309,6 +310,7 @@ func TestRegistryHeldSearchCannotCrossScopeChanges(t *testing.T) {
 				version := "4.0.11"
 				backend.workspace.Libraries[0].Summary.SPTVersion = &version
 			}
+			state.Refresh()
 			tester.Frame()
 			var newCall heldSearchCall
 			select {

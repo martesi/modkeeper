@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/icons"
@@ -19,7 +20,6 @@ type registrySPTFilter struct {
 	versions  []string
 	loading   bool
 	failed    bool
-	wasOpen   bool
 	request   uint64
 }
 
@@ -34,75 +34,96 @@ func registryBrowseVersion(selection, active string) string {
 	}
 }
 
-func (s *RegistryState) renderSPTFilter(c *ui.Context, t uiapp.Theme, activeVersion, endpoint string) {
+func (s *RegistryState) renderSPTFilter(t uiapp.Theme, activeVersion, endpoint string, revision *ui.Signal[uint64]) {
+	s.mu.Lock()
 	filter := &s.sptFilter
 	if filter.endpoint != endpoint {
 		*filter = registrySPTFilter{endpoint: endpoint, request: filter.request + 1}
 	}
-	value := filter.selection
-	picker := ui.SelectBase(c, &value)
-	theme := c.Theme()
-	label := locales.RegistryToolbarSptLibrary()
-	if effective := registryBrowseVersion(value, activeVersion); effective != "" {
-		label = locales.RegistryBadgeSpt(effective)
-	} else if value == registryAllSPTVersions {
-		label = locales.RegistryToolbarSptAll()
-	}
-	trigger := picker.Trigger.Height(28).Padding(0, 10).Gap(6).Shrink(0).AlignItems(ui.Center).
-		Radius(6).Background(theme.Surface).Border(1, theme.Border).
-		Label(locales.RegistryToolbarSptFilterLabel()).Value(label).Tooltip(locales.RegistryToolbarSptFilterHelp()).
-		Disabled(time.Now().Before(s.RateLimitedUntil))
-	if trigger.Hovered() {
-		trigger.Background(theme.SurfaceHover)
-	}
-	if trigger.Focused() {
-		trigger.BorderColor(theme.Accent)
-	}
-	trigger.Children(func() {
-		ui.Icon(c, icons.MaterialSell).Size(14, 14).TextColor(theme.Accent)
-		ui.Text(c, label).FontSize(t.FontSmall).FontWeight(500).SingleLine()
-		ui.Icon(c, selectChevronIcon).Size(12, 12).TextColor(theme.TextMuted)
+	selection := filter.selection
+	limited := time.Now().Before(s.RateLimitedUntil)
+	s.mu.Unlock()
+	value, open := ui.NewSignal(selection), ui.NewSignal(false)
+	picker := ui.SelectBaseOpen(value, open)
+	coolingDown := ui.NewSignal(limited)
+	ui.Watch(revision.Get, func(_, _ uint64) {
+		s.mu.Lock()
+		active := time.Now().Before(s.RateLimitedUntil)
+		s.mu.Unlock()
+		coolingDown.Set(active)
 	})
-	if picker.Open() && !filter.wasOpen && filter.versions == nil && !filter.loading {
-		s.loadSPTVersions(c)
+	label := func() string {
+		if effective := registryBrowseVersion(value.Get(), activeVersion); effective != "" {
+			return locales.RegistryBadgeSpt(effective)
+		}
+		if value.Get() == registryAllSPTVersions {
+			return locales.RegistryToolbarSptAll()
+		}
+		return locales.RegistryToolbarSptLibrary()
 	}
-	filter.wasOpen = picker.Open()
-	picker.Popup(func(panel ui.Element) {
-		panel.Padding(4).MinWidth(190).Radius(6).Border(1, theme.Border).Background(theme.Surface)
-		ui.Scroll(c).MaxHeight(320).Children(func() {
-			option := func(selection, label string) {
-				row := picker.Item(selection).Label(label).Padding(6, 10).Radius(4)
-				if row.Highlighted() {
-					row.TextColor(theme.AccentText).Background(theme.Accent)
-				}
-				row.Children(func() { ui.Text(c, label).FontSize(t.FontSmall).SingleLine() })
-			}
-			option("", locales.RegistryToolbarSptLibrary())
-			option(registryAllSPTVersions, locales.RegistryToolbarSptAll())
-			for _, version := range filter.versions {
-				option(version, locales.RegistryBadgeSpt(version))
-			}
-			if activeVersion != "" && !slices.Contains(filter.versions, activeVersion) && activeVersion != registryAllSPTVersions {
-				option(activeVersion, locales.RegistryBadgeSpt(activeVersion))
-			}
-			switch {
-			case filter.loading:
-				ui.Text(c, locales.RegistryToolbarSptLoading()).Padding(6, 10).FontSize(t.FontSmall).TextColor(theme.TextMuted)
-			case filter.failed:
-				ui.Text(c, locales.RegistryToolbarSptUnavailable()).Padding(6, 10).FontSize(t.FontSmall).TextColor(theme.TextMuted)
-			}
-			ui.Text(c, locales.RegistryToolbarSptFilterHelp()).Padding(6, 10).FontSize(t.FontSmall).TextColor(theme.TextMuted)
+	trigger := picker.Trigger.Style(style.Height(28), style.Padding(0, 10), style.Gap(6), style.NoShrink(true),
+		style.Align(style.Center), style.Radius(6), style.Background(style.Palette.Surface),
+		style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Focused(style.BorderColor(style.Palette.Accent))).
+		Label(locales.RegistryToolbarSptFilterLabel()).Value(label).Tooltip(locales.RegistryToolbarSptFilterHelp()).
+		Disabled(coolingDown.Get)
+	trigger.Children(func() {
+		ui.Icon(icons.MaterialSell).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.Accent))
+		ui.Text(label).Style(style.FontSize(t.FontSmall), style.FontWeight(500), style.SingleLine(true))
+		ui.Icon(selectChevronIcon).Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted))
+	})
+	trigger.OnChange(func() {
+		s.change(func() {
+			filter.selection = value.Peek()
+			s.debounceDeadline = time.Time{}
+			s.search()
 		})
 	})
-	uiapp.JourneyTraceElementReady(c, "registry.spt-filter", trigger)
-	if value != filter.selection {
-		filter.selection = value
-		s.debounceDeadline = time.Time{}
-		s.search(c)
-	}
+	ui.Watch(open.Get, func(shown, _ bool) {
+		if !shown {
+			return
+		}
+		s.change(func() {
+			if filter.versions == nil && !filter.loading {
+				s.loadSPTVersions()
+			}
+		})
+	})
+	picker.Popup(func(panel ui.Element) {
+		panel.Style(style.Padding(4), style.MinWidth(190), style.Radius(6), style.BorderWidth(1),
+			style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface))
+		ui.ScrollView().Style(style.MaxHeight(320)).Children(func() {
+			ui.Dynamic(func() {
+				_ = revision.Get()
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				option := func(selection, label string) {
+					row := picker.Item(selection).Label(label).Style(style.Padding(6, 10), style.Radius(4),
+						style.Focused(style.TextColor(style.Palette.AccentText), style.Background(style.Palette.Accent)))
+					row.Children(func() { ui.Text(label).Style(style.FontSize(t.FontSmall), style.SingleLine(true)) })
+				}
+				option("", locales.RegistryToolbarSptLibrary())
+				option(registryAllSPTVersions, locales.RegistryToolbarSptAll())
+				for _, version := range filter.versions {
+					option(version, locales.RegistryBadgeSpt(version))
+				}
+				if activeVersion != "" && !slices.Contains(filter.versions, activeVersion) && activeVersion != registryAllSPTVersions {
+					option(activeVersion, locales.RegistryBadgeSpt(activeVersion))
+				}
+				switch {
+				case filter.loading:
+					ui.Text(locales.RegistryToolbarSptLoading()).Style(style.Padding(6, 10), style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+				case filter.failed:
+					ui.Text(locales.RegistryToolbarSptUnavailable()).Style(style.Padding(6, 10), style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+				}
+				ui.Text(locales.RegistryToolbarSptFilterHelp()).Style(style.Padding(6, 10), style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+			})
+		})
+	})
+	uiapp.JourneyTraceElementReady("registry.spt-filter", trigger)
 }
 
-func (s *RegistryState) loadSPTVersions(c *ui.Context) {
+func (s *RegistryState) loadSPTVersions() {
 	filter := &s.sptFilter
 	provider, ok := s.Backend.(uiapp.RegistrySPTVersionsProvider)
 	if !ok {
@@ -129,6 +150,6 @@ func (s *RegistryState) loadSPTVersions(c *ui.Context) {
 				return strings.TrimSpace(version) == "" || version == registryAllSPTVersions
 			})
 		}
-		c.Invalidate()
+		s.Refresh()
 	}()
 }

@@ -1,6 +1,7 @@
 package screens
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
@@ -15,79 +16,78 @@ const (
 
 var modPackageIcon = libraryIcon(`<path d="M5 4h5a2 2 0 1 1 4 0h5v5a2 2 0 1 0 0 4v6h-5a2 2 0 1 0-4 0H5v-6a2 2 0 1 0 0-4z"/>`)
 
-func cardLayout(c *ui.Context, view string, width float32) ui.Element {
+func cardLayout(view string, width float32) ui.Element {
 	if view == "list" {
-		return ui.Column(c).FillWidth().Gap(8)
+		return ui.Column().Style(s.Width(s.Fill), s.Gap(8))
 	}
 	columns := 1
 	if width >= cardGridBreakpoint {
 		columns = 2
 	}
-	return ui.Grid(c).Columns(columns).FillWidth().Gap(12)
+	return ui.Box().Style(s.Columns(s.Repeat(columns, s.Fr(1))), s.Width(s.Fill), s.Gap(12))
 }
 
-func libraryCard(c *ui.Context, theme uiapp.Theme, m models.ModSummary, view string, selected bool, selectMod, rowActions func()) ui.Element {
-	t := c.Theme()
-	surface, border := t.Surface, t.Border
+func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, selected bool, selectMod, rowActions func()) ui.Element {
+	c := ui.Current()
+	surface, border := s.Palette.Surface, s.Palette.Border
 	if selected {
-		surface, border = t.Accent.Alpha(.09), t.Accent.Alpha(.50)
+		surface, border = s.Palette.Accent.Alpha(.09), s.Palette.Accent.Alpha(.50)
 	}
 	label := locales.LibraryCardGroupName(m.Name)
 	if view == "list" {
 		label = locales.LibraryListRowName(m.Name)
 	}
-	viewportWidth, _ := c.Size()
+	viewportWidth := c.Size().Get().Width
 	compact := viewportWidth < compactCardBreakpoint
 	rowGap, bodyGap, typePadding := float32(12), float32(8), float32(8)
 	if compact {
 		rowGap, bodyGap, typePadding = 4, 4, 4
 	}
-	card := ui.Column(c).FillWidth().MinWidth(0).MinHeight(90).Shrink(0).Padding(16).Gap(6).
-		Radius(theme.Radius).Background(surface).Border(1, border).Label(label)
+	card := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(90), s.NoShrink(true), s.Padding(16), s.Gap(6), s.Radius(theme.Radius), s.Background(surface), s.BorderWidth(1), s.BorderColor(border)).Label(label)
 	card.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(rowGap).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(rowGap), s.Align(s.Center)).Children(func() {
 			selectMod()
-			avatar := ui.Box(c).Size(32, 32).Shrink(0).Center().Radius(6).
-				Background(t.Accent.Alpha(.08)).Border(1, t.Accent.Alpha(.18)).AccessHidden(true)
-			avatar.Children(func() { ui.Icon(c, modPackageIcon).Size(16, 16).TextColor(t.Accent) })
-			libraryPairTrace(c, "avatar."+m.Name, avatar)
-			ui.Row(c).Grow(1).MinWidth(0).Gap(bodyGap).AlignItems(ui.Center).Children(func() {
-				name := ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).MinWidth(24).
-					Shrink(1).SingleLine().Ellipsis("…").Tooltip(m.Name)
-				libraryPairTrace(c, "name."+m.Name, name)
+			avatar := ui.Box().Style(s.Width(32), s.Height(32), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(6), s.Background(s.Palette.
+				Accent.Alpha(.08)), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Accent.Alpha(.18))).AccessHidden(true)
+			avatar.Children(func() { ui.Icon(modPackageIcon).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent)) })
+			libraryPairTrace("avatar."+m.Name, avatar)
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(bodyGap), s.Align(s.Center)).Children(func() {
+				name := ui.Text(m.Name).Style(s.FontSize(theme.FontBody), s.FontWeight(600), s.MinWidth(24), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(m.Name)
+				libraryPairTrace("name."+m.Name, name)
 				kindLabel := libraryModTypeLabel(m.Type)
 				kindText := kindLabel
 				if m.Type == models.ModTypeBoth && compact {
 					kindText = locales.LibraryListTypeBothCompact()
 				}
-				kind := ui.Row(c).Height(20).Padding(0, typePadding).MinWidth(0).Shrink(0).AlignItems(ui.Center).
-					Radius(4).Background(t.Text.Alpha(.04)).Border(1, t.Border)
+				kind := ui.Row().Style(s.Height(20), s.Padding(0, typePadding), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Radius(4), s.Background(s.Palette.
+					Text.Alpha(.04)), s.BorderWidth(1), s.BorderColor(s.Palette.
+					Border))
 				if m.Type == models.ModTypeBoth && !compact {
-					kind.Shrink(.15)
+					kind.Style(s.Shrink(.15))
 				}
 				kind.Children(func() {
-					ui.Text(c, kindText).Label(kindLabel).FontSize(11).FontWeight(500).TextColor(t.TextMuted).MinWidth(0).
-						SingleLine().Ellipsis("…").Tooltip(kindLabel)
+					ui.Text(kindText).Label(kindLabel).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.TextMuted), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(kindLabel)
 				})
-				libraryPairTrace(c, "type."+m.Name, kind)
+				libraryPairTrace("type."+m.Name, kind)
 				if m.Version != nil && *m.Version != "" {
 					version := *m.Version
-					ui.Row(c).MinWidth(40).MaxWidth(92).Padding(0, 6).Shrink(1).Radius(999).Background(t.Text.Alpha(.1)).Children(func() {
-						ui.Text(c, version).FontSize(11).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(version)
+					ui.Row().Style(s.MinWidth(40), s.MaxWidth(92), s.Padding(0, 6), s.Shrink(1), s.Radius(999), s.Background(s.Palette.Text.Alpha(.1))).Children(func() {
+						ui.Text(version).Style(s.FontSize(11), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(version)
 					})
 				}
 			})
-			ui.Row(c).Gap(4).Shrink(0).AlignItems(ui.Center).Children(rowActions)
+			ui.Row().Style(s.Gap(4), s.NoShrink(true), s.Align(s.Center)).Children(rowActions)
 		})
 		if m.SourcePath != nil && *m.SourcePath != "" {
 			path := *m.SourcePath
-			ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, 0, 60).Children(func() {
-				ui.Text(c, path).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").
-					FontSize(11).TextColor(t.TextMuted).Tooltip(path)
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 0, 0, 60)).Children(func() {
+				ui.Text(path).Style(s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(11), s.TextColor(s.Palette.
+					TextMuted)).Tooltip(path)
 			})
 		}
 	})
-	libraryPairTrace(c, "row."+m.Name, card)
+	libraryPairTrace("row."+m.Name, card)
 	return card
 }
 
@@ -104,11 +104,11 @@ func libraryModTypeLabel(kind models.ModType) string {
 	}
 }
 
-func libraryModMenu(c *ui.Context, mod models.ModSummary, requestDelete func()) {
-	more := libraryControl(c, locales.LibraryCardMore(mod.Name), icons.MaterialMore, false, false, false).Size(28, 28)
+func libraryModMenu(mod models.ModSummary, requestDelete func()) {
+	more := libraryControl(locales.LibraryCardMore(mod.Name), icons.MaterialMore, false, false, false).Style(s.Width(28), s.Height(28))
 	more.PopoverMenuButton(func(menu *ui.Menu) {
-		if menu.Item(locales.LibraryCardDelete()).Icon(icons.MaterialDeleteMenuIcon).IconColor(c.Theme().Danger).Chosen() {
+		menu.Item(locales.LibraryCardDelete()).Icon(icons.MaterialDeleteMenuIcon).IconColor(s.Palette.Danger).OnClick(func() {
 			requestDelete()
-		}
-	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+		})
+	}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Side: ui.SideBottom, Align: s.End}})
 }

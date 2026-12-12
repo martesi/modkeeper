@@ -42,7 +42,7 @@ func TestRegistryRetryAfterAddonEndpointFails(t *testing.T) {
 		return &response, err
 	}}
 	state := registryState(backend)
-	tester := ui.NewTester(func(c *ui.Context) { RegistryView(c, state) }, 1200, 800)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1200, 800)
 	waitForText(t, tester, "Forge search failed")
 	if tester.HasText("Pinned Mod") {
 		t.Fatal("partial result was rendered after the add-on endpoint failed")

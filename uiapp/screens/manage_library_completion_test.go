@@ -33,10 +33,10 @@ func TestManageAsyncCompletionHookRunsAfterActionStateAndReportsError(t *testing
 				}
 				completed <- err
 			})
-			tester := ui.NewTester(func(c *ui.Context) {
-				if ui.Button(c, "Launch").Clicked() {
-					asyncManageLibraryAction(c, state, "test-action", func() error { return test.err })
-				}
+			tester := ui.NewTester(func() {
+				ui.Button("Launch").OnClick(func() {
+					asyncManageLibraryAction(state, "test-action", func() error { return test.err })
+				})
 			}, 320, 160)
 			if err := tester.Click("Launch"); err != nil {
 				t.Fatal(err)
@@ -98,10 +98,10 @@ func TestManageBrowseCompletionReportsErrorAfterResultState(t *testing.T) {
 	state.SetAsyncCompletionHookForTesting(func(operation string, err error) {
 		completed <- completionObservation{operation: operation, err: err}
 	})
-	tester := ui.NewTester(func(c *ui.Context) {
-		if ui.Button(c, "Browse").Clicked() {
-			asyncBrowseDirectory(c, state, completionBrowseStub{err: wantErr}, "/fixture")
-		}
+	tester := ui.NewTester(func() {
+		ui.Button("Browse").OnClick(func() {
+			asyncBrowseDirectory(state, completionBrowseStub{err: wantErr}, "/fixture")
+		})
 	}, 320, 160)
 	if err := tester.Click("Browse"); err != nil {
 		t.Fatal(err)
@@ -129,7 +129,8 @@ func TestLibraryMutationCompletionHookReportsErrorAfterStateUpdate(t *testing.T)
 	state.SetAsyncCompletionHookForTesting(func(operation string, err error) {
 		completed <- completionObservation{operation: operation, err: err}
 	})
-	asyncLibraryMutation(nil, state, "bulk", func() error { return wantErr })
+	// TODO(mygo 1.0): asyncLibraryMutation reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	asyncLibraryMutation(state, "bulk", func() error { return wantErr })
 	select {
 	case result := <-completed:
 		if result.operation != "bulk" || !errors.Is(result.err, wantErr) {

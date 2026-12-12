@@ -37,12 +37,12 @@ Linux x86-64 is supported.
 1. Make the file executable.
 2. Run it from a desktop session.
 
-The file does not install its dependencies or create a shortcut. The native UI needs GTK 3 and an OpenGL-capable driver. On Debian or Ubuntu, install the GTK and path-opening packages with:
+The file does not install dependencies or create a shortcut. The native UI needs GTK 4.14 or later. On Debian or Ubuntu, install GTK and the path-opening tools:
 
 ```sh
-sudo apt install libgtk-3-0 xdg-utils
+sudo apt install libgtk-4-1 xdg-utils
 ```
 
-Other distributions need the matching GTK 3 libraries and an OpenGL-capable driver. `xdg-utils` provides `xdg-open` for opening paths.
+MyGo uses Vulkan when a compatible driver is available and falls back to CPU rendering. `xdg-utils` provides `xdg-open`.
 
 Close the game and the server before you deploy or change mods. On Linux, Modkeeper cannot check whether they run.

@@ -397,7 +397,7 @@ func typeForgeEndpointRegistryQuery(t *testing.T, tester *ui.Tester, query strin
 	if !ok {
 		t.Fatal("production Registry route did not expose its search field")
 	}
-	tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tester.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 	if clearFirst {
 		tester.Key(ui.Cmd, ui.KeyA)
 		tester.Key(0, ui.KeyBackspace)

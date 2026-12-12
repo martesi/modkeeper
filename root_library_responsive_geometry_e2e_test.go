@@ -99,7 +99,7 @@ func validateLibraryResponsiveToolbar(nodes []ui.AccessInfo, toolbar, viewport u
 }
 
 type responsiveGeometryObservation struct {
-	Role                ui.Role
+	Role                ui.AccessRole
 	Name                string
 	Bounds              ui.Rect
 	Checked, Mixed      bool

@@ -192,7 +192,7 @@ func registrySwitchStaleAssertWarningAccess(nodes []ui.AccessInfo) error {
 	return nil
 }
 
-func registrySwitchStaleUniqueAccessNode(nodes []ui.AccessInfo, role ui.Role, name string) (ui.AccessInfo, error) {
+func registrySwitchStaleUniqueAccessNode(nodes []ui.AccessInfo, role ui.AccessRole, name string) (ui.AccessInfo, error) {
 	var match ui.AccessInfo
 	count := 0
 	for _, node := range nodes {

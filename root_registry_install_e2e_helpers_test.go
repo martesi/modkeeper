@@ -319,7 +319,7 @@ func taskHistoryCenterY(node ui.AccessInfo) float64 {
 	return float64(node.Bounds.Y + node.Bounds.H/2)
 }
 
-func taskHistoryNamedNodes(nodes []ui.AccessInfo, role ui.Role, name string) []ui.AccessInfo {
+func taskHistoryNamedNodes(nodes []ui.AccessInfo, role ui.AccessRole, name string) []ui.AccessInfo {
 	var matches []ui.AccessInfo
 	for _, node := range nodes {
 		if node.Role == role && node.Name == name {
@@ -340,7 +340,7 @@ func taskHistoryScrollViewport(nodes []ui.AccessInfo, windowViewport ui.Rect) (u
 	return scroll.Bounds, nil
 }
 
-func uniqueTaskHistoryAccessNode(nodes []ui.AccessInfo, role ui.Role, name string) (ui.AccessInfo, error) {
+func uniqueTaskHistoryAccessNode(nodes []ui.AccessInfo, role ui.AccessRole, name string) (ui.AccessInfo, error) {
 	matches := taskHistoryNamedNodes(nodes, role, name)
 	if len(matches) != 1 {
 		return ui.AccessInfo{}, fmt.Errorf("accessibility node %v %q count=%d; want exactly one", role, name, len(matches))

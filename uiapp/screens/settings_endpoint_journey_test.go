@@ -205,7 +205,7 @@ func endpointSaveJourneyChild(t *testing.T, root string) {
 	if !ok {
 		t.Fatal("Enable mods after installation switch is missing")
 	}
-	tester.ClickAt(switchInfo.Bounds.X+switchInfo.Bounds.W/2, switchInfo.Bounds.Y+switchInfo.Bounds.H/2)
+	tester.ClickAt(ui.Point{X: switchInfo.Bounds.X + switchInfo.Bounds.W/2, Y: switchInfo.Bounds.Y + switchInfo.Bounds.H/2})
 	release()
 	if got := awaitSubmission(editedEndpoint); got.EnableModsOnInstall == settings.EnableModsOnInstall {
 		t.Fatal("unrelated save did not include the switched setting")

@@ -3,17 +3,18 @@ package uiapp
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestShellNavigationAndSearch(t *testing.T) {
 	var navigated MKDestination
 	search, changed := "", ""
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{
+	tester := ui.NewTester(func() {
+		MKShellView(MKShellOptions{
 			Theme: MKLight(), Selected: MKLibrary, SearchValue: &search,
 			SearchPlaceholder: "Search mods…",
-			Content:           func(c *ui.Context) { ui.Text(c, "Wide main content") },
+			Content:           func() { ui.Text("Wide main content") },
 			OnNavigate:        func(destination MKDestination) { navigated = destination },
 			OnSearchChange:    func(query string) { changed = query },
 		})
@@ -37,8 +38,8 @@ func TestShellNavigationAndSearch(t *testing.T) {
 
 func TestShellCollapseChangesRailGeometry(t *testing.T) {
 	collapsed := false
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &collapsed})
+	tester := ui.NewTester(func() {
+		MKShellView(MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &collapsed})
 	}, 1200, 800)
 	if err := tester.Click("Collapse navigation"); err != nil {
 		t.Fatal(err)
@@ -54,12 +55,12 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 	if rail.W != 184 || collapsed {
 		t.Fatalf("expanded rail = %+v, preference=%v", rail, collapsed)
 	}
-	tester.SetSize(350, 800)
+	tester.Resize(float32(350), float32(800))
 	rail, _ = tester.Find("Main navigation")
 	if rail.W != 48 || collapsed {
 		t.Fatalf("narrow rail = %+v, preference=%v", rail, collapsed)
 	}
-	tester.SetSize(1200, 800)
+	tester.Resize(float32(1200), float32(800))
 	rail, _ = tester.Find("Main navigation")
 	if rail.W != 184 {
 		t.Fatalf("rail after resize = %+v", rail)
@@ -75,9 +76,9 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 	if rail.W != 48 || !collapsed {
 		t.Fatalf("keyboard collapse rail = %+v, preference=%v", rail, collapsed)
 	}
-	tester.SetSize(350, 800)
+	tester.Resize(float32(350), float32(800))
 	_ = tester.Click("Expand navigation")
-	tester.SetSize(1200, 800)
+	tester.Resize(float32(1200), float32(800))
 	rail, _ = tester.Find("Main navigation")
 	if rail.W != 48 || !collapsed {
 		t.Fatalf("narrow toggle changed preference: rail=%+v, preference=%v", rail, collapsed)
@@ -86,8 +87,8 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 
 func TestShellSettingsSearchUnavailable(t *testing.T) {
 	query := ""
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKSettings, SearchValue: &query})
+	tester := ui.NewTester(func() {
+		MKShellView(MKShellOptions{Theme: MKLight(), Selected: MKSettings, SearchValue: &query})
 	}, 1200, 800)
 	if _, found := tester.Find("Search mods"); found {
 		t.Fatal("Settings renders the Library search")
@@ -96,10 +97,10 @@ func TestShellSettingsSearchUnavailable(t *testing.T) {
 
 func TestShellGeometry(t *testing.T) {
 	query := ""
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{
+	tester := ui.NewTester(func() {
+		MKShellView(MKShellOptions{
 			Theme: MKLight(), Selected: MKLibrary, SearchValue: &query,
-			Content: func(c *ui.Context) { ui.Text(c, "Geometry content") },
+			Content: func() { ui.Text("Geometry content") },
 		})
 	}, 1440, 900)
 
@@ -159,9 +160,9 @@ func TestShellNavigationRowGeometry(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			collapsed := tc.collapsed
-			tester := ui.NewTester(func(c *ui.Context) {
-				MKShellView(c, MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &collapsed})
-			}, tc.width, 800)
+			tester := ui.NewTester(func() {
+				MKShellView(MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &collapsed})
+			}, float32(tc.width), 800)
 			for i, name := range []string{"Library", "Registry", "Tasks", "Settings"} {
 				y := float32(92 + i*36)
 				if name == "Settings" {
@@ -192,17 +193,17 @@ func TestShellNavigationRowHoverMatchesSelectedSurface(t *testing.T) {
 		}{{"expanded", 1200, false}, {"compact", 1200, true}, {"narrow", 350, false}} {
 			t.Run(theme.name+"/"+layout.name, func(t *testing.T) {
 				collapsed := layout.collapsed
-				tester := ui.NewTester(func(c *ui.Context) {
-					MKShellView(c, MKShellOptions{Theme: theme.mk, Selected: MKLibrary, NavigationCollapsed: &collapsed})
-				}, layout.width, 800)
-				rowColor := func(label string) (ui.Rect, ui.Color) {
+				tester := ui.NewTester(func() {
+					MKShellView(MKShellOptions{Theme: theme.mk, Selected: MKLibrary, NavigationCollapsed: &collapsed})
+				}, float32(layout.width), 800)
+				rowColor := func(label string) (ui.Rect, s.Color) {
 					t.Helper()
 					row, ok := tester.Find(label)
 					if !ok || row.W < 30 || row.H != 32 {
 						t.Fatalf("%s row missing or clipped: %+v, found=%t", label, row, ok)
 					}
 					pixel := tester.Image().RGBAAt(int(row.X+row.W)-8, int(row.Y+row.H/2))
-					return row, ui.Color{R: pixel.R, G: pixel.G, B: pixel.B, A: pixel.A}
+					return row, s.RGBA(pixel.R, pixel.G, pixel.B, float32(pixel.A)/255)
 				}
 				if _, got := rowColor("Library"); got != color(theme.mk.SurfaceHover) {
 					t.Fatalf("selected row surface = %v; want %v", got, color(theme.mk.SurfaceHover))
@@ -216,7 +217,7 @@ func TestShellNavigationRowHoverMatchesSelectedSurface(t *testing.T) {
 					icon.Y+icon.H/2 != settings.Y+settings.H/2 {
 					t.Fatalf("Settings icon is not centered vertically inside its row: icon=%+v row=%+v found=%t", icon, settings, ok)
 				}
-				tester.Move(settings.X+8, settings.Y+settings.H/2)
+				tester.MoveTo(ui.Point{X: settings.X + 8, Y: settings.Y + settings.H/2})
 				if row, hover := rowColor("Settings"); hover != color(theme.mk.SurfaceHover) || row != settings {
 					t.Fatalf("hovered row = %+v with surface %v; want %+v and surface %v", row, hover, settings, color(theme.mk.SurfaceHover))
 				}
@@ -226,10 +227,10 @@ func TestShellNavigationRowHoverMatchesSelectedSurface(t *testing.T) {
 }
 
 func TestShellTopAlignedContentOption(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{
+	tester := ui.NewTester(func() {
+		MKShellView(MKShellOptions{
 			Theme: MKLight(), Selected: MKSettings, ContentTopAligned: true,
-			Content: func(c *ui.Context) { ui.Box(c).Height(20).Label("shell.top-content") },
+			Content: func() { ui.Box().Style(s.Height(20)).Label("shell.top-content") },
 		})
 	}, 1200, 800)
 	content, ok := tester.Find("shell.top-content")
@@ -242,10 +243,10 @@ func TestShellTopAlignedContentOption(t *testing.T) {
 }
 
 func TestShellLibraryContentUsesAvailableWidth(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{
+	tester := ui.NewTester(func() {
+		MKShellView(MKShellOptions{
 			Theme: MKLight(), Selected: MKLibrary, ContentFullWidth: true,
-			Content: func(c *ui.Context) { ui.Box(c).FillWidth().Height(20).Label("shell.full-width-content") },
+			Content: func() { ui.Box().Style(s.Width(s.Fill), s.Height(20)).Label("shell.full-width-content") },
 		})
 	}, 1440, 900)
 	content, ok := tester.Find("shell.full-width-content")
@@ -255,16 +256,19 @@ func TestShellLibraryContentUsesAvailableWidth(t *testing.T) {
 }
 
 func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
-	selected := MKLibrary
+	selected := ui.NewSignal(MKLibrary)
 	collapsed := false
 	query := ""
-	tester := ui.NewTester(func(c *ui.Context) {
-		MKShellView(c, MKShellOptions{SearchValue: &query,
-			Theme: MKDark(), Selected: selected, NavigationCollapsed: &collapsed,
-			OnNavigate: func(destination MKDestination) { selected = destination },
+	tester := ui.NewTester(func() {
+		ui.DynamicOn(selected.Get, func(page MKDestination) {
+			MKShellView(MKShellOptions{SearchValue: &query,
+				Theme: MKDark(), Selected: page, NavigationCollapsed: &collapsed,
+				OnNavigate: selected.Set,
+			})
 		})
 	}, 1200, 800)
 	assertPage := func(toggle string) {
+		selected := selected.Peek()
 		t.Helper()
 		if _, ok := tester.AccessByRole(ui.RoleNavigation, "Main navigation"); !ok {
 			t.Fatal("main navigation landmark not exposed")
@@ -306,7 +310,7 @@ func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 	assertPage("Expand navigation")
 	click("Settings")
 	assertPage("Expand navigation")
-	tester.SetSize(350, 800)
+	tester.Resize(float32(350), float32(800))
 	assertPage("Expand navigation")
 	click("Library")
 	assertPage("Expand navigation")

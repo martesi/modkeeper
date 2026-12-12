@@ -13,20 +13,19 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # Keep Pango off Go's headless Tester path. These tests use MyGo's
-          # fallback metrics; this does not validate native Pango geometry.
+          # MyGo 1.0 uses Pango to shape text in both Tester and native windows.
           headlessTestLibs = with pkgs; [
+            cairo
             dbus
+            fontconfig
             glib
-            gtk3
+            gtk4
             libsoup_3
             openssl
-            webkitgtk_4_1
+            pango
             webkitgtk_6_0
           ];
-          # Native UI rendering uses Pango, alongside the headless Tester's
-          # other runtime libraries.
-          webviewLibs = headlessTestLibs ++ [ pkgs.pango ];
+          webviewLibs = headlessTestLibs ++ [ pkgs.vulkan-loader ];
           # wails3 bundles its own go-task, but the Taskfile entry points are
           # also run directly from the shell, which needs the CLI.
           goPackages = [ pkgs.go pkgs.go-task pkgs.wails3 pkgs.xvfb-run ];
@@ -48,7 +47,7 @@
             export MYGO_HEADLESS_TEST_LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath headlessTestLibs}"
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath webviewLibs}:$LD_LIBRARY_PATH"
             export __EGL_VENDOR_LIBRARY_DIRS="''${__EGL_VENDOR_LIBRARY_DIRS:-${pkgs.mesa}/share/glvnd/egl_vendor.d}"
-            export XDG_DATA_DIRS="${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:$XDG_DATA_DIRS"
+            export XDG_DATA_DIRS="${pkgs.gtk4}/share/gsettings-schemas/${pkgs.gtk4.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:$XDG_DATA_DIRS"
             export GIO_MODULE_DIR="${pkgs.glib-networking}/lib/gio/modules/"
             export WEBKIT_DISABLE_COMPOSITING_MODE=1
           '';
@@ -57,6 +56,7 @@
             acl
             chromium
             imagemagick
+            xclip
             xdpyinfo
             xdotool
             xprop

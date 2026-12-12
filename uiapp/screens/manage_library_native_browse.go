@@ -8,9 +8,10 @@ import (
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
-// The caller holds s.mu and the chooser must complete after this frame.
-func (s *ManageLibraryState) browseNativeDirectory(invalidate func()) {
+func (s *ManageLibraryState) browseNativeDirectory(refresh func()) {
+	s.mu.Lock()
 	if s.BrowseLoading {
+		s.mu.Unlock()
 		return
 	}
 	s.BrowseLoading = true
@@ -19,6 +20,7 @@ func (s *ManageLibraryState) browseNativeDirectory(invalidate func()) {
 	request := s.browseRequest
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancelNativeBrowse = cancel
+	s.mu.Unlock()
 	s.SelectDirectory(ctx, func(selected string, err error) {
 		s.mu.Lock()
 		if request != s.browseRequest || !s.BrowseLoading {
@@ -40,18 +42,22 @@ func (s *ManageLibraryState) browseNativeDirectory(invalidate func()) {
 			s.GameRoot = selected
 		}
 		s.mu.Unlock()
-		invalidate()
+		refresh()
 	})
 }
 
 // CancelNativeBrowse discards any result belonging to the dismissed Manage dialog.
 func (s *ManageLibraryState) CancelNativeBrowse() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cancelNativeBrowse != nil {
+	pending := s.cancelNativeBrowse != nil
+	if pending {
 		s.cancelNativeBrowse()
 		s.cancelNativeBrowse = nil
 		s.browseRequest++
 		s.BrowseLoading = false
+	}
+	s.mu.Unlock()
+	if pending {
+		s.Refresh()
 	}
 }

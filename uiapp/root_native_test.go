@@ -35,7 +35,7 @@ func TestRootManagePolicyKeyboardSelectsNextRuntimeOption(t *testing.T) {
 		t.Fatalf("ArrowDown should open the Windows selection: %+v, found=%v", selection, found)
 	}
 	tester.Key(0, ui.KeyDown) // move the highlight to Linux without choosing it
-	linux, found := tester.AccessByRole(ui.RoleOption, "Linux")
+	linux, found := tester.AccessByRole(ui.RoleListItem, "Linux")
 	selection, selectionFound := tester.AccessByRole(ui.RolePopUpButton, "Target runtime")
 	if !found || !linux.Focused || !selectionFound || !selection.Expanded || selection.Value != "Windows" {
 		t.Fatalf("second ArrowDown should highlight Linux while Windows remains selected: option=%+v found=%v selection=%+v found=%v",
@@ -77,8 +77,8 @@ func TestRootRegistryOpenDoesNotBlockFrameWhileBackendIsPending(t *testing.T) {
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, _ func()) uiapp.RootScreens {
 		registry := &screens.RegistryState{Backend: blocking, Theme: uiapp.Light(), Kind: "All", Sort: "Relevance", View: "list", Page: 1}
 		return uiapp.RootScreens{
-			Library:  func(c *ui.Context, _ uiapp.Theme) { ui.Text(c, "Responsive Library") },
-			Registry: func(c *ui.Context, theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(c, registry) },
+			Library:  func(_ uiapp.Theme) { ui.Text("Responsive Library") },
+			Registry: func(theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(registry) },
 		}
 	})
 	defer close(blocking.release)
