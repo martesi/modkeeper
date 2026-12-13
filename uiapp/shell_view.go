@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -69,12 +70,18 @@ func MKShellView(options MKShellOptions) ui.Element {
 	narrow := func() bool { return windowSize.Get().Width <= 360 }
 	preferredCollapsed := ui.NewSignal(options.NavigationCollapsed != nil && *options.NavigationCollapsed)
 	collapsed := func() bool { return narrow() || preferredCollapsed.Get() }
-	railWidth := func() float32 {
+	targetWidth := func() float32 {
 		if collapsed() {
 			return 48
 		}
 		return 184
 	}
+	// Move both panes in the same layout pass. Crossing the narrow breakpoint
+	// must settle immediately, even in the middle of a user toggle.
+	railWidth := ui.NewAnimated(ui.Untrack(targetWidth), ui.Animation{
+		Duration: 160 * time.Millisecond, Ease: ui.CubicBezier(.33, 0, .67, 1),
+	})
+	ui.Watch(narrow, func(_, _ bool) { railWidth.Jump(targetWidth()) })
 	titlebarFill, railFill := color(theme.Surface), color(theme.Background)
 	if !theme.Dark {
 		titlebarFill, railFill = s.RGBA(255, 255, 255, 0.60), s.RGBA(255, 255, 255, 0.50)
@@ -123,7 +130,7 @@ func MKShellView(options MKShellOptions) ui.Element {
 		}
 
 		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			rail := ui.Column().Style(s.Width(railWidth), s.NoShrink(true), s.Height(s.Fill), s.Padding(8, 6), s.Justify(s.SpaceBetween), s.Background(func() s.Color {
+			rail := ui.Column().Style(s.Width(railWidth.Get), s.NoShrink(true), s.Height(s.Fill), s.Padding(8, 6), s.Justify(s.SpaceBetween), s.Background(func() s.Color {
 				if theme.Dark && options.backdropVisible() {
 					return railFill.Alpha(.55)
 				}
@@ -150,16 +157,17 @@ func MKShellView(options MKShellOptions) ui.Element {
 							next := !preferredCollapsed.Peek()
 							*options.NavigationCollapsed = next
 							preferredCollapsed.Set(next)
+							railWidth.Set(targetWidth())
 						}
 					})
 					ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-						shellNavItem(theme, MKLibrary, locales.LibraryHeaderTitle(), shellLibraryIcon, page, collapsed, options.OnNavigate)
-						shellNavItem(theme, MKRegistry, locales.RegistryHeaderTitle(), shellRegistryIcon, page, collapsed, options.OnNavigate)
-						shellNavItem(theme, MKTasks, locales.CommonNavTasks(), shellTasksIcon, page, collapsed, options.OnNavigate)
+						shellNavItem(theme, MKLibrary, locales.LibraryHeaderTitle(), shellLibraryIcon, page, options.OnNavigate)
+						shellNavItem(theme, MKRegistry, locales.RegistryHeaderTitle(), shellRegistryIcon, page, options.OnNavigate)
+						shellNavItem(theme, MKTasks, locales.CommonNavTasks(), shellTasksIcon, page, options.OnNavigate)
 					})
 				})
 				ui.Column().Style(s.Width(s.Fill), s.Padding(8, 0, 0, 0), s.BorderColor(color(theme.Border)), s.BorderWidth(1, 0, 0, 0)).Children(func() {
-					shellNavItem(theme, MKSettings, locales.CommonNavSettings(), shellSettingsIcon, page, collapsed, options.OnNavigate)
+					shellNavItem(theme, MKSettings, locales.CommonNavSettings(), shellSettingsIcon, page, options.OnNavigate)
 				})
 			})
 
@@ -201,9 +209,9 @@ func MKShellView(options MKShellOptions) ui.Element {
 	return shell
 }
 
-func shellNavItem(theme MKTheme, destination MKDestination, label string, icon *ui.SVG, page *ui.Signal[MKDestination], collapsed func() bool, onNavigate func(MKDestination)) {
+func shellNavItem(theme MKTheme, destination MKDestination, label string, icon *ui.SVG, page *ui.Signal[MKDestination], onNavigate func(MKDestination)) {
 	selected := func() bool { return page.Get() == destination }
-	element := shellRailItem(theme, string(destination), label, icon, selected, collapsed, func() {
+	element := shellRailItem(theme, string(destination), label, icon, selected, func() {
 		if onNavigate != nil {
 			onNavigate(destination)
 		}
@@ -218,8 +226,8 @@ func shellNavItem(theme MKTheme, destination MKDestination, label string, icon *
 	journeyTraceNav("shell.nav."+strings.ToLower(string(destination)), element)
 }
 
-func shellRailItem(theme MKTheme, destination, label string, icon *ui.SVG, selected func() bool, collapsed func() bool, onClick func()) ui.Element {
-	e := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(s.Fill), s.Height(32), s.Radius(6), s.Padding(0, 10))
+func shellRailItem(theme MKTheme, destination, label string, icon *ui.SVG, selected func() bool, onClick func()) ui.Element {
+	e := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(s.Fill), s.Height(32), s.Radius(6), s.Padding(0, 10), s.Overflow(s.Clip))
 	over := ui.NewSignal(false)
 	foreground := func() s.Color {
 		if selected() || over.Get() {
@@ -242,10 +250,9 @@ func shellRailItem(theme MKTheme, destination, label string, icon *ui.SVG, selec
 	}))
 	e.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Icon(icon).Style(s.Width(16), s.Height(16), s.TextColor(iconColor)).Label("shell.icon." + destination).AccessHidden(true)
-			ui.Show(func() bool { return !collapsed() }, func() {
-				ui.Text(label).Style(s.FontSize(theme.FontSmall), s.FontWeight(500), s.TextColor(foreground))
-			})
+			ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(iconColor)).Label("shell.icon." + destination).AccessHidden(true)
+			// Reveal the label under the button clip without moving the icon.
+			ui.Text(label).Style(s.SingleLine(true), s.NoShrink(true), s.FontSize(theme.FontSmall), s.FontWeight(500), s.TextColor(foreground)).AccessHidden(true)
 		})
 		ui.Show(selected, func() {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(6), s.Width(3), s.Height(20), s.Radius(2), s.Background(color(theme.Primary))).Label("shell.selected-indicator").AccessHidden(true)

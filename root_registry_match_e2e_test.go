@@ -99,19 +99,28 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	}
 	const longName = "Toolkit Compatibility Pack with Extra Configuration for Experimental Encounters and Extended Night Patrols"
 	longArchive := fixture.WriteArchive(longName, "extras.txt")
-	fixture.InstallArchives(archive, longArchive)
+	archives := []string{archive, longArchive}
+	for i := 1; i <= 14; i++ {
+		archives = append(archives, fixture.WriteArchive(fmt.Sprintf("Patrol preset %02d", i), fmt.Sprintf("route-%02d.txt", i)))
+	}
+	fixture.InstallArchives(archives...)
 	workspace := fixture.Workspace()
 	if workspace.ActiveLibraryID == nil {
 		t.Fatal("Registry match fixture has no active library")
 	}
 	libraryID := *workspace.ActiveLibraryID
 	mods := workspace.ModsByLibraryID[libraryID]
-	if len(mods) != 2 {
-		t.Fatalf("initial local install count = %d, want two: %+v", len(mods), mods)
+	if len(mods) != len(archives) {
+		t.Fatalf("initial local install count = %d, want %d", len(mods), len(archives))
 	}
-	local, other := mods[0], mods[1]
-	if local.Name == longName {
-		local, other = other, local
+	var local, other models.ModSummary
+	for _, mod := range mods {
+		switch mod.Name {
+		case "local-forge-match":
+			local = mod
+		case longName:
+			other = mod
+		}
 	}
 	if other.Name != longName || local.Name != "local-forge-match" {
 		t.Fatalf("unexpected synthetic local names: %q and %q", local.Name, other.Name)
@@ -249,10 +258,10 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 			t.Fatalf("click %q: %v; UI=%q", label, err, tester.Texts())
 		}
 	}
-	confirmDisabled := func() {
+	confirmState := func(disabled bool) {
 		t.Helper()
-		if action, ok := tester.AccessByRole(ui.RoleButton, confirm); !ok || !action.Disabled {
-			t.Fatal("Match confirmation must be disabled before selection")
+		if action, ok := tester.AccessByRole(ui.RoleButton, confirm); !ok || action.Offscreen || action.Disabled != disabled {
+			t.Fatalf("want visible Match disabled=%t, got %+v", disabled, action)
 		}
 	}
 	noMatch := func() {
@@ -278,62 +287,108 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 			t.Fatal("Match popover remained open")
 		}
 	}
-	openPicker := func() {
+	field := locales.RegistryDetailMatchSearch()
+	checkSearch := func(want string) {
 		t.Helper()
-		control, ok := tester.AccessByRole(ui.RolePopUpButton, picker)
-		if !ok || control.Offscreen {
-			t.Fatalf("local-mod selector is unavailable: %+v", control)
-		}
-		tester.ClickAt(ui.Point{X: control.Bounds.X + control.Bounds.W/2, Y: control.Bounds.Y + control.Bounds.H/2})
-		control, ok = tester.AccessByRole(ui.RolePopUpButton, picker)
-		if !ok || !control.Expanded {
-			t.Fatalf("local-mod selector did not open: %+v", control)
+		input, ok := tester.AccessByRole(ui.RoleTextField, field)
+		if !ok || input.Offscreen || !tester.Focused(field) || input.Value != want {
+			t.Fatalf("want focused local search %q, got %+v", want, input)
 		}
 	}
-	pick := func(name string) {
+	openMatch := func() {
 		t.Helper()
-		openPicker()
-		if _, ok := tester.AccessByRole(ui.RoleListItem, name); !ok {
-			t.Fatalf("local option %q not visible in compact picker", name)
-		}
-		click(name)
-		if current, ok := tester.AccessByRole(ui.RolePopUpButton, picker); !ok || current.Value != name || current.Expanded {
-			t.Fatalf("picker did not stage exact name and close: %+v", current)
+		click(matchTrigger)
+		checkSearch("")
+		confirmState(true)
+		if _, nested := tester.AccessByRole(ui.RolePopUpButton, picker); nested || !tester.HasText(locales.RegistryDetailMatchResultCount(len(mods))) {
+			t.Fatal("expected inline results, not a second selector")
 		}
 	}
-
-	click(matchTrigger)
-	confirmDisabled()
-	openPicker()
-	tester.Key(0, ui.KeyEscape)
-	if control, ok := tester.AccessByRole(ui.RolePopUpButton, picker); !ok || control.Expanded {
-		t.Fatalf("first Escape must close only the select list: %+v", control)
+	openMatch()
+	tester.Type("PRESET 0")
+	tester.Key(0, ui.KeyDown)
+	tester.Key(0, ui.KeyEnd)
+	checkSearch("PRESET 0")
+	var highlighted bool
+	for _, row := range tester.AccessAll() {
+		if row.Role == ui.RoleListItem && row.Selected && row.Focused && !row.Offscreen && strings.HasPrefix(row.Name, "Patrol preset 0") {
+			highlighted = true
+		}
 	}
-	confirmDisabled()
+	if !highlighted || !tester.HasText(locales.RegistryDetailMatchResultCount(9)) {
+		t.Fatal("End did not reveal a highlighted matching row")
+	}
+	confirmState(true)
+	// Refining a highlighted result must never let Enter choose a stale ID.
+	tester.Type("x")
+	tester.Key(0, ui.KeyEnter)
+	checkSearch("PRESET 0x")
+	if !tester.HasText(locales.RegistryDetailMatchNoResults()) || !tester.HasText(locales.RegistryDetailMatchResultCount(0)) {
+		t.Fatal("missing empty local results state")
+	}
+	noMatch()
+	confirmState(true)
+	click("Clear")
+	checkSearch("")
+	tester.Type("preset")
+	tester.Key(0, ui.KeyEscape)
+	checkSearch("")
 	tester.Key(0, ui.KeyEscape)
 	closed()
 	noMatch()
 
-	click(matchTrigger)
-	pick(other.Name)
+	openMatch()
+	tester.Type("EXPERIMENTAL encounters")
+	if option, ok := tester.AccessByRole(ui.RoleListItem, other.Name); !ok || option.Offscreen {
+		t.Fatalf("local option %q not visible in inline picker", other.Name)
+	}
+	click(other.Name)
+	confirmState(false)
 	noMatch()
-	tester.Key(0, ui.KeyEscape)
+	// A hidden staged ID cannot be confirmed. Clearing the filter
+	// restores that exact choice without writing metadata.
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("no local matches")
+	tester.Key(0, ui.KeyEnter)
+	checkSearch("no local matches")
+	confirmState(true)
+	noMatch()
+	click("Clear")
+	checkSearch("")
+	confirmState(false)
+	if restored, ok := tester.AccessByRole(ui.RoleListItem, other.Name); !ok || !restored.Selected || restored.Offscreen {
+		t.Fatalf("clear did not restore the staged result: %+v", restored)
+	}
+	tester.Key(0, ui.KeyTab)
+	if !tester.Focused(locales.CommonActionCancel()) {
+		t.Fatal("Tab from search did not reach Cancel")
+	}
+	noMatch()
+	tester.Key(0, ui.KeyEnter)
 	closed()
 	noMatch()
 
-	click(matchTrigger)
-	confirmDisabled()
-	pick(other.Name)
+	openMatch()
+	tester.Type("forge-mat")
+	option, ok := tester.AccessByRole(ui.RoleListItem, local.Name)
+	if !ok || option.Offscreen || option.Description != "mods/"+local.ID || tester.HasText(*local.InstalledPath) {
+		t.Fatalf("expected only the library-relative installed path: %+v", option)
+	}
+	tester.Key(0, ui.KeyDown)
+	confirmState(true)
+	tester.Key(0, ui.KeyEnter)
+	checkSearch("forge-mat")
+	confirmState(false)
+	if search, ok := tester.AccessByRole(ui.RoleTextField, "Search Forge"); !ok || search.Value != searchQuery {
+		t.Fatalf("local filter changed Registry search: %+v", search)
+	}
 	noMatch()
-	click(locales.CommonActionCancel())
-	closed()
-	noMatch()
-
-	click(matchTrigger)
-	confirmDisabled()
-	pick(local.Name)
-	noMatch()
-	click(confirm)
+	tester.Key(0, ui.KeyTab)
+	tester.Key(0, ui.KeyTab)
+	if !tester.Focused(confirm) {
+		t.Fatal("Match is not keyboard-reachable after staging")
+	}
+	tester.Key(0, ui.KeyEnter)
 	select {
 	case err := <-matchCompletions:
 		if err != nil {

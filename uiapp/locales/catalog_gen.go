@@ -3153,16 +3153,40 @@ func (msgs Messages) RegistryDetailMatchNoLocalMods() string {
 	return Catalog.Format(msgs.locale, "registryDetailMatchNoLocalMods", nil)
 }
 
-// RegistryDetailMatchSelectPlaceholder says "Select a local mod..."
+// RegistryDetailMatchResultCount says "{count, plural, one {# result} other {# results}}"
 // in the language the app shows.
-func RegistryDetailMatchSelectPlaceholder() string {
-	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchSelectPlaceholder() })
+func RegistryDetailMatchResultCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchResultCount(count) })
 }
 
-// RegistryDetailMatchSelectPlaceholder says "Select a local mod..."
+// RegistryDetailMatchResultCount says "{count, plural, one {# result} other {# results}}"
 // in the language of msgs.
-func (msgs Messages) RegistryDetailMatchSelectPlaceholder() string {
-	return Catalog.Format(msgs.locale, "registryDetailMatchSelectPlaceholder", nil)
+func (msgs Messages) RegistryDetailMatchResultCount(count int) string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchResultCount", map[string]any{"count": count})
+}
+
+// RegistryDetailMatchSearch says "Search local mods"
+// in the language the app shows.
+func RegistryDetailMatchSearch() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchSearch() })
+}
+
+// RegistryDetailMatchSearch says "Search local mods"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchSearch() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchSearch", nil)
+}
+
+// RegistryDetailMatchNoResults says "No matching local mods."
+// in the language the app shows.
+func RegistryDetailMatchNoResults() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchNoResults() })
+}
+
+// RegistryDetailMatchNoResults says "No matching local mods."
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchNoResults() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchNoResults", nil)
 }
 
 // RegistryDetailModHeading says "MOD DETAILS"

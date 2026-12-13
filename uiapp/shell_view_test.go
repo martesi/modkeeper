@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -47,6 +48,10 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 	if err := tester.Click("Collapse navigation"); err != nil {
 		t.Fatal(err)
 	}
+	if !collapsed {
+		t.Fatal("toggle did not update the navigation preference immediately")
+	}
+	tester.Advance(160 * time.Millisecond)
 	rail, ok := tester.Find("Main navigation")
 	if !ok || rail.W != 48 || !collapsed {
 		t.Fatalf("collapsed rail = %+v, found=%v, preference=%v", rail, ok, collapsed)
@@ -54,6 +59,10 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 	if err := tester.Click("Expand navigation"); err != nil {
 		t.Fatal(err)
 	}
+	if collapsed {
+		t.Fatal("toggle did not update the navigation preference immediately")
+	}
+	tester.Advance(160 * time.Millisecond)
 	rail, _ = tester.Find("Main navigation")
 	if rail.W != 184 || collapsed {
 		t.Fatalf("expanded rail = %+v, preference=%v", rail, collapsed)
@@ -75,6 +84,10 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 		t.Fatal("toggle not keyboard focusable after resize")
 	}
 	tester.Key(0, ui.KeyEnter)
+	if !collapsed {
+		t.Fatal("toggle did not update the navigation preference immediately")
+	}
+	tester.Advance(160 * time.Millisecond)
 	rail, _ = tester.Find("Main navigation")
 	if rail.W != 48 || !collapsed {
 		t.Fatalf("keyboard collapse rail = %+v, preference=%v", rail, collapsed)
@@ -85,6 +98,59 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 	rail, _ = tester.Find("Main navigation")
 	if rail.W != 48 || !collapsed {
 		t.Fatalf("narrow toggle changed preference: rail=%+v, preference=%v", rail, collapsed)
+	}
+}
+
+func TestShellRailMotionKeepsGeometryAndFocus(t *testing.T) {
+	compact := true
+	tt := ui.NewTester(func() {
+		MKShellView(MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &compact, ContentFullWidth: true})
+	}, 900, 520)
+	if err := tt.Focus("Expand navigation"); err != nil {
+		t.Fatal(err)
+	}
+	width := func(toggle string) float32 {
+		t.Helper()
+		rail, ok := tt.Find("Main navigation")
+		content, _ := tt.Find("Workspace content")
+		icon, _ := tt.Find("shell.icon.Library")
+		if !ok || !tt.Focused(toggle) || icon.X != 16 || content.X != rail.W+20 {
+			t.Fatalf("%s focus=%v rail=%+v icon=%+v content=%+v", toggle, tt.Focused(toggle), rail, icon, content)
+		}
+		return rail.W
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	opening := width("Collapse navigation")
+	if compact || opening <= 48 || opening >= 184 {
+		t.Fatalf("opening width=%g compact=%v", opening, compact)
+	}
+	tt.Key(0, ui.KeyEnter)
+	closing := width("Expand navigation")
+	if !compact || closing >= opening || closing <= 48 {
+		t.Fatalf("reversal %g -> %g compact=%v", opening, closing, compact)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if w := width("Collapse navigation"); compact || w <= closing || w >= 184 {
+		t.Fatalf("reopening %g -> %g compact=%v", closing, w, compact)
+	}
+	// Resize mid-animation: both the rail and its sibling must snap in the same frame.
+	tt.Resize(350, 520)
+	if w := width("Expand navigation"); w != 48 || compact {
+		t.Fatalf("narrow width=%g compact=%v", w, compact)
+	}
+	tt.Resize(900, 520)
+	if w := width("Collapse navigation"); w != 184 || compact {
+		t.Fatalf("restored width=%g compact=%v", w, compact)
+	}
+	tt.SetReduceMotion(true)
+	tt.Key(0, ui.KeyEnter)
+	if w := width("Expand navigation"); w != 48 || !compact {
+		t.Fatalf("reduced-motion width=%g compact=%v", w, compact)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if w := width("Collapse navigation"); w != 184 || compact {
+		t.Fatalf("reduced-motion width=%g compact=%v", w, compact)
 	}
 }
 
