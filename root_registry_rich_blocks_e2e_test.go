@@ -26,9 +26,12 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
     route = north
     count = 3</code></pre><hr><p><s>Manual setup</s> · Automatic setup now available.</p>`
 	const notes = `<p><em>Release notes</em></p><table><tr><th>Setting</th><th>Before</th><th>Now</th></tr><tr><td>Rounds</td><td>2</td><td><strong>3</strong></td></tr></table><p><a href="https://example.com/changes">All changes</a></p>`
+	// Keep 52 DIP in range even with compact font metrics. A short list
+	// correctly clamps at its end (TestRegistryDetailScrollClampsForShortCompatibleList).
 	tester := mountRegistryDescription(t, root, width, 900, body, notes,
 		registryDescriptionRelease{5102, "2.3.0", "^3.0.0", "Requires the older build."},
-		registryDescriptionRelease{5103, "2.2.0", "^4.0.0", "Earlier patrol improvements."})
+		registryDescriptionRelease{5103, "2.2.0", "^4.0.0", "Earlier patrol improvements."},
+		registryDescriptionRelease{5104, "2.1.0", "^4.0.0", "Initial patrol presets."})
 	tester.MoveTo(ui.Point{})
 	tester.Frame()
 	visible := func(role ui.AccessRole, name string) ui.AccessInfo {
@@ -121,7 +124,7 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	for _, want := range []bool{true, false} {
 		tester.ClickAt(filter().Bounds.Center())
 		check := filter()
-		if check.Checked != want || check.Bounds.Y != offset || tester.HasText("v2.3.0") == want || !tester.HasText("v2.4.6") || !tester.HasText("v2.2.0") {
+		if check.Checked != want || check.Bounds.Y != offset || tester.HasText("v2.3.0") == want || !tester.HasText("v2.4.6") || !tester.HasText("v2.2.0") || !tester.HasText("v2.1.0") {
 			t.Fatalf("compatibility filter moved from %v or returned wrong releases: %+v %q", offset, check, tester.Texts())
 		}
 	}
