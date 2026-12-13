@@ -142,6 +142,10 @@ func runForgeTaskActions(t *testing.T, cancel bool) {
 		wantStage, wantText = models.TaskStageTaskCancelled, "Cancelled"
 	}
 	waitForRootText(t, tester, wantText)
+	waitForRootText(t, tester, "No active tasks.")
+	if tester.HasText("Latest task completed") {
+		t.Fatalf("terminal Forge outcome was shown as a success: %q", tester.Texts())
+	}
 	var retryLabel string
 	for _, node := range tester.AccessAll() {
 		if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Retry Download · Library:") {

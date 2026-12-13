@@ -103,6 +103,7 @@ func (t *TaskCenter) viewContent(refresh func()) {
 	t.mu.Lock()
 	history := append([]logic.TaskHistoryEntry(nil), t.history...)
 	latest := t.latest
+	latestSucceeded := len(history) > 0 && history[0].Status == "success"
 	failure := t.actionFailure
 	outcomes := maps.Clone(t.outcomes)
 	logOpen := maps.Clone(t.logOpen)
@@ -153,7 +154,7 @@ func (t *TaskCenter) viewContent(refresh func()) {
 			if len(active) == 0 {
 				ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16)).Children(func() {
 					status := messages.TaskCenterNoActive()
-					if latest != "" {
+					if latestSucceeded {
 						status = messages.TaskCenterLatestCompleted()
 					}
 					ui.Text(status).Style(s.FontSize(uiapp.Light().FontBody), s.TextColor(s.Palette.TextMuted))
@@ -200,7 +201,7 @@ func (t *TaskCenter) viewContent(refresh func()) {
 					ui.ProgressBar(progress).Style(s.Width(s.Fill), s.Height(6)).Label(messages.TaskCenterProgressWorking())
 				})
 			}
-			if len(active) > 0 && latest != "" {
+			if len(active) > 0 && latestSucceeded {
 				ui.Row().Style(s.Width(s.Fill), s.Padding(0, 16, 12, 16)).Children(func() {
 					ui.Text(messages.TaskCenterLatestCompleted()).Style(s.FontSize(uiapp.Light().FontSmall), s.TextColor(s.Palette.TextMuted))
 				})
