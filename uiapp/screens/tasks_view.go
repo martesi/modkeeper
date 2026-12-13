@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
@@ -69,8 +70,8 @@ func (t *TaskCenter) View() {
 		c.Post(func() { revision.Set(revision.Peek() + 1) })
 	}
 	t.mu.Lock()
-	if !t.persistence.closed {
-		t.persistence.invalidate = refresh
+	if !t.closed {
+		t.invalidate = refresh
 	}
 	t.mu.Unlock()
 	if t.bus != nil {
@@ -78,7 +79,7 @@ func (t *TaskCenter) View() {
 	}
 	ui.OnCleanup(func() {
 		t.mu.Lock()
-		t.persistence.invalidate = nil
+		t.invalidate = nil
 		t.mu.Unlock()
 	})
 	ui.Dynamic(func() {
@@ -103,8 +104,9 @@ func (t *TaskCenter) viewContent(refresh func()) {
 	t.mu.Lock()
 	history := append([]logic.TaskHistoryEntry(nil), t.history...)
 	latest := t.latest
-	storageError := t.persistence.err
+	latestSucceeded := len(history) > 0 && history[0].Status == "success"
 	failure := t.actionFailure
+	forgeCancelPending := maps.Clone(t.forgeCancelPending)
 	outcomes := maps.Clone(t.outcomes)
 	logOpen := maps.Clone(t.logOpen)
 	retryable := make(map[taskHistoryKey]bool, len(history))
@@ -154,7 +156,7 @@ func (t *TaskCenter) viewContent(refresh func()) {
 			if len(active) == 0 {
 				ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16)).Children(func() {
 					status := messages.TaskCenterNoActive()
-					if latest != "" {
+					if latestSucceeded {
 						status = messages.TaskCenterLatestCompleted()
 					}
 					ui.Text(status).Style(s.FontSize(uiapp.Light().FontBody), s.TextColor(s.Palette.TextMuted))
@@ -170,13 +172,24 @@ func (t *TaskCenter) viewContent(refresh func()) {
 						operation := taskOperationText(messages, logic.TaskOperation(task.Operation))
 						ui.Text(messages.TaskCenterActiveStage(operation, taskStageText(messages, task.Stage))).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(500))
 						if cancellableTask(task) {
-							cancel := ui.Button(messages.CommonActionCancel()).Label(messages.TaskCenterCancelTask(operation)).Style(s.Height(28), s.FontSize(12), s.NoShrink(true))
+							forge := task.Operation == models.TaskOperationForgeInstall
+							cancel := ui.Button(messages.CommonActionCancel()).Label(messages.TaskCenterCancelTask(operation)).
+								Disabled(forge && forgeCancelPending[task.ClientAttemptID]).Style(s.Height(28), s.FontSize(12), s.NoShrink(true))
 							uiapp.JourneyTraceElement("tasks.cancel."+task.TaskID, cancel)
 							cancel.OnClick(func() {
+								if forge {
+									if t.backend == nil || !t.beginForgeCancel(task) {
+										return
+									}
+									refresh()
+								}
 								go func(task uiapp.TaskAttempt) {
 									if t.backend != nil {
 										if err := t.backend.CancelTask(task.TaskID, task.LibraryID); err != nil {
 											t.mu.Lock()
+											if forge {
+												delete(t.forgeCancelPending, task.ClientAttemptID)
+											}
 											t.actionFailure = taskActionFailure{err: err, cancel: true}
 											t.mu.Unlock()
 										}
@@ -201,7 +214,7 @@ func (t *TaskCenter) viewContent(refresh func()) {
 					ui.ProgressBar(progress).Style(s.Width(s.Fill), s.Height(6)).Label(messages.TaskCenterProgressWorking())
 				})
 			}
-			if len(active) > 0 && latest != "" {
+			if len(active) > 0 && latestSucceeded {
 				ui.Row().Style(s.Width(s.Fill), s.Padding(0, 16, 12, 16)).Children(func() {
 					ui.Text(messages.TaskCenterLatestCompleted()).Style(s.FontSize(uiapp.Light().FontSmall), s.TextColor(s.Palette.TextMuted))
 				})
@@ -294,14 +307,6 @@ func (t *TaskCenter) viewContent(refresh func()) {
 				})
 			}
 		})
-		if storageError != nil {
-			ui.Text(messages.TaskCenterHistorySaveError(storageError.Error())).Style(s.TextColor(s.Palette.Danger))
-			ui.Button(messages.TaskCenterRetrySavingHistory()).OnClick(func() {
-				t.mu.Lock()
-				t.queueHistorySaveLocked()
-				t.mu.Unlock()
-			})
-		}
 		if failure.err != nil {
 			ui.Text(failure.text(messages))
 		}

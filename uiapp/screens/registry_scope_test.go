@@ -95,12 +95,11 @@ func TestRegistryScopeResetClearsInspectorAndIgnoresHeldDetail(t *testing.T) {
 	state.SelectedVersion = &models.ForgeVersion{Kind: models.ForgeKindMod, ItemID: oldItem.ID, ID: 8}
 	state.ConfirmIncompatible = true
 	state.PendingLibraryID = "lib"
-	state.MatchLocalModID = "old-local-mod"
 	initialOpenGeneration := state.openGeneration
 	base.workspace.Settings.ForgeEndpoint = "http://127.0.0.1:12345"
 
 	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
-	if state.SelectedItem != nil || state.Detail != nil || state.Versions != nil || state.SelectedVersion != nil || state.ConfirmIncompatible || state.PendingLibraryID != "" || state.MatchLocalModID != "" {
+	if state.SelectedItem != nil || state.Detail != nil || state.Versions != nil || state.SelectedVersion != nil || state.ConfirmIncompatible || state.PendingLibraryID != "" {
 		t.Fatalf("scope reset retained inspector or install-confirmation state: %+v", state)
 	}
 	if state.openGeneration != initialOpenGeneration+1 {

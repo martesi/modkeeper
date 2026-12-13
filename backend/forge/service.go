@@ -23,6 +23,8 @@ type Service struct {
 
 type downloadAttempt struct {
 	fingerprint string
+	input       ForgeDownloadVersionInput
+	endpoint    string
 	done        chan struct{}
 	result      json.RawMessage
 	err         error
@@ -34,6 +36,16 @@ func NewService(client *Client, activeVersion func() (string, error)) *Service {
 	}
 	return &Service{Client: client, BaseURL: APIBase, ActiveVersion: activeVersion}
 }
+
+// EffectiveEndpoint identifies a provider from a saved setting or endpoint
+// snapshot. Blank selects the public API; getAt treats trailing slashes alike.
+func EffectiveEndpoint(value string) string {
+	if endpoint := strings.TrimRight(strings.TrimSpace(value), "/"); endpoint != "" {
+		return endpoint
+	}
+	return APIBase
+}
+
 func (s *Service) endpoint() string {
 	baseURL := s.BaseURL
 	if s.Endpoint != nil {
@@ -149,12 +161,12 @@ func (s *Service) search(ctx context.Context, query string, modPage, addonPage, 
 	}
 	return json.Marshal(result)
 }
-func (s *Service) detail(ctx context.Context, endpoint, kind string, id uint64) (object, bool, error) {
+func (s *Service) detail(ctx context.Context, endpoint, kind string, id uint64, refresh bool) (object, bool, error) {
 	params := map[string]string{}
 	if kind == "addon" {
 		params["include"] = "mod"
 	}
-	body, stale, err := s.getAt(ctx, endpoint, fmt.Sprintf("%s/%d", kind, id), params, false)
+	body, stale, err := s.getAt(ctx, endpoint, fmt.Sprintf("%s/%d", kind, id), params, refresh)
 	if err != nil {
 		return nil, false, err
 	}
@@ -168,7 +180,7 @@ func (s *Service) detail(ctx context.Context, endpoint, kind string, id uint64) 
 	}
 	p := r.parent()
 	if kind == "addon" && (r.Detached == nil || !*r.Detached) && p != nil && (p["guid"] == "" || p["name"] == "") {
-		parent, old, err := s.detail(ctx, endpoint, "mod", p["id"].(uint64))
+		parent, old, err := s.detail(ctx, endpoint, "mod", p["id"].(uint64), refresh)
 		if err != nil {
 			return nil, false, err
 		}
@@ -192,14 +204,14 @@ func (s *Service) DetailContext(ctx context.Context, kind string, id uint32) (js
 	if _, err := s.active(); err != nil {
 		return nil, err
 	}
-	o, _, err := s.detail(ctx, s.endpoint(), kind, uint64(id))
+	o, _, err := s.detail(ctx, s.endpoint(), kind, uint64(id), false)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(o)
 }
-func (s *Service) versions(ctx context.Context, endpoint, kind string, id uint64, p int, version string) (object, bool, error) {
-	body, stale, err := s.getAt(ctx, endpoint, fmt.Sprintf("%s/%d/versions", kind, id), map[string]string{"page": fmt.Sprint(max(1, p)), "per_page": "50", "filter[spt_version]": version, "include": "dependencies"}, false)
+func (s *Service) versions(ctx context.Context, endpoint, kind string, id uint64, p int, version string, refresh bool) (object, bool, error) {
+	body, stale, err := s.getAt(ctx, endpoint, fmt.Sprintf("%s/%d/versions", kind, id), map[string]string{"page": fmt.Sprint(max(1, p)), "per_page": "50", "filter[spt_version]": version, "include": "dependencies"}, refresh)
 	if err != nil {
 		return nil, false, err
 	}
@@ -233,16 +245,16 @@ func (s *Service) VersionsContext(ctx context.Context, kind string, id uint32, p
 	if err != nil {
 		return nil, err
 	}
-	o, _, err := s.versions(ctx, s.endpoint(), kind, uint64(id), p, version)
+	o, _, err := s.versions(ctx, s.endpoint(), kind, uint64(id), p, version, false)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(o)
 }
-func (s *Service) findVersion(ctx context.Context, endpoint, kind string, id, versionID uint64, spt string) (object, bool, error) {
+func (s *Service) findVersion(ctx context.Context, endpoint, kind string, id, versionID uint64, spt string, refresh bool) (object, bool, error) {
 	last := 1
 	for p := 1; p <= last; p++ {
-		o, stale, err := s.versions(ctx, endpoint, kind, id, p, spt)
+		o, stale, err := s.versions(ctx, endpoint, kind, id, p, spt, refresh)
 		if err != nil {
 			return nil, false, err
 		}

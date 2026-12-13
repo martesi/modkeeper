@@ -14,7 +14,7 @@ import (
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
-// TaskCenter persists history and adapts commands. Active attempts and their
+// TaskCenter retains history for the current session and adapts commands. Active attempts and their
 // progress belong to the session state owner.
 type TaskCenter struct {
 	mu                  sync.Mutex
@@ -22,9 +22,9 @@ type TaskCenter struct {
 	state               *uiapp.SessionState
 	history             []logic.TaskHistoryEntry
 	latest              string
-	store               TaskHistoryStore
 	backend             uiapp.Backend
-	persistence         taskHistoryPersistence
+	invalidate          func()
+	closed              bool
 	stopEvents          func()
 	closeOnce           sync.Once
 	actionFailure       taskActionFailure
@@ -35,11 +35,13 @@ type TaskCenter struct {
 	afterRetryCheck     func()
 	recoveryDispatchMu  sync.Mutex
 	retrying            map[taskHistoryKey]bool
+	forgeRetries        map[taskHistoryKey]bool
+	forgeCancelPending  map[string]bool
 }
 
-func NewTaskCenter(bus *uiapp.EventBus, store TaskHistoryStore, backend uiapp.Backend) (*TaskCenter, error) {
+func NewTaskCenter(bus *uiapp.EventBus, backend uiapp.Backend) *TaskCenter {
 	t := &TaskCenter{
-		bus: bus, store: store, backend: backend,
+		bus: bus, backend: backend,
 		outcomes: make(map[string]taskWorkspaceOutcome), recorded: make(map[string]bool),
 	}
 	if bus != nil {
@@ -47,19 +49,37 @@ func NewTaskCenter(bus *uiapp.EventBus, store TaskHistoryStore, backend uiapp.Ba
 	} else {
 		t.state = uiapp.NewSessionState()
 	}
-	if store != nil {
-		entries, err := store.Load()
-		if err != nil {
-			return nil, fmt.Errorf("load task history: %w", err)
-		}
-		t.history = safeHistory(entries)
-	}
 	if bus != nil {
 		t.stopEvents = bus.Observe(t.processEvent)
 		t.replayHistoryOutcomes()
 	}
 	t.ProcessPending()
-	return t, nil
+	return t
+}
+
+// Close detaches the Task Center from live events. A terminal event already
+// accepted by the session is still recorded for any in-session consumer.
+func (t *TaskCenter) Close() {
+	if t == nil {
+		return
+	}
+	t.closeOnce.Do(func() {
+		if t.stopEvents != nil {
+			t.stopEvents()
+		}
+		t.replayHistoryOutcomes()
+		t.ProcessPending()
+		t.mu.Lock()
+		t.closed = true
+		t.invalidate = nil
+		t.mu.Unlock()
+	})
+}
+
+func (t *TaskCenter) historyChangedLocked() {
+	if !t.closed && t.invalidate != nil {
+		t.invalidate()
+	}
 }
 
 // Register must run before the backend command. This prevents a fast started
@@ -141,7 +161,10 @@ func (t *TaskCenter) recordAttempt(attempt uiapp.TaskAttempt) {
 	id := attempt.ClientAttemptID
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.persistence.closed {
+	if attempt.Completed {
+		delete(t.forgeCancelPending, id)
+	}
+	if t.closed {
 		return
 	}
 	if completed, seen := t.recorded[id]; seen && (completed || !attempt.Completed) {
@@ -163,7 +186,7 @@ func (t *TaskCenter) recordAttempt(attempt uiapp.TaskAttempt) {
 	if attempt.Completed {
 		t.latest = attempt.TaskID
 	}
-	t.queueHistorySaveLocked()
+	t.historyChangedLocked()
 }
 
 func (t *TaskCenter) refreshWorkspace() {
@@ -212,7 +235,8 @@ func (t *TaskCenter) dismissHistoryRow(key taskHistoryKey) {
 	}
 	t.history = out
 	delete(t.logOpen, key)
-	t.queueHistorySaveLocked()
+	delete(t.forgeRetries, key)
+	t.historyChangedLocked()
 }
 
 func (t *TaskCenter) ClearHistory() {
@@ -220,16 +244,30 @@ func (t *TaskCenter) ClearHistory() {
 	defer t.mu.Unlock()
 	t.history = nil
 	clear(t.logOpen)
-	t.queueHistorySaveLocked()
+	clear(t.forgeRetries)
+	t.historyChangedLocked()
 }
 
 func (t *TaskCenter) canRetryLocked(entry logic.TaskHistoryEntry) bool {
-	if t.backend == nil || entry.Status != "failure" {
+	if t.backend == nil {
 		return false
 	}
-	// Cache rebuild is idempotent and needs no private input. Other operation
-	// retries require outcome details or source paths that history must not keep.
-	if entry.Operation != "cache_rebuild" {
+	switch models.TaskOperation(entry.Operation) {
+	case models.TaskOperationCacheRebuild:
+		if entry.Status != "failure" {
+			return false
+		}
+	case models.TaskOperationForgeInstall:
+		if entry.Status != "failure" && entry.Status != "cancelled" || t.forgeRetries[historyKey(entry)] {
+			return false
+		}
+		input, known := t.state.ForgeRetryInput(entry.ClientAttemptID)
+		workspace := t.state.Workspace()
+		if !known || input.LibraryID != entry.LibraryID || workspace == nil ||
+			workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != entry.LibraryID {
+			return false
+		}
+	default:
 		return false
 	}
 	for _, task := range t.state.TaskAttempts() {
@@ -288,6 +326,27 @@ func (t *TaskCenter) retryHistoryRow(key taskHistoryKey) error {
 	}
 	newID := config.NewID()
 	operation := models.TaskOperation(entry.Operation)
+	var forgeInput models.ForgeDownloadVersionInput
+	forgeRetryAccepted := false
+	if operation == models.TaskOperationForgeInstall {
+		var ok bool
+		forgeInput, ok = t.state.ForgeRetryInput(entry.ClientAttemptID)
+		if !ok || forgeInput.LibraryID != entry.LibraryID {
+			t.mu.Unlock()
+			return fmt.Errorf("original Forge install target is unavailable")
+		}
+		if t.forgeRetries == nil {
+			t.forgeRetries = make(map[taskHistoryKey]bool)
+		}
+		t.forgeRetries[key] = true
+		defer func() {
+			if !forgeRetryAccepted {
+				t.mu.Lock()
+				delete(t.forgeRetries, key)
+				t.mu.Unlock()
+			}
+		}()
+	}
 	workspace := t.state.Workspace()
 	generation := t.state.Generation()
 	if workspace != nil && (workspace.ActiveLibraryID == nil || *workspace.ActiveLibraryID != entry.LibraryID) {
@@ -327,6 +386,17 @@ func (t *TaskCenter) retryHistoryRow(key taskHistoryKey) error {
 	switch operation {
 	case models.TaskOperationCacheRebuild:
 		accepted, err = t.backend.RebuildLibraryCache(models.RebuildLibraryCacheInput{TaskID: newID, LibraryID: entry.LibraryID, ClientAttemptID: attempt.ClientAttemptID})
+	case models.TaskOperationForgeInstall:
+		current := t.state.Workspace()
+		if current == nil || current.ActiveLibraryID == nil || *current.ActiveLibraryID != entry.LibraryID {
+			t.state.ForgetTaskAttempt(attempt.ClientAttemptID)
+			err = fmt.Errorf("library changed before Forge retry dispatch")
+			t.setRetryError(err)
+			return err
+		}
+		forgeInput.TaskID, forgeInput.ClientAttemptID = newID, attempt.ClientAttemptID
+		forgeInput.RefreshMetadata = true
+		accepted, err = t.backend.ForgeDownloadVersion(forgeInput)
 	}
 	if err != nil {
 		var coded *models.Error
@@ -354,7 +424,11 @@ func (t *TaskCenter) retryHistoryRow(key taskHistoryKey) error {
 		t.setRetryError(err)
 		return err
 	}
-	t.dismissHistoryRow(key)
+	if operation == models.TaskOperationForgeInstall {
+		forgeRetryAccepted = true // Keep the original outcome in session history.
+	} else {
+		t.dismissHistoryRow(key)
+	}
 	t.mu.Lock()
 	t.actionFailure = taskActionFailure{}
 	t.mu.Unlock()
@@ -406,6 +480,10 @@ func (failure taskActionFailure) text(messages locales.Messages) string {
 	if failure.cancel {
 		return messages.TaskCenterCancelError(failure.err.Error())
 	}
+	var coded *models.Error
+	if errors.As(failure.err, &coded) && coded.Code == models.ForgeRetryEndpointChanged {
+		return messages.TaskCenterForgeRetryEndpointChanged()
+	}
 	return messages.TaskCenterRetryError(failure.err.Error())
 }
 
@@ -432,6 +510,28 @@ func taskProgressLogs(items []models.TaskProgressLog) []logic.TaskProgressLog {
 		logs = append(logs, logic.TaskProgressLog{Level: string(item.Level), Code: item.Code, Message: item.Message})
 	}
 	return logs
+}
+
+// Claim the exact Forge attempt before the backend call. Until the backend's
+// terminal event arrives the last progress frame can still advertise Cancel.
+func (t *TaskCenter) beginForgeCancel(clicked uiapp.TaskAttempt) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || clicked.ClientAttemptID == "" || t.forgeCancelPending[clicked.ClientAttemptID] {
+		return false
+	}
+	for _, current := range t.state.TaskAttempts() {
+		if current.ClientAttemptID == clicked.ClientAttemptID && current.TaskID == clicked.TaskID &&
+			current.LibraryID == clicked.LibraryID && current.ExecutionID == clicked.ExecutionID &&
+			current.Operation == models.TaskOperationForgeInstall && cancellableTask(current) {
+			if t.forgeCancelPending == nil {
+				t.forgeCancelPending = make(map[string]bool)
+			}
+			t.forgeCancelPending[clicked.ClientAttemptID] = true
+			return true
+		}
+	}
+	return false
 }
 
 func cancellableTask(task uiapp.TaskAttempt) bool {

@@ -175,17 +175,13 @@ func TestNativeHeadlessRegistryRetriesLocalForgeAndFiltersResults(t *testing.T) 
 	}
 }
 
-func TestNativeHeadlessTaskCenterRendersSimulatedEventsAndPersistsHistory(t *testing.T) {
+func TestNativeHeadlessTaskCenterRendersSimulatedEventsAndKeepsSessionHistory(t *testing.T) {
 	f := testkit.NewFixture(t)
 	b := uiapp.NewDesktopBackend(f.App, nil)
 	workspace := f.Workspace()
 	libraryID := *workspace.ActiveLibraryID
 	bus := uiapp.NewEventBus()
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	center, err := NewTaskCenter(bus, store, b)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, b)
 	attemptID := center.Register("headless-sync", libraryID, models.TaskOperationSync)
 	if attemptID == "" {
 		t.Fatal("Task Center did not register the fixture attempt")
@@ -234,18 +230,17 @@ func TestNativeHeadlessTaskCenterRendersSimulatedEventsAndPersistsHistory(t *tes
 	if center.ActiveCount() != 0 {
 		t.Fatalf("active tasks after simulated completion = %d, want 0", center.ActiveCount())
 	}
-	if err := center.waitHistorySaved(); err != nil {
-		t.Fatal(err)
+	if history := center.History(); len(history) != 1 || history[0].TaskID != "headless-sync" || history[0].Status != "success" {
+		t.Fatalf("in-session Task Center history = %+v", history)
 	}
-	reloaded, err := NewTaskCenter(uiapp.NewEventBus(), store, b)
-	if err != nil {
-		t.Fatal(err)
+	center.Close()
+	restarted := NewTaskCenter(uiapp.NewEventBus(), b)
+	defer restarted.Close()
+	if history := restarted.History(); len(history) != 0 {
+		t.Fatalf("fresh Task Center inherited history: %+v", history)
 	}
-	if history := reloaded.History(); len(history) != 1 || history[0].TaskID != "headless-sync" || history[0].Status != "success" {
-		t.Fatalf("persisted Task Center history = %+v", history)
-	}
-	reloadedView := testkit.NewView(t, reloaded.View, 700, 600)
-	reloadedView.RequireText(t, "Completed")
+	restartedView := testkit.NewView(t, restarted.View, 700, 600)
+	restartedView.RequireText(t, "No events yet.")
 }
 
 func waitForTaskCenterText(t *testing.T, tester *ui.Tester, text string) {

@@ -26,10 +26,7 @@ func TestArchiveFailureRequiresReselectionThenNewUploadInstalls(t *testing.T) {
 	bus := uiapp.NewEventBus()
 	f.App.Library.SetEventSenders(bus.PublishProgress, bus.PublishWorkspace)
 	backend := uiapp.NewDesktopBackend(f.App, bus)
-	center, err := NewTaskCenter(bus, nil, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, backend)
 	mux := http.NewServeMux()
 	uiapp.RegisterHandlers(mux, backend, bus)
 	server := httptest.NewServer(mux)

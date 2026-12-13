@@ -153,7 +153,20 @@ func (b *rootScreenBackend) SetDeploymentPolicy(input models.SetDeploymentPolicy
 	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.SetDeploymentPolicy(input) })
 }
 func (b *rootScreenBackend) ForgeMatchInstalledMod(input models.ForgeMatchInstalledModInput) (*models.LibraryWorkspace, error) {
-	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.ForgeMatchInstalledMod(input) })
+	generation := b.state.Generation()
+	workspace, err := b.Backend.ForgeMatchInstalledMod(input)
+	if err == nil {
+		return b.applyWorkspace(generation, workspace), nil
+	}
+	var coded *models.Error
+	if errors.As(err, &coded) && coded.Code == models.ForgeMatchDurabilityUnconfirmed {
+		// The write was published. Read the current view without retrying
+		// the Match or attempting to recover storage.
+		if current, readErr := b.Backend.GetLibraryWorkspace(); readErr == nil {
+			return b.applyWorkspace(generation, current), err
+		}
+	}
+	return nil, err
 }
 
 func (b *rootScreenBackend) taskAttempt(taskID string) TaskAttempt {
@@ -273,6 +286,9 @@ func (b *rootScreenBackend) InstallModArchives(input models.InstallModArchivesIn
 }
 func (b *rootScreenBackend) ForgeDownloadVersion(input models.ForgeDownloadVersionInput) (*models.OperationAccepted, error) {
 	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationForgeInstall, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
+		if !b.state.bindForgeTaskTarget(id, input) {
+			return nil, models.Fail(models.ClientAttemptConflict, "Forge install does not match the admitted task target")
+		}
 		input.ClientAttemptID = id
 		return b.Backend.ForgeDownloadVersion(input)
 	})

@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
-	"path/filepath"
 	"sync"
 
 	"github.com/egoist/mygo"
@@ -26,8 +25,6 @@ func runPlatform(appBackend *backend.App) { runDesktop(appBackend) }
 func init() { uiapp.RegisterRootScreens(desktopRootScreens) }
 
 var RootView = uiapp.NewRootView
-
-var desktopTaskStateDir string
 
 func desktopRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 	return desktopRootScreensWithRegistryHook(b, bus, manage, nil)
@@ -54,7 +51,7 @@ func desktopRootScreensWithManageCompletionHook(b uiapp.Backend, bus *uiapp.Even
 }
 
 func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage func(), registryHook func(*screens.RegistryState), settingsHook func(*screens.Settings), libraryHook func(*screens.LibraryState), manageHook func(*screens.ManageLibraryState), taskCenterReady ...func(*screens.TaskCenter)) uiapp.RootScreens {
-	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewDesktopTaskHistoryStore(desktopTaskStateDir), b)
+	tasks := screens.NewTaskCenter(bus, b)
 	if len(taskCenterReady) > 0 {
 		taskCenterReady[0](tasks)
 	}
@@ -164,13 +161,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 
 		ManageActivationStatus: manageState.ViewActivationStatus,
 		ManageLibrary:          func(theme uiapp.Theme) { screens.ManageLibraryViewWithState(b, theme, manageState) },
-		TaskCenter: func() {
-			if tasksErr != nil {
-				ui.Text(locales.TasksUnavailableDetail(tasksErr.Error()))
-				return
-			}
-			tasks.View()
-		},
+		TaskCenter:             tasks.View,
 		RegisterTask: func(taskID, libraryID string, operation models.TaskOperation) {
 			if tasks != nil {
 				tasks.Register(taskID, libraryID, operation)
@@ -233,7 +224,6 @@ func syncActiveLibrary(b uiapp.Backend, tasks *screens.TaskCenter) {
 }
 
 func runDesktop(appBackend *backend.App) {
-	desktopTaskStateDir = filepath.Dir(appBackend.ConfigPath)
 	bus := uiapp.NewEventBus()
 	uiBackend := uiapp.NewDesktopBackend(appBackend, bus)
 	if appBackend.InitErr == nil {
@@ -250,9 +240,7 @@ func runDesktop(appBackend *backend.App) {
 		stopped = true
 		center := taskCenter
 		taskCenterMu.Unlock()
-		if err := center.Close(); err != nil {
-			log.Printf("modkeeper: could not save task history: %v", err)
-		}
+		center.Close()
 	}()
 
 	mygo.App.SetName("Modkeeper")
@@ -266,9 +254,7 @@ func runDesktop(appBackend *backend.App) {
 				taskCenterMu.Lock()
 				if stopped {
 					taskCenterMu.Unlock()
-					if err := center.Close(); err != nil {
-						log.Printf("modkeeper: could not save task history: %v", err)
-					}
+					center.Close()
 					return
 				}
 				taskCenter = center

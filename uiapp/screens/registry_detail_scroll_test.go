@@ -10,6 +10,15 @@ import (
 )
 
 func TestRegistryDetailScrollSurvivesCompatibilityFilter(t *testing.T) {
+	testRegistryDetailCompatibilityScroll(t, 12, false)
+}
+
+func TestRegistryDetailScrollClampsForShortCompatibleList(t *testing.T) {
+	testRegistryDetailCompatibilityScroll(t, 3, true)
+}
+
+func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantClamp bool) {
+	t.Helper()
 	const (
 		first  = "Fixture Mod Alpha"
 		second = "Fixture Mod Beta"
@@ -31,7 +40,7 @@ func TestRegistryDetailScrollSurvivesCompatibilityFilter(t *testing.T) {
 			response := &models.ForgeVersionsPage{Kind: models.ForgeKind(kind), ItemID: id}
 			for i := 1; i <= 20; i++ {
 				spt := "^4.0.0"
-				if i > 12 {
+				if i > compatible {
 					spt = "^3.0.0"
 				}
 				response.Versions = append(response.Versions, models.ForgeVersion{
@@ -74,13 +83,19 @@ func TestRegistryDetailScrollSurvivesCompatibilityFilter(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Registry detail scroller")
 	}
-	tester.Scroll(ui.Point{X: scroller.Bounds.X + 30, Y: scroller.Bounds.Y + 30}, 0, 92)
+	delta := float32(92)
+	if wantClamp {
+		delta = 125
+	}
+	tester.Scroll(ui.Point{X: scroller.Bounds.X + 30, Y: scroller.Bounds.Y + 30}, 0, delta)
 	tester.Frame()
 	scrolled := check(false)
 	if scrolled.Bounds.Y >= atTop.Bounds.Y {
 		t.Fatalf("pointer scroll did not move filter: before %g, after %g", atTop.Bounds.Y, scrolled.Bounds.Y)
 	}
-	if !tester.HasText("v1.0.13") {
+	lastCompatible := fmt.Sprintf("1.0.%d", compatible)
+	firstIncompatible := fmt.Sprintf("v1.0.%d", compatible+1)
+	if !tester.HasText(firstIncompatible) {
 		t.Fatal("incompatible version missing before filtering")
 	}
 	if err := tester.Click(filter); err != nil {
@@ -88,10 +103,24 @@ func TestRegistryDetailScrollSurvivesCompatibilityFilter(t *testing.T) {
 	}
 	tester.Frame()
 	filtered := check(true)
-	if tester.HasText("v1.0.13") || !tester.HasText("v1.0.12") {
+	if tester.HasText(firstIncompatible) || !tester.HasText("v"+lastCompatible) {
 		t.Fatal("compatible filter did not hide only the incompatible versions")
 	}
-	if filtered.Bounds.Y != scrolled.Bounds.Y {
+	t.Logf("Compatible only checkbox y: top=%g, before toggle=%g, filtered=%g", atTop.Bounds.Y, scrolled.Bounds.Y, filtered.Bounds.Y)
+	if wantClamp {
+		if filtered.Bounds.Y <= scrolled.Bounds.Y || filtered.Bounds.Y >= atTop.Bounds.Y {
+			t.Fatalf("short list should clamp to a smaller nonzero offset: top=%g, unfiltered=%g, filtered=%g", atTop.Bounds.Y, scrolled.Bounds.Y, filtered.Bounds.Y)
+		}
+		last, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryActionsInstallVersion(lastCompatible))
+		if !ok || last.Offscreen || last.Bounds.Y+last.Bounds.H > scroller.Bounds.Y+scroller.Bounds.H+1 {
+			t.Fatalf("last compatible release action is not visible at the clamped offset: release=%+v, scroll=%+v", last, scroller)
+		}
+		tester.Scroll(ui.Point{X: scroller.Bounds.X + 30, Y: scroller.Bounds.Y + 30}, 0, 92)
+		tester.Frame()
+		if got := check(true).Bounds.Y; got != filtered.Bounds.Y {
+			t.Fatalf("filtered list could still scroll at the supposedly clamped end: before %g, after %g", filtered.Bounds.Y, got)
+		}
+	} else if filtered.Bounds.Y != scrolled.Bounds.Y {
 		t.Fatalf("changing filter reset the detail scroll: filter moved from %g to %g", scrolled.Bounds.Y, filtered.Bounds.Y)
 	}
 
@@ -99,8 +128,8 @@ func TestRegistryDetailScrollSurvivesCompatibilityFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if got := check(false).Bounds.Y; got != scrolled.Bounds.Y || !tester.HasText("v1.0.13") {
-		t.Fatalf("clearing filter did not restore versions at the same scroll position: want %g, got %g", scrolled.Bounds.Y, got)
+	if got := check(false).Bounds.Y; got != filtered.Bounds.Y || !tester.HasText(firstIncompatible) {
+		t.Fatalf("clearing filter did not restore versions at the current scroll position: want %g, got %g", filtered.Bounds.Y, got)
 	}
 
 	open(second)

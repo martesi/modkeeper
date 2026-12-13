@@ -146,7 +146,6 @@ func TestRegistryAddonInspectorParityDetails(t *testing.T) {
 	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
 	for _, label := range []string{
 		locales.RegistryDetailParentRequirements(), locales.RegistryDetailParentStatusLabel(), locales.RegistryDetailParentRequiredLabel(),
-		locales.RegistryDetailMatchHeader(), locales.RegistryDetailArchiveSafetyTitle(),
 		locales.RegistryDetailVersionsGroup(), locales.RegistryDetailVersionGroup("1.0.0"),
 	} {
 		if _, ok := tester.AccessByRole(ui.RoleGroup, label); !ok {
@@ -156,13 +155,17 @@ func TestRegistryAddonInspectorParityDetails(t *testing.T) {
 	if _, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryActionsInstallVersion("1.0.0")); !ok {
 		t.Fatal("fixture version Install button is missing")
 	}
-	if _, ok := tester.AccessByRole(ui.RolePopUpButton, "Local mod"); !ok {
-		t.Fatal("local mod selector has no accessible name")
+	match, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryDetailMatchVersion("1.0.0"))
+	if !ok || !match.Disabled {
+		t.Fatal("Match must be disabled when the required parent is missing")
+	}
+	if tester.HasText(locales.RegistryDetailMatchDescription()) {
+		t.Fatal("Match help text is visible before the popover opens")
 	}
 	for _, text := range []string{
 		"Parent Mod Requirement", "Required parent is not installed", "Requires: Alpha Visual Mod (*)",
-		"Extends Alpha Visual Mod", "MATCH EXISTING INSTALL", "Choose a local mod to record its Forge identity and version.",
-		"Archive structure and safety are verified locally upon download.", "VERSIONS & COMPATIBILITY", "1 version",
+		"Extends Alpha Visual Mod",
+		"VERSIONS & COMPATIBILITY", "1 version",
 		"v1.0.0", "Latest", "1 KB", "SPT 4.0.11", "Synthetic version",
 	} {
 		if !tester.HasText(text) {
