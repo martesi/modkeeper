@@ -131,6 +131,8 @@ func desktopNavigationJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Collapse navigation"); err != nil {
 		t.Fatalf("pointer click collapse navigation: %v", err)
 	}
+	assertToggle("Expand navigation", true, true)
+	tester.Advance(160 * time.Millisecond)
 	assertRail(48)
 	assertToggle("Expand navigation", true, true)
 
@@ -145,6 +147,8 @@ func desktopNavigationJourneyChild(t *testing.T, root string) {
 
 	// Send Enter to the focused control without locating or refocusing it.
 	tester.Key(0, ui.KeyEnter)
+	assertToggle("Collapse navigation", true, true)
+	tester.Advance(160 * time.Millisecond)
 	assertRail(184)
 	assertToggle("Collapse navigation", true, true)
 }

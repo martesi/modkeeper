@@ -110,22 +110,52 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 		}
 		return output
 	}
+	// The toggle's name and focus change with input; the Library row's
+	// geometry follows over several frames. Never use an in-flight snapshot
+	// as the reference width or as the target of the next pointer action.
+	const (
+		libraryNav    = `[button] "Library"`
+		closeButton   = `[button] "Close window"`
+		expandedWidth = 184 - 2*6 - 1 // rail minus horizontal padding and border
+		compactWidth  = 48 - 2*6 - 1
+	)
+	settledNavigation := func(want, step string, width, viewport float64) string {
+		t.Helper()
+		ready := func(tree string) bool {
+			assertFocused(t, tree, `key=shell.navigation-toggle`, step)
+			if !strings.Contains(tree, want) {
+				t.Fatalf("%s: expected %s while waiting for Library width %g:\n%s", step, want, width, tree)
+			}
+			// The collapsed row is 35 DIP on both sides of a resize. Wait
+			// for the shell itself to reflect the requested window size too.
+			closeBounds := semanticBounds(t, tree, closeButton)
+			return closeBounds.x+closeBounds.width == viewport && semanticBounds(t, tree, libraryNav).width == width
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		tree, err := waitSemanticTree(ctx, fmt.Sprintf("%s: Library width %g in window %g", step, width, viewport), ready, func(ctx context.Context) (string, error) {
+			return runBoundedAutomationCommand(ctx, cli, root, "snapshot", "-i", "--full")
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree
+	}
 	if !strings.Contains(initial, `"Library"`) || !strings.Contains(initial, `"Registry"`) || !strings.Contains(initial, `"Settings"`) {
 		t.Fatalf("initial navigation destinations missing:\n%s", initial)
 	}
 	windowID := xdotoolWindow(t, xserver, app.Process.Pid)
 	t.Logf("verified_display=%s xvfb_pid=%d selected_window=%s _NET_WM_PID=%d", xserver.display, xserver.pid, windowID, app.Process.Pid)
 	clickSemantic(t, xserver, app.Process.Pid, windowID, initial, `key=shell.navigation-toggle`)
-	initial = assert(`"Collapse navigation"`, "expand compact navigation")
-	expandedLibraryBounds := semanticBounds(t, initial, `[button] "Library"`)
+	initial = settledNavigation(`"Collapse navigation"`, "expand compact navigation", expandedWidth, 1200)
+	expandedLibraryBounds := semanticBounds(t, initial, libraryNav)
 	initialIndicator := assertNativeSelectedIndicator(t, windowID, root, expandedLibraryBounds)
 	startup := time.Since(started)
 	t.Log(initialIndicator)
 	journeyStarted := time.Now()
 	clickSemantic(t, xserver, app.Process.Pid, windowID, initial, `key=shell.navigation-toggle`)
-	collapsed := assert(`"Expand navigation"`, "pointer collapse")
-	assertFocused(t, collapsed, `key=shell.navigation-toggle`, "pointer collapse focus")
-	collapsedLibraryBounds := semanticBounds(t, collapsed, `[button] "Library"`)
+	collapsed := settledNavigation(`"Expand navigation"`, "pointer collapse", compactWidth, 1200)
+	collapsedLibraryBounds := semanticBounds(t, collapsed, libraryNav)
 	if collapsedLibraryBounds.width >= expandedLibraryBounds.width {
 		t.Fatalf("collapse did not reduce native Library navigation geometry: expanded=%+v collapsed=%+v", expandedLibraryBounds, collapsedLibraryBounds)
 	}
@@ -135,8 +165,7 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	// actual native window. Do not refocus before the final keyboard event.
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "windowsize", windowID, "350", "800")
 	assertWindowSize(t, windowID, 350, 800)
-	narrow := assert(`"Expand navigation"`, "narrow native window")
-	assertFocused(t, narrow, `key=shell.navigation-toggle`, "focus after narrow resize")
+	narrow := settledNavigation(`"Expand navigation"`, "narrow native window", compactWidth, 350)
 	searchBounds := semanticBounds(t, narrow, `[textField] "Search mods"`)
 	minimizeBounds := semanticBounds(t, narrow, `[button] "Minimize window"`)
 	if searchBounds.x+searchBounds.width > minimizeBounds.x {
@@ -144,13 +173,10 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	}
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "windowsize", windowID, "1200", "800")
 	assertWindowSize(t, windowID, 1200, 800)
-	wide := assert(`"Expand navigation"`, "restored native window")
-	assertFocused(t, wide, `key=shell.navigation-toggle`, "focus after restored resize")
-	time.Sleep(500 * time.Millisecond) // parity with the browser journey's resize settle interval
+	settledNavigation(`"Expand navigation"`, "restored native window", compactWidth, 1200)
 	xdotoolInput(t, xserver, app.Process.Pid, windowID, "key", "Return")
-	expanded := assert(`"Collapse navigation"`, "keyboard expand without refocus")
-	assertFocused(t, expanded, `key=shell.navigation-toggle`, "keyboard expand focus")
-	reexpandedLibraryBounds := semanticBounds(t, expanded, `[button] "Library"`)
+	expanded := settledNavigation(`"Collapse navigation"`, "keyboard expand without refocus", expandedWidth, 1200)
+	reexpandedLibraryBounds := semanticBounds(t, expanded, libraryNav)
 	if reexpandedLibraryBounds.width != expandedLibraryBounds.width {
 		t.Fatalf("keyboard expand did not restore native Library navigation geometry: initial=%+v restored=%+v", expandedLibraryBounds, reexpandedLibraryBounds)
 	}
@@ -165,7 +191,6 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 	// native collapse/resize/expand action slice above.
 	clickSemantic(t, xserver, app.Process.Pid, windowID, expanded, `[button] "Registry"`)
 	registry := assert(`[button] "Manage Libraries"`, "Registry destination")
-	const libraryNav = `[button] "Library"`
 	clickSemantic(t, xserver, app.Process.Pid, windowID, registry, libraryNav)
 	library := assert(`[button] "Manage libraries"`, "Library destination")
 	peak, err := peakRSS()
@@ -194,7 +219,6 @@ func TestShellNavigationCollapseUsesPointerAndKeyboard(t *testing.T) {
 		t.Logf("native_app_output_with_MYGO_FRAME_STATS=all:\n%s", appOutput.String())
 	}
 	// The app-drawn close button must reach the real desktop window.
-	const closeButton = `[button] "Close window"`
 	titleBar := runAutomation(t, cli, root, "snapshot", "-i", "--full")
 	for _, label := range []string{`[button] "Minimize window"`, `[button] "Maximize window"`, closeButton} {
 		if !strings.Contains(titleBar, label) {
