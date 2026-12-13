@@ -85,6 +85,14 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 		}
 	}
 
+	if s.matchDurabilityWarning != nil && *s.matchDurabilityWarning == s.openGeneration {
+		warning := asColor(t.Warning)
+		ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Radius(6), style.BorderWidth(1),
+			style.BorderColor(warning.Alpha(.45)), style.Background(warning.Alpha(.10))).Children(func() {
+			ui.Text(locales.RegistryDetailMatchDurabilityUnconfirmed()).Style(style.FontSize(t.FontSmall))
+		})
+	}
+
 	if d.Description != nil {
 		ui.Text(*d.Description).Selectable()
 	}

@@ -37,6 +37,8 @@ func registryErrorDetail(message string) string {
 		return locales.RegistryStatusServiceUnavailable()
 	case errRegistryScopeBindingUnavailable.Error():
 		return locales.RegistryStatusScopeBindingUnavailable()
+	case models.ForgeMatchProviderChanged:
+		return locales.RegistryStatusMatchProviderChanged()
 	default:
 		return message
 	}
@@ -71,6 +73,7 @@ type RegistryState struct {
 	TitlebarSearch                                        bool
 	OnInstall                                             func(string, models.ForgeVersion)
 	OnManageLibraries                                     func()
+	matchDurabilityWarning                                *uint64
 	matchCompletionHookForTesting                         func(error)
 	asyncMu                                               sync.Mutex
 	asyncCount                                            int

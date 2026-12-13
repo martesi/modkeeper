@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/forge"
@@ -185,6 +186,10 @@ func (s *Service) matchForgeMetadata(input forge.ForgeMatchInstalledModInput, me
 }
 
 func (s *Service) applyForgeMatch(input forge.ForgeMatchInstalledModInput, metadata forge.InstallMetadata, constraint *forge.AddonConstraint) error {
+	return s.applyForgeMatchWithDirSync(input, metadata, constraint, syncLibraryDir)
+}
+
+func (s *Service) applyForgeMatchWithDirSync(input forge.ForgeMatchInstalledModInput, metadata forge.InstallMetadata, constraint *forge.AddonConstraint, syncDir func(string) error) error {
 	s.libraryMu.RLock()
 	defer s.libraryMu.RUnlock()
 	s.modWrites.Lock()
@@ -211,9 +216,15 @@ func (s *Service) applyForgeMatch(input forge.ForgeMatchInstalledModInput, metad
 	mod.Source = models.ModSourceForge
 	s.active.manifest.Mods[input.InstalledModID] = mod
 	s.active.manifest.IsDirty = true
-	if err := s.active.Persist(); err != nil {
-		// Restore the live record under the write lock so an unrelated save
-		// cannot persist a Match that reported failure.
+	published, err := s.active.persistWithPublication(true, (*os.File).Sync, syncDir)
+	if err != nil {
+		if published {
+			// The manifest now exposes the new row. Do not claim a rollback
+			// or revert live state when only its durability is uncertain.
+			return models.Fail(models.ForgeMatchDurabilityUnconfirmed, err.Error())
+		}
+		// The manifest did not publish the Match. Restore the live state
+		// under the existing locks before any unrelated save can see it.
 		s.active.manifest.Mods[input.InstalledModID] = previous
 		s.active.manifest.IsDirty = wasDirty
 		return err

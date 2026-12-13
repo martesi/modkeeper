@@ -192,7 +192,14 @@ func (s *Service) MatchInstalledMod(input ForgeMatchInstalledModInput) (*models.
 	if err != nil {
 		return nil, err
 	}
-	r, v, err := s.metadata(s.endpoint(), string(input.Kind), input.ItemID, input.VersionID, spt, "matching", func(models.TaskProgressStage, *float64) {})
+	// Read the live provider exactly once. Validate the same snapshot that
+	// will supply item, version and parent metadata; a second read could
+	// redirect the already-admitted numeric IDs to a different provider.
+	endpoint := s.endpoint()
+	if input.ExpectedForgeEndpoint != "" && EffectiveEndpoint(input.ExpectedForgeEndpoint) != EffectiveEndpoint(endpoint) {
+		return nil, models.Fail(models.ForgeMatchProviderChanged)
+	}
+	r, v, err := s.metadata(endpoint, string(input.Kind), input.ItemID, input.VersionID, spt, "matching", func(models.TaskProgressStage, *float64) {})
 	if err != nil {
 		return nil, err
 	}

@@ -3045,6 +3045,18 @@ func (msgs Messages) RegistryDetailMatchDescription() string {
 	return Catalog.Format(msgs.locale, "registryDetailMatchDescription", nil)
 }
 
+// RegistryDetailMatchDurabilityUnconfirmed says "This Match is visible now, but ModKeeper could not confirm it will survive a crash."
+// in the language the app shows.
+func RegistryDetailMatchDurabilityUnconfirmed() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchDurabilityUnconfirmed() })
+}
+
+// RegistryDetailMatchDurabilityUnconfirmed says "This Match is visible now, but ModKeeper could not confirm it will survive a crash."
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchDurabilityUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchDurabilityUnconfirmed", nil)
+}
+
 // RegistryDetailMatchExistingInstallLabel says "Local mod"
 // in the language the app shows.
 func RegistryDetailMatchExistingInstallLabel() string {
@@ -3583,6 +3595,18 @@ func RegistryStatusLoading() string {
 // in the language of msgs.
 func (msgs Messages) RegistryStatusLoading() string {
 	return Catalog.Format(msgs.locale, "registryStatusLoading", nil)
+}
+
+// RegistryStatusMatchProviderChanged says "Forge provider changed. Open the Registry item again before matching."
+// in the language the app shows.
+func RegistryStatusMatchProviderChanged() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusMatchProviderChanged() })
+}
+
+// RegistryStatusMatchProviderChanged says "Forge provider changed. Open the Registry item again before matching."
+// in the language of msgs.
+func (msgs Messages) RegistryStatusMatchProviderChanged() string {
+	return Catalog.Format(msgs.locale, "registryStatusMatchProviderChanged", nil)
 }
 
 // RegistryStatusOffline says "Offline"

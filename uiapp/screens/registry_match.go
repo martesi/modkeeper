@@ -2,6 +2,7 @@ package screens
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/martes/modkeeper/backend/forge"
@@ -63,9 +64,10 @@ func (s *RegistryState) confirmRegistryLocalMatch(installedID string, rendered m
 		s.SelectedItem.ID != rendered.ItemID || s.SelectedItem.Kind != rendered.Kind || s.Versions == nil {
 		return
 	}
+	expectedEndpoint := forge.EffectiveEndpoint(opened.Settings.ForgeEndpoint)
 	current, _, _, err := registryWorkspaceSnapshot(s.Backend)
 	if err != nil || current == nil || current.ActiveLibraryID == nil ||
-		*current.ActiveLibraryID != *opened.ActiveLibraryID || current.Settings.ForgeEndpoint != opened.Settings.ForgeEndpoint {
+		*current.ActiveLibraryID != *opened.ActiveLibraryID || forge.EffectiveEndpoint(current.Settings.ForgeEndpoint) != expectedEndpoint {
 		return
 	}
 	for _, mod := range current.ModsByLibraryID[*current.ActiveLibraryID] {
@@ -74,7 +76,7 @@ func (s *RegistryState) confirmRegistryLocalMatch(installedID string, rendered m
 		}
 		for _, v := range s.Versions.Versions {
 			if v.ID == rendered.ID && v.ItemID == rendered.ItemID && v.Kind == rendered.Kind && v.Version == rendered.Version {
-				s.matchLocal(installedID, v, current)
+				s.matchLocal(installedID, v, current, expectedEndpoint)
 				return
 			}
 		}
@@ -82,22 +84,32 @@ func (s *RegistryState) confirmRegistryLocalMatch(installedID string, rendered m
 	}
 }
 
-func (s *RegistryState) matchLocal(installedID string, v models.ForgeVersion, workspace *models.LibraryWorkspace) {
+func (s *RegistryState) matchLocal(installedID string, v models.ForgeVersion, workspace *models.LibraryWorkspace, expectedEndpoint string) {
 	if !s.canInstall(v, workspace) || s.SelectedItem == nil {
 		return
 	}
 	id := *workspace.ActiveLibraryID
 	item := *s.SelectedItem
-	input := forge.ForgeMatchInstalledModInput{LibraryID: id, InstalledModID: installedID, Kind: item.Kind, ItemID: uint64(item.ID), VersionID: uint64(v.ID)}
+	input := forge.ForgeMatchInstalledModInput{
+		LibraryID: id, InstalledModID: installedID, Kind: item.Kind,
+		ItemID: uint64(item.ID), VersionID: uint64(v.ID), ExpectedForgeEndpoint: expectedEndpoint,
+	}
+	s.matchDurabilityWarning = nil
 	done := s.beginAsyncWork()
-	go s.matchLocalAsync(input, done)
+	go s.matchLocalAsync(input, s.openGeneration, done)
 }
 
-func (s *RegistryState) matchLocalAsync(input forge.ForgeMatchInstalledModInput, done func()) {
+func (s *RegistryState) matchLocalAsync(input forge.ForgeMatchInstalledModInput, generation uint64, done func()) {
 	defer done()
 	_, err := s.Backend.ForgeMatchInstalledMod(input)
 	s.mu.Lock()
-	if err != nil {
+	var coded *models.Error
+	if errors.As(err, &coded) && coded.Code == models.ForgeMatchDurabilityUnconfirmed {
+		if s.openGeneration == generation {
+			s.matchDurabilityWarning = &generation
+			s.Error = ""
+		}
+	} else if err != nil {
 		s.Error = err.Error()
 	} else {
 		s.Error = ""

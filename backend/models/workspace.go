@@ -116,6 +116,9 @@ type ForgeMatchInstalledModInput struct {
 	Kind           ForgeKind `json:"kind"`
 	ItemID         uint64    `json:"itemId"`
 	VersionID      uint64    `json:"versionId"`
+	// ExpectedForgeEndpoint binds a MyGo selection to the provider that
+	// supplied its IDs. Older direct callers may omit it.
+	ExpectedForgeEndpoint string `json:"expectedForgeEndpoint,omitempty"`
 }
 
 const (

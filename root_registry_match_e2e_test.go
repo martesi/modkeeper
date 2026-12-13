@@ -30,6 +30,11 @@ const (
 )
 
 func TestHeadlessProductionDesktopRootRegistryMatchesLocalInstall(t *testing.T) {
+	withRegistryMatchSandbox(t, registryMatchJourneyChild)
+}
+
+func withRegistryMatchSandbox(t *testing.T, run func(*testing.T, string)) {
+	t.Helper()
 	root := os.Getenv(registryMatchRootEnv)
 	if root == "" {
 		root = t.TempDir()
@@ -44,7 +49,7 @@ func TestHeadlessProductionDesktopRootRegistryMatchesLocalInstall(t *testing.T) 
 	if err != nil || os.Getenv(registryMatchNonceEnv) == "" || string(marker) != os.Getenv(registryMatchNonceEnv) {
 		t.Fatalf("Registry match child has no parent-owned fixture proof: %v", err)
 	}
-	registryMatchJourneyChild(t, root)
+	run(t, root)
 }
 
 func runRegistryMatchChild(t *testing.T, root, nonce string) {
@@ -55,7 +60,7 @@ func runRegistryMatchChild(t *testing.T, root, nonce string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^TestHeadlessProductionDesktopRootRegistryMatchesLocalInstall$", "-test.count=1")
+	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^"+t.Name()+"$", "-test.count=1")
 	cmd.Dir = root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/forge"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
@@ -185,7 +186,7 @@ func TestRegistryMatchConfirmRejectsStaleBindings(t *testing.T) {
 	select {
 	case got := <-backend.calls:
 		if got.LibraryID != library || got.Kind != version.Kind || got.ItemID != uint64(version.ItemID) ||
-			got.VersionID != uint64(version.ID) || got.InstalledModID != "local" {
+			got.VersionID != uint64(version.ID) || got.InstalledModID != "local" || got.ExpectedForgeEndpoint != forge.APIBase {
 			t.Fatalf("confirmation submitted wrong binding %+v", got)
 		}
 	default:
