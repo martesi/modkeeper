@@ -31,9 +31,10 @@ func renderForgeBlocks(blocks []forgeDescriptionBlock, attrs ...style.Attr) {
 				})
 			case forgeCode:
 				scroll := ui.NewScrollState()
-				ui.Column().Role(ui.RoleScroll).TrackScroll(scroll).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Overflow(style.ScrollX), style.Background(style.Palette.SurfaceHover), style.Radius(5)).KeepScrollbars(true).Children(func() {
+				ui.Column().Role(ui.RoleScroll).TrackScroll(scroll).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Overflow(style.ScrollX), style.Background(style.RGB(24, 24, 27)), style.Radius(5)).KeepScrollbars(true).Children(func() {
 					ui.Column().Style(style.Padding(8, 10), style.NoShrink(true), style.Align(style.Start)).Children(func() {
-						text := forgeText(b.runs, base).Style(style.NoWrap(true), style.TabSize(4), style.Font("monospace"))
+						text := forgeText(b.runs, style.Of(base, style.TextColor(style.RGB(244, 244, 245))),
+							style.TextColor(style.RGB(147, 197, 253))).Style(style.NoWrap(true), style.TabSize(4), style.Font("monospace"))
 						for _, r := range b.runs {
 							if r.link != "" {
 								return
@@ -71,11 +72,11 @@ func (r forgeDescriptionRun) style() style.Attr {
 	return a
 }
 
-func forgeText(runs []forgeDescriptionRun, base style.Attr) ui.Element {
+func forgeText(runs []forgeDescriptionRun, base style.Attr, linkStyle ...style.Attr) ui.Element {
 	return ui.RichText(func() {
 		for _, run := range runs {
 			if run.link != "" {
-				ui.Link(run.text, run.link).Style(run.style())
+				ui.Link(run.text, run.link).Style(run.style()).Style(linkStyle...)
 			} else {
 				ui.Text(run.text).Style(run.style())
 			}
