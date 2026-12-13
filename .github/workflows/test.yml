@@ -64,6 +64,7 @@ jobs:
                 if (!$process.WaitForExit(5000)) { $process.Kill() }
               }
             }
+          }
 
       - name: Native Windows link, policy, Sync, and independent consumer proof
         run: go test ./backend -run '^TestWindowsLinkConsumerProof$' -count=1 -timeout=5m
