@@ -182,8 +182,17 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 	if !result().Disabled || result().Bounds != origin || visible(ui.RoleScroll, locales.RegistryA11yResults()).Bounds != before {
 		t.Fatalf("covered results still enabled or resized: %+v -> %+v", origin, result())
 	}
-	if !tester.Focused(locales.RegistryDetailClose()) || tester.Image().RGBAAt(24, 100) != rail || tester.Image().RGBAAt(100, 10) != title || tester.Image().RGBAAt(55, 100).R >= paper.R {
-		t.Fatal("expected focus on Close, dimmed Registry, untouched rail and title bar")
+	if !tester.Focused(locales.RegistryDetailClose()) || tester.Image().RGBAAt(24, 100) != rail || tester.Image().RGBAAt(100, 10) != title {
+		t.Fatal("expected focus on Close and untouched rail and title bar")
+	}
+	// The uncovered workspace gutter should show a 15% black scrim.
+	// Allow a single byte of rounding when compositing each channel.
+	dim := tester.Image().RGBAAt(55, 100)
+	for _, channel := range [][2]uint8{{paper.R, dim.R}, {paper.G, dim.G}, {paper.B, dim.B}} {
+		want := (85*int(channel[0]) + 50) / 100
+		if got := int(channel[1]); got < want-1 || got > want+1 {
+			t.Fatalf("expected 15%% black over %v, got %v", paper, dim)
+		}
 	}
 	if !narrow {
 		verifyRegistryOverlayInteractions(t, tester, registry)

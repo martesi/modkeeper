@@ -116,7 +116,7 @@ func renderRegistryOverlay(s *RegistryState, origin uiapp.ShellContentOrigin, vi
 	}
 	ui.Overlay(func() {
 		ui.Show(func() bool { return view.Get().detail != nil }, func() {
-			scrim := ui.Box().Style(bounds(false), style.Background(style.RGBA(0, 0, 0, .35)), ui.Animate(motion), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0))).AccessHidden(true).OnClick(func() { s.dismissInspector(true) })
+			scrim := ui.Box().Style(bounds(false), style.Background(style.RGBA(0, 0, 0, .15)), ui.Animate(motion), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0))).AccessHidden(true).OnClick(func() { s.dismissInspector(true) })
 			ui.Column().Role(ui.RoleDialog).Label(locales.RegistryA11yDetails()).
 				Style(bounds(true), style.Background(surface), style.BorderWidth(0, 0, 0, 1), style.BorderColor(style.Palette.Border), ui.Animate(motion), style.Enter(style.X(32)), style.Exit(style.X(32), style.Opacity(0))).
 				OnPointer(func(ui.PointerEvent) {}). // Blank panel chrome is not the scrim.
