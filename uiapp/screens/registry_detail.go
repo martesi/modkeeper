@@ -244,55 +244,6 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 	}, ui.Placement{Side: ui.SideBottom, Align: style.End})
 }
 
-func renderRegistryLocalMatchSelect(t uiapp.MKTheme, choice *ui.Signal[string], mods []models.ModSummary) {
-	labelFor := func(mod models.ModSummary) string {
-		if mod.Version != nil && *mod.Version != "" {
-			return locales.RegistryDetailLocalModVersion(mod.Name, *mod.Version)
-		}
-		return mod.Name
-	}
-	selectedLabel := func() string {
-		selected := choice.Get()
-		for _, mod := range mods {
-			if mod.ID == selected {
-				return labelFor(mod)
-			}
-		}
-		return locales.RegistryDetailMatchSelectPlaceholder()
-	}
-	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
-		label := locales.RegistryDetailMatchExistingInstallLabel()
-		ui.Text(label).Style(style.FontSize(t.FontSmall), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
-		selectField := ui.SelectBase(choice)
-		selectField.Trigger.Label(label).Value(selectedLabel).
-			Style(style.Width(style.Fill), style.Height(32), style.Padding(0, 10), style.Gap(8), style.Radius(6),
-				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface),
-				style.Align(style.Center), style.Justify(style.SpaceBetween), style.Focused(style.BorderColor(style.Palette.Accent))).
-			Children(func() {
-				ui.Text(selectedLabel).Tooltip(selectedLabel).
-					Style(style.FontSize(t.FontSmall), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
-				ui.Icon(selectChevronIcon).
-					Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-			})
-		selectField.Popup(func(panel ui.Element) {
-			// The list overlaps the footer. Paint an opaque surface so
-			// the controls behind the open list cannot show through it.
-			panel.Style(style.Padding(4), style.Radius(6), style.Background(asColor(t.Surface|0xff)),
-				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Scroll))
-			for _, mod := range mods {
-				label := labelFor(mod)
-				selectField.Item(mod.ID).Label(label).
-					Style(style.Width(style.Fill), style.Padding(6, 8), style.Radius(4),
-						style.Focused(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))).
-					Children(func() {
-						ui.Text(label).Tooltip(label).
-							Style(style.FontSize(t.FontSmall), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(2), style.Ellipsis("…"))
-					})
-			}
-		}, ui.Placement{MatchWidth: true, Offset: 4})
-	})
-}
-
 func renderRegistryWarning(s *RegistryState, workspace *models.LibraryWorkspace) {
 	c := ui.Current()
 	if !s.ConfirmIncompatible || s.SelectedVersion == nil {

@@ -25,6 +25,17 @@ func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
 				{ID: "short-local", LibraryID: lib, Name: "Short mod", Source: ptr(models.ModSourceLocal)},
 				{ID: "long-local", LibraryID: lib, Name: name, Source: ptr(models.ModSourceLocal)},
 			}}
+			workspace.ModsByLibraryID["another-library"] = []models.ModSummary{
+				{ID: "foreign", LibraryID: "another-library", Name: "Other library only"},
+			}
+			for i := 1; i <= 30; i++ {
+				id := fmt.Sprintf("Installed %02d", i)
+				workspace.ModsByLibraryID[lib] = append(workspace.ModsByLibraryID[lib], models.ModSummary{ID: id, LibraryID: lib, Name: id})
+			}
+			// Existing linked installs remain available for an intentional rematch.
+			workspace.ModsByLibraryID[lib] = append(workspace.ModsByLibraryID[lib], models.ModSummary{
+				ID: "rematch", LibraryID: lib, Name: "Existing link", Source: ptr(models.ModSourceForge), Version: ptr("7.2.3"),
+			})
 			item := searchItem(kind, 51, "Fixture mod")
 			state.ShellLayout, state.SelectedItem = true, &item
 			state.Detail = &models.ForgeDetail{Kind: kind, ID: item.ID, Name: item.Name}
@@ -62,7 +73,7 @@ func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
 			}
 			click(trigger)
 			dialog, ok := tester.AccessByRole(ui.RoleDialog, trigger)
-			if !ok || !within(dialog.Bounds, ui.Rect{W: float32(width), H: height}) {
+			if !ok || dialog.Bounds.W != 272 || !within(dialog.Bounds, ui.Rect{W: float32(width), H: height}) {
 				t.Fatalf("dialog escaped viewport: %+v", dialog)
 			}
 			if _, other := tester.AccessByRole(ui.RoleDialog, locales.RegistryDetailMatchVersion("2.4.5")); other ||
@@ -109,6 +120,38 @@ func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
 					t.Fatalf("option %q did not fit its field: %+v, field %+v", optionName, option, local.Bounds)
 				}
 			}
+			field := locales.RegistryDetailMatchSearch()
+			input, ok := tester.AccessByRole(ui.RoleTextField, field)
+			results, listOK := tester.AccessByRole(ui.RoleList, selector)
+			viewport := ui.Rect{W: float32(width), H: height}
+			if !ok || !listOK || !tester.Focused(field) || !within(input.Bounds, viewport) || !within(results.Bounds, viewport) || input.Bounds.Y+input.Bounds.H > results.Bounds.Y ||
+				results.Bounds.X < local.Bounds.X || results.Bounds.X+results.Bounds.W > local.Bounds.X+local.Bounds.W {
+				t.Fatalf("picker bounds/focus: input=%+v results=%+v", input, results)
+			}
+			tester.Scroll(results.Bounds.Center(), 0, 3000)
+			tester.Frame()
+			tail := locales.RegistryDetailLocalModVersion("Existing link", "7.2.3")
+			if last, ok := tester.AccessByRole(ui.RoleListItem, tail); !ok || last.Offscreen || !within(last.Bounds, results.Bounds) {
+				t.Fatalf("wheel did not reveal final eligible row: %+v", last)
+			}
+			if current, _ := tester.AccessByRole(ui.RoleTextField, field); current.Bounds != input.Bounds || !tester.Focused(field) {
+				t.Fatal("scroll moved or defocused search")
+			}
+			tester.Type("Other library only")
+			if !tester.HasText(locales.RegistryDetailMatchNoResults()) {
+				t.Fatal("foreign install was searchable")
+			}
+			tester.Key(0, ui.KeyEscape)
+			tester.Type("7.2.3")
+			tester.Key(0, ui.KeyEnter)
+			if picked, ok := tester.AccessByRole(ui.RolePopUpButton, selector); !ok || picked.Value != tail || picked.Expanded || !tester.Focused(selector) {
+				t.Fatalf("sole filtered result did not stage and restore focus: %+v", picked)
+			}
+			tester.Key(0, ui.KeyDown)
+			if !tester.Focused(field) {
+				t.Fatal("keyboard reopen did not focus search")
+			}
+			tester.Type("Complete")
 			click(name)
 			selection, _ := tester.AccessByRole(ui.RolePopUpButton, selector)
 			if selection.Value != name || selection.Bounds != local.Bounds || selection.Expanded {
@@ -118,12 +161,49 @@ func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
 			if match.Disabled {
 				t.Fatal("Match remains disabled with an eligible local choice")
 			}
+			// An outside press must only dismiss the nested selector.
+			tester.Key(0, ui.KeyEnter)
+			if !tester.Focused(field) {
+				t.Fatal("Enter did not open the selector")
+			}
+			// The picker opens above the field at this height, leaving the
+			// enabled Match action visible but outside its hit area.
+			if results.Bounds.Y+results.Bounds.H > match.Bounds.Y {
+				t.Fatalf("need an exposed footer for this check: %+v", results.Bounds)
+			}
+			tester.ClickAt(match.Bounds.Center())
+			if restored, ok := tester.AccessByRole(ui.RolePopUpButton, selector); !ok || restored.Expanded || restored.Value != name {
+				t.Fatalf("outside press changed the staged choice: %+v", restored)
+			}
 			click(locales.CommonActionCancel())
 			if _, ok := tester.AccessByRole(ui.RoleDialog, trigger); ok {
 				t.Fatal("Cancel left the dialog open")
 			}
 			t.Logf("%d×%d: dialog %v, selector %v, full accessible selected label retained", width, height, dialog.Bounds, selection.Bounds)
 		})
+	}
+}
+
+func TestRegistryMatchSearchBindsDuplicateNamesByID(t *testing.T) {
+	staged := ui.NewSignal("")
+	state := registryState(&registryBackend{})
+	mods := []models.ModSummary{{ID: "first", Name: "Shared name"}, {ID: "second", Name: "Shared name"}}
+	tester := ui.NewTester(func() { renderRegistryLocalMatchSelect(state.Theme, staged, mods) }, 272, 320)
+	picker := locales.RegistryDetailMatchExistingInstallLabel()
+	tester.Key(0, ui.KeyTab)
+	if !tester.Focused(picker) {
+		t.Fatal("Tab did not reach the local picker")
+	}
+	tester.Key(0, ui.KeyEnter)
+	tester.Type(" SHARED ")
+	tester.Key(0, ui.KeyDown)
+	tester.Key(0, ui.KeyDown)
+	if got := staged.Peek(); got != "" {
+		t.Fatalf("navigation staged %q", got)
+	}
+	tester.Key(0, ui.KeyEnter)
+	if got := staged.Peek(); got != "second" {
+		t.Fatalf("staged %q, want second ID", got)
 	}
 }
 

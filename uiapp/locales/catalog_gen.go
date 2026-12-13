@@ -3153,6 +3153,30 @@ func (msgs Messages) RegistryDetailMatchNoLocalMods() string {
 	return Catalog.Format(msgs.locale, "registryDetailMatchNoLocalMods", nil)
 }
 
+// RegistryDetailMatchSearch says "Search local mods"
+// in the language the app shows.
+func RegistryDetailMatchSearch() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchSearch() })
+}
+
+// RegistryDetailMatchSearch says "Search local mods"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchSearch() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchSearch", nil)
+}
+
+// RegistryDetailMatchNoResults says "No matching local mods."
+// in the language the app shows.
+func RegistryDetailMatchNoResults() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchNoResults() })
+}
+
+// RegistryDetailMatchNoResults says "No matching local mods."
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchNoResults() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchNoResults", nil)
+}
+
 // RegistryDetailMatchSelectPlaceholder says "Select a local mod..."
 // in the language the app shows.
 func RegistryDetailMatchSelectPlaceholder() string {

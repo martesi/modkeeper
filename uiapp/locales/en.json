@@ -796,6 +796,8 @@
   "registryDetailMatchTitle": "Match existing install",
   "registryDetailMatchConfirm": "Confirm match",
   "registryDetailMatchNoLocalMods": "No local mods to match.",
+  "registryDetailMatchSearch": "Search local mods",
+  "registryDetailMatchNoResults": "No matching local mods.",
   "registryDetailMatchSelectPlaceholder": "Select a local mod...",
   "registryDetailModHeading": "MOD DETAILS",
   "registryDetailParentRequiredLabel": "Required parent mod and version",
