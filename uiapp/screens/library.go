@@ -48,6 +48,7 @@ type LibraryState struct {
 	scroll                           *ui.ScrollState
 	scrollFilter                     libraryScrollFilter
 	lastError                        error
+	refreshRevision                  *ui.Signal[uint64]
 	refresh                          func()
 	completionHook                   func(string, error)
 	mu                               sync.Mutex
@@ -140,11 +141,15 @@ func LibraryViewWithActions(backend libraryMutator, theme uiapp.Theme, state *Li
 	}
 	state.lastTheme = theme
 	state.mu.Lock()
+	state.refreshRevision = revision
 	state.refresh = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
 	state.mu.Unlock()
 	ui.OnCleanup(func() {
 		state.mu.Lock()
-		state.refresh = nil
+		if state.refreshRevision == revision {
+			state.refreshRevision = nil
+			state.refresh = nil
+		}
 		state.mu.Unlock()
 	})
 	windowSize := c.Size()

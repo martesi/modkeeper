@@ -322,6 +322,21 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 		if current := visible(ui.RoleCheckBox, target); current.Checked == anchor.Checked {
 			t.Fatalf("keyboard cannot select %s after rollback: %+v", target, current)
 		}
+		if target == "Select Local Pilot 08" {
+			click("Search mods")
+			tester.Type("no fixture mod matches this query")
+			tester.Advance(350 * time.Millisecond)
+			if a, present := tester.AccessByRole(ui.RoleCheckBox, target); present {
+				t.Fatalf("Library search did not update the current mount after rollback: %+v", a)
+			}
+			tester.Key(ui.Cmd, ui.KeyA)
+			tester.Key(0, ui.KeyBackspace)
+			wait("Local Pilot 01")
+			scroll(locales.LibraryListLabel(), 384)
+			if a := visible(ui.RoleCheckBox, target); a.Checked == anchor.Checked {
+				t.Fatalf("keyboard selection did not persist in rebuilt results: %+v", a)
+			}
+		}
 	}
 
 	holdDark()
