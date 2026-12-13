@@ -112,24 +112,29 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 				}
 				return locales.RegistryDetailMatchSelectPlaceholder()
 			}
-			selection.Trigger.Style(style.Width(style.Fill), style.Height(32), style.Padding(4, 8),
+			currentLabel := func() string { return labelFor(choice.Get()) }
+			selection.Trigger.Value(currentLabel).Style(style.Width(style.Fill), style.Height(32), style.Padding(4, 8),
 				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(6)).LabelledBy(localModLabel).
 				OnChange(func() { s.change(func() { s.MatchLocalModID = choice.Peek() }) }).Children(func() {
-				ui.Text(func() string { return labelFor(choice.Get()) }).Style(style.FontSize(t.FontSmall))
+				ui.Text(currentLabel).Style(style.FontSize(t.FontSmall), style.Width(style.Fill), style.MinWidth(0),
+					style.SingleLine(true), style.Ellipsis("…")).Tooltip(currentLabel)
 			})
 			selection.Popup(func(panel ui.Element) {
-				panel.Style(style.Padding(4), style.Background(style.Palette.Surface),
+				panel.Style(style.Padding(4), style.Background(style.Palette.Surface), style.Overflow(style.Scroll),
 					style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 				item := func(id string) {
 					label := labelFor(id)
 					selection.Item(id).Label(label).Style(style.Width(style.Fill), style.Padding(6, 8), style.Radius(4)).
-						Children(func() { ui.Text(label).Style(style.FontSize(t.FontSmall)) })
+						Children(func() {
+							ui.Text(label).Style(style.FontSize(t.FontSmall), style.Width(style.Fill), style.MinWidth(0),
+								style.MaxLines(2), style.Ellipsis("…")).Tooltip(label)
+						})
 				}
 				item("")
 				for _, mod := range matchable {
 					item(mod.ID)
 				}
-			})
+			}, ui.Placement{MatchWidth: true, Offset: 4})
 		} else {
 			ui.Row().Children(func() {
 				ui.Text(locales.RegistryDetailMatchNoLocalMods()).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
