@@ -36,6 +36,7 @@ type Settings struct {
 	OnSettingsChanged  func(config.AppSettings)
 	completionHook     func(error)
 	revision           *ui.Signal[uint64]
+	scroll             *ui.ScrollState
 	installSwitch      settingsSwitch
 	warningSwitch      settingsSwitch
 	pendingAppearance  config.AppearancePatch
@@ -43,7 +44,7 @@ type Settings struct {
 }
 
 func NewSettings(backend uiapp.Backend) (*Settings, error) {
-	s := &Settings{backend: backend, localeApp: mygo.App, revision: ui.NewSignal(uint64(0))}
+	s := &Settings{backend: backend, localeApp: mygo.App, revision: ui.NewSignal(uint64(0)), scroll: ui.NewScrollState()}
 	settings, err := backend.GetSettings()
 	if err != nil {
 		return nil, err
@@ -99,7 +100,7 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 	mkTheme := uiapp.MKResolveTheme(string(settings.Theme), theme.Dark, settings.AccentColor)
 	windowSize := c.Size()
 	stacked := func() bool { return windowSize.Get().Width < 700 }
-	ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.SettingsA11yScroll()).Children(func() {
+	ui.ScrollView().TrackScroll(s.scroll).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.SettingsA11yScroll()).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 			content := ui.Column().Style(style.Width(768), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(16))
 			content.Children(func() {
