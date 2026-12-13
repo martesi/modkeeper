@@ -26,7 +26,7 @@ import (
 type RootScreens struct {
 	Library                func(Theme)
 	ImportArchives         func()
-	Registry               func(Theme)
+	Registry               func(Theme, ShellContentOrigin)
 	Settings               func(Theme)
 	ManageLibrary          func(Theme)
 	ManageActivationStatus func()

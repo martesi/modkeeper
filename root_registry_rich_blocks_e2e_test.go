@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -22,7 +23,7 @@ func TestHeadlessProductionDesktopRootRegistryRichBlocks(t *testing.T) {
 }
 
 func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
-	const body = `<p><strong>Patrol presets</strong></p><table><thead><tr><th>Preset</th><th>Start time</th><th>Visibility</th><th>Setup guide</th></tr></thead><tbody><tr><th scope="row">Dawn</th><td>06:30</td><td>Clear</td><td><a href="https://example.com/setup">Field notes</a></td></tr><tr><th scope="row">Evening</th><td>18:00</td><td>Light haze</td><td><a href="javascript:example">Local only</a></td></tr></tbody></table><blockquote>Choose a preset before starting.</blockquote><pre><code>[patrol]
+	const body = `<p><strong>Patrol presets</strong></p><table><thead><tr><th>Preset</th><th>Start time</th><th>Visibility</th><th>Setup guide</th></tr></thead><tbody><tr><th scope="row">Dawn</th><td>06:30</td><td>Clear</td><td><a href="https://example.com/setup">Field notes guide</a></td></tr><tr><th scope="row">Evening</th><td>18:00</td><td>Light haze</td><td><a href="javascript:example">Local only</a></td></tr></tbody></table><blockquote>Choose a preset before starting.</blockquote><pre><code>[patrol]
     route = north
     count = 3</code></pre><hr><p><s>Manual setup</s> · Automatic setup now available.</p>`
 	const notes = `<p><em>Release notes</em></p><table><tr><th>Setting</th><th>Before</th><th>Now</th></tr><tr><td>Rounds</td><td>2</td><td><strong>3</strong></td></tr></table><p><a href="https://example.com/changes">All changes</a></p>`
@@ -31,9 +32,13 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	tester := mountRegistryDescription(t, root, width, 900, body, notes,
 		registryDescriptionRelease{5102, "2.3.0", "^3.0.0", "Requires the older build."},
 		registryDescriptionRelease{5103, "2.2.0", "^4.0.0", "Earlier patrol improvements."},
-		registryDescriptionRelease{5104, "2.1.0", "^4.0.0", "Initial patrol presets."})
+		registryDescriptionRelease{5104, "2.1.0", "^4.0.0", "Initial patrol presets."},
+		registryDescriptionRelease{5105, "2.0.0", "^4.0.0", "Earlier releases keep the full-height dialog scrollable."},
+		registryDescriptionRelease{5106, "1.9.0", "^4.0.0", "Initial release."})
 	tester.MoveTo(ui.Point{})
-	tester.Frame()
+	// Measure table movement after the 150 ms drawer transition, not
+	// while the whole dialog is still sliding into the viewport.
+	tester.Advance(200 * time.Millisecond)
 	visible := func(role ui.AccessRole, name string) ui.AccessInfo {
 		t.Helper()
 		n, ok := tester.AccessByRole(role, name)
@@ -75,17 +80,19 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	filter := func() ui.AccessInfo { return visible(ui.RoleCheckBox, "Compatible versions only") }
 	y := filter().Bounds.Y
 	if width == 440 {
-		// Only the final column starts clipped. Both Tab and a horizontal
-		// wheel gesture must reveal it without moving the inspector.
-		start := visible(ui.RoleLink, "Field notes").Bounds
+		// The longer anchor must start clipped even with Liberation Sans in
+		// the full-height 392 DIP drawer. Both Tab and a horizontal wheel
+		// gesture must reveal it without moving the inspector.
+		start := visible(ui.RoleLink, "Field notes guide").Bounds
 		for i := 0; i < 24; i++ {
 			tester.Key(0, ui.KeyTab)
-			if n, _ := tester.AccessByRole(ui.RoleLink, "Field notes"); n.Focused {
+			if n, _ := tester.AccessByRole(ui.RoleLink, "Field notes guide"); n.Focused {
 				break
 			}
 		}
-		shown := visible(ui.RoleLink, "Field notes")
-		if !shown.Focused || shown.Bounds.W <= start.W || len(tester.OpenedURLs()) != 0 {
+		shown := visible(ui.RoleLink, "Field notes guide")
+		if !shown.Focused || shown.Bounds.W <= start.W || shown.Bounds.X >= start.X ||
+			visible(ui.RoleComplementary, "Registry details").Bounds != panel || len(tester.OpenedURLs()) != 0 {
 			t.Fatalf("Tab did not reveal link safely: %+v -> %+v", start, shown)
 		}
 		point := header.Bounds.Center()
@@ -97,7 +104,7 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 			t.Fatalf("table scroll was not isolated: %+v -> %+v", left, right)
 		}
 	}
-	for _, label := range []string{"Field notes", "All changes"} {
+	for _, label := range []string{"Field notes guide", "All changes"} {
 		tester.ClickAt(visible(ui.RoleLink, label).Bounds.Center())
 	}
 	if got := tester.OpenedURLs(); len(got) != 2 || got[0] != "https://example.com/setup" || got[1] != "https://example.com/changes" {
@@ -110,7 +117,7 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 		return tester.Clipboard()
 	}
 	text := copyAll("Clear")
-	if !strings.HasPrefix(text, "Patrol presets") || !strings.Contains(text, "Field notes") || !strings.Contains(text, "[patrol]\n    route = north\n    count = 3") || !strings.HasSuffix(text, "Automatic setup now available.") {
+	if !strings.HasPrefix(text, "Patrol presets") || !strings.Contains(text, "Field notes guide") || !strings.Contains(text, "[patrol]\n    route = north\n    count = 3") || !strings.HasSuffix(text, "Automatic setup now available.") {
 		t.Fatalf("item copy: %q", text)
 	}
 	if got := copyAll("Rounds"); !strings.HasPrefix(got, "Release notes") || !strings.Contains(got, "Now") || !strings.HasSuffix(got, "All changes") {

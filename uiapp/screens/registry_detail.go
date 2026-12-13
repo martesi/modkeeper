@@ -11,7 +11,7 @@ import (
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
-func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
+func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element) {
 	c := ui.Current()
 	d := s.Detail
 	t := s.Theme
@@ -181,10 +181,13 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 							}
 						})
 						if len(matchable) > 0 {
-							renderRegistryMatch(s, workspace, version, matchable, disabled || installed, matched)
+							renderRegistryMatch(s, workspace, version, matchable, disabled || installed, matched, scrim)
 						}
 						b := uiapp.MKPrimaryButton(t, locales.RegistryActionsInstallVersion(version.Version), uiapp.MKButtonOptions{Disabled: disabled}).
 							Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall))
+						if s.returnInstall != 0 && s.returnInstall == version.ID {
+							b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+						}
 						b.OnClick(func() {
 							s.change(func() {
 								if incompatible && workspace != nil && workspace.ActiveLibraryID != nil && workspace.Settings.WarnIncompatibleForgeInstall {
@@ -207,7 +210,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	}
 }
 
-func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, version models.ForgeVersion, mods []models.ModSummary, disabled, matched bool) {
+func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, version models.ForgeVersion, mods []models.ModSummary, disabled, matched bool, scrim ui.Element) {
 	t := s.Theme
 	if matched {
 		uiapp.MKSecondaryButton(t, locales.RegistryActionsMatched(), uiapp.MKButtonOptions{Disabled: true}).
@@ -230,6 +233,19 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 	})
 
 	ui.Popover(match, open, func(panel ui.Element) {
+		// Popover normally passes an outside press through. In a nested
+		// dialog that could install a version or close two layers at once.
+		// Keep the rail and title bar outside this Registry-only shield.
+		ui.Overlay(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0), style.Right(0)).
+				AccessHidden(true).HitTest(func(x, y float32, _ ui.Rect) bool {
+				p := ui.Point{X: x, Y: y}
+				return scrim.LayoutBounds().Contains(p) && !panel.LayoutBounds().Contains(p)
+			}).OnClick(func() {
+				open.Set(false)
+				match.Focus(ui.FocusOptions{PreventScroll: true})
+			})
+		})
 		panel.Role(ui.RoleDialog).Label(locales.RegistryDetailMatchVersion(version.Version)).
 			Style(style.Width(272), style.Padding(12), style.Gap(10)).
 			Children(func() {
@@ -275,13 +291,7 @@ func renderRegistryWarning(s *RegistryState, workspace *models.LibraryWorkspace)
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(theme.Space(2))).Children(func() {
 			uiapp.MKPrimaryButton(s.Theme, locales.RegistryInstallIncompatibleConfirm(), uiapp.MKButtonOptions{}).
 				OnClick(func() { s.change(func() { s.ConfirmInstall(workspace) }) })
-			ui.Button(locales.CommonActionCancel()).OnClick(func() {
-				s.change(func() {
-					s.ConfirmIncompatible = false
-					s.SelectedVersion = nil
-					s.PendingLibraryID = ""
-				})
-			})
+			ui.Button(locales.CommonActionCancel()).OnClick(func() { s.change(s.cancelRegistryWarning) })
 		})
 	})
 }

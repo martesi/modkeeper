@@ -44,11 +44,11 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 			screens.LibraryViewWithActions(b, theme, libraryState, manage, openPicker, func() { go syncWebLibrary(b, tasks) })
 			picker.View(theme)
 		},
-		Registry: func(theme uiapp.Theme) {
+		Registry: func(theme uiapp.Theme, origin uiapp.ShellContentOrigin) {
 			registryMu.Lock()
 			defer registryMu.Unlock()
 			registry.Theme = theme
-			screens.RegistryView(registry)
+			screens.RegistryViewInShell(registry, origin)
 		},
 		SetSearchQuery: func(query string) {
 			libraryState.Search = query

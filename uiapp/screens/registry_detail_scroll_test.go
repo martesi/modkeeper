@@ -14,7 +14,12 @@ func TestRegistryDetailScrollSurvivesCompatibilityFilter(t *testing.T) {
 }
 
 func TestRegistryDetailScrollClampsForShortCompatibleList(t *testing.T) {
-	testRegistryDetailCompatibilityScroll(t, 3, true)
+	// The full-height overlay fits one more release than the old split pane.
+	testRegistryDetailCompatibilityScroll(t, 4, true)
+}
+
+func TestRegistryDetailScrollResetsForFullyFittingCompatibleList(t *testing.T) {
+	testRegistryDetailCompatibilityScroll(t, 1, true)
 }
 
 func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantClamp bool) {
@@ -55,7 +60,7 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	state.Results = emptyResponse("4.0.11")
 	state.Results.Mods.Items = items
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1200, 620)
+	tester := ui.NewTester(func() { RegistryView(state) }, 1200, 560)
 	filter := locales.RegistryDetailCompatibleOnly()
 	open := func(mod string) {
 		t.Helper()
@@ -108,7 +113,11 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	}
 	t.Logf("Compatible only checkbox y: top=%g, before toggle=%g, filtered=%g", atTop.Bounds.Y, scrolled.Bounds.Y, filtered.Bounds.Y)
 	if wantClamp {
-		if filtered.Bounds.Y <= scrolled.Bounds.Y || filtered.Bounds.Y >= atTop.Bounds.Y {
+		if compatible == 1 {
+			if filtered.Bounds.Y != atTop.Bounds.Y || state.scroll.detail.MaxY() != 0 {
+				t.Fatalf("single release should fit at the top: Y=%g max=%g", filtered.Bounds.Y, state.scroll.detail.MaxY())
+			}
+		} else if filtered.Bounds.Y <= scrolled.Bounds.Y || filtered.Bounds.Y >= atTop.Bounds.Y || state.scroll.detail.Y() != state.scroll.detail.MaxY() {
 			t.Fatalf("short list should clamp to a smaller nonzero offset: top=%g, unfiltered=%g, filtered=%g", atTop.Bounds.Y, scrolled.Bounds.Y, filtered.Bounds.Y)
 		}
 		last, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryActionsInstallVersion(lastCompatible))
@@ -132,6 +141,10 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 		t.Fatalf("clearing filter did not restore versions at the current scroll position: want %g, got %g", filtered.Bounds.Y, got)
 	}
 
+	if err := tester.Click(locales.RegistryDetailClose()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 	open(second)
 	if got := check(false).Bounds.Y; got != atTop.Bounds.Y {
 		t.Fatalf("opening a different mod reused its previous scroll position: want %g, got %g", atTop.Bounds.Y, got)

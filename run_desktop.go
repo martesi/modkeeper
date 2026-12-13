@@ -116,11 +116,11 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				})
 			}, func() { go syncActiveLibrary(b, tasks) })
 		},
-		Registry: func(theme uiapp.Theme) {
+		Registry: func(theme uiapp.Theme, origin uiapp.ShellContentOrigin) {
 			registryMu.Lock()
 			defer registryMu.Unlock()
 			registry.Theme = theme
-			screens.RegistryView(registry)
+			screens.RegistryViewInShell(registry, origin)
 		},
 		SetSearchQuery: func(query string) {
 			libraryState.Search = query

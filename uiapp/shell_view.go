@@ -30,6 +30,10 @@ const (
 	MKTasks    MKDestination = "Tasks"
 )
 
+// ShellContentOrigin reads the leading edge of the whole workspace in
+// window DIPs, before page padding and any maximum content width.
+type ShellContentOrigin func() ui.Point
+
 // MKShellOptions configures the shell and exposes navigation actions to its owner.
 type MKShellOptions struct {
 	Theme               MKTheme
@@ -48,7 +52,7 @@ type MKShellOptions struct {
 	ContentFullWidth    bool
 	NavigationCollapsed *bool
 	page                *ui.Signal[MKDestination]
-	pageContent         func(MKDestination)
+	pageContent         func(MKDestination, ShellContentOrigin)
 	pageSearch          func(MKDestination, *MKShellOptions)
 }
 
@@ -169,7 +173,12 @@ func MKShellView(options MKShellOptions) ui.Element {
 						content = ui.Column().Style(s.Width(s.Fill), s.MaxWidth(1000), s.MinWidth(0), s.MinHeight(0)).Label(locales.CommonWorkspaceContent())
 					}
 					if options.pageContent != nil {
-						content.Children(func() { ui.DynamicOn(page.Get, options.pageContent) })
+						origin := func() ui.Point { return ui.Point{X: railWidth.Get(), Y: shellTitleBarHeight} }
+						content.Children(func() {
+							ui.DynamicOn(page.Get, func(destination MKDestination) {
+								options.pageContent(destination, origin)
+							})
+						})
 					} else if options.Content != nil {
 						content.Children(options.Content)
 					}

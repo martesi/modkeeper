@@ -38,7 +38,10 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 			Library: func(theme uiapp.Theme) {
 				screens.LibraryViewWithActions(b, theme, library, manage, nil, nil)
 			},
-			Registry: func(theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(registry) },
+			Registry: func(theme uiapp.Theme, origin uiapp.ShellContentOrigin) {
+				registry.Theme = theme
+				screens.RegistryViewInShell(registry, origin)
+			},
 			Settings: func(theme uiapp.Theme) {
 				*settingsTheme = theme
 				if settingsErr == nil {

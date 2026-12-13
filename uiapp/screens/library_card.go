@@ -17,14 +17,21 @@ const (
 var modPackageIcon = libraryIcon(`<path d="M5 4h5a2 2 0 1 1 4 0h5v5a2 2 0 1 0 0 4v6h-5a2 2 0 1 0-4 0H5v-6a2 2 0 1 0 0-4z"/>`)
 
 func cardLayout(view string, width float32) ui.Element {
+	return cardLayoutWithColumns(view, s.Columns(s.Repeat(cardGridColumns(width), s.Fr(1))))
+}
+
+func cardLayoutWithColumns(view string, columns s.Attr) ui.Element {
 	if view == "list" {
 		return ui.Column().Style(s.Width(s.Fill), s.Gap(8))
 	}
-	columns := 1
+	return ui.Box().Style(columns, s.Width(s.Fill), s.Gap(12))
+}
+
+func cardGridColumns(width float32) int {
 	if width >= cardGridBreakpoint {
-		columns = 2
+		return 2
 	}
-	return ui.Box().Style(s.Columns(s.Repeat(columns, s.Fr(1))), s.Width(s.Fill), s.Gap(12))
+	return 1
 }
 
 func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, selected bool, selectMod, rowActions func()) ui.Element {
