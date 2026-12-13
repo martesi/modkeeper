@@ -88,11 +88,15 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2)), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
 		Role(ui.RoleGroup).Label(locales.RegistryDetailMatchHeader()).Children(func() {
-		ui.Row().Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(locales.RegistryDetailMatchHeader()).Style(style.FontSize(t.FontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
-		})
-		ui.Row().Children(func() {
-			ui.Text(locales.RegistryDetailMatchDescription()).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+			ui.ButtonBase().Label(locales.RegistryDetailMatchHelp()).Tooltip(locales.RegistryDetailMatchDescription()).
+				Style(style.Width(20), style.Height(20), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+					style.Radius(10), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+					style.Hover(style.Background(style.Palette.SurfaceHover)), style.FocusVisible(style.BorderColor(style.Palette.Accent))).
+				Children(func() {
+					ui.Text("?").Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+				})
 		})
 		if len(matchable) > 0 {
 			var localModLabel ui.Element
@@ -213,13 +217,21 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 								})
 							}
 						})
-						if s.MatchLocalModID != "" {
-							match := ui.Button(locales.RegistryActionsMatch()).Style(style.FontSize(t.FontSmall)).Disabled(disabled || installed)
+						if len(matchable) > 0 {
+							matchDisabled := disabled || installed || s.MatchLocalModID == ""
+							match := uiapp.MKSecondaryButton(t, locales.RegistryActionsMatch(), uiapp.MKButtonOptions{Disabled: matchDisabled}).
+								Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall),
+									style.FocusVisible(style.BorderColor(style.Palette.Accent)))
+							if !matchDisabled {
+								match.Style(style.TextColor(style.Palette.Accent), style.BorderColor(style.Palette.Accent.Alpha(.55)),
+									style.Hover(style.Background(style.Palette.Accent.Alpha(.10))))
+							}
 							match.OnClick(func() {
 								s.change(func() { s.matchLocal(s.MatchLocalModID, version, workspace) })
 							})
 						}
-						b := ui.Button(locales.RegistryActionsInstallVersion(version.Version)).Style(style.FontSize(t.FontSmall)).Disabled(disabled)
+						b := uiapp.MKPrimaryButton(t, locales.RegistryActionsInstallVersion(version.Version), uiapp.MKButtonOptions{Disabled: disabled}).
+							Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall))
 						b.OnClick(func() {
 							s.change(func() {
 								if incompatible && workspace != nil && workspace.ActiveLibraryID != nil && workspace.Settings.WarnIncompatibleForgeInstall {

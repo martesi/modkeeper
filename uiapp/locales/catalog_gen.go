@@ -3045,13 +3045,13 @@ func (msgs Messages) RegistryDetailLocalModVersion(name string, version string) 
 	return Catalog.Format(msgs.locale, "registryDetailLocalModVersion", map[string]any{"name": name, "version": version})
 }
 
-// RegistryDetailMatchDescription says "Choose a local mod to record its Forge identity and version. This does not download or change files."
+// RegistryDetailMatchDescription says "Link a local mod to a Forge version. This does not download or change files."
 // in the language the app shows.
 func RegistryDetailMatchDescription() string {
 	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchDescription() })
 }
 
-// RegistryDetailMatchDescription says "Choose a local mod to record its Forge identity and version. This does not download or change files."
+// RegistryDetailMatchDescription says "Link a local mod to a Forge version. This does not download or change files."
 // in the language of msgs.
 func (msgs Messages) RegistryDetailMatchDescription() string {
 	return Catalog.Format(msgs.locale, "registryDetailMatchDescription", nil)
@@ -3079,6 +3079,18 @@ func RegistryDetailMatchHeader() string {
 // in the language of msgs.
 func (msgs Messages) RegistryDetailMatchHeader() string {
 	return Catalog.Format(msgs.locale, "registryDetailMatchHeader", nil)
+}
+
+// RegistryDetailMatchHelp says "About matching existing installs"
+// in the language the app shows.
+func RegistryDetailMatchHelp() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchHelp() })
+}
+
+// RegistryDetailMatchHelp says "About matching existing installs"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchHelp() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchHelp", nil)
 }
 
 // RegistryDetailMatchNoLocalMods says "No local mods to match."
