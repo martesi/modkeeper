@@ -216,13 +216,34 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if !waitForDesktopRootText(t, tester, "Match existing local install") || !waitForDesktopRootText(t, tester, "Match") {
 		t.Fatalf("Forge detail/version did not load: UI=%q", tester.Texts())
 	}
-	if err := tester.Click("Select a local mod..."); err != nil {
-		t.Fatalf("open local mod selector: %v; UI=%q", err, tester.Texts())
+	matchTrigger := locales.RegistryDetailMatchVersion("2.4.6")
+	confirm := locales.RegistryDetailMatchConfirm()
+	if err := tester.Click(matchTrigger); err != nil {
+		t.Fatalf("open Match popover: %v; UI=%q", err, tester.Texts())
+	}
+	if action, ok := tester.AccessByRole(ui.RoleButton, confirm); !ok || !action.Disabled {
+		t.Fatal("Match confirmation must be disabled before selection")
 	}
 	if err := tester.Click(local.Name); err != nil {
 		t.Fatalf("select exact local mod %q: %v; UI=%q", local.Name, err, tester.Texts())
 	}
-	if err := tester.Click("Match"); err != nil {
+	if picked := registryMatchMod(t, fixture.Workspace(), libraryID, local.ID); picked.ForgeID != nil {
+		t.Fatal("choosing a mod unexpectedly saved a Forge match")
+	}
+	tester.Key(0, ui.KeyEscape)
+	if _, ok := tester.AccessByRole(ui.RoleButton, confirm); ok {
+		t.Fatal("Escape did not close Match popover")
+	}
+	if err := tester.Click(matchTrigger); err != nil {
+		t.Fatal(err)
+	}
+	if action, ok := tester.AccessByRole(ui.RoleButton, confirm); !ok || !action.Disabled {
+		t.Fatal("Reopened Match popover did not reset the selection")
+	}
+	if err := tester.Click(local.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.Click(confirm); err != nil {
 		t.Fatalf("match local install through production Registry UI: %v; UI=%q", err, tester.Texts())
 	}
 	select {
@@ -233,8 +254,8 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	case <-time.After(10 * time.Second):
 		t.Fatalf("production Registry match wrapper did not complete: UI=%q", tester.Texts())
 	}
-	if !waitForRegistryMatchRendered(t, tester, local.Name, "v2.4.6") {
-		t.Fatalf("completed Forge match did not render selected mod, version, Installed badge, and disabled Match: UI=%q", tester.Texts())
+	if !waitForRegistryMatchRendered(t, tester, "v2.4.6", matchTrigger) {
+		t.Fatalf("completed Forge match did not render version, Installed badge, and disabled Match: UI=%q", tester.Texts())
 	}
 	matched := registryMatchMod(t, fixture.Workspace(), libraryID, local.ID)
 	assertRegistryMatchMetadata(t, matched, local.ID)
@@ -245,7 +266,7 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if _, found := tester.Find(locales.RegistryDetailVersionGroup("2.4.6")); !found {
 		t.Errorf("matched version row missing: UI=%q", tester.Texts())
 	}
-	matchButton, found := tester.AccessByRole(ui.RoleButton, "Match")
+	matchButton, found := tester.AccessByRole(ui.RoleButton, matchTrigger)
 	if !found || !matchButton.Disabled {
 		t.Errorf("matched version Match button not disabled (found=%t button=%+v)", found, matchButton)
 	}
@@ -269,13 +290,13 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	}
 }
 
-func waitForRegistryMatchRendered(t *testing.T, tester *ui.Tester, localModName, versionText string) bool {
+func waitForRegistryMatchRendered(t *testing.T, tester *ui.Tester, versionText, matchTrigger string) bool {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		button, found := tester.AccessByRole(ui.RoleButton, "Match")
-		if tester.HasText(localModName) && tester.HasText(versionText) && tester.HasText("Installed") && found && button.Disabled {
+		button, found := tester.AccessByRole(ui.RoleButton, matchTrigger)
+		if tester.HasText(versionText) && tester.HasText("Installed") && found && button.Disabled {
 			return true
 		}
 		time.Sleep(10 * time.Millisecond)

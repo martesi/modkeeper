@@ -62,7 +62,6 @@ type RegistryState struct {
 	Loading, CompatibleOnly, ConfirmIncompatible, Offline bool
 	SelectedVersion                                       *models.ForgeVersion
 	SelectedItem                                          *models.ForgeSearchItem
-	MatchLocalModID                                       string
 	BusyLibraryIDs                                        map[string]bool
 	RateLimitedUntil, debounceDeadline                    time.Time
 	debounceQuery                                         string
@@ -391,7 +390,6 @@ func (s *RegistryState) clearInspector() {
 	s.openGeneration++
 	s.SelectedItem, s.Detail, s.Versions = nil, nil, nil
 	s.ConfirmIncompatible, s.SelectedVersion, s.PendingLibraryID = false, nil, ""
-	s.MatchLocalModID = ""
 }
 
 func (s *RegistryState) retry() {

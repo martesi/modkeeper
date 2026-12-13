@@ -133,27 +133,10 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 			}
 			return r
 		}
-		parent, match, archive := rect(locales.RegistryDetailParentRequirements()), rect(locales.RegistryDetailMatchHeader()), rect(locales.RegistryDetailArchiveSafetyTitle())
+		parent := rect(locales.RegistryDetailParentRequirements())
 		versions, row := rect(locales.RegistryDetailVersionsGroup()), rect(locales.RegistryDetailVersionGroup("1.0.0"))
-
-		for _, gap := range []struct {
-			name string
-			from ui.Rect
-			to   ui.Rect
-		}{
-			{"parent to match", parent, match},
-			{"match to archive", match, archive},
-		} {
-			if got := gap.to.Y - (gap.from.Y + gap.from.H); got != sectionGap {
-				t.Errorf("%s %s gap = %g, want %g", size.tag, gap.name, got, sectionGap)
-			}
-		}
-		// Off-screen rects keep their Y but report zero height at 560; the
-		// section gap itself is still measurable at 1200.
-		if size.tag == "1200" {
-			if got := versions.Y - (archive.Y + archive.H); got != sectionGap {
-				t.Errorf("%s archive to versions gap = %g, want %g", size.tag, got, sectionGap)
-			}
+		if got := versions.Y - (parent.Y + parent.H); got != sectionGap {
+			t.Errorf("%s parent to versions gap = %g, want %g", size.tag, got, sectionGap)
 		}
 		// Version rows stay inside the versions section's eight-pixel rhythm
 		// instead of inheriting the wider section gap. Below the fold the
