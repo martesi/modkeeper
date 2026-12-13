@@ -2,6 +2,7 @@ package forge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +17,7 @@ import (
 func TestForgeInstallAndMatchKeepOriginalEndpoint(t *testing.T) {
 	for _, name := range []string{"download", "match"} {
 		t.Run(name, func(t *testing.T) {
-			var originalRequests, changedRequests atomic.Int32
+			var originalRequests, changedRequests, endpointReads atomic.Int32
 			changed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				changedRequests.Add(1)
 				w.WriteHeader(http.StatusBadGateway)
@@ -45,7 +46,10 @@ func TestForgeInstallAndMatchKeepOriginalEndpoint(t *testing.T) {
 				}
 			})
 			configured.Store(s.BaseURL)
-			s.Endpoint = func() string { return configured.Load().(string) }
+			s.Endpoint = func() string {
+				endpointReads.Add(1)
+				return configured.Load().(string)
+			}
 
 			checkMetadata := func(m InstallMetadata, parent *AddonConstraint) error {
 				if m.ForgeGUID != "fixture.addon" || m.VersionID != 9 || parent == nil ||
@@ -93,14 +97,45 @@ func TestForgeInstallAndMatchKeepOriginalEndpoint(t *testing.T) {
 				s.Hooks.Match = func(_ ForgeMatchInstalledModInput, m InstallMetadata, parent *AddonConstraint) (*models.LibraryWorkspace, error) {
 					return &models.LibraryWorkspace{}, checkMetadata(m, parent)
 				}
-				_, err := s.MatchInstalledMod(ForgeMatchInstalledModInput{InstalledModID: "local", LibraryID: "lib", Kind: "addon", ItemID: 2, VersionID: 9})
+				_, err := s.MatchInstalledMod(ForgeMatchInstalledModInput{
+					InstalledModID: "local", LibraryID: "lib", Kind: "addon", ItemID: 2, VersionID: 9,
+					ExpectedForgeEndpoint: " " + s.BaseURL + "/ ",
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
+			}
+			if reads := endpointReads.Load(); reads != 1 {
+				t.Fatalf("accepted operation read its provider %d times, want one", reads)
 			}
 			if configured.Load() != changed.URL || originalRequests.Load() != wantRequests || changedRequests.Load() != 0 {
 				t.Fatalf("requests after switch: original=%d changed=%d, want %d and 0", originalRequests.Load(), changedRequests.Load(), wantRequests)
 			}
 		})
+	}
+}
+
+func TestForgeMatchRejectsChangedProviderBeforeMetadata(t *testing.T) {
+	var requests, reads atomic.Int32
+	s := testService(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.NotFound(w, r)
+	})
+	s.Endpoint = func() string {
+		reads.Add(1)
+		return s.BaseURL
+	}
+	s.Hooks.AssertLibrary = func(string) error { return nil }
+	s.Hooks.Match = func(ForgeMatchInstalledModInput, InstallMetadata, *AddonConstraint) (*models.LibraryWorkspace, error) {
+		t.Error("provider mismatch reached the Match write hook")
+		return nil, nil
+	}
+	_, err := s.MatchInstalledMod(ForgeMatchInstalledModInput{
+		LibraryID: "lib", InstalledModID: "local", Kind: "mod", ItemID: 1, VersionID: 2,
+		ExpectedForgeEndpoint: "https://previous-provider.invalid/api",
+	})
+	var coded *models.Error
+	if !errors.As(err, &coded) || coded.Code != models.ForgeMatchProviderChanged || requests.Load() != 0 || reads.Load() != 1 {
+		t.Fatalf("wrong mismatched-provider result: err=%v, requests=%d, endpoint reads=%d", err, requests.Load(), reads.Load())
 	}
 }

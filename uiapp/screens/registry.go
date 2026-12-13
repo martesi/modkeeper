@@ -37,6 +37,8 @@ func registryErrorDetail(message string) string {
 		return locales.RegistryStatusServiceUnavailable()
 	case errRegistryScopeBindingUnavailable.Error():
 		return locales.RegistryStatusScopeBindingUnavailable()
+	case models.ForgeMatchProviderChanged:
+		return locales.RegistryStatusMatchProviderChanged()
 	default:
 		return message
 	}
@@ -62,7 +64,6 @@ type RegistryState struct {
 	Loading, CompatibleOnly, ConfirmIncompatible, Offline bool
 	SelectedVersion                                       *models.ForgeVersion
 	SelectedItem                                          *models.ForgeSearchItem
-	MatchLocalModID                                       string
 	BusyLibraryIDs                                        map[string]bool
 	RateLimitedUntil, debounceDeadline                    time.Time
 	debounceQuery                                         string
@@ -72,6 +73,7 @@ type RegistryState struct {
 	TitlebarSearch                                        bool
 	OnInstall                                             func(string, models.ForgeVersion)
 	OnManageLibraries                                     func()
+	matchDurabilityWarning                                *uint64
 	matchCompletionHookForTesting                         func(error)
 	asyncMu                                               sync.Mutex
 	asyncCount                                            int
@@ -391,7 +393,6 @@ func (s *RegistryState) clearInspector() {
 	s.openGeneration++
 	s.SelectedItem, s.Detail, s.Versions = nil, nil, nil
 	s.ConfirmIncompatible, s.SelectedVersion, s.PendingLibraryID = false, nil, ""
-	s.MatchLocalModID = ""
 }
 
 func (s *RegistryState) retry() {

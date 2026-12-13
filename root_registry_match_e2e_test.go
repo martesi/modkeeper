@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -29,6 +30,11 @@ const (
 )
 
 func TestHeadlessProductionDesktopRootRegistryMatchesLocalInstall(t *testing.T) {
+	withRegistryMatchSandbox(t, registryMatchJourneyChild)
+}
+
+func withRegistryMatchSandbox(t *testing.T, run func(*testing.T, string)) {
+	t.Helper()
 	root := os.Getenv(registryMatchRootEnv)
 	if root == "" {
 		root = t.TempDir()
@@ -43,7 +49,7 @@ func TestHeadlessProductionDesktopRootRegistryMatchesLocalInstall(t *testing.T) 
 	if err != nil || os.Getenv(registryMatchNonceEnv) == "" || string(marker) != os.Getenv(registryMatchNonceEnv) {
 		t.Fatalf("Registry match child has no parent-owned fixture proof: %v", err)
 	}
-	registryMatchJourneyChild(t, root)
+	run(t, root)
 }
 
 func runRegistryMatchChild(t *testing.T, root, nonce string) {
@@ -54,7 +60,7 @@ func runRegistryMatchChild(t *testing.T, root, nonce string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^TestHeadlessProductionDesktopRootRegistryMatchesLocalInstall$", "-test.count=1")
+	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^"+t.Name()+"$", "-test.count=1")
 	cmd.Dir = root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -91,17 +97,25 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if err != nil {
 		t.Fatalf("read original local archive: %v", err)
 	}
-	fixture.InstallArchives(archive)
+	const longName = "Toolkit Compatibility Pack with Extra Configuration for Experimental Encounters and Extended Night Patrols"
+	longArchive := fixture.WriteArchive(longName, "extras.txt")
+	fixture.InstallArchives(archive, longArchive)
 	workspace := fixture.Workspace()
 	if workspace.ActiveLibraryID == nil {
 		t.Fatal("Registry match fixture has no active library")
 	}
 	libraryID := *workspace.ActiveLibraryID
 	mods := workspace.ModsByLibraryID[libraryID]
-	if len(mods) != 1 {
-		t.Fatalf("initial local install count = %d, want one: %+v", len(mods), mods)
+	if len(mods) != 2 {
+		t.Fatalf("initial local install count = %d, want two: %+v", len(mods), mods)
 	}
-	local := mods[0]
+	local, other := mods[0], mods[1]
+	if local.Name == longName {
+		local, other = other, local
+	}
+	if other.Name != longName || local.Name != "local-forge-match" {
+		t.Fatalf("unexpected synthetic local names: %q and %q", local.Name, other.Name)
+	}
 	if local.Source == nil || *local.Source != models.ModSourceLocal || local.ForgeID != nil || local.ForgeGUID != nil || local.ForgeKind != nil || local.ForgeVersionID != nil || local.Version != nil {
 		t.Fatalf("initial installation is not an unlinked local mod: %+v", local)
 	}
@@ -146,7 +160,7 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 		case "/mod/51":
 			_, _ = fmt.Fprint(w, `{"data":{"id":51,"guid":"local-match-guid","name":"Local Match Fixture","slug":"local-match-fixture","description":"Match existing local install"}}`)
 		case "/mod/51/versions":
-			_, _ = fmt.Fprintf(w, `{"data":[{"id":5101,"version":"2.4.6","link":%q,"content_length":128,"spt_version_constraint":"^4.0.0"}],"meta":{"current_page":1,"last_page":1}}`, forgeServer.URL+"/archive.zip")
+			_, _ = fmt.Fprintf(w, `{"data":[{"id":5101,"version":"2.4.6","link":%q,"content_length":128,"spt_version_constraint":"^4.0.0"},{"id":5100,"version":"2.4.5","link":%q,"content_length":128,"spt_version_constraint":"^4.0.0"}],"meta":{"current_page":1,"last_page":1}}`, forgeServer.URL+"/archive.zip", forgeServer.URL+"/archive.zip")
 		case "/archive.zip":
 			w.WriteHeader(http.StatusInternalServerError)
 		default:
@@ -196,35 +210,130 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	})
 	tester := ui.NewTester(RootView(appBackend, bus), 1200, 800)
 	waitForDesktopRootWorkspace(t, tester, bus)
-	if err := tester.Click("Registry"); err != nil {
-		t.Fatalf("open production Registry route: %v; UI=%q", err, tester.Texts())
+	openDetail := func(tester *ui.Tester) {
+		t.Helper()
+		if err := tester.Click("Registry"); err != nil {
+			t.Fatalf("open production Registry route: %v; UI=%q", err, tester.Texts())
+		}
+		if err := tester.Click("Search Forge"); err != nil {
+			t.Fatalf("focus Registry search: %v; UI=%q", err, tester.Texts())
+		}
+		tester.Type(searchQuery)
+		if !waitForDesktopRootText(t, tester, "Local Match Fixture") {
+			t.Fatalf("local Forge result missing for query %q; UI=%q requests=%v", searchQuery, tester.Texts(), registryMatchRequests(&requestMu, &requests))
+		}
+		if err := tester.Click("Local Match Fixture"); err != nil {
+			t.Fatalf("open local Forge detail: %v; UI=%q", err, tester.Texts())
+		}
+		if !waitForDesktopRootText(t, tester, "Match existing local install") || !waitForDesktopRootText(t, tester, "v2.4.6") {
+			t.Fatalf("Forge detail/version did not load: UI=%q", tester.Texts())
+		}
 	}
-	if err := tester.Click("Search Forge"); err != nil {
-		t.Fatalf("focus Registry search: %v; UI=%q", err, tester.Texts())
-	}
-	tester.Type(searchQuery)
-	if !waitForDesktopRootText(t, tester, "Local Match Fixture") {
-		t.Fatalf("local Forge result missing for query %q; UI=%q requests=%v", searchQuery, tester.Texts(), registryMatchRequests(&requestMu, &requests))
-	}
+	openDetail(tester)
 	queries := registryMatchSearchQueries(&requestMu, &searchQueries)
 	if !containsString(queries, searchQuery) {
 		t.Fatalf("Forge fixture did not receive exact search query %q before item selection; queries=%v", searchQuery, queries)
 	}
-	if err := tester.Click("Local Match Fixture"); err != nil {
-		t.Fatalf("open local Forge detail: %v; UI=%q", err, tester.Texts())
+	manifestPath := filepath.Join(fixture.Env.Root, "library", "manifest.toml")
+	manifestBefore, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatalf("read synthetic library manifest before Match: %v", err)
 	}
-	if !waitForDesktopRootText(t, tester, "Match existing local install") || !waitForDesktopRootText(t, tester, "Match") {
-		t.Fatalf("Forge detail/version did not load: UI=%q", tester.Texts())
+	matchTrigger := locales.RegistryDetailMatchVersion("2.4.6")
+	matchedVersion := locales.RegistryDetailMatchedVersion("2.4.6")
+	confirm := locales.RegistryDetailMatchConfirm()
+	picker := locales.RegistryDetailMatchExistingInstallLabel()
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatalf("click %q: %v; UI=%q", label, err, tester.Texts())
+		}
 	}
-	if err := tester.Click("Select a local mod..."); err != nil {
-		t.Fatalf("open local mod selector: %v; UI=%q", err, tester.Texts())
+	confirmDisabled := func() {
+		t.Helper()
+		if action, ok := tester.AccessByRole(ui.RoleButton, confirm); !ok || !action.Disabled {
+			t.Fatal("Match confirmation must be disabled before selection")
+		}
 	}
-	if err := tester.Click(local.Name); err != nil {
-		t.Fatalf("select exact local mod %q: %v; UI=%q", local.Name, err, tester.Texts())
+	noMatch := func() {
+		t.Helper()
+		if data, err := os.ReadFile(manifestPath); err != nil || !bytes.Equal(data, manifestBefore) {
+			t.Fatalf("staging or dismissal changed manifest bytes: %v", err)
+		}
+		for _, id := range []string{local.ID, other.ID} {
+			mod := registryMatchMod(t, fixture.Workspace(), libraryID, id)
+			if mod.Source == nil || *mod.Source != models.ModSourceLocal || mod.ForgeID != nil || mod.ForgeVersionID != nil {
+				t.Fatalf("staging or dismissal wrote Forge metadata: %+v", mod)
+			}
+		}
+		select {
+		case err := <-matchCompletions:
+			t.Fatalf("staging or dismissal unexpectedly ran Match: %v", err)
+		default:
+		}
 	}
-	if err := tester.Click("Match"); err != nil {
-		t.Fatalf("match local install through production Registry UI: %v; UI=%q", err, tester.Texts())
+	closed := func() {
+		t.Helper()
+		if _, ok := tester.AccessByRole(ui.RoleDialog, matchTrigger); ok {
+			t.Fatal("Match popover remained open")
+		}
 	}
+	openPicker := func() {
+		t.Helper()
+		control, ok := tester.AccessByRole(ui.RolePopUpButton, picker)
+		if !ok || control.Offscreen {
+			t.Fatalf("local-mod selector is unavailable: %+v", control)
+		}
+		tester.ClickAt(ui.Point{X: control.Bounds.X + control.Bounds.W/2, Y: control.Bounds.Y + control.Bounds.H/2})
+		control, ok = tester.AccessByRole(ui.RolePopUpButton, picker)
+		if !ok || !control.Expanded {
+			t.Fatalf("local-mod selector did not open: %+v", control)
+		}
+	}
+	pick := func(name string) {
+		t.Helper()
+		openPicker()
+		if _, ok := tester.AccessByRole(ui.RoleListItem, name); !ok {
+			t.Fatalf("local option %q not visible in compact picker", name)
+		}
+		click(name)
+		if current, ok := tester.AccessByRole(ui.RolePopUpButton, picker); !ok || current.Value != name || current.Expanded {
+			t.Fatalf("picker did not stage exact name and close: %+v", current)
+		}
+	}
+
+	click(matchTrigger)
+	confirmDisabled()
+	openPicker()
+	tester.Key(0, ui.KeyEscape)
+	if control, ok := tester.AccessByRole(ui.RolePopUpButton, picker); !ok || control.Expanded {
+		t.Fatalf("first Escape must close only the select list: %+v", control)
+	}
+	confirmDisabled()
+	tester.Key(0, ui.KeyEscape)
+	closed()
+	noMatch()
+
+	click(matchTrigger)
+	pick(other.Name)
+	noMatch()
+	tester.Key(0, ui.KeyEscape)
+	closed()
+	noMatch()
+
+	click(matchTrigger)
+	confirmDisabled()
+	pick(other.Name)
+	noMatch()
+	click(locales.CommonActionCancel())
+	closed()
+	noMatch()
+
+	click(matchTrigger)
+	confirmDisabled()
+	pick(local.Name)
+	noMatch()
+	click(confirm)
 	select {
 	case err := <-matchCompletions:
 		if err != nil {
@@ -233,8 +342,11 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	case <-time.After(10 * time.Second):
 		t.Fatalf("production Registry match wrapper did not complete: UI=%q", tester.Texts())
 	}
-	if !waitForRegistryMatchRendered(t, tester, local.Name, "v2.4.6") {
-		t.Fatalf("completed Forge match did not render selected mod, version, Installed badge, and disabled Match: UI=%q", tester.Texts())
+	if !waitForRegistryMatchRendered(t, tester, "v2.4.6", matchedVersion) {
+		t.Fatalf("completed Forge match did not render version, Installed badge, and disabled Matched control: UI=%q", tester.Texts())
+	}
+	if data, err := os.ReadFile(manifestPath); err != nil || bytes.Equal(data, manifestBefore) {
+		t.Fatalf("only confirmation should persist the Forge link in the manifest: %v", err)
 	}
 	matched := registryMatchMod(t, fixture.Workspace(), libraryID, local.ID)
 	assertRegistryMatchMetadata(t, matched, local.ID)
@@ -245,9 +357,9 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	if _, found := tester.Find(locales.RegistryDetailVersionGroup("2.4.6")); !found {
 		t.Errorf("matched version row missing: UI=%q", tester.Texts())
 	}
-	matchButton, found := tester.AccessByRole(ui.RoleButton, "Match")
+	matchButton, found := tester.AccessByRole(ui.RoleButton, matchedVersion)
 	if !found || !matchButton.Disabled {
-		t.Errorf("matched version Match button not disabled (found=%t button=%+v)", found, matchButton)
+		t.Errorf("matched version Matched button not disabled (found=%t button=%+v)", found, matchButton)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	if err := registryState.WaitForAsyncWorkForTesting(ctx); err != nil {
@@ -259,6 +371,18 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	reopened := registryMatchMod(t, fixture.Workspace(), libraryID, local.ID)
 	assertRegistryMatchMetadata(t, reopened, local.ID)
 	assertRegistryMatchFilesUnchanged(t, archive, archiveBytesBefore, payloadPath, payloadBytesBefore, sentinelPath, sentinel)
+	if otherAfter := registryMatchMod(t, fixture.Workspace(), libraryID, other.ID); otherAfter.ForgeID != nil {
+		t.Fatalf("Match also changed the local mod previously staged then canceled: %+v", otherAfter)
+	}
+	reopenedTester := ui.NewTester(RootView(appBackend, bus), 1200, 800)
+	waitForDesktopRootWorkspace(t, reopenedTester, bus)
+	openDetail(reopenedTester)
+	if !waitForRegistryMatchRendered(t, reopenedTester, "v2.4.6", matchedVersion) {
+		t.Fatalf("reopened Registry did not render Matched for the linked version: %q", reopenedTester.Texts())
+	}
+	if old, ok := reopenedTester.AccessByRole(ui.RoleButton, locales.RegistryDetailMatchVersion("2.4.5")); !ok || old.Disabled {
+		t.Fatalf("matching 2.4.6 should leave 2.4.5 eligible: %+v", old)
+	}
 	for _, want := range []string{"GET /mods", "GET /addons", "GET /mod/51", "GET /mod/51/versions"} {
 		if !containsString(registryMatchRequests(&requestMu, &requests), want) {
 			t.Errorf("local Forge service did not receive metadata request %q; requests=%v", want, registryMatchRequests(&requestMu, &requests))
@@ -269,13 +393,13 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 	}
 }
 
-func waitForRegistryMatchRendered(t *testing.T, tester *ui.Tester, localModName, versionText string) bool {
+func waitForRegistryMatchRendered(t *testing.T, tester *ui.Tester, versionText, matchTrigger string) bool {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		tester.Frame()
-		button, found := tester.AccessByRole(ui.RoleButton, "Match")
-		if tester.HasText(localModName) && tester.HasText(versionText) && tester.HasText("Installed") && found && button.Disabled {
+		button, found := tester.AccessByRole(ui.RoleButton, matchTrigger)
+		if tester.HasText(versionText) && tester.HasText("Installed") && found && button.Disabled {
 			return true
 		}
 		time.Sleep(10 * time.Millisecond)

@@ -2829,6 +2829,18 @@ func (msgs Messages) RegistryActionsMatch() string {
 	return Catalog.Format(msgs.locale, "registryActionsMatch", nil)
 }
 
+// RegistryActionsMatched says "Matched"
+// in the language the app shows.
+func RegistryActionsMatched() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsMatched() })
+}
+
+// RegistryActionsMatched says "Matched"
+// in the language of msgs.
+func (msgs Messages) RegistryActionsMatched() string {
+	return Catalog.Format(msgs.locale, "registryActionsMatched", nil)
+}
+
 // RegistryActionsOpenInForge says "Open in Forge"
 // in the language the app shows.
 func RegistryActionsOpenInForge() string {
@@ -2973,30 +2985,6 @@ func (msgs Messages) RegistryDetailAddonHeading() string {
 	return Catalog.Format(msgs.locale, "registryDetailAddonHeading", nil)
 }
 
-// RegistryDetailArchiveSafetyNote says "Archive structure and safety are verified locally upon download."
-// in the language the app shows.
-func RegistryDetailArchiveSafetyNote() string {
-	return i18n.Say(func(l string) string { return In(l).RegistryDetailArchiveSafetyNote() })
-}
-
-// RegistryDetailArchiveSafetyNote says "Archive structure and safety are verified locally upon download."
-// in the language of msgs.
-func (msgs Messages) RegistryDetailArchiveSafetyNote() string {
-	return Catalog.Format(msgs.locale, "registryDetailArchiveSafetyNote", nil)
-}
-
-// RegistryDetailArchiveSafetyTitle says "Archive safety"
-// in the language the app shows.
-func RegistryDetailArchiveSafetyTitle() string {
-	return i18n.Say(func(l string) string { return In(l).RegistryDetailArchiveSafetyTitle() })
-}
-
-// RegistryDetailArchiveSafetyTitle says "Archive safety"
-// in the language of msgs.
-func (msgs Messages) RegistryDetailArchiveSafetyTitle() string {
-	return Catalog.Format(msgs.locale, "registryDetailArchiveSafetyTitle", nil)
-}
-
 // RegistryDetailClose says "Close details"
 // in the language the app shows.
 func RegistryDetailClose() string {
@@ -3045,16 +3033,28 @@ func (msgs Messages) RegistryDetailLocalModVersion(name string, version string) 
 	return Catalog.Format(msgs.locale, "registryDetailLocalModVersion", map[string]any{"name": name, "version": version})
 }
 
-// RegistryDetailMatchDescription says "Choose a local mod to record its Forge identity and version. This does not download or change files."
+// RegistryDetailMatchDescription says "Set the recorded Forge version for this local mod. This does not download or change files."
 // in the language the app shows.
 func RegistryDetailMatchDescription() string {
 	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchDescription() })
 }
 
-// RegistryDetailMatchDescription says "Choose a local mod to record its Forge identity and version. This does not download or change files."
+// RegistryDetailMatchDescription says "Set the recorded Forge version for this local mod. This does not download or change files."
 // in the language of msgs.
 func (msgs Messages) RegistryDetailMatchDescription() string {
 	return Catalog.Format(msgs.locale, "registryDetailMatchDescription", nil)
+}
+
+// RegistryDetailMatchDurabilityUnconfirmed says "This Match is visible now, but ModKeeper could not confirm it will survive a crash."
+// in the language the app shows.
+func RegistryDetailMatchDurabilityUnconfirmed() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchDurabilityUnconfirmed() })
+}
+
+// RegistryDetailMatchDurabilityUnconfirmed says "This Match is visible now, but ModKeeper could not confirm it will survive a crash."
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchDurabilityUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchDurabilityUnconfirmed", nil)
 }
 
 // RegistryDetailMatchExistingInstallLabel says "Local mod"
@@ -3079,6 +3079,66 @@ func RegistryDetailMatchHeader() string {
 // in the language of msgs.
 func (msgs Messages) RegistryDetailMatchHeader() string {
 	return Catalog.Format(msgs.locale, "registryDetailMatchHeader", nil)
+}
+
+// RegistryDetailMatchHelp says "About matching existing installs"
+// in the language the app shows.
+func RegistryDetailMatchHelp() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchHelp() })
+}
+
+// RegistryDetailMatchHelp says "About matching existing installs"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchHelp() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchHelp", nil)
+}
+
+// RegistryDetailMatchVersion says "Match version {version}"
+// in the language the app shows.
+func RegistryDetailMatchVersion(version string) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchVersion(version) })
+}
+
+// RegistryDetailMatchVersion says "Match version {version}"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchVersion(version string) string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchVersion", map[string]any{"version": version})
+}
+
+// RegistryDetailMatchedVersion says "Matched version {version}"
+// in the language the app shows.
+func RegistryDetailMatchedVersion(version string) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchedVersion(version) })
+}
+
+// RegistryDetailMatchedVersion says "Matched version {version}"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchedVersion(version string) string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchedVersion", map[string]any{"version": version})
+}
+
+// RegistryDetailMatchTitle says "Match existing install"
+// in the language the app shows.
+func RegistryDetailMatchTitle() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchTitle() })
+}
+
+// RegistryDetailMatchTitle says "Match existing install"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchTitle() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchTitle", nil)
+}
+
+// RegistryDetailMatchConfirm says "Confirm match"
+// in the language the app shows.
+func RegistryDetailMatchConfirm() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchConfirm() })
+}
+
+// RegistryDetailMatchConfirm says "Confirm match"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchConfirm() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchConfirm", nil)
 }
 
 // RegistryDetailMatchNoLocalMods says "No local mods to match."
@@ -3535,6 +3595,18 @@ func RegistryStatusLoading() string {
 // in the language of msgs.
 func (msgs Messages) RegistryStatusLoading() string {
 	return Catalog.Format(msgs.locale, "registryStatusLoading", nil)
+}
+
+// RegistryStatusMatchProviderChanged says "Forge provider changed. Open the Registry item again before matching."
+// in the language the app shows.
+func RegistryStatusMatchProviderChanged() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryStatusMatchProviderChanged() })
+}
+
+// RegistryStatusMatchProviderChanged says "Forge provider changed. Open the Registry item again before matching."
+// in the language of msgs.
+func (msgs Messages) RegistryStatusMatchProviderChanged() string {
+	return Catalog.Format(msgs.locale, "registryStatusMatchProviderChanged", nil)
 }
 
 // RegistryStatusOffline says "Offline"

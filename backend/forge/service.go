@@ -36,6 +36,16 @@ func NewService(client *Client, activeVersion func() (string, error)) *Service {
 	}
 	return &Service{Client: client, BaseURL: APIBase, ActiveVersion: activeVersion}
 }
+
+// EffectiveEndpoint identifies a provider from a saved setting or endpoint
+// snapshot. Blank selects the public API; getAt treats trailing slashes alike.
+func EffectiveEndpoint(value string) string {
+	if endpoint := strings.TrimRight(strings.TrimSpace(value), "/"); endpoint != "" {
+		return endpoint
+	}
+	return APIBase
+}
+
 func (s *Service) endpoint() string {
 	baseURL := s.BaseURL
 	if s.Endpoint != nil {

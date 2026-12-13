@@ -64,7 +64,6 @@ func MKShellView(options MKShellOptions) ui.Element {
 	narrow := func() bool { return windowSize.Get().Width <= 360 }
 	preferredCollapsed := ui.NewSignal(options.NavigationCollapsed != nil && *options.NavigationCollapsed)
 	collapsed := func() bool { return narrow() || preferredCollapsed.Get() }
-	expanded := func() bool { return !collapsed() }
 	railWidth := func() float32 {
 		if collapsed() {
 			return 48
@@ -125,9 +124,6 @@ func MKShellView(options MKShellOptions) ui.Element {
 						AccessDisabled(narrow).Disabled(options.NavigationCollapsed == nil)
 					toggle.Children(func() {
 						ui.Icon(shellMenuIcon).Style(s.Width(16), s.Height(16), s.TextColor(color(theme.MutedForeground)))
-						ui.Show(expanded, func() {
-							ui.Text(locales.CommonNavHeading()).Style(s.FontSize(theme.FontSmall), s.FontWeight(500))
-						})
 					})
 					toggle.OnClick(func() {
 						if options.NavigationCollapsed != nil && !narrow() {
