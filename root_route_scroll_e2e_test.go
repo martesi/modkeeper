@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
@@ -161,26 +162,37 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 
 	click("Registry")
 	wait("Night Flight 01")
-	resultY := func() float32 { return visible(ui.RoleButton, "Night Flight 07").Bounds.Y }
 	if narrow {
-		// Narrow mode swaps out the entire results pane while inspecting.
 		click("List view")
-		scroll(locales.RegistryA11yResults(), 318)
-		y := resultY()
-		awayBack("Registry")
-		if got := resultY(); got != y {
-			t.Fatalf("narrow results moved: %g -> %g", y, got)
-		}
-		scroll(locales.RegistryA11yResults(), -5000)
 	}
-	click("Night Flight 01")
+	// Both grid and list stay mounted under the dialog. Scroll the results
+	// before opening, since the scrim must block the wheel afterward.
+	scroll(locales.RegistryA11yResults(), 318)
+	result := func() ui.AccessInfo { return visible(ui.RoleButton, "Night Flight 07") }
+	origin := result().Bounds
+	awayBack("Registry")
+	if result().Bounds != origin {
+		t.Fatalf("results moved after route change: %+v -> %+v", origin, result().Bounds)
+	}
+	before := visible(ui.RoleScroll, locales.RegistryA11yResults()).Bounds
+	rail, title, paper := tester.Image().RGBAAt(24, 100), tester.Image().RGBAAt(100, 10), tester.Image().RGBAAt(55, 100)
+	click("Night Flight 07")
 	wait("v1.0.1")
-	filterY := visible(ui.RoleCheckBox, locales.RegistryDetailCompatibleOnly()).Bounds.Y
-	var results float32
-	if !narrow {
-		scroll(locales.RegistryA11yResults(), 318)
-		results = resultY()
+	tester.Advance(250 * time.Millisecond)
+	if !result().Disabled || result().Bounds != origin || visible(ui.RoleScroll, locales.RegistryA11yResults()).Bounds != before {
+		t.Fatalf("covered results still enabled or resized: %+v -> %+v", origin, result())
 	}
+	if !tester.Focused(locales.RegistryDetailClose()) || tester.Image().RGBAAt(24, 100) != rail || tester.Image().RGBAAt(100, 10) != title || tester.Image().RGBAAt(55, 100).R >= paper.R {
+		t.Fatal("expected focus on Close, dimmed Registry, untouched rail and title bar")
+	}
+	if !narrow {
+		verifyRegistryOverlayInteractions(t, tester, registry)
+		scroll(locales.RegistryA11yResults(), 318)
+		if result().Bounds != origin {
+			t.Fatal("wheel reached covered results")
+		}
+	}
+	filterY := visible(ui.RoleCheckBox, locales.RegistryDetailCompatibleOnly()).Bounds.Y
 	scroll(locales.RegistryA11yDetailContent(), 272)
 	releaseY := func() float32 { return visible(ui.RoleButton, locales.RegistryActionsInstallVersion("1.0.4")).Bounds.Y }
 	y := releaseY()
@@ -188,13 +200,14 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 	if got := releaseY(); got != y {
 		t.Fatalf("release moved: %g -> %g", y, got)
 	}
-	if !narrow {
-		if got := resultY(); got != results {
-			t.Fatalf("wide results moved: %g -> %g", results, got)
-		}
+	if result().Bounds != origin {
+		t.Fatal("returning to detail moved results")
 	}
-
-	click(locales.RegistryDetailClose())
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if !result().Focused || result().Disabled || result().Bounds != origin {
+		t.Fatalf("did not restore trigger: %+v", result())
+	}
 	scroll(locales.RegistryA11yResults(), -5000)
 	click("Night Flight 02")
 	wait("v1.0.1")
@@ -202,9 +215,76 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 		t.Fatalf("new detail inherited previous position: got %g, want %g", got, filterY)
 	}
 	click(locales.RegistryDetailClose())
+	if !tester.Focused("Night Flight 02") {
+		t.Fatal("Close did not return focus")
+	}
 	scroll(locales.RegistryA11yResults(), 318)
 	click("Search Forge")
 	tester.Type("second")
 	wait("Night Flight 101")
 	visible(ui.RoleButton, "Night Flight 101")
+}
+
+// Exercise the mounted desktop route across a live resize, including a
+// nested Match popover. Neither dismissal can commit a staged match.
+func verifyRegistryOverlayInteractions(t *testing.T, tester *ui.Tester, registry *screens.RegistryState) {
+	t.Helper()
+	// The 1300 DIP content cap must not pin the dimmer to the old rail.
+	tester.Resize(1640, 680)
+	tester.Advance(250 * time.Millisecond)
+	for _, toggle := range []string{"Expand navigation", "Collapse navigation"} {
+		if err := tester.Click(toggle); err != nil {
+			t.Fatal(err)
+		}
+		tester.Advance(220 * time.Millisecond)
+		nav, ok := tester.AccessByRole(ui.RoleNavigation, locales.CommonNavPrimaryNavigation())
+		boundary := int(nav.Bounds.X + nav.Bounds.W)
+		if !ok || boundary <= 0 || tester.Image().RGBAAt(boundary-4, 480).R <= tester.Image().RGBAAt(boundary+4, 480).R {
+			t.Fatalf("%s: scrim did not track navigation edge %+v", toggle, nav)
+		}
+	}
+	for step, width := range []float32{1200, 440, 1200} {
+		tester.Resize(width, 680)
+		tester.Frame()
+		tester.Advance(260 * time.Millisecond)
+		panel, ok := tester.AccessByRole(ui.RoleDialog, locales.RegistryA11yDetails())
+		w := min(width-48, 460)
+		if !ok || panel.Bounds != (ui.Rect{X: width - w, Y: 44, W: w, H: 636}) {
+			t.Fatalf("drawer at %g: %+v", width, panel)
+		}
+		// Clicking blank dialog chrome must not hit the scrim behind it.
+		tester.ClickAt(ui.Point{X: panel.Bounds.X + 5, Y: 60})
+		trigger := locales.RegistryDetailMatchVersion("1.0.1")
+		if err := tester.Click(trigger); err != nil {
+			t.Fatal(err)
+		}
+		if popup, ok := tester.AccessByRole(ui.RoleDialog, trigger); !ok || popup.Bounds.X < 0 || popup.Bounds.X+popup.Bounds.W > width {
+			t.Fatalf("Match escaped %g: %+v", width, popup)
+		}
+		if step == 0 {
+			tester.Type("Local Pilot 13")
+			tester.Key(0, ui.KeyEnter)
+			registry.Refresh()
+			tester.Frame()
+			if staged, ok := tester.AccessByRole(ui.RoleListItem, "Local Pilot 13"); !ok || !staged.Selected || !tester.Focused(locales.RegistryDetailMatchSearch()) {
+				t.Fatalf("unrelated refresh lost staged Match: %+v", staged)
+			}
+			tester.ClickAt(ui.Point{X: 80, Y: 140})
+		} else {
+			tester.Key(0, ui.KeyEscape)
+		}
+		tester.Frame()
+		if _, open := tester.AccessByRole(ui.RoleDialog, trigger); open || !tester.Focused(trigger) {
+			t.Fatalf("dismissing Match should only return to its trigger at step %d", step)
+		}
+		if err := tester.Focus(locales.RegistryDetailClose()); err != nil {
+			t.Fatal(err)
+		}
+		tester.Key(ui.Shift, ui.KeyTab)
+		for _, n := range tester.AccessAll() {
+			if n.Focused && (n.Disabled || strings.HasPrefix(n.Name, "Night Flight")) {
+				t.Fatalf("Tab reached covered results: %+v", n)
+			}
+		}
+	}
 }

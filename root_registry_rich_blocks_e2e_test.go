@@ -31,7 +31,9 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	tester := mountRegistryDescription(t, root, width, 900, body, notes,
 		registryDescriptionRelease{5102, "2.3.0", "^3.0.0", "Requires the older build."},
 		registryDescriptionRelease{5103, "2.2.0", "^4.0.0", "Earlier patrol improvements."},
-		registryDescriptionRelease{5104, "2.1.0", "^4.0.0", "Initial patrol presets."})
+		registryDescriptionRelease{5104, "2.1.0", "^4.0.0", "Initial patrol presets."},
+		registryDescriptionRelease{5105, "2.0.0", "^4.0.0", "Earlier releases keep the full-height dialog scrollable."},
+		registryDescriptionRelease{5106, "1.9.0", "^4.0.0", "Initial release."})
 	tester.MoveTo(ui.Point{})
 	tester.Frame()
 	visible := func(role ui.AccessRole, name string) ui.AccessInfo {

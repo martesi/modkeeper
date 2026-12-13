@@ -216,9 +216,6 @@ func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
 	}
 	if s.ShellLayout {
 		width := c.Size().Get().Width
-		if s.Detail != nil {
-			width *= .55
-		}
 		cardLayout(s.View, width).Children(func() {
 			for _, item := range items {
 				renderRegistryCard(s, item, endpoint, sptVersion)
@@ -230,7 +227,7 @@ func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
 		selected := s.SelectedItem != nil && s.SelectedItem.Kind == item.Kind && s.SelectedItem.ID == item.ID
 		e := ui.ButtonBase().Label(item.Name).Disabled(busy).DimDisabled(false).Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0))
 		uiapp.JourneyTraceElement("registry.item."+item.Name, e)
-		e.OnClick(func() { s.change(func() { s.open(item) }) })
+		s.bindRegistryTrigger(e, item, false)
 		switch s.View {
 		case "grid":
 			e.Style(style.Height(70), style.Radius(8), style.Padding(8, 10))
@@ -300,10 +297,6 @@ func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
 	switch s.View {
 	case "grid":
 		width := c.Size().Get().Width
-		if s.Detail != nil {
-			viewport := c.Size().Get().Width
-			width -= viewport*.45 + 8
-		}
 		ui.Box().Style(style.Columns(style.Repeat(max(1, int((width+8)/228)), style.Fr(1))), style.Width(style.Fill), style.Gap(8)).Children(func() {
 			for _, item := range items {
 				row(item)
@@ -350,9 +343,8 @@ func renderRegistryCard(s *RegistryState, item models.ForgeSearchItem, endpoint,
 			}
 			install := libraryHeaderAction(label, icons.MaterialDownload, !installed, false).Label(actionName).Disabled(busy).DimDisabled(false)
 			uiapp.JourneyTraceElement("registry.item."+item.Name, install)
-			open := func() { s.change(func() { s.open(item) }) }
-			activate.OnClick(open)
-			install.OnClick(open)
+			s.bindRegistryTrigger(activate, item, false)
+			s.bindRegistryTrigger(install, item, true)
 		})
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(0, 0, 0, 44), style.Gap(10)).Children(func() {
 			if item.Teaser != nil && *item.Teaser != "" {
@@ -527,35 +519,44 @@ func sameRegistryOrigin(a, b *url.URL) bool {
 	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
 }
 
-func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspace, scroll *ui.ScrollState) {
-	c := ui.Current()
-	theme := c.Theme()
+func renderRegistryInspectorHeader(s *RegistryState, view *ui.Signal[registryPresentation]) {
 	ui.Row().Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true), style.Padding(4, 12), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-		kind := locales.RegistryDetailModHeading()
-		if s.Detail.Kind == models.ForgeKindAddon {
-			kind = locales.RegistryDetailAddonHeading()
-		}
-		if s.ShellLayout {
-			kind = locales.RegistryActionsInstallNamed(s.Detail.Name)
-		}
-		ui.Text(kind).Style(style.FontSize(s.Theme.FontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+		ui.Text(func() string {
+			detail := view.Get().detail
+			if detail != nil {
+				if s.ShellLayout {
+					return locales.RegistryActionsInstallNamed(detail.Name)
+				}
+				if detail.Kind == models.ForgeKindAddon {
+					return locales.RegistryDetailAddonHeading()
+				}
+			}
+			return locales.RegistryDetailModHeading()
+		}).Style(style.MinWidth(0), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(s.Theme.FontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 		close := libraryControl(locales.RegistryDetailClose(), registryCloseIcon, false, false, false)
 		uiapp.JourneyTraceElementReady("registry.detail-close", close)
-		close.OnClick(func() { s.change(s.clearInspector) })
+		// A shown tooltip otherwise consumes the first Escape at the layer level.
+		close.AutoFocus(ui.FocusOptions{PreventScroll: true}).
+			OnShortcut(0, ui.KeyEscape, func() { s.dismissInspector(true) }).
+			OnClick(func() { s.dismissInspector(false) })
 	})
 	ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border))
-	if s.Detail != nil {
-		// The browser inspector spaces its detail sections with space-y-5 and
-		// pads the scroll area with p-3 below the small breakpoint and p-4 at
-		// and above it. Use the shared spacing steps so the rhythm follows the
-		// theme instead of hard-coded screenshot offsets.
-		pad := theme.Space(3)
-		if width := c.Size().Get().Width; width >= 640 {
-			pad = theme.Space(4)
-		}
-		ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
-			ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(5))).Children(func() { renderDetail(s, workspace) })
-		})
-		renderRegistryWarning(s, workspace)
+}
+
+func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspace, scroll *ui.ScrollState, scrim ui.Element) {
+	c := ui.Current()
+	theme := c.Theme()
+
+	// The browser inspector spaces its detail sections with space-y-5 and
+	// pads the scroll area with p-3 below the small breakpoint and p-4 at
+	// and above it. Use the shared spacing steps so the rhythm follows the
+	// theme instead of hard-coded screenshot offsets.
+	pad := theme.Space(3)
+	if width := c.Size().Get().Width; width >= 640 {
+		pad = theme.Space(4)
 	}
+	ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(5))).Children(func() { renderDetail(s, workspace, scrim) })
+	})
+	renderRegistryWarning(s, workspace)
 }
