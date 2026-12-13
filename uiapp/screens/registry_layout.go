@@ -63,8 +63,15 @@ func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *mo
 				ui.Box().Style(style.Grow(1), style.MinWidth(0))
 			})
 			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				ui.Dynamic(func() {
+				// A page response must not remount a view control the user
+				// reached with Shift+Tab while waiting for the page.
+				type viewOptions struct{ sort, view string }
+				ui.DynamicOn(func() viewOptions {
 					_ = revision.Get()
+					s.mu.Lock()
+					defer s.mu.Unlock()
+					return viewOptions{s.Sort, s.View}
+				}, func(options viewOptions) {
 					s.mu.Lock()
 					defer s.mu.Unlock()
 					sort := libraryOptions(locales.RegistryToolbarSortLabel(), icons.MaterialSort, &s.sortOpen, &s.Sort, []libraryOption{
@@ -75,39 +82,39 @@ func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *mo
 						style.Hover(style.Background(style.Palette.SurfaceHover)))
 					ui.Row().Style(style.Gap(2), style.Padding(1), style.Radius(6), style.Background(style.Palette.SurfaceHover), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 						for _, option := range registryViews {
-							control := registryToolButton(option.icon, option.label(), 28, s.View == option.value, false)
+							control := registryToolButton(option.icon, option.label(), 28, options.view == option.value)
 							uiapp.JourneyTraceElement("registry.view."+option.value, control)
 							control.OnClick(func() {
 								s.change(func() { s.View = option.value })
 							})
 						}
 					})
-					renderRegistryPager(t, s)
 				})
+				renderRegistryPager(t, s, revision)
 			})
 		})
 	}).Style(style.Padding(8)).Role(ui.RoleGroup).Label(locales.RegistryA11yControls())
 	uiapp.JourneyTraceElementReady("registry.toolbar", panel)
 }
 
-func registryToolButton(icon *ui.SVG, label string, width float32, selected, disabled bool) ui.Element {
-	button := ui.ButtonBase().Label(label).Tooltip(label).Checked(selected).Disabled(disabled).
+func registryToolButton(icon *ui.SVG, label string, width float32, selected bool) ui.Element {
+	button := ui.ButtonBase().Label(label).Tooltip(label).Checked(selected).
 		Style(style.Width(width), style.Height(28), style.NoShrink(true), style.Radius(4), style.Align(style.Center), style.Justify(style.Center))
 	ink := style.Palette.TextMuted
 	if selected {
 		button.Style(style.Background(style.Palette.Surface)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 		ink = style.Palette.Accent
-	} else if !disabled {
+	} else {
 		button.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	}
-	if disabled {
-		ink = ink.Alpha(.65)
-	}
-	button.Children(func() { ui.Icon(icon).Style(style.Width(16), style.Height(16), style.TextColor(ink)) })
+	button.Children(func() {
+		ui.Icon(icon).Style(style.Width(16), style.Height(16), style.TextColor(ink), style.Disabled(style.TextColor(ink.Alpha(.65))))
+	})
 	return button
 }
 
-func renderRegistryPager(t uiapp.Theme, s *RegistryState) {
+// pagerState reads the page label and allowed directions under s.mu.
+func (s *RegistryState) pagerState() (string, bool, bool) {
 	last, lastKnown := uint32(1), true
 	currentQuery := s.hasCurrentPaginationBounds() && strings.TrimSpace(s.Query) == s.resultsScope.query
 	if s.Results != nil {
@@ -122,27 +129,78 @@ func renderRegistryPager(t uiapp.Theme, s *RegistryState) {
 	canPrevious := ready && page > 1
 	canNext := ready && (!lastKnown || uint32(page) < last)
 
+	if !lastKnown {
+		return locales.RegistryToolbarUnknownPageInfo(page), canPrevious, canNext
+	}
+	return locales.RegistryToolbarPageInfo(page, int(last)), canPrevious, canNext
+}
+
+func renderRegistryPager(t uiapp.Theme, s *RegistryState, revision *ui.Signal[uint64]) {
 	ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(4), style.Align(style.Center), style.NoShrink(true), style.Background(style.Palette.
 		Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
 		Border), style.Radius(6)).Children(func() {
-		previous := registryToolButton(icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, false, !canPrevious)
+		previous := registryToolButton(icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, false)
 		uiapp.JourneyTraceElementReady("registry.previous-page", previous)
-		previous.OnClick(func() {
-			if canPrevious {
-				s.change(func() { s.Page = page - 1; s.search() })
+		// Both buttons are disabled during a request. Keep keyboard focus
+		// on the page text without adding a stop to the normal Tab order.
+		label := ui.NewSignal("")
+		anchor := ui.Text(label).TabStop(false).Style(style.FontSize(t.FontSmall), style.FontWeight(500), style.SingleLine(true), style.Padding(0, 4))
+		next := registryToolButton(icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, false)
+		uiapp.JourneyTraceElementReady("registry.next-page", next)
+
+		var request uint64
+		var direction int
+		anchor.OnFocus(func(focused bool) {
+			if !focused {
+				direction = 0
 			}
 		})
-		pageLabel := locales.RegistryToolbarPageInfo(page, int(last))
-		if s.Results != nil && !lastKnown {
-			pageLabel = locales.RegistryToolbarUnknownPageInfo(page)
-		}
-		ui.Text(pageLabel).Style(style.FontSize(t.FontSmall), style.FontWeight(500), style.SingleLine(true), style.Padding(0, 4))
-		next := registryToolButton(icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, false, !canNext)
-		uiapp.JourneyTraceElementReady("registry.next-page", next)
-		next.OnClick(func() {
-			if canNext {
-				s.change(func() { s.Page = page + 1; s.search() })
+		move := func(origin ui.Element, delta int) {
+			keyboard := origin.FocusVisible()
+			s.change(func() {
+				_, back, forward := s.pagerState()
+				if delta < 0 && !back || delta > 0 && !forward {
+					return
+				}
+				s.Page = max(1, s.Page) + delta
+				s.search()
+				if keyboard {
+					direction, request = delta, s.searchGeneration
+				}
+			})
+			if keyboard && direction != 0 {
+				anchor.Focus()
 			}
+		}
+		previous.OnClick(func() { move(previous, -1) })
+		next.OnClick(func() { move(next, 1) })
+		ui.Watch(revision.Get, func(_, _ uint64) {
+			s.mu.Lock()
+			name, back, forward := s.pagerState()
+			loading, generation := s.Loading, s.searchGeneration
+			s.mu.Unlock()
+			label.Set(name)
+			previous.Disabled(!back)
+			next.Disabled(!forward)
+			if direction == 0 {
+				return
+			}
+			if generation != request || !anchor.Focused() {
+				direction = 0
+				return
+			}
+			if loading {
+				return
+			}
+			// At a boundary or on failure, never reverse direction or
+			// activate another command on repeated Enter.
+			switch {
+			case direction < 0 && back:
+				previous.Focus()
+			case direction > 0 && forward:
+				next.Focus()
+			}
+			direction = 0
 		})
 	})
 }
