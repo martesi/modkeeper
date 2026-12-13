@@ -3,11 +3,7 @@
 package screens
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -19,7 +15,7 @@ import (
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
-func TestTaskCenterPopulatedReloadAndLogDisclosure(t *testing.T) {
+func TestTaskCenterPopulatedHistoryAndLogDisclosure(t *testing.T) {
 	f := testkit.NewFixture(t)
 	backend := uiapp.NewDesktopBackend(f.App, nil)
 	workspace, err := backend.GetLibraryWorkspace()
@@ -39,18 +35,8 @@ func TestTaskCenterPopulatedReloadAndLogDisclosure(t *testing.T) {
 			LogTail: []logic.TaskProgressLog{{Level: "warn", Code: "task_partial_failure", Message: "Operation completed with some failures"}},
 		},
 	}
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	raw, err := json.Marshal(entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(store.path, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	center, err := NewTaskCenter(uiapp.NewEventBus(), store, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(uiapp.NewEventBus(), backend)
+	center.history = entries
 	tester := ui.NewTester(center.View, 1000, 800)
 	for _, want := range []string{"Library: " + library.Name, taskTimestampText(locales.In("en"), "2026-11-18T10:00:00Z"), "Completed", "Completed with errors", "Deployment failed. Check the game and library files.", "Show log (1)"} {
 		if !tester.HasText(want) {
@@ -66,25 +52,12 @@ func TestTaskCenterPopulatedReloadAndLogDisclosure(t *testing.T) {
 	if !tester.HasText("Warning: Operation completed with some failures") || !tester.HasText("Hide log (1)") {
 		t.Fatalf("disclosure did not reveal the safe log: %q", tester.Texts())
 	}
-	restarted, err := NewTaskCenter(uiapp.NewEventBus(), store, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
-	history := restarted.History()
-	byID := make(map[string]logic.TaskHistoryEntry, len(history))
-	for _, entry := range history {
-		byID[entry.TaskID] = entry
-	}
-	if len(history) != 2 || byID["fixture-import"].Status != "success" || byID["fixture-sync"].Cause != "deployment" {
-		t.Fatalf("reloaded populated history = %+v", history)
-	}
+
 }
 
 func TestTaskCenterHistoryDetailLayout(t *testing.T) {
 	f := testkit.NewFixture(t)
 	backend := uiapp.NewDesktopBackend(f.App, nil)
-	cfgDir := t.TempDir()
-	store := NewDesktopTaskHistoryStore(cfgDir)
 	entries := []logic.TaskHistoryEntry{
 		{
 			TaskID: "fixture-sync", LibraryID: "lib", Timestamp: "2026-11-18T10:01:00.000Z",
@@ -92,17 +65,8 @@ func TestTaskCenterHistoryDetailLayout(t *testing.T) {
 			LogTail: []logic.TaskProgressLog{{Level: "warn", Code: "task_partial_failure", Message: "Operation completed with some failures"}},
 		},
 	}
-	raw, err := json.Marshal(entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(store.path, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	center, err := NewTaskCenter(uiapp.NewEventBus(), store, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(uiapp.NewEventBus(), backend)
+	center.history = entries
 	tester := ui.NewTester(center.View, 1000, 800)
 	tester.Frame()
 	stamp, ok := tester.Find(taskTimestampText(locales.In("en"), "2026-11-18T10:01:00Z"))
@@ -151,23 +115,13 @@ func TestTaskCenterHistoryDetailLayout(t *testing.T) {
 func TestTaskCenterHistoryDetailTextFitsEntry(t *testing.T) {
 	f := testkit.NewFixture(t)
 	backend := uiapp.NewDesktopBackend(f.App, nil)
-	store := NewDesktopTaskHistoryStore(t.TempDir())
 	entries := []logic.TaskHistoryEntry{{
 		TaskID: "fixture-sync", LibraryID: "lib", Timestamp: "2026-11-18T10:01:00.000Z",
 		Operation: "sync", Status: "partial_failure", Cause: "deployment",
 		LogTail: []logic.TaskProgressLog{{Level: "warn", Code: "task_partial_failure", Message: "Operation completed with some failures"}},
 	}}
-	raw, err := json.Marshal(entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(store.path, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	center, err := NewTaskCenter(uiapp.NewEventBus(), store, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(uiapp.NewEventBus(), backend)
+	center.history = entries
 	wideCauseH := float32(0)
 	for _, width := range []int{1200, 560} {
 		tester := ui.NewTester(center.View, float32(width), 800)
@@ -218,13 +172,9 @@ func TestTaskCenterHistoryDetailTextFitsEntry(t *testing.T) {
 	}
 }
 
-func TestTaskCenterRendersLiveWorkspaceFailureDetailsButPersistsSanitizedHistory(t *testing.T) {
+func TestTaskCenterRendersLiveWorkspaceFailureDetailsWithoutPrivatePaths(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	center, err := NewTaskCenter(bus, store, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	center.Register("partial-install", "library-1", models.TaskOperationInstall)
 	event := models.WorkspaceEvent{
 		Type:      models.WorkspaceEventModInstallCompleted,
@@ -247,25 +197,14 @@ func TestTaskCenterRendersLiveWorkspaceFailureDetailsButPersistsSanitizedHistory
 	if history := center.History(); len(history) != 1 || history[0].Status != "partial_failure" {
 		t.Fatalf("partial outcome missing from history: %+v", history)
 	}
-	if err := center.waitHistorySaved(); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(store.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(data), "/private/uploads/broken.zip") || strings.Contains(string(data), "ParseError") {
-		t.Fatalf("live failure details leaked into persisted history: %s", data)
+	if tester.HasText("/private/uploads/broken.zip") || tester.HasText("ParseError") {
+		t.Fatalf("live failure details exposed a private path or raw code: %q", tester.Texts())
 	}
 }
 
-func TestTaskCenterRendersAndPersistsAllowlistedSyncCause(t *testing.T) {
+func TestTaskCenterRendersAndRetainsAllowlistedSyncCause(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	center, err := NewTaskCenter(bus, store, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	center.Register("failed-sync", "library-1", models.TaskOperationSync)
 	if err := bus.PublishWorkspace(models.WorkspaceEvent{
 		Type:      models.WorkspaceEventSyncCompleted,
@@ -287,86 +226,6 @@ func TestTaskCenterRendersAndPersistsAllowlistedSyncCause(t *testing.T) {
 	if history := center.History(); len(history) != 1 || history[0].Cause != string(models.SyncCauseFinalPersistence) {
 		t.Fatalf("allowlisted sync cause missing from history: %+v", history)
 	}
-	if err := center.waitHistorySaved(); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(store.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), `"cause":"final_persistence"`) {
-		t.Fatalf("safe sync cause was not persisted: %s", data)
-	}
-}
-
-func TestTaskHistoryReloadsFromStore(t *testing.T) {
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, store, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	center.Register("persist-task", "library-1", models.TaskOperationSync)
-	if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: "persist-task", LibraryID: "library-1", Operation: models.TaskOperationSync, Sequence: 1, Kind: models.TaskProgressCompleted, Stage: models.TaskStageTaskFailed}); err != nil {
-		t.Fatal(err)
-	}
-	center.ProcessPending()
-	if err := center.Close(); err != nil {
-		t.Fatal(err)
-	}
-	restarted, err := NewTaskCenter(uiapp.NewEventBus(), store, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	history := restarted.History()
-	if len(history) != 1 || history[0].TaskID != "persist-task" || history[0].Status != "failure" {
-		t.Fatalf("reloaded history = %+v", history)
-	}
-}
-
-func TestTaskHistoryStorageIsBoundedAndSanitized(t *testing.T) {
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	entries := make([]logic.TaskHistoryEntry, 0, logic.TaskHistoryLimit+1)
-	for i := 0; i < logic.TaskHistoryLimit+1; i++ {
-		logs := make([]logic.TaskProgressLog, logic.TaskHistoryLogLimit+5)
-		for j := range logs {
-			logs[j] = logic.TaskProgressLog{Code: "task_failed", Message: "/home/user/private.zip"}
-		}
-		entries = append(entries, logic.TaskHistoryEntry{TaskID: "task-" + strconv.Itoa(i), LibraryID: "library-1", Timestamp: "2026-11-27T00:00:00.000Z", Operation: "sync", Status: "failure", LogTail: logs})
-	}
-	if err := store.Save(entries); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := store.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(loaded) != logic.TaskHistoryLimit {
-		t.Fatalf("loaded %d entries, want %d", len(loaded), logic.TaskHistoryLimit)
-	}
-	for _, entry := range loaded {
-		if len(entry.LogTail) > logic.TaskHistoryLogLimit {
-			t.Fatalf("loaded %d logs", len(entry.LogTail))
-		}
-		if len(entry.LogTail) != logic.TaskHistoryLogLimit {
-			t.Fatalf("loaded %d logs, want %d", len(entry.LogTail), logic.TaskHistoryLogLimit)
-		}
-		for _, log := range entry.LogTail {
-			if log.Message != "Operation failed" {
-				t.Fatalf("unsafe log message survived: %q", log.Message)
-			}
-		}
-	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(store.path), filepath.Base(store.path)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if json.Valid(data) == false {
-		t.Fatalf("store wrote invalid JSON: %s", data)
-	}
-	if string(data) == "" || strings.Contains(string(data), "/home/user/private.zip") {
-		t.Fatalf("store persisted raw path: %s", data)
-	}
 }
 
 func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
@@ -375,22 +234,12 @@ func TestTaskCenterExpandedHistoryFitsPanel(t *testing.T) {
 		Operation: "sync", Status: "partial_failure", Cause: "deployment",
 		LogTail: []logic.TaskProgressLog{{Level: "warn", Code: "task_partial_failure", Message: "Operation completed with some failures"}},
 	}}
-	raw, err := json.Marshal(entries)
-	if err != nil {
-		t.Fatal(err)
-	}
 	// The task workspace caps at 896px and otherwise uses the room left
 	// after the collapsed rail and page margins.
 	for _, tc := range []struct{ width, panel int }{{1280, 896}, {560, 472}} {
 		t.Run(strconv.Itoa(tc.width), func(t *testing.T) {
-			store := NewDesktopTaskHistoryStore(t.TempDir())
-			if err := os.WriteFile(store.path, raw, 0600); err != nil {
-				t.Fatal(err)
-			}
-			center, err := NewTaskCenter(uiapp.NewEventBus(), store, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			center := NewTaskCenter(uiapp.NewEventBus(), nil)
+			center.history = entries
 			view := func() {
 				ui.Row().Style(s.Width(float32(tc.panel))).Children(func() { center.View() })
 			}

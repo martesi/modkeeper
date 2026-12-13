@@ -4,7 +4,6 @@ package screens
 
 import (
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 
@@ -16,15 +15,7 @@ import (
 
 func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	legacy := `[{"taskId":"reused","libraryId":"library-a","operation":"install","status":"success","timestamp":"2026-01-01","logTail":[]}]`
-	if err := os.WriteFile(store.path, []byte(legacy), 0600); err != nil {
-		t.Fatal(err)
-	}
-	center, err := NewTaskCenter(bus, store, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 
 	admit := func(library, execution string, operation models.TaskOperation) models.TaskProgressEvent {
 		t.Helper()
@@ -52,6 +43,9 @@ func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	earlier := admit("library-a", "earlier-execution", models.TaskOperationInstall)
+	earlier.Stage = models.TaskStageTaskCompleted
+	publish(earlier, false)
 	archive := admit("library-a", "archive-execution", models.TaskOperationInstall)
 	archive.Stage = models.TaskStageTaskPartialFailure
 	archive.Log = &models.TaskProgressLog{Code: "task_partial_failure"}
@@ -101,7 +95,7 @@ func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 	publish(forge, true)
 	history := center.History()
 	if len(history) != 4 {
-		t.Fatalf("history = %+v, want retained legacy and three attempts", history)
+		t.Fatalf("history = %+v, want four session attempts", history)
 	}
 	for _, entry := range history {
 		switch entry.ClientAttemptID {
@@ -117,9 +111,9 @@ func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 			if entry.Status != "failure" || entry.LibraryID != "library-b" || entry.Cause != string(models.SyncCauseDeployment) {
 				t.Fatalf("sync cause or library was lost: %+v", entry)
 			}
-		case "":
+		case earlier.ClientAttemptID:
 			if entry.Operation != "install" || entry.LibraryID != "library-a" || entry.Status != "success" {
-				t.Fatalf("legacy history changed: %+v", entry)
+				t.Fatalf("earlier history changed: %+v", entry)
 			}
 		default:
 			t.Fatalf("unexpected attempt: %+v", entry)
@@ -182,15 +176,10 @@ func TestTaskCenterAttemptIdentitySurvivesReusedIDAndReplay(t *testing.T) {
 			t.Fatalf("dismissed attempt returned: %+v", remaining)
 		}
 	}
-	if err := center.waitHistorySaved(); err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := NewTaskCenter(nil, store, nil)
-	if err != nil || len(reopened.History()) != 3 {
-		t.Fatalf("history did not survive restart: %v", err)
-	}
-	data, err := os.ReadFile(store.path)
-	if err != nil || strings.Contains(string(data), "first.zip") {
-		t.Fatalf("persisted history leaked private archive details: %s (%v)", data, err)
+	center.Close()
+	reopened := NewTaskCenter(nil, nil)
+	defer reopened.Close()
+	if len(reopened.History()) != 0 {
+		t.Fatalf("history leaked into a fresh session: %+v", reopened.History())
 	}
 }

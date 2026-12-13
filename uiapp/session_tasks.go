@@ -5,8 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/martes/modkeeper/backend/models"
 	"sort"
+
+	"github.com/martes/modkeeper/backend/models"
 )
 
 type TaskAttempt struct {
@@ -29,6 +30,48 @@ type TaskAttempt struct {
 	Stage             models.TaskProgressStage
 	Percent           *float64
 	Logs              []models.TaskProgressLog
+	forgeTarget       forgeTaskTarget
+}
+
+// forgeTaskTarget stays in memory on the original locally submitted attempt.
+type forgeTaskTarget struct {
+	Kind              models.ForgeKind
+	ItemID, VersionID uint64
+}
+
+func (s *SessionState) bindForgeTaskTarget(attemptID string, input models.ForgeDownloadVersionInput) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	attempt, ok := s.tasks[attemptID]
+	if !ok || attempt.Completed || attempt.Operation != models.TaskOperationForgeInstall ||
+		attempt.TaskID != input.TaskID || attempt.LibraryID != input.LibraryID ||
+		input.ItemID == 0 || input.VersionID == 0 || input.Kind != models.ForgeKindMod && input.Kind != models.ForgeKindAddon {
+		return false
+	}
+	target := forgeTaskTarget{Kind: input.Kind, ItemID: input.ItemID, VersionID: input.VersionID}
+	if attempt.forgeTarget != (forgeTaskTarget{}) && attempt.forgeTarget != target {
+		return false
+	}
+	attempt.forgeTarget = target
+	s.tasks[attemptID] = attempt
+	return true
+}
+
+// ForgeRetryInput returns the original target only for a locally submitted,
+// confirmed failed or cancelled attempt. Replay alone cannot invent a target.
+func (s *SessionState) ForgeRetryInput(attemptID string) (models.ForgeDownloadVersionInput, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	attempt, ok := s.tasks[attemptID]
+	if !ok || !attempt.Completed || attempt.Unknown || attempt.ExecutionID == "" ||
+		attempt.Operation != models.TaskOperationForgeInstall || attempt.forgeTarget == (forgeTaskTarget{}) ||
+		attempt.Stage != models.TaskStageTaskFailed && attempt.Stage != models.TaskStageTaskCancelled {
+		return models.ForgeDownloadVersionInput{}, false
+	}
+	return models.ForgeDownloadVersionInput{
+		LibraryID: attempt.LibraryID, Kind: attempt.forgeTarget.Kind,
+		ItemID: attempt.forgeTarget.ItemID, VersionID: attempt.forgeTarget.VersionID,
+	}, true
 }
 
 // TaskAttempts returns a stable, immutable view of task state owned by the
@@ -123,7 +166,8 @@ func (s *SessionState) AdoptReceipt(attemptID string, receipt models.OperationAc
 	}
 	attempt.ExecutionID = receipt.ExecutionID
 	attempt.ReceiptAdopted = true
-	if receipt.Cancellable != nil {
+	// A late receipt describes admission, not the current safety boundary.
+	if receipt.Cancellable != nil && !attempt.CancellationKnown {
 		attempt.CancellationKnown = true
 		attempt.Cancellable = *receipt.Cancellable
 	}

@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -132,7 +133,13 @@ func TestInterruptedForgeInstallRecoveryKeepsModType(t *testing.T) {
 		}
 	}
 	input := forge.ForgeDownloadVersionInput{TaskID: "forge-recovery", LibraryID: s.active.manifest.ID, Kind: models.ForgeKindMod, ItemID: 41, VersionID: 42}
-	if err := s.installForgeArchive(input, archive, metadata, nil, func(models.TaskProgressStage, *float64) {}); err != nil {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if _, _, _, err := s.admitForgeDownload(input, cancel); err != nil {
+		t.Fatal(err)
+	}
+	defer s.releaseForgeTask(input.TaskID)
+	if err := s.installForgeArchive(ctx, input, archive, metadata, nil, func(models.TaskProgressStage, *float64) {}); err != nil {
 		t.Fatal(err)
 	}
 	if prepared.ID == "" {

@@ -26,8 +26,7 @@ func installRootScreens(settingsTheme *uiapp.Theme) {
 
 func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSettingsChanged func(config.AppSettings)) {
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
-		var taskCenterErr error
-		installedTaskCenter, taskCenterErr = screens.NewTaskCenter(bus, nil, b)
+		installedTaskCenter = screens.NewTaskCenter(bus, b)
 		registry := &screens.RegistryState{Backend: b, ShellLayout: true, TitlebarSearch: true}
 		registry.OnManageLibraries = manage
 		library := screens.NewLibraryState()
@@ -62,13 +61,7 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 			OnManageClose:          manageState.Close,
 			ManageActivationStatus: manageState.ViewActivationStatus,
 			ManageLibrary:          func(theme uiapp.Theme) { screens.ManageLibraryViewWithState(b, theme, manageState) },
-			TaskCenter: func() {
-				if taskCenterErr != nil {
-					ui.Text("Task Center unavailable: " + taskCenterErr.Error())
-					return
-				}
-				installedTaskCenter.View()
-			},
+			TaskCenter:             installedTaskCenter.View,
 			SetSearchQuery: func(query string) {
 				library.Search = query
 				library.Refresh()

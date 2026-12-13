@@ -109,6 +109,7 @@ type ForgeDownloadVersionInput struct {
 	Kind            ForgeKind `json:"kind"`
 	ItemID          uint64    `json:"itemId"`
 	VersionID       uint64    `json:"versionId"`
+	RefreshMetadata bool      `json:"refreshMetadata,omitempty"` // Explicit same-session retries require network metadata.
 }
 type ForgeMatchInstalledModInput struct {
 	LibraryID      string    `json:"libraryId"`

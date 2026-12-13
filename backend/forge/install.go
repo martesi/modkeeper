@@ -3,6 +3,7 @@ package forge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -42,13 +43,14 @@ type Progress func(models.TaskProgressStage, *float64)
 // Complete emits mod_install_completed with the current workspace; Release
 // removes the task ID only after that event. Missing hooks fail closed.
 type InstallHooks struct {
-	Admit         func(ForgeDownloadVersionInput) (sptVersion, stageRoot string, receipt models.OperationAccepted, err error)
-	Install       func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error
-	Match         func(ForgeMatchInstalledModInput, InstallMetadata, *AddonConstraint) (*models.LibraryWorkspace, error)
-	AssertLibrary func(string) error
-	SendProgress  func(models.TaskProgressEvent) error
-	Complete      func(ForgeDownloadVersionInput, models.OperationAccepted, error)
-	Release       func(string)
+	Admit           func(ForgeDownloadVersionInput, context.CancelFunc) (sptVersion, stageRoot string, receipt models.OperationAccepted, err error)
+	Install         func(context.Context, ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error
+	Match           func(ForgeMatchInstalledModInput, InstallMetadata, *AddonConstraint) (*models.LibraryWorkspace, error)
+	AssertLibrary   func(string) error
+	SendProgress    func(models.TaskProgressEvent) error
+	Complete        func(ForgeDownloadVersionInput, models.OperationAccepted, error)
+	EndCancellation func(ForgeDownloadVersionInput) error
+	Release         func(string)
 }
 
 func validKind(kind string) error {
@@ -99,8 +101,10 @@ func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.Raw
 	if s.Hooks.Install == nil || s.Hooks.Complete == nil || s.Hooks.Release == nil {
 		return nil, fail("Unexpected", "Forge library hooks are not initialized")
 	}
-	spt, root, receipt, err := s.Hooks.Admit(input)
+	ctx, cancel := context.WithCancel(context.Background())
+	spt, root, receipt, err := s.Hooks.Admit(input, cancel)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 	// Capture before handing the accepted operation to its background task.
@@ -108,14 +112,34 @@ func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.Raw
 	progress := task_progress.NewWithReceipt(input.TaskID, input.LibraryID, models.TaskOperationForgeInstall, s.Hooks.SendProgress, receipt)
 	_ = progress.StartAfterAdmission(nil)
 	go func() {
-		err := s.downloadAndInstall(input, endpoint, spt, root, progress.Progress)
-		outcome := task_progress.Success
-		if err != nil {
-			outcome = task_progress.Failure
+		defer cancel()
+		defer s.Hooks.Release(input.TaskID)
+		err := s.downloadAndInstall(ctx, input, endpoint, spt, root, func(stage models.TaskProgressStage, percent *float64) {
+			// Library invokes this stage only after winning the commit gate.
+			if stage == models.TaskStageForgeInstall {
+				progress.SetCancellable(false)
+			}
+			progress.Progress(stage, percent)
+		})
+		// If work failed before committing, close the same registry window
+		// before deciding on the terminal stage; a racing accepted cancel wins.
+		if s.Hooks.EndCancellation != nil {
+			if endErr := s.Hooks.EndCancellation(input); endErr != nil {
+				if err == nil || errors.Is(endErr, context.Canceled) {
+					err = endErr
+				}
+			}
 		}
-		progress.Completed(outcome)
+		progress.SetCancellable(false)
+		switch {
+		case errors.Is(err, context.Canceled):
+			progress.Cancelled()
+		case err != nil:
+			progress.Completed(task_progress.Failure)
+		default:
+			progress.Completed(task_progress.Success)
+		}
 		s.Hooks.Complete(input, receipt, err)
-		s.Hooks.Release(input.TaskID)
 	}()
 	accepted, err := json.Marshal(receipt)
 	if err != nil {
@@ -123,11 +147,9 @@ func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.Raw
 	}
 	return json.RawMessage(accepted), nil
 }
-func (s *Service) metadata(endpoint, kind string, id, versionID uint64, spt, action string, progress Progress) (object, object, error) {
-	// Install and match have their own lifetime, independent of HTTP reads.
-	ctx := context.Background()
+func (s *Service) metadata(ctx context.Context, endpoint, kind string, id, versionID uint64, spt, action string, refresh bool, progress Progress) (object, object, error) {
 	progress(models.TaskStageForgeMetadata, nil)
-	r, stale, err := s.detail(ctx, endpoint, kind, id)
+	r, stale, err := s.detail(ctx, endpoint, kind, id, refresh)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -138,7 +160,7 @@ func (s *Service) metadata(endpoint, kind string, id, versionID uint64, spt, act
 		return nil, nil, fail("ParseError", "Forge record is missing required guid for "+action)
 	}
 	progress(models.TaskStageForgeVersions, nil)
-	v, stale, err := s.findVersion(ctx, endpoint, kind, id, versionID, spt)
+	v, stale, err := s.findVersion(ctx, endpoint, kind, id, versionID, spt, refresh)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -164,19 +186,19 @@ func installMetadata(kind string, id uint64, r, v object) (InstallMetadata, *Add
 	}
 	return m, c
 }
-func (s *Service) downloadAndInstall(input ForgeDownloadVersionInput, endpoint, spt, root string, progress Progress) error {
-	r, v, err := s.metadata(endpoint, string(input.Kind), input.ItemID, input.VersionID, spt, "installing", progress)
+func (s *Service) downloadAndInstall(ctx context.Context, input ForgeDownloadVersionInput, endpoint, spt, root string, progress Progress) error {
+	r, v, err := s.metadata(ctx, endpoint, string(input.Kind), input.ItemID, input.VersionID, spt, "installing", input.RefreshMetadata, progress)
 	if err != nil {
 		return err
 	}
 	progress(models.TaskStageForgeDownload, nil)
-	archive, err := s.downloadArchive(v, root, progress)
+	archive, err := s.downloadArchive(ctx, v, root, progress)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(archive) // Only the generated download, never an input archive.
 	m, c := installMetadata(string(input.Kind), input.ItemID, r, v)
-	return s.Hooks.Install(input, archive, m, c, progress)
+	return s.Hooks.Install(ctx, input, archive, m, c, progress)
 }
 func (s *Service) MatchInstalledMod(input ForgeMatchInstalledModInput) (*models.LibraryWorkspace, error) {
 	if err := validKind(string(input.Kind)); err != nil {
@@ -192,7 +214,7 @@ func (s *Service) MatchInstalledMod(input ForgeMatchInstalledModInput) (*models.
 	if err != nil {
 		return nil, err
 	}
-	r, v, err := s.metadata(s.endpoint(), string(input.Kind), input.ItemID, input.VersionID, spt, "matching", func(models.TaskProgressStage, *float64) {})
+	r, v, err := s.metadata(context.Background(), s.endpoint(), string(input.Kind), input.ItemID, input.VersionID, spt, "matching", false, func(models.TaskProgressStage, *float64) {})
 	if err != nil {
 		return nil, err
 	}
@@ -226,14 +248,17 @@ func archiveExtension(response *http.Response) (string, error) {
 	}
 	return "", fail("UnhandledCompression", "Forge download did not identify a supported .zip or .7z archive")
 }
-func (s *Service) downloadArchive(v object, root string, progress Progress) (path string, err error) {
-	req, err := http.NewRequest(http.MethodGet, v["link"].(string), nil)
+func (s *Service) downloadArchive(ctx context.Context, v object, root string, progress Progress) (path string, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v["link"].(string), nil)
 	if err != nil {
 		return "", fail("IOError", "Forge download request failed: "+err.Error())
 	}
 	req.Header.Set("User-Agent", "Modkeeper")
 	res, err := s.Client.requestClient().Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		return "", fail("IOError", "Forge download request failed: "+err.Error())
 	}
 	defer res.Body.Close()
@@ -265,7 +290,13 @@ func (s *Service) downloadArchive(v object, root string, progress Progress) (pat
 	expected := v["contentLength"].(uint64)
 	throttle := task_progress.NewByteThrottle(expected)
 	for {
+		if ctx.Err() != nil {
+			return path, ctx.Err()
+		}
 		n, readErr := res.Body.Read(buffer)
+		if ctx.Err() != nil {
+			return path, ctx.Err()
+		}
 		if n > 0 {
 			if _, writeErr := file.Write(buffer[:n]); writeErr != nil {
 				return path, fail("IOError", "Forge archive staging write failed: "+writeErr.Error())

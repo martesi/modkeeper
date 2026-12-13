@@ -69,8 +69,8 @@ func (t *TaskCenter) View() {
 		c.Post(func() { revision.Set(revision.Peek() + 1) })
 	}
 	t.mu.Lock()
-	if !t.persistence.closed {
-		t.persistence.invalidate = refresh
+	if !t.closed {
+		t.invalidate = refresh
 	}
 	t.mu.Unlock()
 	if t.bus != nil {
@@ -78,7 +78,7 @@ func (t *TaskCenter) View() {
 	}
 	ui.OnCleanup(func() {
 		t.mu.Lock()
-		t.persistence.invalidate = nil
+		t.invalidate = nil
 		t.mu.Unlock()
 	})
 	ui.Dynamic(func() {
@@ -103,7 +103,6 @@ func (t *TaskCenter) viewContent(refresh func()) {
 	t.mu.Lock()
 	history := append([]logic.TaskHistoryEntry(nil), t.history...)
 	latest := t.latest
-	storageError := t.persistence.err
 	failure := t.actionFailure
 	outcomes := maps.Clone(t.outcomes)
 	logOpen := maps.Clone(t.logOpen)
@@ -294,14 +293,6 @@ func (t *TaskCenter) viewContent(refresh func()) {
 				})
 			}
 		})
-		if storageError != nil {
-			ui.Text(messages.TaskCenterHistorySaveError(storageError.Error())).Style(s.TextColor(s.Palette.Danger))
-			ui.Button(messages.TaskCenterRetrySavingHistory()).OnClick(func() {
-				t.mu.Lock()
-				t.queueHistorySaveLocked()
-				t.mu.Unlock()
-			})
-		}
 		if failure.err != nil {
 			ui.Text(failure.text(messages))
 		}

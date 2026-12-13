@@ -14,10 +14,7 @@ import (
 
 func TestTaskCenterEventLifecycle(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	center.Register("task-1", "library-1", models.TaskOperationSync)
 	if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: "task-1", LibraryID: "library-1", Operation: models.TaskOperationSync, Sequence: 1, Kind: models.TaskProgressStarted, Stage: models.TaskStageSyncPlan}); err != nil {
 		t.Fatal(err)
@@ -88,10 +85,7 @@ func TestTaskCenterUsesAcceptedTaskCancellationCapability(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			center, err := NewTaskCenter(bus, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			center := NewTaskCenter(bus, nil)
 			tester := ui.NewTester(center.View, 700, 600)
 			if !tester.HasText(tc.label) {
 				t.Fatalf("operation label was not preserved: %q", tester.Texts())
@@ -137,10 +131,7 @@ func TestTaskCenterProgressBeforeReceiptUsesAuthoritativeCapability(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	tester := ui.NewTester(center.View, 700, 600)
 	if !tester.HasText("Cancel Sync") {
 		t.Fatal("authoritative progress capability was not available before its accepted receipt")
@@ -178,10 +169,7 @@ func TestTaskCenterUsesKnownProgressCapabilityAcrossClients(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			center, err := NewTaskCenter(bus, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			center := NewTaskCenter(bus, nil)
 			tester := ui.NewTester(center.View, 700, 600)
 			if got := (tester.HasText("Cancel Sync") || tester.HasText("Cancel Download")); got != tc.wantCancel {
 				t.Fatalf("cross-client Cancel visible = %v, want %v; texts=%q", got, tc.wantCancel, tester.Texts())
@@ -197,10 +185,7 @@ func TestRejectedWorkspaceSnapshotResolvesRecoveryFence(t *testing.T) {
 	if got := state.ApplyWorkspaceSnapshot(initial, models.LibraryWorkspace{ServerEpoch: "epoch-1", WorkspaceRevision: 1, ActiveLibraryID: stringPointer("library-a")}); got != uiapp.SnapshotApplied {
 		t.Fatalf("initial snapshot result = %q", got)
 	}
-	center, err := NewTaskCenter(bus, nil, rejectedSnapshotBackend{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, rejectedSnapshotBackend{})
 	center.refreshWorkspace()
 	if err := state.WithTaskDispatch(func() error { return nil }); err != nil {
 		t.Fatalf("rejected snapshot left task admission fenced: %v", err)
@@ -218,10 +203,7 @@ func TestTaskCenterRestoresProgressConsumedBeforeViewCreation(t *testing.T) {
 	if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: "replayed", LibraryID: "library-1", Operation: models.TaskOperationSync, ClientAttemptID: "attempt-replayed", ExecutionID: "execution-replayed", Sequence: 1, Kind: models.TaskProgressCompleted, Stage: models.TaskStageTaskCompleted}); err != nil {
 		t.Fatal(err)
 	}
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	if center.ActiveCount() != 0 || len(center.History()) != 1 || center.History()[0].TaskID != "replayed" || center.History()[0].Status != "success" {
 		t.Fatalf("session progress was not restored into task history: active=%d history=%+v", center.ActiveCount(), center.History())
 	}
@@ -253,10 +235,7 @@ func TestTaskCenterRestoresFreshFixtureReplayByClientAttemptID(t *testing.T) {
 				}
 			}
 
-			center, err := NewTaskCenter(bus, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			center := NewTaskCenter(bus, nil)
 			attempts := bus.SessionState().TaskAttempts()
 			if len(attempts) != 1 {
 				t.Fatalf("fresh replay attempts = %+v", attempts)
@@ -287,10 +266,7 @@ func TestTaskCenterRestoresFreshFixtureReplayByClientAttemptID(t *testing.T) {
 
 func TestTaskCenterCompletesWithoutProgress(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	center.Register("task-lost-progress", "library-1", models.TaskOperationCacheRebuild)
 	if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: "task-lost-progress", LibraryID: "library-1", Operation: models.TaskOperationCacheRebuild, Sequence: 4, Kind: models.TaskProgressCompleted, Stage: models.TaskStageTaskCompleted}); err != nil {
 		t.Fatal(err)
@@ -305,10 +281,7 @@ func TestTaskCenterResetMarksUnresolvedUnknown(t *testing.T) {
 	for _, reason := range []string{"server_restart", "subscriber_overflow"} {
 		t.Run(reason, func(t *testing.T) {
 			bus := uiapp.NewEventBus()
-			center, err := NewTaskCenter(bus, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			center := NewTaskCenter(bus, nil)
 			initial, _ := json.Marshal(map[string]any{"reason": "server_restart", "epoch": "epoch-1"})
 			if err := bus.PublishRaw(uiapp.EventReset, initial); err != nil {
 				t.Fatal(err)
@@ -334,10 +307,7 @@ func TestTaskCenterDrainsPreexistingResetBeforeTaskRegistration(t *testing.T) {
 	if err := bus.PublishRaw(uiapp.EventReset, reset); err != nil {
 		t.Fatal(err)
 	}
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	center.Register("after-reset", "library-1", models.TaskOperationSync)
 	if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: "after-reset", LibraryID: "library-1", Operation: models.TaskOperationSync, Sequence: 1, Kind: models.TaskProgressCompleted, Stage: models.TaskStageTaskCompleted}); err != nil {
 		t.Fatal(err)
@@ -351,10 +321,7 @@ func TestTaskCenterDrainsPreexistingResetBeforeTaskRegistration(t *testing.T) {
 
 func TestTaskCenterReplayExpiryPreservesRetainedCompletion(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	center.Register("evicted", "library-1", models.TaskOperationSync)
 	if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: "evicted", LibraryID: "library-1", Operation: models.TaskOperationSync, Sequence: 1, Kind: models.TaskProgressCompleted, Stage: models.TaskStageTaskCompleted}); err != nil {
 		t.Fatal(err)
@@ -375,10 +342,7 @@ func TestTaskCenterReplayExpiryPreservesRetainedCompletion(t *testing.T) {
 
 func TestFailedWorkspaceRecoveryResolvesAdmissionFence(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, nil, &recoveryFailureBackend{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, &recoveryFailureBackend{})
 	center.refreshWorkspace()
 	if err := bus.SessionState().WithTaskDispatch(func() error { return nil }); err != nil {
 		t.Fatalf("failed checkpoint left task admission fenced: %v", err)
@@ -399,10 +363,7 @@ func TestDelayedTaskCenterResetCannotReplaceNewerLiveWorkspace(t *testing.T) {
 	if got := state.ApplyWorkspaceSnapshot(initialGeneration, initial); got != uiapp.SnapshotApplied {
 		t.Fatalf("initial workspace result = %q", got)
 	}
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	live := models.LibraryWorkspace{ServerEpoch: "epoch-a", WorkspaceRevision: 2, ActiveLibraryID: stringPointer("library-b")}
 	if err := bus.Publish(uiapp.EventReset, map[string]any{"reason": "server_restart", "epoch": "epoch-a", "workspace": live}); err != nil {
 		t.Fatal(err)
@@ -438,10 +399,7 @@ func (b *retryRecoveryFenceBackend) RebuildLibraryCache(models.RebuildLibraryCac
 func TestRetrySerializesFinalGenerationCheckWithDispatch(t *testing.T) {
 	bus := uiapp.NewEventBus()
 	backend := &retryRecoveryFenceBackend{checkpointStarted: make(chan struct{}), dispatched: make(chan struct{})}
-	center, err := NewTaskCenter(bus, nil, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, backend)
 	center.history = []logic.TaskHistoryEntry{{TaskID: "fenced-failure", LibraryID: "library-1", Operation: "cache_rebuild", Status: "failure"}}
 	recoveryRequested := make(chan struct{})
 	center.afterRetryCheck = func() {
@@ -468,10 +426,7 @@ func TestRetrySerializesFinalGenerationCheckWithDispatch(t *testing.T) {
 
 func TestTaskCenterRetainsCompletionBeforeAuthoritativeReplayReset(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	center.Register("retained-completion", "library-1", models.TaskOperationSync)
 	for i := 0; i < 4097; i++ {
 		if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: "unrelated", LibraryID: "library-1", Operation: models.TaskOperationSync, Sequence: uint32(i + 1), Kind: models.TaskProgressProgress}); err != nil {
@@ -547,10 +502,7 @@ func (b *retryBackend) RebuildLibraryCache(models.RebuildLibraryCacheInput) (*mo
 func TestTaskRetryReconcilesDefiniteBackendRejection(t *testing.T) {
 	bus := uiapp.NewEventBus()
 	backend := &retryBackend{receipt: &models.OperationAccepted{Accepted: false}}
-	center, err := NewTaskCenter(bus, nil, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, backend)
 	center.history = []logic.TaskHistoryEntry{{TaskID: "failed-cache", LibraryID: "library-1", Operation: "cache_rebuild", Status: "failure"}}
 	if err := center.Retry("failed-cache"); err == nil {
 		t.Fatal("rejected retry returned nil error")
@@ -566,10 +518,7 @@ func TestTaskRetryReconcilesDefiniteBackendRejection(t *testing.T) {
 func TestTaskRetryMarksAmbiguousBackendFailureUnknown(t *testing.T) {
 	bus := uiapp.NewEventBus()
 	backend := &retryBackend{err: errors.New("connection lost after submit")}
-	center, err := NewTaskCenter(bus, nil, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, backend)
 	center.history = []logic.TaskHistoryEntry{{TaskID: "failed-cache", LibraryID: "library-1", Operation: "cache_rebuild", Status: "failure"}}
 	if err := center.Retry("failed-cache"); err == nil {
 		t.Fatal("ambiguous retry returned nil error")
