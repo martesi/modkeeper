@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/config"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/screens"
@@ -99,7 +101,10 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 			waitForRegistryPaginationAsync(t, registry)
 		}
 	}()
-	tester := ui.NewTester(RootView(uiapp.NewDesktopBackend(fixture.App, bus), bus), width, 680)
+
+	gate := &routeAppearanceGate{Backend: uiapp.NewDesktopBackend(fixture.App, bus), began: make(chan config.AppearancePatch, 1), release: make(chan error, 1)}
+	defer close(gate.release)
+	tester := ui.NewTester(RootView(gate, bus), width, 680)
 	waitForDesktopRootWorkspace(t, tester, bus)
 	click := func(label string) {
 		t.Helper()
@@ -231,7 +236,73 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 	click("Search Forge")
 	tester.Type("second")
 	wait("Night Flight 101")
+
 	visible(ui.RoleButton, "Night Flight 101")
+
+	// A failed pending theme save changes the palette back, replacing the
+	// shell while Registry is active. Closing must update the new mount.
+	for _, method := range []string{"Escape", "Close button"} {
+		click("Settings")
+		click("Dark")
+		select {
+		case pending := <-gate.began:
+			if pending.Theme != config.ThemeDark {
+				t.Fatalf("held appearance choice = %v", pending.Theme)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("appearance save did not start")
+		}
+		click("Registry")
+		wait("Night Flight 101")
+		result := visible(ui.RoleButton, "Night Flight 101")
+		click("Night Flight 101")
+		wait("v1.0.1")
+		tester.Advance(250 * time.Millisecond)
+		dark := tester.Image().RGBAAt(24, 100)
+		gate.release <- errors.New("deliberate appearance rollback")
+		deadline := time.Now().Add(2 * time.Second)
+		for tester.Image().RGBAAt(24, 100).R <= dark.R+20 {
+			if time.Now().After(deadline) {
+				t.Fatal("appearance rollback did not repaint")
+			}
+			tester.Frame()
+			time.Sleep(time.Millisecond)
+		}
+		tester.Advance(250 * time.Millisecond)
+		if !tester.Focused(locales.RegistryDetailClose()) {
+			t.Fatal("replaced drawer did not focus its Close button")
+		}
+		if method == "Escape" {
+			tester.Key(0, ui.KeyEscape)
+		} else {
+			click(locales.RegistryDetailClose())
+		}
+		tester.Advance(250 * time.Millisecond)
+		if got := visible(ui.RoleButton, "Night Flight 101"); got.Disabled || !got.Focused || got.Bounds != result.Bounds {
+			t.Fatalf("%s did not dismiss the remounted inspector and restore focus: before=%+v after=%+v", method, result.Bounds, got)
+		}
+	}
+}
+
+type routeAppearanceGate struct {
+	uiapp.Backend
+	began   chan config.AppearancePatch
+	release chan error
+}
+
+func (g *routeAppearanceGate) SaveAppearance(p config.AppearancePatch) (config.AppSettings, error) {
+	g.began <- p
+	return config.AppSettings{}, <-g.release
+}
+
+func (g *routeAppearanceGate) ForgeSearchForScope(query string, modPage, addonPage, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
+	return g.Backend.(interface {
+		ForgeSearchForScope(string, uint32, uint32, uint32, string, string, string, string, ...string) (*models.ForgeSearchResponse, bool, error)
+	}).ForgeSearchForScope(query, modPage, addonPage, perPage, libraryID, sptVersion, endpoint, token, browseSPT...)
+}
+
+func (g *routeAppearanceGate) RefreshForgeSearchForScope(query string, perPage uint32, libraryID, sptVersion, endpoint, token string, browseSPT ...string) (*models.ForgeSearchResponse, bool, error) {
+	return g.Backend.(uiapp.RegistryScopeRefresher).RefreshForgeSearchForScope(query, perPage, libraryID, sptVersion, endpoint, token, browseSPT...)
 }
 
 // Exercise the mounted desktop route across a live resize, including a
