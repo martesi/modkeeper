@@ -27,21 +27,21 @@ type registryPresentation struct {
 // revision instead of pointer identity. Warning preferences and task busy
 // state can change independently of that revision.
 type registryDialogKey struct {
-	detail                                          *models.ForgeDetail
-	versions                                        *models.ForgeVersionsPage
-	selected                                        *models.ForgeVersion
-	durability                                      *uint64
-	workspaceRevision, unversioned                  uint64
-	busy, warn, compatible, confirm, offline, stale bool
-	rateLimitedUntil                                time.Time
-	message                                         string
+	detail                              *models.ForgeDetail
+	versions                            *models.ForgeVersionsPage
+	selected                            *models.ForgeVersion
+	durability                          *uint64
+	workspaceRevision, unversioned      uint64
+	busy, warn, confirm, offline, stale bool
+	rateLimitedUntil                    time.Time
+	message                             string
 }
 
 func (s *RegistryState) dialogKey(w *models.LibraryWorkspace, revision uint64) registryDialogKey {
 	key := registryDialogKey{
 		detail: s.Detail, versions: s.Versions, selected: s.SelectedVersion, durability: s.matchDurabilityWarning,
 		workspaceRevision: w.WorkspaceRevision, busy: s.BusyLibraryIDs[*w.ActiveLibraryID],
-		warn: w.Settings.WarnIncompatibleForgeInstall, compatible: s.CompatibleOnly, confirm: s.ConfirmIncompatible,
+		warn: w.Settings.WarnIncompatibleForgeInstall, confirm: s.ConfirmIncompatible,
 		offline: s.Offline, stale: s.Results.Mods.Stale || s.Results.Addons.Stale,
 		rateLimitedUntil: s.RateLimitedUntil, message: s.Error,
 	}
