@@ -22,7 +22,7 @@ func init() { uiapp.RegisterRootScreens(webRootScreens) }
 var RootView = uiapp.NewRootView
 
 func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
-	tasks, tasksErr := screens.NewTaskCenter(bus, screens.NewWebTaskHistoryStore(), b)
+	tasks := screens.NewTaskCenter(bus, b)
 	registry := &screens.RegistryState{Backend: b, ShellLayout: true, TitlebarSearch: true}
 	registry.OnManageLibraries = manage
 	var registryMu sync.Mutex
@@ -88,13 +88,7 @@ func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.R
 		OnManageClose:          manageState.Close,
 		ManageActivationStatus: manageState.ViewActivationStatus,
 		ManageLibrary:          func(theme uiapp.Theme) { screens.ManageLibraryViewWithState(b, theme, manageState) },
-		TaskCenter: func() {
-			if tasksErr != nil {
-				ui.Text(locales.TasksUnavailableDetail(tasksErr.Error()))
-				return
-			}
-			tasks.View()
-		},
+		TaskCenter:             tasks.View,
 		RegisterTask: func(taskID, libraryID string, operation models.TaskOperation) {
 			if tasks != nil {
 				tasks.Register(taskID, libraryID, operation)

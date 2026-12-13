@@ -63,6 +63,16 @@ async function main() {
   await sandboxPage.goto("about:blank");
   await checkSandbox(path.join(root, "browser-profile"));
   await sandboxPage.close();
+  if (process.env.REGISTRY_TASK_ONLY === "1") {
+    assert.ok(process.env.MODKEEPER_E2E_BINARY, "Set MODKEEPER_E2E_BINARY to the guarded server");
+    const binary = path.resolve(process.env.MODKEEPER_E2E_BINARY);
+    requireGuardedE2EServer(binary);
+    const mygo = await startServer("mygo", binary);
+    await seed(mygo.url, fixtureURL);
+    await captureTaskCenterFixture(browser, mygo.url);
+    await stop(mygo.child);
+    return;
+  }
   if (process.env.REGISTRY_SCREEN_ONLY === "1") {
     assert.ok(process.env.MODKEEPER_E2E_BINARY, "Set MODKEEPER_E2E_BINARY to the guarded server");
     const binary = path.resolve(process.env.MODKEEPER_E2E_BINARY);
@@ -1008,6 +1018,37 @@ async function captureTaskCenterFixture(browser, base) {
   const proxy = await startTaskEventProxy(base);
   const page = await browser.newPage();
   await page.setViewportSize({ width: 1200, height: 800 });
+  const legacy = {
+    origin: proxy.url,
+    key: "modkeeper.taskHistory.v1",
+    value: JSON.stringify([{
+      taskId: "synthetic-legacy-task", libraryId: "synthetic-legacy-library",
+      operation: "sync", status: "success", timestamp: "2026-01-01T00:00:00Z", logTail: [],
+    }]),
+  };
+  await page.addInitScript(({ origin, key, value }) => {
+    if (window.location.origin !== origin) return;
+    const get = Storage.prototype.getItem;
+    const set = Storage.prototype.setItem;
+    if (!get.call(sessionStorage, "fixture:legacy-task-history-seeded")) {
+      set.call(localStorage, key, value);
+      set.call(sessionStorage, "fixture:legacy-task-history-seeded", "1");
+    }
+    const accesses = [];
+    for (const method of ["getItem", "setItem", "removeItem"]) {
+      const original = Storage.prototype[method];
+      Storage.prototype[method] = function (name, ...args) {
+        if (this === localStorage && name === key) accesses.push(method);
+        return original.call(this, name, ...args);
+      };
+    }
+    window.readLegacyTaskHistoryFixture = () => ({ value: get.call(localStorage, key), accesses });
+  }, legacy);
+  const assertLegacyHistoryUntouched = async () => {
+    assert.deepEqual(await page.evaluate(() => window.readLegacyTaskHistoryFixture()), {
+      value: legacy.value, accesses: [],
+    });
+  };
   const journey = async () => {
     await page.goto(proxy.url, { waitUntil: "load" });
     await page.locator("canvas").waitFor();
@@ -1017,13 +1058,15 @@ async function captureTaskCenterFixture(browser, base) {
     assert.ok(task.clientAttemptId, "simulated admission omitted the submitted client attempt ID");
     assert.ok(proxy.fixture.events.every((event) => event.data.clientAttemptId === task.clientAttemptId),
       "simulated progress event omitted the submitted client attempt ID");
-    await clickBounds(page, await waitForTrace(page, "shell.tasks"));
+    await clickBounds(page, await waitForTrace(page, "shell.nav.tasks"));
     await waitFor(async () => {
       const state = await traceValue(page, "tasks.state");
       return state?.active?.some((item) =>
         item.taskId === task.taskId && item.stage === "sync_deploy" && item.percent === 42,
       );
     }, "simulated task progress in Task Center");
+    assert.deepEqual((await traceValue(page, "tasks.state")).history, [],
+      "a running task must not load the old browser Task Center history");
     await page.screenshot({ path: path.join(evidence, "mygo-task-center-simulated-progress.png") });
     await clickBounds(page, await waitForTrace(page, `tasks.cancel.${task.taskId}`));
     await waitFor(() => proxy.fixture.cancelRequests.length === 1, "CancelTask with exact IDs");
@@ -1034,19 +1077,45 @@ async function captureTaskCenterFixture(browser, base) {
       const state = await traceValue(page, "tasks.state");
       return state?.history?.some((item) => item.taskId === task.taskId && item.status === "cancelled");
     }, "simulated terminal cancellation state");
-    await tabUntilFocused(page, "tasks.close");
-    const close = await traceValue(page, "tasks.close");
-    assert.equal(close.focused, true, "Task Center close did not receive MyGo keyboard focus");
-    await page.keyboard.press("Enter");
-    await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === false,
-      "Task Center keyboard close");
     await page.screenshot({ path: path.join(evidence, "mygo-task-center-simulated-cancelled.png") });
+    await tabUntilFocused(page, "shell.nav.library");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await traceValue(page, "root"))?.destination === "Library",
+      "keyboard navigation away from the Task Center page");
+    await tabUntilFocused(page, "shell.nav.tasks");
     await page.keyboard.press("Enter");
     await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === true,
-      "Task Center keyboard reopen");
-    assert.equal((await traceValue(page, "shell.tasks"))?.focused, true,
-      "Task Center launcher did not retain keyboard focus");
-    console.log("Task Center isolated simulated session: fixture-only journal, progress, cancel IDs, terminal state, keyboard close, and focus return; no live task events, sync, cancellation, or restart coverage");
+      "Task Center page keyboard reopen");
+    assert.equal((await traceValue(page, "shell.nav.tasks"))?.focused, true,
+      "Task Center page button did not retain keyboard focus");
+    assert.ok((await traceValue(page, "tasks.state")).history.some((item) => item.taskId === task.taskId && item.status === "cancelled"),
+      "closing and reopening Task Center in the same session must retain the outcome");
+    await assertLegacyHistoryUntouched();
+
+    // Reopening the same server keeps its old events but starts at a fresh
+    // checkpoint, as the real server does. Do not clear the simulated journal.
+    const terminal = proxy.fixture.eventsAfter(0).events.find(({ data }) =>
+      data.taskId === task.taskId && data.stage === "task_cancelled",
+    );
+    assert.ok(terminal, "the previous terminal event must still exist in the journal");
+    proxy.fixture.snapshotCursor = terminal.cursor;
+    const checkpoint = page.waitForResponse((response) =>
+      response.ok() && response.url() === proxy.url + "/api/checkpoint",
+    );
+    await page.reload({ waitUntil: "load" });
+    assert.equal((await (await checkpoint).json()).result.afterCursor, terminal.cursor,
+      "reloaded browser must start from the current server checkpoint");
+    await page.waitForRequest((request) => request.url() === proxy.url + "/api/events?after=" + terminal.cursor);
+    await page.locator("canvas").waitFor();
+    await clickBounds(page, await waitForTrace(page, "shell.nav.tasks"));
+    await waitFor(async () => (await traceValue(page, "root"))?.tasksOpen === true,
+      "Task Center opens in a fresh web session");
+    await waitFor(async () => await traceValue(page, "tasks.state"), "fresh Task Center state");
+    const state = await traceValue(page, "tasks.state");
+    assert.deepEqual(state.history, [], "page reload must not restore either old or current-session history");
+    assert.deepEqual(state.active, [], "page reload must not adopt the previous session's task");
+    await assertLegacyHistoryUntouched();
+    console.log("Task Center isolated simulated journey passed: progress, cancel IDs, session history, keyboard navigation and focus, no history after page reload, legacy localStorage left unread and unchanged");
   };
   await journey().catch(async (error) => {
     await page.screenshot({ path: path.join(evidence, "mygo-task-center-failure.png") }).catch(() => {});

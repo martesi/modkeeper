@@ -13,11 +13,7 @@ import (
 
 func TestTaskCenterCloseReconcilesAcceptedTerminalWithDelayedObserver(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	center, err := NewTaskCenter(bus, store, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	// Delay this center's real callback after EventBus has applied the
 	// terminal event. No observer iteration order or sleep is needed.
 	center.stopEvents()
@@ -48,23 +44,16 @@ func TestTaskCenterCloseReconcilesAcceptedTerminalWithDelayedObserver(t *testing
 	if len(attempts) != 1 || !attempts[0].Completed || len(center.History()) != 0 {
 		t.Fatalf("fixture must have a canonical completion and delayed history: %+v / %+v", attempts, center.History())
 	}
-	closed := make(chan error, 1)
-	go func() { closed <- center.Close() }()
+	closed := make(chan struct{})
+	go func() { center.Close(); close(closed) }()
 	select {
-	case err := <-closed:
-		if err != nil {
-			t.Fatal(err)
-		}
+	case <-closed:
 	case <-time.After(2 * time.Second):
 		t.Fatal("close did not reconcile the canonical terminal independently")
 	}
-	reopened, err := NewTaskCenter(nil, store, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	history := reopened.History()
+	history := center.History()
 	if len(history) != 1 || history[0].TaskID != "closing-task" || history[0].ClientAttemptID != clientID || history[0].Status != "success" {
-		t.Fatalf("accepted terminal missing from reopened history: %+v", history)
+		t.Fatalf("accepted terminal missing from session history at close: %+v", history)
 	}
 
 	unblock()
@@ -78,7 +67,7 @@ func TestTaskCenterCloseReconcilesAcceptedTerminalWithDelayedObserver(t *testing
 	}
 	center.mu.Lock()
 	defer center.mu.Unlock()
-	if center.persistence.done != nil || center.persistence.dirty || len(center.history) != 1 {
+	if !center.closed || len(center.history) != 1 {
 		t.Fatal("the late observer changed drained history")
 	}
 }

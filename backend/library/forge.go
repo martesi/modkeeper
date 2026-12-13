@@ -38,36 +38,36 @@ func (s *Service) ForgeInstallHooks() forge.InstallHooks {
 			}
 			return s.sendProgress(event)
 		},
-		Complete: s.completeForgeInstall,
-		Release:  s.releaseForgeTask,
+		Complete:        s.completeForgeInstall,
+		EndCancellation: s.stopForgeCancellation,
+		Release:         s.releaseForgeTask,
 	}
 }
 
 // admitForgeDownload asserts the active library, captures the stage root, and
 // only then reserves the task ID. The lock is not held across the download.
-func (s *Service) admitForgeDownload(input forge.ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+func (s *Service) admitForgeDownload(input forge.ForgeDownloadVersionInput, cancel context.CancelFunc) (string, string, models.OperationAccepted, error) {
 	if input.TaskID == "" || input.LibraryID == "" {
 		return "", "", models.OperationAccepted{}, models.Fail(models.ParseError, "taskId and libraryId are required")
 	}
 	s.libraryMu.RLock()
-	if s.active == nil {
-		s.libraryMu.RUnlock()
-		return "", "", models.OperationAccepted{}, models.Fail(models.NoActiveLibrary)
-	}
-	if s.active.manifest.ID != input.LibraryID {
-		s.libraryMu.RUnlock()
-		return "", "", models.OperationAccepted{}, models.Fail(models.InvalidLibrary, input.LibraryID)
+	defer s.libraryMu.RUnlock()
+	if err := s.assertActiveLibraryLocked(input.LibraryID); err != nil {
+		return "", "", models.OperationAccepted{}, err
 	}
 	spt, root := s.active.manifest.SPTVersion, s.active.StagingDir
-	s.libraryMu.RUnlock()
-	cancellable := false
-	cursor, err := s.Registry.AdmitTask(input.TaskID, input.LibraryID, func() {}, cancellable)
+	cancellable := true
+	cursor, err := s.Registry.AdmitTask(input.TaskID, input.LibraryID, cancel, cancellable)
 	if err != nil {
 		return "", "", models.OperationAccepted{}, err
 	}
 	s.beginTask()
 	receipt := models.OperationAccepted{Accepted: true, Cancellable: &cancellable, ExecutionID: config.NewID(), AdmissionCursor: cursor, ServerEpoch: s.Registry.ServerEpoch(), ClientAttemptID: input.ClientAttemptID}
 	return spt, root, receipt, nil
+}
+
+func (s *Service) stopForgeCancellation(input forge.ForgeDownloadVersionInput) error {
+	return s.Registry.DisableTaskCancellation(input.TaskID, input.LibraryID)
 }
 
 func (s *Service) releaseForgeTask(taskID string) {
@@ -77,7 +77,7 @@ func (s *Service) releaseForgeTask(taskID string) {
 
 func (s *Service) completeForgeInstall(input forge.ForgeDownloadVersionInput, receipt models.OperationAccepted, installErr error) {
 	failures := []models.ArchiveFailure{}
-	if installErr != nil {
+	if installErr != nil && !errors.Is(installErr, context.Canceled) {
 		failures = append(failures, models.ArchiveFailure{
 			ArchivePath: fmt.Sprintf("forge:%s:%d:%d", forgeKindDebug(input.Kind), input.ItemID, input.VersionID),
 			Error:       forgeWireError(installErr),
@@ -131,7 +131,7 @@ func (s *Service) assertActiveLibraryLocked(libraryID string) error {
 // installForgeArchive stages the downloaded archive, validates an addon parent
 // against the installed Forge metadata, and installs it through the standard
 // transaction path. It mirrors library_service::install_forge_archive.
-func (s *Service) installForgeArchive(input forge.ForgeDownloadVersionInput, archive string, metadata forge.InstallMetadata, constraint *forge.AddonConstraint, progress forge.Progress) error {
+func (s *Service) installForgeArchive(ctx context.Context, input forge.ForgeDownloadVersionInput, archive string, metadata forge.InstallMetadata, constraint *forge.AddonConstraint, progress forge.Progress) error {
 	s.libraryMu.RLock()
 	defer s.libraryMu.RUnlock()
 	s.modWrites.Lock()
@@ -140,7 +140,7 @@ func (s *Service) installForgeArchive(input forge.ForgeDownloadVersionInput, arc
 		return err
 	}
 	progress(models.TaskStageForgeStage, nil)
-	staged, err := stager.Resolve([]string{archive}, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins", nil)
+	staged, err := stager.ResolveContext(ctx, []string{archive}, s.active.StagingDir, "SPT/user/mods", "BepInEx/plugins", nil)
 	if err != nil {
 		return err
 	}
@@ -157,6 +157,12 @@ func (s *Service) installForgeArchive(input forge.ForgeDownloadVersionInput, arc
 			_ = stager.CleanUp(item.IsStaging, item.Root)
 			return err
 		}
+	}
+	// The install transaction starts mutating library state before writing its
+	// prepared marker. Only staging/validation may run while cancel is allowed.
+	if err := s.stopForgeCancellation(input); err != nil {
+		_ = stager.CleanUp(item.IsStaging, item.Root)
+		return err
 	}
 	progress(models.TaskStageForgeInstall, nil)
 	l := modmanager.Library{Root: s.active.ModsDir, Mods: s.active.manifest.Mods}

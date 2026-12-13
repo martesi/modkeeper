@@ -4659,6 +4659,18 @@ func (msgs Messages) TaskCenterRecentHistory() string {
 	return Catalog.Format(msgs.locale, "taskCenterRecentHistory", nil)
 }
 
+// TaskCenterForgeRetryEndpointChanged says "The Forge endpoint changed. Restore it in Settings or start a new download from Registry."
+// in the language the app shows.
+func TaskCenterForgeRetryEndpointChanged() string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterForgeRetryEndpointChanged() })
+}
+
+// TaskCenterForgeRetryEndpointChanged says "The Forge endpoint changed. Restore it in Settings or start a new download from Registry."
+// in the language of msgs.
+func (msgs Messages) TaskCenterForgeRetryEndpointChanged() string {
+	return Catalog.Format(msgs.locale, "taskCenterForgeRetryEndpointChanged", nil)
+}
+
 // TaskCenterRetryError says "Could not retry task: {detail}"
 // in the language the app shows.
 func TaskCenterRetryError(detail string) string {

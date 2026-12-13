@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -275,9 +276,11 @@ func TestCommandsMapMalformedJSONAndHTTPFailures(t *testing.T) {
 					_, err = s.Versions("addon", 1, 1)
 				case "DownloadVersion":
 					done := make(chan error, 1)
-					s.Hooks = InstallHooks{Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+					s.Hooks = InstallHooks{Admit: func(ForgeDownloadVersionInput, context.CancelFunc) (string, string, models.OperationAccepted, error) {
 						return "4.0.11", t.TempDir(), models.OperationAccepted{Accepted: true, ExecutionID: "execution", AdmissionCursor: 1, ServerEpoch: "epoch"}, nil
-					}, Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error { return nil }, Complete: func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, e error) { done <- e }, Release: func(string) {}}
+					}, Install: func(context.Context, ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error {
+						return nil
+					}, Complete: func(_ ForgeDownloadVersionInput, _ models.OperationAccepted, e error) { done <- e }, Release: func(string) {}}
 					_, err = s.DownloadVersion(ForgeDownloadVersionInput{Kind: "mod", ItemID: 1, VersionID: 2})
 					if err == nil {
 						select {
@@ -376,10 +379,10 @@ func TestDownloadWritesBytesAndReportsProgressWithoutTouchingSourceArchive(t *te
 	var archive string
 	var stages []models.TaskProgressStage
 	s.Hooks = InstallHooks{
-		Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+		Admit: func(ForgeDownloadVersionInput, context.CancelFunc) (string, string, models.OperationAccepted, error) {
 			return "4.0.11", root, models.OperationAccepted{Accepted: true, ExecutionID: "execution", AdmissionCursor: 1, ServerEpoch: "epoch"}, nil
 		},
-		Install: func(_ ForgeDownloadVersionInput, path string, m InstallMetadata, c *AddonConstraint, p Progress) error {
+		Install: func(_ context.Context, _ ForgeDownloadVersionInput, path string, m InstallMetadata, c *AddonConstraint, p Progress) error {
 			archive = path
 			bytes, err := os.ReadFile(path)
 			if err != nil {

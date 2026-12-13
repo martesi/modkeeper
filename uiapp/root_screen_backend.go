@@ -273,6 +273,9 @@ func (b *rootScreenBackend) InstallModArchives(input models.InstallModArchivesIn
 }
 func (b *rootScreenBackend) ForgeDownloadVersion(input models.ForgeDownloadVersionInput) (*models.OperationAccepted, error) {
 	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationForgeInstall, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
+		if !b.state.bindForgeTaskTarget(id, input) {
+			return nil, models.Fail(models.ClientAttemptConflict, "Forge install does not match the admitted task target")
+		}
 		input.ClientAttemptID = id
 		return b.Backend.ForgeDownloadVersion(input)
 	})
