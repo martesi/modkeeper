@@ -217,6 +217,41 @@ func librarySortRouteJourneyChild(t *testing.T, root string) {
 			t.Fatalf("select production Library List view at %dx%d: %v; UI=%q", size.width, size.height, err, tester.Texts())
 		}
 		assertLibraryResponsiveListSettled(t, tester, size.width, size.height, responsiveMods)
+		// Leave the pointer on List view while using Sort. A hover tip on
+		// the neighboring control must not consume the first Escape.
+		if err := tester.Focus("Select all visible"); err != nil {
+			t.Fatal(err)
+		}
+		tester.Key(0, ui.KeyTab)
+		if !tester.Focused("Sort") {
+			t.Fatal("Tab did not reach Sort")
+		}
+		tester.Key(0, ui.KeyEnter)
+		if !tester.Focused("Name (A–Z)") {
+			t.Fatal("Enter did not focus the first sort option")
+		}
+		tester.Key(0, ui.KeyDown)
+		tester.Advance(time.Second)
+		if !tester.Focused("Status") {
+			t.Fatal("Down did not focus Status")
+		}
+		tester.Key(0, ui.KeyEscape)
+		if sort, ok := tester.AccessByRole(ui.RoleMenuButton, "Sort"); !ok || sort.Expanded || !sort.Focused {
+			t.Fatalf("Escape did not close and return to Sort: %+v", sort)
+		}
+		for _, direction := range []string{"Name (Z–A)", "Name (A–Z)"} {
+			tester.Key(0, ui.KeyEnter)
+			tester.Key(0, ui.KeySpace)
+			tester.Frame()
+			if !tester.Focused("Sort") {
+				t.Fatal("Sort lost focus when the list updated")
+			}
+			tester.Key(0, ui.KeyEnter)
+			if option, ok := tester.AccessByRole(ui.RoleMenuItemRadio, direction); !ok || !option.Checked || !option.Focused {
+				t.Fatalf("expected focused, checked %q: %+v", direction, option)
+			}
+			tester.Key(0, ui.KeyEscape)
+		}
 	}
 	tester.Resize(float32(1200), float32(800))
 	assertLibraryResponsiveListSettled(t, tester, 1200, 800, responsiveMods)
@@ -255,14 +290,14 @@ type librarySortExpectedRow struct {
 
 func selectLibraryNaturalSort(t *testing.T, tester *ui.Tester, option, expected string) {
 	t.Helper()
-	if _, ok := tester.AccessByRole(ui.RoleButton, "Sort"); !ok {
+	if _, ok := tester.AccessByRole(ui.RoleMenuButton, "Sort"); !ok {
 		t.Fatalf("accessible Library sort control is missing: UI=%q nodes=%+v", tester.Texts(), tester.AccessAll())
 	}
 	if err := tester.Click("Sort"); err != nil {
 		t.Fatalf("open accessible Library sort control: %v; UI=%q", err, tester.Texts())
 	}
-	if _, ok := tester.AccessByRole(ui.RoleRadio, option); !ok {
-		t.Fatalf("sort option %q is not exposed as an accessible radio: UI=%q nodes=%+v", option, tester.Texts(), tester.AccessAll())
+	if _, ok := tester.AccessByRole(ui.RoleMenuItemRadio, option); !ok {
+		t.Fatalf("sort option %q is not exposed as a menu radio item: UI=%q nodes=%+v", option, tester.Texts(), tester.AccessAll())
 	}
 	if err := tester.Click(option); err != nil {
 		t.Fatalf("select Library sort option %q: %v; UI=%q", option, err, tester.Texts())
@@ -270,7 +305,7 @@ func selectLibraryNaturalSort(t *testing.T, tester *ui.Tester, option, expected 
 	if err := tester.Click("Sort"); err != nil {
 		t.Fatalf("reopen Library sort control to verify selection: %v; UI=%q", err, tester.Texts())
 	}
-	selected, ok := tester.AccessByRole(ui.RoleRadio, expected)
+	selected, ok := tester.AccessByRole(ui.RoleMenuItemRadio, expected)
 	if !ok || !selected.Checked {
 		t.Fatalf("Library sort option %q is not selected: found=%t option=%+v", expected, ok, selected)
 	}
@@ -284,7 +319,7 @@ func assertLibraryNaturalSortSelected(t *testing.T, tester *ui.Tester, option st
 	if err := tester.Click("Sort"); err != nil {
 		t.Fatalf("open Library sort control to verify retained option: %v; UI=%q", err, tester.Texts())
 	}
-	selected, ok := tester.AccessByRole(ui.RoleRadio, option)
+	selected, ok := tester.AccessByRole(ui.RoleMenuItemRadio, option)
 	if !ok || !selected.Checked {
 		t.Fatalf("Library sort option %q was not retained: found=%t option=%+v; nodes=%+v", option, ok, selected, tester.AccessAll())
 	}

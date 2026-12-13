@@ -2,6 +2,7 @@ package screens
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -35,7 +36,7 @@ type LibraryState struct {
 	TitlebarSearch                   bool
 	PickModFolder                    func()
 	LocateModID                      string
-	sortOpen, filterOpen, bulkOpen   bool
+	filterOpen, bulkOpen             bool
 	ManageState                      *ManageLibraryState
 	scroll                           *ui.ScrollState
 	scrollFilter                     libraryScrollFilter
@@ -262,7 +263,7 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 		}
 		visible = append(visible, m)
 	}
-	sort.SliceStable(visible, func(i, j int) bool { return lessMod(visible[i], visible[j], state.Sort) })
+	sortMode := ui.NewSignal(state.Sort)
 	all := len(visible) > 0
 	some := false
 	for _, m := range visible {
@@ -348,7 +349,7 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 					state.Refresh()
 				})
 			}
-			libraryRightControls(state)
+			libraryRightControls(state, sortMode)
 		})
 	}).Style(style.Padding(8)).Style(style.Margin(0, 0, 16)).Style(style.Shrink(0)).Label(locales.LibraryToolbarPanel())
 	libraryPairTrace("toolbar", toolbar)
@@ -430,9 +431,15 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			}
 		}
 		cardLayout(state.View, viewportWidth).Children(func() {
-			for _, m := range visible {
-				renderMod(m)
-			}
+			// Rebuild just the cards when sorting. Keep the toolbar mounted so
+			// the menu can return keyboard focus to its original trigger.
+			ui.DynamicOn(sortMode.Get, func(mode string) {
+				ordered := slices.Clone(visible)
+				sort.SliceStable(ordered, func(i, j int) bool { return lessMod(ordered[i], ordered[j], mode) })
+				for _, m := range ordered {
+					renderMod(m)
+				}
+			})
 		})
 	})
 	if state.ManageOpen {
