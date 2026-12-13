@@ -197,10 +197,12 @@ func (s *Service) applyForgeMatch(input forge.ForgeMatchInstalledModInput, metad
 			return err
 		}
 	}
-	mod, ok := s.active.manifest.Mods[input.InstalledModID]
+	previous, ok := s.active.manifest.Mods[input.InstalledModID]
 	if !ok {
 		return models.Fail(models.ModNotFound, input.InstalledModID)
 	}
+	mod := previous
+	wasDirty := s.active.manifest.IsDirty
 	version, cachedAt := metadata.Version, metadata.CachedAt
 	kind, forgeID, versionID := models.ForgeKind(metadata.Kind), metadata.ForgeID, metadata.VersionID
 	guid := metadata.ForgeGUID
@@ -209,7 +211,14 @@ func (s *Service) applyForgeMatch(input forge.ForgeMatchInstalledModInput, metad
 	mod.Source = models.ModSourceForge
 	s.active.manifest.Mods[input.InstalledModID] = mod
 	s.active.manifest.IsDirty = true
-	return s.active.Persist()
+	if err := s.active.Persist(); err != nil {
+		// Restore the live record under the write lock so an unrelated save
+		// cannot persist a Match that reported failure.
+		s.active.manifest.Mods[input.InstalledModID] = previous
+		s.active.manifest.IsDirty = wasDirty
+		return err
+	}
+	return nil
 }
 
 func (s *Service) validateForgeAddonParent(constraint *forge.AddonConstraint) error {

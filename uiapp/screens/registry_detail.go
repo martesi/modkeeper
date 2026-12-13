@@ -115,12 +115,16 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 				version := v
 				incompatible := logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: stringValue(version.SPTVersionConstraint)}, activeSPTVersion(workspace))
 				disabled := !s.canInstall(version, workspace)
-				installed := false
+				installed, matched := false, false
 				if workspace != nil && workspace.ActiveLibraryID != nil {
 					for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
-						if mod.ForgeID != nil && uint64(*mod.ForgeID) == uint64(version.ItemID) && mod.Version != nil && *mod.Version == version.Version {
+						if mod.ForgeID != nil && *mod.ForgeID == uint64(version.ItemID) && mod.Version != nil && *mod.Version == version.Version {
 							installed = true
-							break
+							if mod.ForgeKind != nil && *mod.ForgeKind == version.Kind &&
+								mod.ForgeVersionID != nil && *mod.ForgeVersionID == uint64(version.ID) {
+								matched = true
+								break
+							}
 						}
 					}
 				}
@@ -157,7 +161,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 							}
 						})
 						if len(matchable) > 0 {
-							renderRegistryMatch(s, workspace, version, matchable, disabled || installed)
+							renderRegistryMatch(s, workspace, version, matchable, disabled || installed, matched)
 						}
 						b := uiapp.MKPrimaryButton(t, locales.RegistryActionsInstallVersion(version.Version), uiapp.MKButtonOptions{Disabled: disabled}).
 							Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall))
@@ -179,8 +183,14 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	}
 }
 
-func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, version models.ForgeVersion, mods []models.ModSummary, disabled bool) {
+func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, version models.ForgeVersion, mods []models.ModSummary, disabled, matched bool) {
 	t := s.Theme
+	if matched {
+		uiapp.MKSecondaryButton(t, locales.RegistryActionsMatched(), uiapp.MKButtonOptions{Disabled: true}).
+			Label(locales.RegistryDetailMatchedVersion(version.Version)).
+			Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall))
+		return
+	}
 	open, choice := ui.NewSignal(false), ui.NewSignal("")
 	match := uiapp.MKSecondaryButton(t, locales.RegistryActionsMatch(), uiapp.MKButtonOptions{Disabled: disabled}).
 		Label(locales.RegistryDetailMatchVersion(version.Version)).HasPopup(ui.PopupDialog).Expanded(open).
@@ -194,39 +204,87 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 		choice.Set("")
 		open.Set(!open.Peek())
 	})
+
 	ui.Popover(match, open, func(panel ui.Element) {
 		panel.Role(ui.RoleDialog).Label(locales.RegistryDetailMatchVersion(version.Version)).
-			Style(style.Width(264), style.Padding(10), style.Gap(8)).
+			Style(style.Width(272), style.Padding(12), style.Gap(10)).
 			Children(func() {
-				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-					ui.Text(locales.RegistryDetailMatchVersion(version.Version)).Style(style.FontWeight(600))
+				ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
+					ui.Text(locales.RegistryDetailMatchTitle()).Style(style.Grow(1), style.MinWidth(0), style.FontWeight(600))
+					uiapp.MKBadge(t, locales.RegistryDetailVersion(version.Version)).Style(style.NoShrink(true))
 					ui.ButtonBase().Label(locales.RegistryDetailMatchHelp()).Tooltip(locales.RegistryDetailMatchDescription()).
 						Style(style.Width(20), style.Height(20), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
 							style.Radius(10), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 							style.Hover(style.Background(style.Palette.SurfaceHover)), style.FocusVisible(style.BorderColor(style.Palette.Accent))).
 						Children(func() { ui.Text("?").Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted)) })
 				})
-				ui.RadioGroup(func() {
-					for _, mod := range mods {
-						label := mod.Name
-						if mod.Version != nil && *mod.Version != "" {
-							label = locales.RegistryDetailLocalModVersion(mod.Name, *mod.Version)
-						}
-						ui.Radio(choice, mod.ID, label).Style(style.Width(style.Fill))
-					}
-				}).Label(locales.RegistryDetailMatchExistingInstallLabel()).Style(style.MaxHeight(180), style.Overflow(style.Scroll))
-				uiapp.MKPrimaryButton(t, locales.RegistryActionsMatch(), uiapp.MKButtonOptions{}).
-					Label(locales.RegistryDetailMatchConfirm()).Disabled(func() bool { return choice.Get() == "" }).
-					Style(style.Height(32), style.Padding(4, 12)).
-					OnClick(func() {
-						id := choice.Peek()
-						if id != "" {
-							open.Set(false)
-							s.change(func() { s.matchLocal(id, version, workspace) })
-						}
-					})
+				renderRegistryLocalMatchSelect(t, choice, mods)
+				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Justify(style.End)).Children(func() {
+					uiapp.MKSecondaryButton(t, locales.CommonActionCancel(), uiapp.MKButtonOptions{}).
+						Style(style.Height(32), style.Padding(4, 12), style.FontSize(t.FontSmall)).
+						OnClick(func() { choice.Set(""); open.Set(false) })
+					uiapp.MKPrimaryButton(t, locales.RegistryActionsMatch(), uiapp.MKButtonOptions{}).
+						Label(locales.RegistryDetailMatchConfirm()).Disabled(func() bool { return choice.Get() == "" }).
+						Style(style.Height(32), style.Padding(4, 12), style.FontSize(t.FontSmall)).
+						OnClick(func() {
+							id := choice.Peek()
+							if id != "" {
+								open.Set(false)
+								s.change(func() { s.confirmRegistryLocalMatch(id, version, workspace) })
+							}
+						})
+				})
 			})
 	}, ui.Placement{Side: ui.SideBottom, Align: style.End})
+}
+
+func renderRegistryLocalMatchSelect(t uiapp.MKTheme, choice *ui.Signal[string], mods []models.ModSummary) {
+	labelFor := func(mod models.ModSummary) string {
+		if mod.Version != nil && *mod.Version != "" {
+			return locales.RegistryDetailLocalModVersion(mod.Name, *mod.Version)
+		}
+		return mod.Name
+	}
+	selectedLabel := func() string {
+		selected := choice.Get()
+		for _, mod := range mods {
+			if mod.ID == selected {
+				return labelFor(mod)
+			}
+		}
+		return locales.RegistryDetailMatchSelectPlaceholder()
+	}
+	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+		label := locales.RegistryDetailMatchExistingInstallLabel()
+		ui.Text(label).Style(style.FontSize(t.FontSmall), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
+		selectField := ui.SelectBase(choice)
+		selectField.Trigger.Label(label).Value(selectedLabel).
+			Style(style.Width(style.Fill), style.Height(32), style.Padding(0, 10), style.Gap(8), style.Radius(6),
+				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface),
+				style.Align(style.Center), style.Justify(style.SpaceBetween), style.Focused(style.BorderColor(style.Palette.Accent))).
+			Children(func() {
+				ui.Text(selectedLabel).Tooltip(selectedLabel).
+					Style(style.FontSize(t.FontSmall), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+				ui.Icon(selectChevronIcon).
+					Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			})
+		selectField.Popup(func(panel ui.Element) {
+			// The list overlaps the footer. Paint an opaque surface so
+			// the controls behind the open list cannot show through it.
+			panel.Style(style.Padding(4), style.Radius(6), style.Background(asColor(t.Surface|0xff)),
+				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Scroll))
+			for _, mod := range mods {
+				label := labelFor(mod)
+				selectField.Item(mod.ID).Label(label).
+					Style(style.Width(style.Fill), style.Padding(6, 8), style.Radius(4),
+						style.Focused(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))).
+					Children(func() {
+						ui.Text(label).Tooltip(label).
+							Style(style.FontSize(t.FontSmall), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(2), style.Ellipsis("…"))
+					})
+			}
+		}, ui.Placement{MatchWidth: true, Offset: 4})
+	})
 }
 
 func renderRegistryWarning(s *RegistryState, workspace *models.LibraryWorkspace) {

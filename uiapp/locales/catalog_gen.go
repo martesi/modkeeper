@@ -2829,6 +2829,18 @@ func (msgs Messages) RegistryActionsMatch() string {
 	return Catalog.Format(msgs.locale, "registryActionsMatch", nil)
 }
 
+// RegistryActionsMatched says "Matched"
+// in the language the app shows.
+func RegistryActionsMatched() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryActionsMatched() })
+}
+
+// RegistryActionsMatched says "Matched"
+// in the language of msgs.
+func (msgs Messages) RegistryActionsMatched() string {
+	return Catalog.Format(msgs.locale, "registryActionsMatched", nil)
+}
+
 // RegistryActionsOpenInForge says "Open in Forge"
 // in the language the app shows.
 func RegistryActionsOpenInForge() string {
@@ -3079,6 +3091,30 @@ func RegistryDetailMatchVersion(version string) string {
 // in the language of msgs.
 func (msgs Messages) RegistryDetailMatchVersion(version string) string {
 	return Catalog.Format(msgs.locale, "registryDetailMatchVersion", map[string]any{"version": version})
+}
+
+// RegistryDetailMatchedVersion says "Matched version {version}"
+// in the language the app shows.
+func RegistryDetailMatchedVersion(version string) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchedVersion(version) })
+}
+
+// RegistryDetailMatchedVersion says "Matched version {version}"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchedVersion(version string) string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchedVersion", map[string]any{"version": version})
+}
+
+// RegistryDetailMatchTitle says "Match existing install"
+// in the language the app shows.
+func RegistryDetailMatchTitle() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailMatchTitle() })
+}
+
+// RegistryDetailMatchTitle says "Match existing install"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailMatchTitle() string {
+	return Catalog.Format(msgs.locale, "registryDetailMatchTitle", nil)
 }
 
 // RegistryDetailMatchConfirm says "Confirm match"

@@ -56,6 +56,32 @@ func (s *RegistryState) WaitForAsyncWorkForTesting(ctx context.Context) error {
 	}
 }
 
+// Confirm keeps a popover's selection bound to the version and active library
+// it was opened for, even if Registry data changed before the click.
+func (s *RegistryState) confirmRegistryLocalMatch(installedID string, rendered models.ForgeVersion, opened *models.LibraryWorkspace) {
+	if s.Backend == nil || opened == nil || opened.ActiveLibraryID == nil || s.SelectedItem == nil ||
+		s.SelectedItem.ID != rendered.ItemID || s.SelectedItem.Kind != rendered.Kind || s.Versions == nil {
+		return
+	}
+	current, _, _, err := registryWorkspaceSnapshot(s.Backend)
+	if err != nil || current == nil || current.ActiveLibraryID == nil ||
+		*current.ActiveLibraryID != *opened.ActiveLibraryID || current.Settings.ForgeEndpoint != opened.Settings.ForgeEndpoint {
+		return
+	}
+	for _, mod := range current.ModsByLibraryID[*current.ActiveLibraryID] {
+		if mod.ID != installedID {
+			continue
+		}
+		for _, v := range s.Versions.Versions {
+			if v.ID == rendered.ID && v.ItemID == rendered.ItemID && v.Kind == rendered.Kind && v.Version == rendered.Version {
+				s.matchLocal(installedID, v, current)
+				return
+			}
+		}
+		return
+	}
+}
+
 func (s *RegistryState) matchLocal(installedID string, v models.ForgeVersion, workspace *models.LibraryWorkspace) {
 	if !s.canInstall(v, workspace) || s.SelectedItem == nil {
 		return
