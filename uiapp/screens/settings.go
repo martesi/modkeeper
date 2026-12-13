@@ -35,12 +35,14 @@ type Settings struct {
 	endpointErr        settingsSaveMessage
 	OnSettingsChanged  func(config.AppSettings)
 	completionHook     func(error)
+	revision           *ui.Signal[uint64]
+	pendingWarning     *bool
 	pendingAppearance  config.AppearancePatch
 	appearanceRevision uint64
 }
 
 func NewSettings(backend uiapp.Backend) (*Settings, error) {
-	s := &Settings{backend: backend, localeApp: mygo.App}
+	s := &Settings{backend: backend, localeApp: mygo.App, revision: ui.NewSignal(uint64(0))}
 	settings, err := backend.GetSettings()
 	if err != nil {
 		return nil, err
@@ -64,7 +66,9 @@ func (s *Settings) ViewWithTheme(theme uiapp.Theme) { s.view(theme) }
 
 func (s *Settings) view(theme uiapp.Theme) {
 	c := ui.Current()
-	revision := ui.NewSignal(uint64(0))
+	// A pending save may complete after leaving and reopening Settings.
+	// Notify the current mount, not just the mount that started the save.
+	revision := s.revision
 	refresh := func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
 	ui.Dynamic(func() {
 		_ = revision.Get()
@@ -77,6 +81,11 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	settings := s.visibleSettingsLocked()
+	// Only the switch previews a pending choice. Registry and the root
+	// settings callback must keep using the committed warning preference.
+	if s.pendingWarning != nil {
+		settings.WarnIncompatibleForgeInstall = *s.pendingWarning
+	}
 	uiapp.JourneyTrace("settings.state", map[string]any{
 		"theme": string(settings.Theme), "accentColor": settings.AccentColor,
 		"enableModsOnInstall":          settings.EnableModsOnInstall,
@@ -134,8 +143,7 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
 						value := ui.NewSignal(settings.WarnIncompatibleForgeInstall)
 						ui.Switch(value, locales.SettingsRegistryWarnIncompatibleLabel()).Label(locales.SettingsRegistryWarnIncompatibleLabel()).OnChange(func() {
-							next := value.Peek()
-							s.save(refresh, func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = next })
+							s.queueWarning(refresh, value.Peek())
 						})
 					})
 					row(locales.SettingsAppearanceLabel(), locales.SettingsAppearanceDescription(), func() {
@@ -226,6 +234,41 @@ func (s *Settings) languagePicker() {
 
 func asColor(v uiapp.MKColor) style.Color {
 	return style.RGBA(uint8(v>>24), uint8(v>>16), uint8(v>>8), float32(uint8(v))/255)
+}
+
+// Capture click order on the UI thread, not by racing goroutines for saveMu.
+// A single worker drains the newest choice through the normal settings path.
+func (s *Settings) queueWarning(invalidate func(), next bool) {
+	s.mu.Lock()
+	start := s.pendingWarning == nil
+	s.pendingWarning = &next
+	s.mu.Unlock()
+	if start {
+		go s.persistWarning(invalidate)
+	}
+}
+
+func (s *Settings) persistWarning(invalidate func()) {
+	for {
+		s.mu.Lock()
+		choice := s.pendingWarning
+		s.mu.Unlock()
+
+		err := s.saveAsync(func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = *choice })
+		s.mu.Lock()
+		// A successful write also satisfies a newer click for the same value.
+		// On failure, only a distinct user action warrants another attempt.
+		finished := choice == s.pendingWarning || (err == nil && *choice == *s.pendingWarning)
+		if finished {
+			s.pendingWarning = nil
+		}
+		s.mu.Unlock()
+		if finished {
+			invalidate()
+			s.notifyAsyncCompletionForTesting(err)
+			return
+		}
+	}
 }
 
 func (s *Settings) save(invalidate func(), patch func(*config.AppSettings)) {
