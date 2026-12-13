@@ -9,7 +9,7 @@ import (
 )
 
 type forgeDescriptionFormat struct {
-	link                       string
+	link                       *string // One accepted URL value per source anchor.
 	bold, italic, code, strike bool
 }
 
@@ -119,10 +119,16 @@ func (p *forgeDescriptionParser) appendText(text string, format forgeDescription
 		return
 	}
 	if len(p.runs) > 0 {
+		separator := forgeDescriptionRun{}
+		if p.runs[len(p.runs)-1].link == format.link {
+			separator.link = format.link
+		}
 		if p.breaks > 0 {
-			p.runs = append(p.runs, forgeDescriptionRun{text: strings.Repeat("\n", p.breaks)})
+			separator.text = strings.Repeat("\n", p.breaks)
+			p.runs = append(p.runs, separator)
 		} else if p.space {
-			p.runs = append(p.runs, forgeDescriptionRun{text: " "})
+			separator.text = " "
+			p.runs = append(p.runs, separator)
 		}
 	}
 	p.breaks, p.space = 0, false
@@ -251,7 +257,8 @@ func (p *forgeDescriptionParser) walk(n *html.Node, format forgeDescriptionForma
 	case atom.A:
 		for _, attr := range n.Attr {
 			if attr.Namespace == "" && attr.Key == "href" && safeRegistryPage(attr.Val) {
-				format.link = attr.Val
+				href := attr.Val
+				format.link = &href
 				break
 			}
 		}

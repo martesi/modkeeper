@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -184,5 +185,67 @@ func writeRegistryDescriptionProof(t *testing.T, tester *ui.Tester) {
 	}
 	if closeErr != nil {
 		t.Fatal(closeErr)
+	}
+}
+
+func TestHeadlessProductionDesktopRootRegistryStyledForgeLinks(t *testing.T) {
+	withRegistryMatchSandbox(t, verifyRegistryStyledForgeLinks)
+}
+
+func verifyRegistryStyledForgeLinks(t *testing.T, root string) {
+	const guide = "https://example.com/setup"
+	const notesURL = "http://example.com/release"
+	const first = "Start with the complete desktop setup guide and read the compatibility notes before downloading this release"
+	const second = "Another guide"
+	const third = "Changes in this build"
+	const body = `<p><a href="` + guide + `">Start with the <strong>complete desktop setup guide</strong> and read the <em>compatibility notes</em> before downloading this release</a><a href="` + guide + `"><code>Another</code> guide</a></p>`
+	const notes = `<p><a href="` + notesURL + `">Changes in <em>this build</em></a> · <a href="javascript:alert(1)">Unsafe executable</a> · <a href="//example.com/guide">Unsafe relative</a> · <a href="https://someone@example.com/private">Unsafe credentials</a></p>`
+	tester := mountRegistryDescription(t, root, 440, 800, body, notes)
+	tester.Advance(250 * time.Millisecond)
+	var got []string
+	for _, n := range tester.AccessAll() {
+		if n.Role == ui.RoleLink {
+			got = append(got, n.Name)
+		}
+	}
+	filtered := slices.DeleteFunc(got, func(s string) bool { return s == "Open in Forge" })
+	if !slices.Equal(filtered, []string{first, second, third}) {
+		t.Fatalf("want one accessible link per source anchor (including separate adjacent same-URL anchors), got %q", filtered)
+	}
+	for i, item := range []struct{ name, url string }{{first, guide}, {second, guide}, {third, notesURL}} {
+		link, ok := tester.AccessByRole(ui.RoleLink, item.name)
+		if !ok || (link.Value != item.url && link.Description != item.url) || (i == 0 && link.Bounds.H <= 24) {
+			t.Fatalf("link name, target or wrapping mismatch: %+v", link)
+		}
+	}
+	if urls := tester.OpenedURLs(); len(urls) != 0 {
+		t.Fatalf("rendering opened URLs: %q", urls)
+	}
+	linkFocused := func(name string) bool { link, _ := tester.AccessByRole(ui.RoleLink, name); return link.Focused }
+	for i := 0; i < 50 && !linkFocused(first); i++ {
+		tester.Key(0, ui.KeyTab)
+	}
+	if !linkFocused(first) {
+		t.Fatal("could not Tab to first anchor")
+	}
+	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, ui.KeyTab)
+	if !linkFocused(second) {
+		t.Fatal("next Tab should reach the second anchor rather than another styled span")
+	}
+	tester.Key(0, ui.KeySpace)
+	tester.Key(ui.Shift, ui.KeyTab)
+	if !linkFocused(first) {
+		t.Fatal("Shift+Tab should return to the first anchor")
+	}
+	for i := 0; i < 25 && !linkFocused(third); i++ {
+		tester.Key(0, ui.KeyTab)
+	}
+	if !linkFocused(third) {
+		t.Fatal("could not Tab to the release-notes anchor")
+	}
+	tester.Key(0, ui.KeyEnter)
+	if got := tester.OpenedURLs(); !slices.Equal(got, []string{guide, guide, notesURL}) {
+		t.Fatalf("keyboard activated unwanted URLs: %q", got)
 	}
 }
