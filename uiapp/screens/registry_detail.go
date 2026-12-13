@@ -143,7 +143,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	})
 
 	if d.Description != nil {
-		ui.Text(*d.Description).Selectable()
+		renderForgeDescription(*d.Description)
 	}
 
 	if s.Versions != nil {
@@ -208,9 +208,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 								})
 							}
 							if version.Description != nil && *version.Description != "" {
-								ui.Row().Children(func() {
-									ui.Text(*version.Description).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
-								})
+								renderForgeDescription(*version.Description, style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
 							}
 						})
 						if s.MatchLocalModID != "" {
