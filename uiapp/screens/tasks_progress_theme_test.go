@@ -12,10 +12,7 @@ import (
 
 func TestTaskCenterProgressUsesCurrentThemeAndShowsHalfCompletion(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	attempt := center.Register("fixture-task", "fixture-library", models.TaskOperationSync)
 	percent := 50.0
 	if err := bus.PublishProgress(models.TaskProgressEvent{

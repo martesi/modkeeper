@@ -56,6 +56,17 @@ func TestRegistryDescriptionsRenderNatively(t *testing.T) {
 	if urls := tester.OpenedURLs(); len(urls) != 1 || urls[0] != address {
 		t.Errorf("link activation opened %q, want %q", urls, address)
 	}
+	const plain = "Explore Night Patrol & keep your kit.\n\n• New routes\n• Night signals\n\nRead the setup guide."
+	body, ok := tester.Find(plain)
+	if !ok {
+		t.Fatal("missing assembled description text")
+	}
+	tester.ClickAt(ui.Point{X: body.X + 5, Y: body.Y + 5})
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Key(ui.Cmd, ui.KeyC)
+	if got := tester.Clipboard(); got != plain {
+		t.Errorf("copy description = %q, want %q", got, plain)
+	}
 }
 
 func TestParseForgeDescriptionListParagraphs(t *testing.T) {

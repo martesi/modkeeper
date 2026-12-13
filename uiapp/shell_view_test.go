@@ -41,6 +41,9 @@ func TestShellCollapseChangesRailGeometry(t *testing.T) {
 	tester := ui.NewTester(func() {
 		MKShellView(MKShellOptions{Theme: MKLight(), Selected: MKLibrary, NavigationCollapsed: &collapsed})
 	}, 1200, 800)
+	if tester.HasText("Navigation") {
+		t.Fatal("navigation toggle displays a text label")
+	}
 	if err := tester.Click("Collapse navigation"); err != nil {
 		t.Fatal(err)
 	}

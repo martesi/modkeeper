@@ -4,7 +4,6 @@ package native
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -12,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -22,7 +20,6 @@ import (
 	"github.com/martes/modkeeper/backend/deployment"
 	"github.com/martes/modkeeper/backend/store"
 	"github.com/martes/modkeeper/internal/testnetwork"
-	"github.com/martes/modkeeper/uiapp/logic"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
@@ -71,6 +68,9 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	if err := store.SaveTo(appConfig, config); err != nil {
 		t.Fatal(err)
 	}
+	legacyHistory := filepath.Join(filepath.Dir(appConfig), "task-history.json")
+	const legacyData = `[{"taskId":"synthetic-legacy-install","libraryId":"legacy-library","operation":"forge_install","status":"success","timestamp":"2026-01-01T00:00:00Z","logTail":[]}]`
+	writeNativeSyncFile(t, legacyHistory, legacyData)
 	// Paths created by the fixture and configuration must be real directories
 	// or files before the app starts against this disposable tree.
 	if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
@@ -120,12 +120,10 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	}
 	click(tree, cancelControl)
 	waitNativeSyncMarker(t, filepath.Join(hook, "cancelled"))
-	history := filepath.Join(root, "config", "Modkeeper", "task-history.json")
-	cancelID := waitNativeSyncHistory(t, history, libraryID, "cancelled")
 	assertNativeSyncUnpublished(t, published)
 
 	tree = waitManageRouteTree(t, cli, root, "Cancelled result and Library navigation", func(tree string) bool {
-		return strings.Contains(tree, "Cancelled") && strings.Contains(tree, `[button] "Library"`)
+		return strings.Contains(tree, `"Cancelled"`) && !strings.Contains(tree, "legacy-library") && strings.Contains(tree, `[button] "Library"`)
 	})
 	click(tree, `[button] "Library"`)
 	tree = waitManageRouteTree(t, cli, root, "Library after leaving Task Center", func(tree string) bool {
@@ -138,9 +136,14 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 	waitNativeSyncMarker(t, filepath.Join(hook, "reached"))
 	assertNativeSyncUnpublished(t, published)
 	writeNativeSyncFile(t, filepath.Join(hook, "release"), "continue")
-	if successID := waitNativeSyncHistory(t, history, libraryID, "success"); successID == cancelID {
-		t.Fatalf("completed Sync reused cancelled attempt: %s", successID)
-	}
+	tree = waitManageRouteTree(t, cli, root, "Task Center navigation after successful Sync", func(tree string) bool {
+		return strings.Contains(tree, `[button] "Tasks"`)
+	})
+	click(tree, `[button] "Tasks"`)
+	waitManageRouteTree(t, cli, root, "separate completed and cancelled Sync outcomes in this session", func(tree string) bool {
+		return strings.Contains(tree, `"Completed"`) && strings.Contains(tree, `"Cancelled"`) &&
+			strings.Count(tree, `[button] "Dismiss Sync for `) == 2 && !strings.Contains(tree, "legacy-library")
+	})
 	if data, err := os.ReadFile(published); err != nil || string(data) != "test archive" {
 		t.Fatalf("completed Sync did not publish fixture bytes: %q (%v)", data, err)
 	}
@@ -154,6 +157,30 @@ func TestNativeWindowCancelsAndCompletesContainedSync(t *testing.T) {
 		t.Fatalf("the built desktop did not exit after closing its window:\n%s", output.String())
 	}
 
+	// Open the same configuration in a fresh process, without starting another task.
+	restartSocket := filepath.Join(root, "restarted.sock")
+	restarted, restartedDone, restartedOutput := startContainedSyncApp(t, binary, root, restartSocket, hook)
+	openContainedSyncSocket(t, cli, root, restartSocket, restartedDone, restartedOutput)
+	tree = waitManageRouteTree(t, cli, root, "Library after process restart", func(tree string) bool {
+		return strings.Contains(tree, `[button] "Tasks"`) && strings.Contains(tree, mod)
+	})
+	restartedWindow := xdotoolWindow(t, xserver, restarted.Process.Pid)
+	clickSemantic(t, xserver, restarted.Process.Pid, restartedWindow, tree, `[button] "Tasks"`)
+	waitManageRouteTree(t, cli, root, "empty Task Center after process restart", func(tree string) bool {
+		return strings.Contains(tree, "No events yet.") && !strings.Contains(tree, "legacy-library")
+	})
+	requestNativeWindowClose(t, xserver, restarted.Process.Pid, restartedWindow)
+	select {
+	case <-restartedDone:
+		if err := restarted.ProcessState.ExitCode(); err != 0 {
+			t.Fatalf("restarted desktop exited with status %d:\n%s", err, restartedOutput.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("restarted desktop did not exit after closing its window:\n%s", restartedOutput.String())
+	}
+	if data, err := os.ReadFile(legacyHistory); err != nil || string(data) != legacyData {
+		t.Fatalf("legacy Task Center history was changed: %q (%v)", data, err)
+	}
 	if data, err := os.ReadFile(sentinel); err != nil || string(data) != "unchanged" {
 		t.Fatalf("fixture sentinel was changed: %q (%v)", data, err)
 	}
@@ -269,28 +296,4 @@ func assertNativeSyncUnpublished(t *testing.T, path string) {
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
 		t.Fatalf("deployment published before release: %s (%v)", path, err)
 	}
-}
-
-func waitNativeSyncHistory(t *testing.T, history, libraryID, status string) string {
-	t.Helper()
-	taskID := regexp.MustCompile(`^sync-[a-f0-9]{24}$`)
-	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); time.Sleep(25 * time.Millisecond) {
-		var records []logic.TaskHistoryEntry
-		if data, err := os.ReadFile(history); err == nil && json.Unmarshal(data, &records) == nil {
-			var id string
-			for _, record := range records {
-				if record.LibraryID == libraryID && record.Operation == "sync" && record.Status == status {
-					if id != "" || !taskID.MatchString(record.TaskID) {
-						t.Fatalf("want one valid Sync attempt with status %s: %+v", status, records)
-					}
-					id = record.TaskID
-				}
-			}
-			if id != "" {
-				return id
-			}
-		}
-	}
-	t.Fatalf("persisted Sync history did not report %s", status)
-	return ""
 }

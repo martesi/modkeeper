@@ -182,6 +182,26 @@ func (r *TaskRegistry) CancelTask(id, libraryID string) error {
 	return nil
 }
 
+// DisableTaskCancellation closes the cancellation window. A cancellation that
+// already won the registry lock prevents the caller from beginning the commit.
+func (r *TaskRegistry) DisableTaskCancellation(id, libraryID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry, exists := r.tasks[id]
+	if !exists {
+		return models.Fail(models.TaskNotFound, id)
+	}
+	if entry.libraryID != libraryID {
+		return models.Fail(models.InvalidLibrary, libraryID, "not the task's library")
+	}
+	entry.cancellable = false
+	r.tasks[id] = entry
+	if entry.cancelled {
+		return context.Canceled
+	}
+	return nil
+}
+
 func (r *TaskRegistry) FinishTaskID(id string) {
 	r.mu.Lock()
 	delete(r.tasks, id)

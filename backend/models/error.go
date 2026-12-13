@@ -24,6 +24,8 @@ func Fail(code string, data ...any) *Error {
 	return e
 }
 
+const ForgeMatchProviderChanged = "ForgeMatchProviderChanged"
+
 const (
 	UnsupportedSPTVersion   = "UnsupportedSPTVersion"
 	ParseError              = "ParseError"
@@ -49,3 +51,6 @@ const (
 	LibraryBusy             = "LibraryBusy"
 	SyncConflict            = "SyncConflict"
 )
+
+const ForgeMatchDurabilityUnconfirmed = "ForgeMatchDurabilityUnconfirmed"
+const ForgeRetryEndpointChanged = "ForgeRetryEndpointChanged"

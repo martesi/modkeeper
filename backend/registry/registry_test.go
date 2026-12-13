@@ -179,3 +179,46 @@ func TestSettingsRollbackOnSaveError(t *testing.T) {
 		t.Fatal("settings were not rolled back")
 	}
 }
+
+func TestTaskCancellationGateRespectsCancellationBeforeCallbackReturns(t *testing.T) {
+	registry := NewTaskRegistry()
+	called := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+	if _, err := registry.AdmitTask("forge", "lib", func() {
+		close(called)
+		<-release
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- registry.CancelTask("forge", "lib") }()
+	select {
+	case <-called:
+	case err := <-done:
+		t.Fatalf("cancel never reached callback: %v", err)
+	}
+	if err := registry.DisableTaskCancellation("forge", "lib"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("commit gate admitted a cancelled task before its callback returned: %v", err)
+	}
+}
+
+func TestTaskCancellationGateRejectsCancelAfterCommitWins(t *testing.T) {
+	registry := NewTaskRegistry()
+	if _, err := registry.AdmitTask("forge", "lib", func() {
+		t.Error("cancellation crossed the commit gate")
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.DisableTaskCancellation("forge", "lib"); err != nil {
+		t.Fatal(err)
+	}
+	err := registry.CancelTask("forge", "lib")
+	var taskErr *models.Error
+	if !errors.As(err, &taskErr) || taskErr.Code != models.TaskNotCancellable {
+		t.Fatalf("late cancel = %v", err)
+	}
+	if err := registry.DisableTaskCancellation("forge", "lib"); err != nil {
+		t.Fatalf("late cancel changed the original outcome: %v", err)
+	}
+}
