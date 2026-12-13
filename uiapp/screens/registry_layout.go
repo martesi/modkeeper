@@ -469,7 +469,7 @@ func sameRegistryOrigin(a, b *url.URL) bool {
 	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
 }
 
-func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspace) {
+func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspace, scroll *ui.ScrollState) {
 	c := ui.Current()
 	theme := c.Theme()
 	ui.Row().Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true), style.Padding(4, 12), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
@@ -495,7 +495,7 @@ func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspac
 		if width := c.Size().Get().Width; width >= 640 {
 			pad = theme.Space(4)
 		}
-		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
+		ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(5))).Children(func() { renderDetail(s, workspace) })
 		})
 		renderRegistryWarning(s, workspace)
