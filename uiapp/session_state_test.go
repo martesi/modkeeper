@@ -396,3 +396,53 @@ func versionedWorkspace(epoch string, revision uint64) models.LibraryWorkspace {
 		ToolsByLibraryID: map[string][]models.ToolSummary{},
 	}
 }
+
+func TestForgeRetryTargetAndCancellationBoundarySurviveLateReceipt(t *testing.T) {
+	state := NewSessionState()
+	attempt, err := state.BeginTask("forge", "library", models.TaskOperationForgeInstall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := models.ForgeDownloadVersionInput{
+		TaskID: "forge", LibraryID: "library", Kind: models.ForgeKindAddon, ItemID: 17, VersionID: 29,
+	}
+	if !state.bindForgeTaskTarget(attempt.ClientAttemptID, input) {
+		t.Fatal("binding original Forge target failed")
+	}
+	wrong := input
+	wrong.ItemID = 19
+	if state.bindForgeTaskTarget(attempt.ClientAttemptID, wrong) {
+		t.Fatal("a reused attempt changed its retry target")
+	}
+	stopped := false
+	progress := models.TaskProgressEvent{
+		TaskID: input.TaskID, LibraryID: input.LibraryID, ClientAttemptID: attempt.ClientAttemptID,
+		ExecutionID: "download-execution", Operation: models.TaskOperationForgeInstall,
+		Sequence: 10, Stage: models.TaskStageForgeInstall, Cancellable: &stopped,
+	}
+	state.applyProgressLocked(progress)
+	initial := true
+	if !state.AdoptReceipt(attempt.ClientAttemptID, models.OperationAccepted{
+		Accepted: true, ExecutionID: progress.ExecutionID, Cancellable: &initial,
+	}) {
+		t.Fatal("late receipt not adopted")
+	}
+	if got := state.TaskAttempts()[0]; !got.CancellationKnown || got.Cancellable {
+		t.Fatalf("admission receipt re-enabled unsafe cancellation: %+v", got)
+	}
+	progress.Sequence++
+	progress.Stage = models.TaskStageTaskFailed
+	state.applyProgressLocked(progress)
+	retry, ok := state.ForgeRetryInput(attempt.ClientAttemptID)
+	if !ok || retry.TaskID != "" || retry.ClientAttemptID != "" || retry.LibraryID != input.LibraryID ||
+		retry.Kind != input.Kind || retry.ItemID != input.ItemID || retry.VersionID != input.VersionID ||
+		retry.RetryOfClientAttemptID != attempt.ClientAttemptID {
+		t.Fatalf("wrong retry target: %+v, eligible=%v", retry, ok)
+	}
+
+	fresh := NewSessionState()
+	fresh.applyProgressLocked(progress)
+	if _, ok := fresh.ForgeRetryInput(attempt.ClientAttemptID); ok {
+		t.Fatal("replay into a fresh session invented a local Forge retry target")
+	}
+}

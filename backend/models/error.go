@@ -53,3 +53,4 @@ const (
 )
 
 const ForgeMatchDurabilityUnconfirmed = "ForgeMatchDurabilityUnconfirmed"
+const ForgeRetryEndpointChanged = "ForgeRetryEndpointChanged"

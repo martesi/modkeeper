@@ -23,6 +23,7 @@ type Emitter struct {
 	receipt           models.OperationAccepted
 	operation         models.TaskOperation
 	sequence          uint32
+	cancellable       *bool
 	send              func(models.TaskProgressEvent) error
 }
 
@@ -59,6 +60,14 @@ func (e *Emitter) Progress(stage models.TaskProgressStage, percent *float64) {
 	e.emit(models.TaskProgressProgress, stage, valid, nil)
 }
 
+// SetCancellable updates subsequent progress without changing the immutable
+// admission receipt, which may still be in transit to the client.
+func (e *Emitter) SetCancellable(value bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.cancellable = &value
+}
+
 func (e *Emitter) Completed(outcome Outcome) {
 	stage, level, code, message := models.TaskStageTaskCompleted, models.TaskLevelInfo, "task_completed", "Operation completed"
 	switch outcome {
@@ -85,7 +94,9 @@ func (e *Emitter) emit(kind models.TaskProgressKind, stage models.TaskProgressSt
 	e.mu.Lock()
 	e.sequence++
 	var cancellable *bool
-	if e.receipt.Accepted && e.receipt.Cancellable != nil {
+	if e.cancellable != nil {
+		cancellable = e.cancellable
+	} else if e.receipt.Accepted && e.receipt.Cancellable != nil {
 		value := *e.receipt.Cancellable
 		cancellable = &value
 	}

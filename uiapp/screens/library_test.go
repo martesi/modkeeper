@@ -353,10 +353,7 @@ func TestDroppedArchiveLostResponseRetainsUnknownAndBlocksRetry(t *testing.T) {
 		t.Fatalf("lost response did not retain an unknown attempt: %+v", attempts)
 	}
 
-	center, createErr := NewTaskCenter(bus, nil, &retryBackend{})
-	if createErr != nil {
-		t.Fatal(createErr)
-	}
+	center := NewTaskCenter(bus, &retryBackend{})
 	center.history = []logic.TaskHistoryEntry{{TaskID: "failed-cache", LibraryID: "lib", Operation: "cache_rebuild", Status: "failure"}}
 	if center.CanRetry("failed-cache") {
 		t.Fatal("unknown archive attempt did not block an overlapping retry")

@@ -3,6 +3,7 @@ package archive
 
 import (
 	"archive/zip"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -31,6 +32,14 @@ func Extract(archivePath, destination string) error {
 
 // ExtractFile extracts an already-open archive, including one opened through a rooted filesystem.
 func ExtractFile(f *os.File, name, destination string) error {
+	return ExtractFileContext(context.Background(), f, name, destination)
+}
+
+// ExtractFileContext is cancellable during archive reads and staging copies.
+func ExtractFileContext(ctx context.Context, f *os.File, name, destination string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	info, err := f.Stat()
 	if err != nil {
 		return fail("UnhandledCompression", err)
@@ -39,20 +48,32 @@ func ExtractFile(f *os.File, name, destination string) error {
 	var entries []entry
 	switch ext {
 	case ".zip":
-		r, err := zip.NewReader(f, info.Size())
+		r, err := zip.NewReader(contextReaderAt{ctx, f}, info.Size())
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return fail("UnhandledCompression", err)
 		}
 		for _, f := range r.File {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			f := f
 			entries = append(entries, entry{f.Name, f.FileInfo().IsDir(), f.Mode(), f.Open})
 		}
 	case ".7z":
-		r, err := sevenzip.NewReader(f, info.Size())
+		r, err := sevenzip.NewReader(contextReaderAt{ctx, f}, info.Size())
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return fail("UnhandledCompression", err)
 		}
 		for _, f := range r.File {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			f := f
 			entries = append(entries, entry{f.Name, f.FileInfo().IsDir(), f.Mode(), f.Open})
 		}
@@ -66,6 +87,9 @@ func ExtractFile(f *os.File, name, destination string) error {
 	}
 	defer os.RemoveAll(tmp)
 	for _, e := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		name := filepath.ToSlash(e.name)
 		clean := filepath.Clean(filepath.FromSlash(name))
 		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || strings.Contains(name, `\`) {
@@ -87,7 +111,7 @@ func ExtractFile(f *os.File, name, destination string) error {
 				var dst *os.File
 				dst, err = os.OpenFile(out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, e.mode.Perm()&0777)
 				if err == nil {
-					_, err = io.Copy(dst, src)
+					_, err = io.Copy(dst, contextReader{ctx, src})
 					if closeErr := dst.Close(); err == nil {
 						err = closeErr
 					}
@@ -96,8 +120,14 @@ func ExtractFile(f *os.File, name, destination string) error {
 			}
 		}
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return fail("UnhandledCompression", err)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if _, err = os.Lstat(destination); err == nil {
 		return fail("IOError", fmt.Errorf("destination already exists"))
@@ -107,6 +137,31 @@ func ExtractFile(f *os.File, name, destination string) error {
 	}
 	return nil
 }
+
+type contextReaderAt struct {
+	ctx context.Context
+	src io.ReaderAt
+}
+
+func (r contextReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.src.ReadAt(p, off)
+}
+
+type contextReader struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.src.Read(p)
+}
+
 func within(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))

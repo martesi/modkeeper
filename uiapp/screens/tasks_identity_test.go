@@ -9,10 +9,7 @@ import (
 
 func TestTaskCenterLegacyCompletionBeforeReceiptAfterTaskIDReuse(t *testing.T) {
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, nil)
 	state := bus.SessionState()
 	register := func() string {
 		t.Helper()

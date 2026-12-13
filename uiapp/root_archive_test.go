@@ -113,7 +113,7 @@ func TestBrowserRootArchiveImportCanReselectAfterFailedInstall(t *testing.T) {
 	var selectedBackend uiapp.Backend
 	var selectionCount int
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, _ func()) uiapp.RootScreens {
-		center, centerErr := screens.NewTaskCenter(bus, nil, b)
+		center := screens.NewTaskCenter(bus, b)
 		selectedBackend = b
 		return uiapp.RootScreens{Library: func(theme uiapp.Theme) {
 			screens.LibraryViewWithActions(b, theme, screens.NewLibraryState(), nil, func() {
@@ -142,13 +142,7 @@ func TestBrowserRootArchiveImportCanReselectAfterFailedInstall(t *testing.T) {
 				_, err = b.InstallModArchives(models.InstallModArchivesInput{TaskID: taskID, LibraryID: *workspace.ActiveLibraryID, ClientAttemptID: attempt.ClientAttemptID, ArchivePaths: []string{path}})
 				_ = err // Unknown outcomes are retained by the session wrapper.
 			}, nil)
-		}, TaskCenter: func() {
-			if centerErr != nil {
-				ui.Text(centerErr.Error())
-				return
-			}
-			center.View()
-		}}
+		}, TaskCenter: center.View}
 	})
 	tester := ui.NewTester(uiapp.NewRootView(backend, bus), 1200, 800)
 	waitForRoot(t, tester)

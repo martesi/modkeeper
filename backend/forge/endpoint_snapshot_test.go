@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -63,10 +64,10 @@ func TestForgeInstallAndMatchKeepOriginalEndpoint(t *testing.T) {
 				staging := t.TempDir()
 				done := make(chan error, 1)
 				s.Hooks = InstallHooks{
-					Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+					Admit: func(ForgeDownloadVersionInput, context.CancelFunc) (string, string, models.OperationAccepted, error) {
 						return "4.0.11", staging, models.OperationAccepted{Accepted: true, ExecutionID: "download"}, nil
 					},
-					Install: func(_ ForgeDownloadVersionInput, path string, m InstallMetadata, parent *AddonConstraint, _ Progress) error {
+					Install: func(_ context.Context, _ ForgeDownloadVersionInput, path string, m InstallMetadata, parent *AddonConstraint, _ Progress) error {
 						b, err := os.ReadFile(path)
 						if err != nil {
 							return err

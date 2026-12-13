@@ -3,9 +3,7 @@
 package screens
 
 import (
-	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
@@ -23,10 +21,7 @@ func TestTaskCenterLocalReplayExpiryProcessesRetainedCompletionFirst(t *testing.
 		t.Fatal("fixture has no active library")
 	}
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, nil, uiapp.NewDesktopBackend(f.App, bus))
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, uiapp.NewDesktopBackend(f.App, bus))
 	center.Register("retained-local-completion", *workspace.ActiveLibraryID, models.TaskOperationSync)
 	center.Register("still-running", *workspace.ActiveLibraryID, models.TaskOperationSync)
 	for i := 0; i < 4097; i++ {
@@ -82,10 +77,7 @@ func TestRetryIsRejectedWhenResetChangesActiveLibrary(t *testing.T) {
 		t.Fatalf("initial workspace result = %q", got)
 	}
 	backend := uiapp.NewDesktopBackend(f.App, bus)
-	center, err := NewTaskCenter(bus, nil, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, backend)
 	libraryID := *workspaceA.ActiveLibraryID
 	center.history = []logic.TaskHistoryEntry{{TaskID: "failed-cache", LibraryID: libraryID, Operation: "cache_rebuild", Status: "failure"}}
 	admitted := make(chan struct{})
@@ -121,15 +113,10 @@ func TestTaskRetryRunsThroughRealBackend(t *testing.T) {
 	}
 	libraryID := *workspace.ActiveLibraryID
 	bus := uiapp.NewEventBus()
-	center, err := NewTaskCenter(bus, NewDesktopTaskHistoryStore(t.TempDir()), uiapp.NewDesktopBackend(f.App, bus))
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, uiapp.NewDesktopBackend(f.App, bus))
 	t.Cleanup(func() {
 		f.App.Library.Wait()
-		if err := center.Close(); err != nil {
-			t.Errorf("close task history: %v", err)
-		}
+		center.Close()
 	})
 	f.App.Library.SetEventSenders(bus.PublishProgress, bus.PublishWorkspace)
 	center.history = []logic.TaskHistoryEntry{{TaskID: "failed-cache", LibraryID: libraryID, Operation: "cache_rebuild", Status: "failure", Timestamp: "2026-11-27T00:00:00.000Z"}}
@@ -172,10 +159,7 @@ func TestTaskRetryAdmissionStaysVisibleUntilRealBackendAccepts(t *testing.T) {
 	realBackend := uiapp.NewDesktopBackend(f.App, bus)
 	f.App.Library.SetEventSenders(bus.PublishProgress, bus.PublishWorkspace)
 	backend := &gatedRetryBackend{Backend: realBackend, started: make(chan struct{}), release: make(chan struct{})}
-	center, err := NewTaskCenter(bus, nil, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, backend)
 	center.history = []logic.TaskHistoryEntry{{TaskID: "gated-failure", LibraryID: *workspace.ActiveLibraryID, Operation: "cache_rebuild", Status: "failure"}}
 	result := make(chan error, 1)
 	go func() { result <- center.Retry("gated-failure") }()
@@ -204,11 +188,7 @@ func TestFailedArchiveInstallCannotRetryWithoutReselection(t *testing.T) {
 	bus := uiapp.NewEventBus()
 	backend := uiapp.NewDesktopBackend(f.App, bus)
 	f.App.Library.SetEventSenders(bus.PublishProgress, bus.PublishWorkspace)
-	store := NewDesktopTaskHistoryStore(t.TempDir())
-	center, err := NewTaskCenter(bus, store, backend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(bus, backend)
 	path := filepath.Join(f.Env.Root, "private-archive.zip")
 	center.Register("failed-install", libraryID, models.TaskOperationInstall)
 	accepted, err := backend.InstallModArchives(models.InstallModArchivesInput{TaskID: "failed-install", LibraryID: libraryID, ArchivePaths: []string{path}})
@@ -220,16 +200,6 @@ func TestFailedArchiveInstallCannotRetryWithoutReselection(t *testing.T) {
 	if center.CanRetry("failed-install") {
 		t.Fatalf("failed archive exposed retry without a new file selection: history=%+v", center.History())
 	}
-	if err := center.waitHistorySaved(); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(store.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(data), path) {
-		t.Fatal("persisted history contains raw archive path")
-	}
 	if err := center.Retry("failed-install"); err == nil {
 		t.Fatal("retry dispatched an archive install without a new upload")
 	}
@@ -240,10 +210,7 @@ func TestFailedArchiveInstallCannotRetryWithoutReselection(t *testing.T) {
 
 func TestNonRetryableTaskOutcomeHasNoRetryAction(t *testing.T) {
 	f := testkit.NewFixture(t)
-	center, err := NewTaskCenter(uiapp.NewEventBus(), nil, uiapp.NewDesktopBackend(f.App, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
+	center := NewTaskCenter(uiapp.NewEventBus(), uiapp.NewDesktopBackend(f.App, nil))
 	center.history = []logic.TaskHistoryEntry{{TaskID: "failed-sync", LibraryID: "library-1", Operation: "sync", Status: "failure", Timestamp: "2026-11-27T00:00:00.000Z"}}
 	tester := ui.NewTester(center.View, 700, 600)
 	if tester.HasText("Retry") {

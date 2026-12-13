@@ -927,6 +927,7 @@
   "taskCenterPercent": "{ratio, number, percent}",
   "taskCenterProgressWorking": "Working",
   "taskCenterRecentHistory": "Recent History",
+  "taskCenterForgeRetryEndpointChanged": "The Forge endpoint changed. Restore it in Settings or start a new download from Registry.",
   "taskCenterRetryError": "Could not retry task: {detail}",
   "taskCenterRetrySavingHistory": "Retry saving task history",
   "taskCenterRetryTask": "Retry {task}",

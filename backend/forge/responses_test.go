@@ -28,7 +28,7 @@ func TestAddonDetailResolvesIncompleteParent(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"data":{"id":1,"guid":"p","name":"parent"}}`)
 	})
-	o, stale, err := s.detail(context.Background(), s.endpoint(), "addon", 2)
+	o, stale, err := s.detail(context.Background(), s.endpoint(), "addon", 2, false)
 	if err != nil || stale {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestFindVersionReadsLaterPagesAndCapsAt100(t *testing.T) {
 			fmt.Fprint(w, `{"data":[],"meta":{"last_page":200}}`)
 		}
 	})
-	v, stale, err := s.findVersion(context.Background(), s.endpoint(), "mod", 1, 9, "4")
+	v, stale, err := s.findVersion(context.Background(), s.endpoint(), "mod", 1, 9, "4", false)
 	if err != nil || stale || v["id"] != uint64(9) || count != 2 {
 		t.Fatal(v, stale, err, count)
 	}
@@ -69,7 +69,7 @@ func TestFindVersionReadsLaterPagesAndCapsAt100(t *testing.T) {
 		u := fmt.Sprintf("%s/mod/1/versions?filter%%5Bspt_version%%5D=4&include=dependencies&page=%d&per_page=50", s.BaseURL, p)
 		s.Client.cache[u] = CachedResponse{time.Now(), json.RawMessage(`{"data":[]}`)}
 	}
-	_, _, err = s.findVersion(context.Background(), s.endpoint(), "mod", 1, 10, "4")
+	_, _, err = s.findVersion(context.Background(), s.endpoint(), "mod", 1, 10, "4", false)
 	assertCode(t, err, "ParseError")
 	if count != 2 {
 		t.Fatal("pagination cap failed", count)
@@ -79,7 +79,7 @@ func TestDownloadSizeMismatchRemovesGeneratedArchive(t *testing.T) {
 	s := testService(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "abc") })
 	root := t.TempDir()
 	v := object{"itemId": uint64(1), "id": uint64(2), "link": s.BaseURL + "/a.zip", "contentLength": uint64(4)}
-	_, err := s.downloadArchive(v, root, func(models.TaskProgressStage, *float64) {})
+	_, err := s.downloadArchive(context.Background(), v, root, func(models.TaskProgressStage, *float64) {})
 	assertCode(t, err, "ParseError")
 	files, err := os.ReadDir(root)
 	if err != nil || len(files) != 0 {
@@ -114,12 +114,12 @@ func TestDownloadVersionBlocksMetadataDerivedArchiveURLBeforeTransport(t *testin
 	released := make(chan string, 1)
 	var installCalls atomic.Int32
 	service.Hooks = InstallHooks{
-		Admit: func(ForgeDownloadVersionInput) (string, string, models.OperationAccepted, error) {
+		Admit: func(ForgeDownloadVersionInput, context.CancelFunc) (string, string, models.OperationAccepted, error) {
 			return "4.0.11", stageRoot, models.OperationAccepted{
 				Accepted: true, ExecutionID: "inert-forge-download", AdmissionCursor: 1, ServerEpoch: "fixture",
 			}, nil
 		},
-		Install: func(ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error {
+		Install: func(context.Context, ForgeDownloadVersionInput, string, InstallMetadata, *AddonConstraint, Progress) error {
 			installCalls.Add(1)
 			return nil
 		},
@@ -205,7 +205,7 @@ func TestStaleMetadataCannotInstallOrMatch(t *testing.T) {
 	u := s.BaseURL + "/mod/1"
 	s.Client.cache[u] = CachedResponse{time.Now().Add(-48 * time.Hour), json.RawMessage(`{"data":{"id":1,"guid":"g","name":"n"}}`)}
 	for _, action := range []string{"installing", "matching"} {
-		_, _, err := s.metadata(s.endpoint(), "mod", 1, 2, "4", action, func(models.TaskProgressStage, *float64) {})
+		_, _, err := s.metadata(context.Background(), s.endpoint(), "mod", 1, 2, "4", action, false, func(models.TaskProgressStage, *float64) {})
 		assertCode(t, err, "IOError")
 	}
 }

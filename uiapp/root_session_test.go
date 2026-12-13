@@ -172,18 +172,12 @@ func registerLibraryOnlyRootScreens() {
 
 func libraryOnlyRootScreens(b uiapp.Backend, bus *uiapp.EventBus) uiapp.RootScreens {
 	state := screens.NewLibraryState()
-	tasks, tasksErr := screens.NewTaskCenter(bus, nil, b)
+	tasks := screens.NewTaskCenter(bus, b)
 	return uiapp.RootScreens{
 		Library: func(theme uiapp.Theme) {
 			screens.LibraryViewWithActions(b, theme, state, nil, nil, nil)
 		},
-		TaskCenter: func() {
-			if tasksErr != nil {
-				ui.Text("Task Center unavailable: " + tasksErr.Error())
-				return
-			}
-			tasks.View()
-		},
+		TaskCenter: tasks.View,
 	}
 }
 

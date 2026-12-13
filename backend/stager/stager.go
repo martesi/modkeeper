@@ -149,7 +149,7 @@ func stagePath(ctx context.Context, root *os.Root, input, destination, serverMod
 		return models.Fail(models.IOError, "mod archive is unavailable")
 	}
 	defer file.Close()
-	return archive.ExtractFile(file, input, destination)
+	return archive.ExtractFileContext(ctx, file, input, destination)
 }
 
 // contextFS keeps both directory enumeration and the chunked CopyFS reads
