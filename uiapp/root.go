@@ -41,7 +41,7 @@ type RootScreens struct {
 	LocateMod              func(string)
 	RegisterTask           func(string, string, models.TaskOperation)
 	SetSettingsChanged     func(func(config.AppSettings))
-	SetWindowEffects       func(bool)
+	SetWindowEffects       func(WindowEffects)
 	HandleFileDrop         func([]string) error
 	SyncSessionState       func(*SessionState)
 }
@@ -146,6 +146,7 @@ type rootModel struct {
 	screenBackend       *rootScreenBackend
 	navigationCollapsed bool
 	showBackdrop        func() bool
+	windowEffects       WindowEffects
 	showManage          *ui.Signal[bool]
 	manageRoot          string
 	manageGame          string

@@ -889,6 +889,7 @@
   "settingsAppearanceSystem": "System",
   "settingsBackdropAcrylic": "Acrylic",
   "settingsBackdropDescription": "Background material for the title bar and navigation",
+  "settingsBackdropFallback": "Solid background in use. Your saved effect returns when available.",
   "settingsBackdropLabel": "Window Effects",
   "settingsBackdropMica": "Mica",
   "settingsBackdropMicaAlt": "Mica Alt",

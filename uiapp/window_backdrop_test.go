@@ -65,6 +65,10 @@ func TestWindowBackdropComposition(t *testing.T) {
 		check(mygo.VibrancyTabbed, true)
 		set(config.BackdropAcrylic)
 		check(mygo.VibrancyAcrylic, true)
+		tt.SetVibrancy(false)
+		check(mygo.VibrancyAcrylic, false)
+		tt.SetVibrancy(true)
+		check(mygo.VibrancyAcrylic, true)
 		for _, p := range []ui.Preferences{{ReduceTransparency: true}, {HighContrast: true}} {
 			tt.SetPreferences(p)
 			check(mygo.VibrancyNone, false)
@@ -85,7 +89,7 @@ func TestWindowBackdropRejectedComposition(t *testing.T) {
 		model.bindWindowBackdrop(ui.Current(), func(v mygo.Vibrancy) { requested = v }, func(s mygo.ThemeSource) { t.Fatalf("source=%q", s) })
 	}, 450, 450)
 	tt.Frame()
-	if requested != mygo.VibrancyNone || model.showBackdrop != nil {
+	if requested != mygo.VibrancyNone || model.showBackdrop != nil || model.windowEffects == nil || model.windowEffects() {
 		t.Fatalf("material offered without a composition surface: %q", requested)
 	}
 }

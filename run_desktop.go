@@ -151,7 +151,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				ui.Text(locales.SettingsUnavailableDetail(settingsErr.Error()))
 			}
 		},
-		SetWindowEffects: func(available bool) {
+		SetWindowEffects: func(available uiapp.WindowEffects) {
 			if settings != nil {
 				settings.WindowEffects = available
 			}

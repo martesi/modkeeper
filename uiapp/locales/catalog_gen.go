@@ -4185,6 +4185,18 @@ func (msgs Messages) SettingsBackdropDescription() string {
 	return Catalog.Format(msgs.locale, "settingsBackdropDescription", nil)
 }
 
+// SettingsBackdropFallback says "Solid background in use. Your saved effect returns when available."
+// in the language the app shows.
+func SettingsBackdropFallback() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackdropFallback() })
+}
+
+// SettingsBackdropFallback says "Solid background in use. Your saved effect returns when available."
+// in the language of msgs.
+func (msgs Messages) SettingsBackdropFallback() string {
+	return Catalog.Format(msgs.locale, "settingsBackdropFallback", nil)
+}
+
 // SettingsBackdropLabel says "Window Effects"
 // in the language the app shows.
 func SettingsBackdropLabel() string {

@@ -12,7 +12,7 @@ func (m *rootModel) view(window *mygo.Window) {
 	screens := m.screens
 	m.mu.RUnlock()
 	if screens.SetWindowEffects != nil {
-		screens.SetWindowEffects(m.showBackdrop != nil)
+		screens.SetWindowEffects(m.windowEffects)
 	}
 	if screens.SyncSessionState != nil {
 		ui.Effect(func() {

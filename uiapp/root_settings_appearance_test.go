@@ -11,6 +11,7 @@ import (
 	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/screens"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -127,6 +128,7 @@ func awaitAppearance[T any](t *testing.T, ch <-chan T) T {
 }
 
 func TestWindowBackdropSettings(t *testing.T) {
+	canCompose := ui.NewSignal(true)
 	f := testkit.NewFixture(t)
 	bus := uiapp.NewEventBus()
 	gated := &appearanceSaveGate{Backend: uiapp.NewDesktopBackend(f.App, bus), began: make(chan config.AppearancePatch, 1), release: make(chan error, 1)}
@@ -139,7 +141,7 @@ func TestWindowBackdropSettings(t *testing.T) {
 		}
 		// A synthetic capable window: the actual composition probe is covered
 		// separately, and web/non-Windows entry points never opt in.
-		settings.WindowEffects = true
+		settings.WindowEffects = canCompose.Get
 		settings.SetAsyncCompletionHookForTesting(func(err error) { completed <- err })
 		return uiapp.RootScreens{
 			Library:            func(_ uiapp.Theme) { ui.Text("Library") },
@@ -212,13 +214,66 @@ func TestWindowBackdropSettings(t *testing.T) {
 		}
 	}
 	verify(config.BackdropMicaAlt)
-	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
-	if tt.HasText("Mica") || !tt.HasText("Accent Color") {
-		t.Fatalf("unexpected reduced transparency controls: %v", tt.Texts())
+	fallback := func() {
+		t.Helper()
+		selected("Off")
+		if !tt.HasText(locales.SettingsBackdropFallback()) || !tt.HasText("Accent Color") {
+			t.Fatalf("missing fallback explanation or accent: %v", tt.Texts())
+		}
+		for _, label := range []string{"Off", "Mica", "Mica Alt", "Acrylic"} {
+			node, ok := tt.AccessByRole(ui.RoleRadio, label)
+			if !ok || node.Offscreen || node.Disabled != (label != "Off") || node.Checked != (label == "Off") {
+				t.Fatalf("fallback option %q: %+v", label, node)
+			}
+			tt.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
+			selected("Off")
+		}
+		if err := tt.Focus("Off"); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []ui.Key{ui.KeyRight, ui.KeyLeft, ui.KeyEnd, ui.KeySpace} {
+			tt.Key(0, key)
+			selected("Off")
+			if !tt.Focused("Off") {
+				t.Fatalf("%v moved focus off fallback", key)
+			}
+		}
+		verify(config.BackdropMicaAlt)
 	}
-	tt.SetPreferences(ui.Preferences{})
-	selected("Mica Alt")
-	click("Off")
+	recoverChoice := func() {
+		t.Helper()
+		selected("Mica Alt")
+		if tt.HasText(locales.SettingsBackdropFallback()) {
+			t.Fatal("fallback explanation remained after recovery")
+		}
+		select {
+		case got := <-gated.began:
+			t.Fatalf("fallback saved %+v", got)
+		default:
+		}
+	}
+	for _, width := range []float32{440, 1200} {
+		tt.Resize(width, 800)
+		for _, p := range []ui.Preferences{{ReduceTransparency: true}, {HighContrast: true}} {
+			tt.SetPreferences(p)
+			fallback()
+			tt.SetPreferences(ui.Preferences{})
+			recoverChoice()
+		}
+		canCompose.Set(false)
+		fallback()
+		canCompose.Set(true)
+		recoverChoice()
+		tt.SetWindowActive(false)
+		selected("Off")
+		tt.SetWindowActive(true)
+		recoverChoice()
+	}
+	if err := tt.Focus("Mica Alt"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyHome)
+	selected("Off")
 	awaitAppearance(t, gated.began)
 	gated.release <- errors.New("write denied")
 	if err := awaitAppearance(t, completed); err == nil {

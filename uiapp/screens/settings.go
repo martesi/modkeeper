@@ -34,7 +34,7 @@ type Settings struct {
 	err                settingsSaveMessage
 	endpointErr        settingsSaveMessage
 	OnSettingsChanged  func(config.AppSettings)
-	WindowEffects      bool // Set by the desktop view on the UI thread before mount.
+	WindowEffects      uiapp.WindowEffects
 	completionHook     func(error)
 	revision           *ui.Signal[uint64]
 	installSwitch      settingsSwitch
@@ -170,21 +170,33 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 						})
 						uiapp.JourneyTraceElement("settings.theme", control)
 					})
-					if s.WindowEffects && uiapp.WindowEffectsAllowed(c.Preferences()) {
-						row(locales.SettingsBackdropLabel(), locales.SettingsBackdropDescription(), func() {
-							modes := [...]config.WindowBackdrop{config.BackdropOff, config.BackdropMica, config.BackdropMicaAlt, config.BackdropAcrylic}
-							selected := 0
-							for i, mode := range modes {
-								if settings.WindowBackdrop == mode {
-									selected = i
-									break
-								}
+					if effects := s.WindowEffects; effects != nil {
+						available := func() bool { return effects.Available(c) }
+						ui.DynamicOn(available, func(enabled bool) {
+							helper := locales.SettingsBackdropDescription()
+							if !enabled {
+								helper = locales.SettingsBackdropFallback()
 							}
-							labels := []string{locales.SettingsBackdropOff(), locales.SettingsBackdropMica(), locales.SettingsBackdropMicaAlt(), locales.SettingsBackdropAcrylic()}
-							control := uiapp.MKSegmented(mkTheme, labels, selected, func(index int) {
-								s.previewAppearance(refresh, config.AppearancePatch{WindowBackdrop: modes[index]})
-							}).Label(locales.SettingsBackdropLabel()).Style(style.Wrap(true))
-							uiapp.JourneyTraceElement("settings.window-effects", control)
+							row(locales.SettingsBackdropLabel(), helper, func() {
+								modes := [...]config.WindowBackdrop{config.BackdropOff, config.BackdropMica, config.BackdropMicaAlt, config.BackdropAcrylic}
+								selected := 0
+								for i, mode := range modes {
+									if enabled && settings.WindowBackdrop == mode {
+										selected = i
+										break
+									}
+								}
+								labels := []string{locales.SettingsBackdropOff(), locales.SettingsBackdropMica(), locales.SettingsBackdropMicaAlt(), locales.SettingsBackdropAcrylic()}
+								control := uiapp.MKSegmentedWithDisabled(mkTheme, labels, selected, func(index int) bool {
+									return !enabled && index != 0
+								}, func(index int) {
+									// Fallback Off is the effective state, not an edit.
+									if enabled && available() {
+										s.previewAppearance(refresh, config.AppearancePatch{WindowBackdrop: modes[index]})
+									}
+								}).Label(locales.SettingsBackdropLabel()).Description(helper).Style(style.Wrap(true))
+								uiapp.JourneyTraceElement("settings.window-effects", control)
+							})
 						})
 					}
 					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
