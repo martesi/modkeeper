@@ -145,8 +145,6 @@ func (s *ManageLibraryState) Refresh() {
 func manageLibraryContent(b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
 	c := ui.Current()
 	messages := locales.In(c.Locale())
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	w, err := b.GetLibraryWorkspace()
 	if err != nil {
 		uiapp.MKEmptyState(theme, messages.LibraryManageDialogTitle(), messages.LibraryManageOpenFailed(err.Error()))
@@ -160,19 +158,9 @@ func manageLibraryContent(b libraryManager, theme uiapp.Theme, s *ManageLibraryS
 			activeID = *w.ActiveLibraryID
 		}
 	}
+	s.mu.Lock()
 	s.syncLibrarySettings(entries)
 	adding := s.Adding || len(entries) == 0
-	browseEntries := make([]map[string]any, 0, len(s.BrowseEntries))
-	for _, entry := range s.BrowseEntries {
-		browseEntries = append(browseEntries, map[string]any{"name": entry.Name, "isDir": entry.IsDir})
-	}
-	uiapp.JourneyTrace("manage.state", map[string]any{
-		"adding": adding, "activeLibraryId": activeID,
-		"browsePath": s.BrowsePath, "gameRoot": s.GameRoot,
-		"name": s.Name, "browseLoading": s.BrowseLoading,
-		"error": s.Error, "browseError": s.BrowseError,
-		"browseEntries": browseEntries, "browseLayoutKey": s.browseLayoutKey(),
-	})
 	libraryModalHeader(messages.LibraryManageDialogTitle(), messages.LibraryManageDialogDescription())
 	s.activationStatus()
 	if s.Error != "" {
@@ -189,48 +177,68 @@ func manageLibraryContent(b libraryManager, theme uiapp.Theme, s *ManageLibraryS
 		}
 	}
 
-	ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(10, libraryModalInset, 0, libraryModalInset), style.Wrap(true), style.Gap(4), style.Background(style.Palette.
-		Text.Alpha(.015)), style.BorderColor(style.Palette.
-		Border), style.BorderWidth(0, 0, 1, 0)).
-		Role(ui.RoleTabList).Label(messages.LibraryManageLibraries()).Children(func() {
+	s.mu.Unlock()
+	if adding {
+		selected = len(entries)
+	}
+
+	// Keep the native tab list mounted so arrow keys can move focus without
+	// rebuilding the focused tab. Previewing a profile never calls Activate.
+	choice := ui.NewSignal(selected)
+	tabs := ui.TabsBase(choice)
+	tabs.List.Label(messages.LibraryManageLibraries()).Style(
+		style.Width(style.Fill), style.Padding(10, libraryModalInset, 0, libraryModalInset),
+		style.Wrap(true), style.Gap(4), style.Background(style.Palette.Text.Alpha(.015)),
+		style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 1, 0),
+	).OnChange(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		i := choice.Peek()
+		s.Adding, s.ConfirmDelete = i == len(entries), false
+		if !s.Adding {
+			if s.webBrowseOpen {
+				s.closeWebBrowse()
+			}
+			s.Profile = libraryProfileKey(entries[i])
+		}
+	}).Children(func() {
 		for i, entry := range entries {
 			name := messages.LibraryManageUnreadable()
 			if entry.Summary != nil {
 				name = entry.Summary.Name
 			}
-			button := manageLibraryTab(name, !adding && selected == i, entry.Summary != nil && entry.Summary.ID == activeID).
-				Role(ui.RoleTab).AccessSelected(!adding && selected == i)
-			button.OnClick(func() {
-				s.mu.Lock()
-				if s.webBrowseOpen {
-					s.closeWebBrowse()
-				}
-				s.Profile, s.Adding, s.ConfirmDelete = libraryProfileKey(entry), false, false
-				s.mu.Unlock()
-				s.Refresh()
-			})
+			manageLibraryTab(tabs.Tab(), name, func() bool { return choice.Get() == i }, entry.Summary != nil && entry.Summary.ID == activeID)
 		}
-		add := manageLibraryTab(messages.LibraryManageNewTab(), adding, false).
-			Role(ui.RoleTab).AccessSelected(adding).Label(messages.LibraryManageAddLibraryTab())
+		add := manageLibraryTab(tabs.Tab(), messages.LibraryManageNewTab(), func() bool { return choice.Get() == len(entries) }, false).
+			Label(messages.LibraryManageAddLibraryTab())
 		uiapp.JourneyTraceElement("manage.add", add)
-		add.OnClick(func() {
-			s.mu.Lock()
-			s.Adding, s.ConfirmDelete = true, false
-			s.mu.Unlock()
-			s.Refresh()
-		})
 	})
-	switch {
-	case adding:
-		manageLibraryCreate(b, theme, s)
-	case selected >= 0:
-		entry := entries[selected]
+	ui.DynamicOn(choice.Get, func(i int) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		adding := i == len(entries)
+		browseEntries := make([]map[string]any, 0, len(s.BrowseEntries))
+		for _, entry := range s.BrowseEntries {
+			browseEntries = append(browseEntries, map[string]any{"name": entry.Name, "isDir": entry.IsDir})
+		}
+		uiapp.JourneyTrace("manage.state", map[string]any{
+			"adding": adding, "activeLibraryId": activeID,
+			"browsePath": s.BrowsePath, "gameRoot": s.GameRoot,
+			"name": s.Name, "browseLoading": s.BrowseLoading,
+			"error": s.Error, "browseError": s.BrowseError,
+			"browseEntries": browseEntries, "browseLayoutKey": s.browseLayoutKey(),
+		})
+		if adding {
+			manageLibraryCreate(b, theme, s)
+			return
+		}
+		entry := entries[i]
 		if entry.Summary != nil {
 			manageLibraryDetails(b, s, entry.Summary, entry.Summary.ID == activeID, s.hasUnsavedSettings(entries, activeID))
 		} else if entry.Stub != nil {
 			manageLibraryStub(b, theme, s, entry.Stub.Path)
 		}
-	}
+	})
 }
 
 // ViewActivationStatus shows the result of a switch outside the dialog.
@@ -294,15 +302,22 @@ func manageLibraryBody() ui.Element {
 	return ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.In(c.Locale()).LibraryManageFormA11y())
 }
 
-func manageLibraryTab(name string, selected, active bool) ui.Element {
+func manageLibraryTab(tab ui.Element, name string, selected func() bool, active bool) ui.Element {
 	c := ui.Current()
-	tab := ui.ButtonBase().Label(name).Tooltip(name).Style(style.Height(32), style.MaxWidth(224), style.Padding(4, 14), style.Radius(6))
-	palette := style.Palette.TextMuted
-	if selected {
-		palette = style.Palette.Accent
-		tab.Style(style.Background(style.Palette.Surface), style.BorderWidth(1, 1, 0, 1), style.BorderColor(style.Palette.Border))
-	} else {
-		tab.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
+	tab.Label(name).AccessSelected(selected).Style(
+		style.Height(32), style.MaxWidth(224), style.Padding(4, 14), style.Radius(6),
+		style.Dynamic(func() style.Attr {
+			if selected() {
+				return style.Of(style.Background(style.Palette.Surface), style.BorderWidth(1, 1, 0, 1), style.BorderColor(style.Palette.Border))
+			}
+			return style.Hover(style.Background(style.Palette.SurfaceHover))
+		}),
+	)
+	palette := func() style.Color {
+		if selected() {
+			return style.Palette.Accent
+		}
+		return style.Palette.TextMuted
 	}
 	if active {
 		tab.Description(locales.In(c.Locale()).LibraryManageActiveLibrary())
@@ -312,7 +327,7 @@ func manageLibraryTab(name string, selected, active bool) ui.Element {
 			if active {
 				ui.Icon(manageActiveLibraryIcon).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(style.Palette.Accent))
 			}
-			ui.Text(name).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(palette))
+			ui.Text(name).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(palette)).TooltipTruncated()
 		})
 	})
 	return tab

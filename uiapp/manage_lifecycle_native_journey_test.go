@@ -3,6 +3,7 @@
 package uiapp_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -298,8 +299,35 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	installedManageState.SetAsyncCompletionHookForTesting(func(operation string, err error) {
 		completions <- manageAsyncCompletion{operation: operation, err: err}
 	})
+	// Navigate profiles without invoking Activate, including after a resize.
+	before, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tester.Resize(440, 620)
+	focusRootControl(t, tester, "Manage Library")
+	tester.Key(0, ui.KeyEnter)
+	focusRootControl(t, tester, "Alpha")
+	tester.Key(0, ui.KeyRight)
+	betaTab, ok := tester.AccessByRole(ui.RoleTab, "Beta")
+	if !ok || !betaTab.Focused || !betaTab.Selected || !tester.HasText("Rename Beta") || tester.HasText("Rename Alpha") {
+		t.Fatalf("Right must focus and preview Beta: %+v; %q", betaTab, tester.Texts())
+	}
+	assertManageActiveTab(t, tester, "Alpha")
+	tester.Key(0, ui.KeyEscape)
+	if _, open := tester.AccessByRole(ui.RoleDialog, "Manage Library dialog"); open || !tester.Focused("Manage Library") {
+		t.Fatal("Escape did not dismiss Manage and return keyboard focus to its opener")
+	}
+	if after, err := os.ReadFile(configPath); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("previewing Beta changed the on-disk configuration: %v", err)
+	}
+	assertManageLifecycleWorkspace(t, bus.SessionState().Workspace(), beta.ID, "Beta", alpha.ID, 2)
+	tester.Resize(1400, 1200)
 	if err := tester.Click("Manage Library"); err != nil {
 		t.Fatal(err)
+	}
+	if tab, ok := tester.AccessByRole(ui.RoleTab, "Alpha"); !ok || !tab.Selected || !tester.HasText("Rename Alpha") {
+		t.Fatalf("reopening must preview the active library: %+v", tab)
 	}
 	if err := tester.Click("Beta"); err != nil {
 		t.Fatal(err)

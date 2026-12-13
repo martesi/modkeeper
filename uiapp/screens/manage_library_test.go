@@ -572,3 +572,89 @@ func assertManageDialogCloseTarget(t *testing.T, tester *ui.Tester) {
 		t.Errorf("close center inset = right %v, top %v; want about right 33, top 31", right, top)
 	}
 }
+
+func TestManageLibraryTabsPreviewProfilesWithoutActivating(t *testing.T) {
+	const beta = "Beta • Extremely long second installation name for checking wrapping"
+	id := "alpha"
+	b := &libraryBackend{workspace: &models.LibraryWorkspace{
+		ActiveLibraryID: &id,
+		Libraries: []models.LibraryEntry{
+			models.SummaryEntry(models.LibrarySummary{ID: id, Name: "Alpha", GameRoot: "/alpha"}),
+			models.SummaryEntry(models.LibrarySummary{ID: "beta", Name: beta, GameRoot: "/beta"}),
+			models.StubEntry("/unreadable"),
+		},
+	}}
+	state := NewManageLibraryState()
+	open := true
+	tt := ui.NewTester(func() { ManageLibraryDialog(b, uiapp.MKLight(), &open, state) }, 440, 620)
+	check := func(tab, detail string) {
+		t.Helper()
+		dialog, found := tt.Find("Manage Library dialog")
+		selected := 0
+		for _, n := range tt.AccessAll() {
+			if n.Role != ui.RoleTab {
+				continue
+			}
+			if n.Selected {
+				selected++
+			}
+			if !found || n.Offscreen || n.Bounds.X < dialog.X || n.Bounds.X+n.Bounds.W > dialog.X+dialog.W {
+				t.Fatalf("tab %s escaped the narrow dialog: %+v, dialog %+v", n.Name, n.Bounds, dialog)
+			}
+		}
+		n, ok := tt.AccessByRole(ui.RoleTab, tab)
+		if !ok || !n.Focused || !n.Selected || selected != 1 || !tt.HasText(detail) {
+			t.Fatalf("expected just %q selected and focused, with %q: %+v, %q", tab, detail, n, tt.Texts())
+		}
+		if b.activateCalls != 0 || *b.workspace.ActiveLibraryID != "alpha" {
+			t.Fatalf("navigating to %q changed the active library", tab)
+		}
+	}
+	for range 12 {
+		if tt.Focused("Alpha") {
+			break
+		}
+		tt.Key(0, ui.KeyTab)
+	}
+	check("Alpha", "/alpha")
+	tt.Key(0, ui.KeyRight)
+	check(beta, "/beta")
+	tt.Key(0, ui.KeyTab)
+	if tt.Focused("Unreadable library") || tt.Focused("Add library") || tt.Focused(beta) {
+		t.Fatal("the tab list should be one keyboard stop")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	check(beta, "/beta")
+	tt.Key(0, ui.KeyRight)
+	check("Unreadable library", "/unreadable")
+	tt.Key(0, ui.KeyEnd)
+	check("Add library", "Create library")
+	tt.Key(0, ui.KeyRight)
+	check("Alpha", "/alpha")
+	tt.Key(0, ui.KeyLeft)
+	check("Add library", "Create library")
+	tt.Key(0, ui.KeyHome)
+	check("Alpha", "/alpha")
+	if err := tt.Click(beta); err != nil {
+		t.Fatal(err)
+	}
+	check(beta, "/beta")
+	if err := tt.Click("Rename " + beta); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Draft name")
+	if err := tt.Click("Alpha"); err != nil {
+		t.Fatal(err)
+	}
+	check("Alpha", "/alpha")
+	tt.Key(0, ui.KeyRight)
+	check(beta, "/beta")
+	if field, ok := tt.AccessByRole(ui.RoleTextField, "Rename "+beta); !ok || field.Value != "Draft name" {
+		t.Fatalf("the local rename draft did not stay with the previewed profile: %+v", field)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open || b.activateCalls != 0 {
+		t.Fatal("Escape must close Manage without activation")
+	}
+}
