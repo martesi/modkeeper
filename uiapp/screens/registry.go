@@ -80,6 +80,7 @@ type RegistryState struct {
 	asyncIdle                                             chan struct{}
 	mu                                                    sync.Mutex
 	renderMu                                              sync.Mutex
+	refreshRevision                                       *ui.Signal[uint64]
 	refresh                                               func()
 	scroll                                                registryViewScroll
 	trigger                                               registryTrigger
@@ -134,11 +135,15 @@ func RegistryViewInShell(s *RegistryState, origin uiapp.ShellContentOrigin) {
 	c := ui.Current()
 	revision := ui.NewSignal(uint64(0))
 	s.renderMu.Lock()
+	s.refreshRevision = revision
 	s.refresh = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
 	s.renderMu.Unlock()
 	ui.OnCleanup(func() {
 		s.renderMu.Lock()
-		s.refresh = nil
+		if s.refreshRevision == revision {
+			s.refreshRevision = nil
+			s.refresh = nil
+		}
 		s.renderMu.Unlock()
 	})
 	view := ui.NewSignal(registryPresentation{})
