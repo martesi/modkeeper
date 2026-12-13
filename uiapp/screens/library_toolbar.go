@@ -9,18 +9,20 @@ import (
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
-func libraryRightControls(state *LibraryState) {
+func libraryRightControls(state *LibraryState, sortMode *ui.Signal[string]) {
 	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
-		sort := libraryToolbarButton(locales.LibraryToolbarSortLabel(), icons.MaterialSort, state.sortOpen).Style(s.Width(32), s.Height(32), s.Background(s.Palette.
-			Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
-			Border))
-		sortOpen := ui.NewSignal(state.sortOpen)
-		sort.OnClick(func() { sortOpen.Set(!sortOpen.Peek()) })
-		ui.Watch(sortOpen.Get, func(value, _ bool) { state.sortOpen = value })
-		ui.Popover(sort, sortOpen, func(panel ui.Element) {
-			panel.Style(s.Width(176), s.Gap(2)).Children(func() { librarySortRows(state, sortOpen) })
-		}, ui.Placement{Side: ui.SideBottom, Align: s.End})
-		sort.HasPopup(ui.PopupMenu).Expanded(sortOpen)
+		sort := libraryToolbarButton(locales.LibraryToolbarSortLabel(), icons.MaterialSort, false).
+			Style(s.Width(32), s.Height(32), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+		menu := sort.MenuBase(ui.NewSignal(false))
+		menu.Popup(func(panel ui.Element) {
+			// A neighboring button's hover tip can appear above this menu.
+			// Escape from the focused menu must still close it in one press.
+			panel.OnShortcut(0, ui.KeyEscape, menu.Close)
+			panel.Style(s.Width(176), s.Gap(2), s.Padding(4), s.Radius(8), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.18)})).
+				Children(func() { librarySortRows(state, menu, sortMode) })
+		}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4})
 
 		filter := libraryToolbarButton(locales.LibraryToolbarFilterLabel(), icons.MaterialFilterList, state.Status != "all" || state.Type != "all").
 			Style(s.Width(32), s.Height(32), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
@@ -70,8 +72,9 @@ func libraryToolbarButton(label string, icon *ui.SVG, active bool) ui.Element {
 	return button
 }
 
-func librarySortRows(state *LibraryState, open *ui.Signal[bool]) {
+func librarySortRows(state *LibraryState, menu *ui.MenuParts, sortMode *ui.Signal[string]) {
 	key, direction, _ := strings.Cut(state.Sort, "-")
+	selection := ui.NewSignal(key)
 	for _, option := range []struct{ key, label, asc, desc string }{
 		{"name", locales.LibraryToolbarSortName(), locales.LibraryToolbarSortNameAsc(), locales.LibraryToolbarSortNameDesc()},
 		{"status", locales.LibraryToolbarStatusLabel(), locales.LibraryToolbarSortStatusAsc(), locales.LibraryToolbarSortStatusDesc()},
@@ -84,16 +87,14 @@ func librarySortRows(state *LibraryState, open *ui.Signal[bool]) {
 				label, icon = option.desc, icons.MaterialArrowDown
 			}
 		}
-		selection := ui.NewSignal(key)
-		row := ui.RadioBase(selection, option.key).Key(option.key).Label(label)
+		row := menu.RadioItem(selection, option.key).Key(option.key).Label(label).FocusRingOffset(0)
 		libraryMenuRow(row, option.label, icon)
 		row.OnClick(func() {
 			state.Sort = option.key + "-asc"
 			if key == option.key && direction == "asc" {
 				state.Sort = option.key + "-desc"
 			}
-			open.Set(false)
-			state.Refresh()
+			sortMode.Set(state.Sort)
 		})
 	}
 }
