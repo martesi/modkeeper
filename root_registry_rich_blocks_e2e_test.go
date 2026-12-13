@@ -128,11 +128,19 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	if offset >= y {
 		t.Fatal("vertical wheel over table did not scroll the inspector")
 	}
+	scrolledTable := visible(ui.RoleColumnHeader, "Setup guide").Bounds
 	for _, want := range []bool{true, false} {
-		tester.ClickAt(filter().Bounds.Center())
+		if want {
+			tester.ClickAt(filter().Bounds.Center())
+		} else {
+			tester.Key(0, ui.KeySpace)
+		}
 		check := filter()
-		if check.Checked != want || check.Bounds.Y != offset || tester.HasText("v2.3.0") == want || !tester.HasText("v2.4.6") || !tester.HasText("v2.2.0") || !tester.HasText("v2.1.0") {
-			t.Fatalf("compatibility filter moved from %v or returned wrong releases: %+v %q", offset, check, tester.Texts())
+		if !check.Focused || check.Checked != want || check.Bounds.Y != offset || tester.HasText("v2.3.0") == want || !tester.HasText("v2.4.6") || !tester.HasText("v2.2.0") || !tester.HasText("v2.1.0") {
+			t.Fatalf("compatibility filter moved from %v, lost focus or returned wrong releases: %+v %q", offset, check, tester.Texts())
+		}
+		if got := visible(ui.RoleColumnHeader, "Setup guide").Bounds; got != scrolledTable {
+			t.Fatalf("filter reset the description table scroll: %+v -> %+v", scrolledTable, got)
 		}
 	}
 }

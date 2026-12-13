@@ -98,6 +98,17 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 	}
 
 	if s.Versions != nil {
+		versions := s.Versions.Versions
+		compatibleOnly := ui.NewSignal(s.CompatibleOnly)
+		sptVersion := activeSPTVersion(workspace)
+		incompatibleVersions := make([]bool, len(versions))
+		compatibleCount := len(versions)
+		for i, version := range versions {
+			incompatibleVersions[i] = logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: stringValue(version.SPTVersionConstraint)}, sptVersion)
+			if incompatibleVersions[i] {
+				compatibleCount--
+			}
+		}
 		// The versions section keeps its own space-y-2 rhythm; the wider
 		// section gap applies only between top-level inspector sections.
 		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
@@ -106,22 +117,23 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 					ui.Text(locales.RegistryDetailVersionsHeader()).Style(style.FontSize(t.FontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 				})
 				ui.Row().Children(func() {
-					ui.Text(locales.RegistryDetailVersionCount(len(s.Versions.Versions))).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+					ui.Text(func() string {
+						if compatibleOnly.Get() {
+							return locales.RegistryDetailVersionCount(compatibleCount)
+						}
+						return locales.RegistryDetailVersionCount(len(versions))
+					}).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
 				})
 			})
-			compatibleOnly := ui.NewSignal(s.CompatibleOnly)
-			ui.Checkbox(compatibleOnly, locales.RegistryDetailCompatibleOnly()).
-				OnChange(func() { s.change(func() { s.CompatibleOnly = compatibleOnly.Peek() }) })
-			versions := make([]models.ForgeVersion, 0, len(s.Versions.Versions))
-			for _, v := range s.Versions.Versions {
-				incompatible := logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: stringValue(v.SPTVersionConstraint)}, activeSPTVersion(workspace))
-				if !s.CompatibleOnly || !incompatible {
-					versions = append(versions, v)
-				}
-			}
-			for i, v := range versions {
-				version := v
-				incompatible := logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: stringValue(version.SPTVersionConstraint)}, activeSPTVersion(workspace))
+			ui.Checkbox(compatibleOnly, locales.RegistryDetailCompatibleOnly()).OnChange(func() {
+				// Keep this session preference across inspector mounts. The
+				// local signal updates only the count and incompatible rows.
+				s.mu.Lock()
+				s.CompatibleOnly = compatibleOnly.Peek()
+				s.mu.Unlock()
+			})
+			for i, version := range versions {
+				incompatible := incompatibleVersions[i]
 				disabled := !s.canInstall(version, workspace)
 				installed, matched := false, false
 				if workspace != nil && workspace.ActiveLibraryID != nil {
@@ -151,12 +163,13 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 					renderForgeBlocks(notes, style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
 				}
 				ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
-					Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).Children(func() {
+					Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).
+					Hidden(func() bool { return incompatible && compatibleOnly.Get() }).Children(func() {
 					ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(0)).Children(func() {
 							ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 								ui.Text(locales.RegistryDetailVersion(version.Version)).Style(style.FontWeight(600))
-								if i == 0 && len(s.Versions.Versions) > 0 && version.ID == s.Versions.Versions[0].ID {
+								if i == 0 {
 									uiapp.MKBadge(t, locales.RegistryDetailLatestVersion())
 								}
 								if version.ContentLength > 0 {

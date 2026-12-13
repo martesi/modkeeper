@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
@@ -20,6 +21,10 @@ func TestRegistryDetailScrollClampsForShortCompatibleList(t *testing.T) {
 
 func TestRegistryDetailScrollResetsForFullyFittingCompatibleList(t *testing.T) {
 	testRegistryDetailCompatibilityScroll(t, 1, true)
+}
+
+func TestRegistryDetailScrollResetsForNoCompatibleVersionsInDarkMode(t *testing.T) {
+	testRegistryDetailCompatibilityScroll(t, 0, true)
 }
 
 func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantClamp bool) {
@@ -60,7 +65,11 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	state.Results = emptyResponse("4.0.11")
 	state.Results.Mods.Items = items
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1200, 560)
+	dark := compatible == 0
+	if dark {
+		state.Theme = uiapp.Dark()
+	}
+	tester := ui.NewTesterWith(func() { RegistryView(state) }, 1200, 560, ui.TesterOptions{Dark: dark})
 	filter := locales.RegistryDetailCompatibleOnly()
 	open := func(mod string) {
 		t.Helper()
@@ -103,26 +112,35 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	if !tester.HasText(firstIncompatible) {
 		t.Fatal("incompatible version missing before filtering")
 	}
+	if !tester.HasText(locales.RegistryDetailVersionCount(20)) {
+		t.Fatal("unfiltered version count is incorrect")
+	}
+	made := tester.Stats().Made
 	if err := tester.Click(filter); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
 	filtered := check(true)
-	if tester.HasText(firstIncompatible) || !tester.HasText("v"+lastCompatible) {
+	if !filtered.Focused || tester.Stats().Made != made || !tester.HasText(locales.RegistryDetailVersionCount(compatible)) {
+		t.Fatal("filter lost focus, remounted content, or showed the wrong version count")
+	}
+	if tester.HasText(firstIncompatible) || compatible > 0 && !tester.HasText("v"+lastCompatible) {
 		t.Fatal("compatible filter did not hide only the incompatible versions")
 	}
 	t.Logf("Compatible only checkbox y: top=%g, before toggle=%g, filtered=%g", atTop.Bounds.Y, scrolled.Bounds.Y, filtered.Bounds.Y)
 	if wantClamp {
-		if compatible == 1 {
+		if compatible <= 1 {
 			if filtered.Bounds.Y != atTop.Bounds.Y || state.scroll.detail.MaxY() != 0 {
-				t.Fatalf("single release should fit at the top: Y=%g max=%g", filtered.Bounds.Y, state.scroll.detail.MaxY())
+				t.Fatalf("zero or one release should fit at the top: Y=%g max=%g", filtered.Bounds.Y, state.scroll.detail.MaxY())
 			}
 		} else if filtered.Bounds.Y <= scrolled.Bounds.Y || filtered.Bounds.Y >= atTop.Bounds.Y || state.scroll.detail.Y() != state.scroll.detail.MaxY() {
 			t.Fatalf("short list should clamp to a smaller nonzero offset: top=%g, unfiltered=%g, filtered=%g", atTop.Bounds.Y, scrolled.Bounds.Y, filtered.Bounds.Y)
 		}
-		last, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryActionsInstallVersion(lastCompatible))
-		if !ok || last.Offscreen || last.Bounds.Y+last.Bounds.H > scroller.Bounds.Y+scroller.Bounds.H+1 {
-			t.Fatalf("last compatible release action is not visible at the clamped offset: release=%+v, scroll=%+v", last, scroller)
+		if compatible > 0 {
+			last, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryActionsInstallVersion(lastCompatible))
+			if !ok || last.Offscreen || last.Bounds.Y+last.Bounds.H > scroller.Bounds.Y+scroller.Bounds.H+1 {
+				t.Fatalf("last compatible release action is not visible at the clamped offset: release=%+v, scroll=%+v", last, scroller)
+			}
 		}
 		tester.Scroll(ui.Point{X: scroller.Bounds.X + 30, Y: scroller.Bounds.Y + 30}, 0, 92)
 		tester.Frame()
@@ -133,10 +151,11 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 		t.Fatalf("changing filter reset the detail scroll: filter moved from %g to %g", scrolled.Bounds.Y, filtered.Bounds.Y)
 	}
 
-	if err := tester.Click(filter); err != nil {
-		t.Fatal(err)
-	}
+	tester.Key(0, ui.KeySpace)
 	tester.Frame()
+	if !tester.Focused(filter) || tester.Stats().Made != made || !tester.HasText(locales.RegistryDetailVersionCount(20)) {
+		t.Fatal("clearing filter lost focus, remounted content, or showed the wrong version count")
+	}
 	if got := check(false).Bounds.Y; got != filtered.Bounds.Y || !tester.HasText(firstIncompatible) {
 		t.Fatalf("clearing filter did not restore versions at the current scroll position: want %g, got %g", filtered.Bounds.Y, got)
 	}
