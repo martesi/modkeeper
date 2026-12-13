@@ -118,6 +118,12 @@ func (s *RegistryState) ConfirmInstall(workspace *models.LibraryWorkspace) {
 	s.ConfirmIncompatible = false
 	s.SelectedVersion = nil
 }
+
+type registryViewScroll struct {
+	results, detail  *ui.ScrollState
+	detailGeneration uint64
+}
+
 func RegistryView(s *RegistryState) {
 	c := ui.Current()
 	revision := ui.NewSignal(uint64(0))
@@ -130,7 +136,7 @@ func RegistryView(s *RegistryState) {
 		s.renderMu.Unlock()
 	})
 	size := c.Size()
-	resultScroll := ui.NewScrollState()
+	scroll := registryViewScroll{results: ui.NewScrollState()}
 	t := s.Theme
 	if t.FontBody == 0 {
 		t = uiapp.Light()
@@ -154,7 +160,7 @@ func RegistryView(s *RegistryState) {
 		content.Children(func() {
 			ui.Dynamic(func() {
 				_ = revision.Get()
-				renderRegistryContent(s, size.Get().Width, t, resultScroll)
+				renderRegistryContent(s, size.Get().Width, t, &scroll)
 			})
 		})
 		header.Children(func() {
@@ -196,7 +202,7 @@ func (s *RegistryState) change(fn func()) {
 	s.Refresh()
 }
 
-func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme, resultScroll *ui.ScrollState) {
+func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme, scroll *registryViewScroll) {
 	c := ui.Current()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -313,7 +319,7 @@ func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme, resul
 			ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(8), style.Align(style.Stretch)).Children(func() {
 				if !narrow {
 					resultsRendered = true
-					ui.ScrollView().TrackScroll(resultScroll).Style(style.Grow(1), style.MinWidth(0)).Label(locales.RegistryA11yResults()).Children(func() { renderResults(s) })
+					ui.ScrollView().TrackScroll(scroll.results).Style(style.Grow(1), style.MinWidth(0)).Label(locales.RegistryA11yResults()).Children(func() { renderResults(s) })
 				}
 				if s.Detail != nil {
 					inspectorRendered = true
@@ -322,7 +328,11 @@ func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme, resul
 					if narrow {
 						panel.Style(style.Width(0)).Style(style.Grow(1)).Style(style.Shrink(1))
 					}
-					panel.Children(func() { renderRegistryInspector(s, workspace) })
+					// Refreshes remount the inspector. Carry the offset only for this opening.
+					if scroll.detail == nil || scroll.detailGeneration != s.openGeneration {
+						scroll.detail, scroll.detailGeneration = ui.NewScrollState(), s.openGeneration
+					}
+					panel.Children(func() { renderRegistryInspector(s, workspace, scroll.detail) })
 				}
 			})
 		}
