@@ -150,9 +150,11 @@ func (s *SessionState) reconcileAppearance(generation uint64, settings config.Ap
 	}
 	s.workspace.Settings.Theme = settings.Theme
 	s.workspace.Settings.AccentColor = settings.AccentColor
+	s.workspace.Settings.WindowBackdrop = settings.WindowBackdrop
 	if s.pinnedSettings != nil {
 		s.pinnedSettings.Theme = settings.Theme
 		s.pinnedSettings.AccentColor = settings.AccentColor
+		s.pinnedSettings.WindowBackdrop = settings.WindowBackdrop
 	}
 }
 

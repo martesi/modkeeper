@@ -34,6 +34,7 @@ type Settings struct {
 	err                settingsSaveMessage
 	endpointErr        settingsSaveMessage
 	OnSettingsChanged  func(config.AppSettings)
+	WindowEffects      bool // Set by the desktop view on the UI thread before mount.
 	completionHook     func(error)
 	revision           *ui.Signal[uint64]
 	pendingWarning     *bool
@@ -162,6 +163,23 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 						})
 						uiapp.JourneyTraceElement("settings.theme", control)
 					})
+					if s.WindowEffects && uiapp.WindowEffectsAllowed(c.Preferences()) {
+						row(locales.SettingsBackdropLabel(), locales.SettingsBackdropDescription(), func() {
+							modes := [...]config.WindowBackdrop{config.BackdropOff, config.BackdropMica, config.BackdropMicaAlt, config.BackdropAcrylic}
+							selected := 0
+							for i, mode := range modes {
+								if settings.WindowBackdrop == mode {
+									selected = i
+									break
+								}
+							}
+							labels := []string{locales.SettingsBackdropOff(), locales.SettingsBackdropMica(), locales.SettingsBackdropMicaAlt(), locales.SettingsBackdropAcrylic()}
+							control := uiapp.MKSegmented(mkTheme, labels, selected, func(index int) {
+								s.previewAppearance(refresh, config.AppearancePatch{WindowBackdrop: modes[index]})
+							}).Label(locales.SettingsBackdropLabel()).Style(style.Wrap(true))
+							uiapp.JourneyTraceElement("settings.window-effects", control)
+						})
+					}
 					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
 						uiapp.MKAccentSwatches(mkTheme, settings.AccentColor, func(value string) {
 							s.previewAppearance(refresh, config.AppearancePatch{AccentColor: value})

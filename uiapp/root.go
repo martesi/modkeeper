@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,7 @@ type RootScreens struct {
 	LocateMod              func(string)
 	RegisterTask           func(string, string, models.TaskOperation)
 	SetSettingsChanged     func(func(config.AppSettings))
+	SetWindowEffects       func(bool)
 	HandleFileDrop         func([]string) error
 	SyncSessionState       func(*SessionState)
 }
@@ -143,6 +145,7 @@ type rootModel struct {
 	screens             RootScreens
 	screenBackend       *rootScreenBackend
 	navigationCollapsed bool
+	showBackdrop        func() bool
 	showManage          *ui.Signal[bool]
 	manageRoot          string
 	manageGame          string
@@ -214,6 +217,9 @@ func newRootView(b Backend, bus *EventBus, systemDark func() bool, window func()
 		var desktopWindow *mygo.Window
 		if window != nil {
 			desktopWindow = window()
+			if desktopWindow != nil && runtime.GOOS == "windows" {
+				model.bindWindowBackdrop(c, desktopWindow.SetVibrancy, mygo.Theme.SetSource)
+			}
 		}
 		type shellState struct {
 			ready     bool

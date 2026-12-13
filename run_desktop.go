@@ -151,6 +151,11 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				ui.Text(locales.SettingsUnavailableDetail(settingsErr.Error()))
 			}
 		},
+		SetWindowEffects: func(available bool) {
+			if settings != nil {
+				settings.WindowEffects = available
+			}
+		},
 		SetSettingsChanged: func(changed func(config.AppSettings)) {
 			if settings != nil {
 				settings.OnSettingsChanged = changed
@@ -261,7 +266,12 @@ func runDesktop(appBackend *backend.App) {
 				taskCenterMu.Unlock()
 			})
 		})
+		// MyGo cannot add DWM materials to a solid-only surface later.
+		// Keep this window hidden until the first frame has resolved Off.
+		material := initialWindowMaterial()
 		window = mygo.NewWindow(mygo.WindowOptions{
+			Vibrancy:          material,
+			Hidden:            material != mygo.VibrancyNone,
 			Title:             locales.CommonWindowTitle(),
 			Width:             1200,
 			Height:            800,
@@ -269,6 +279,9 @@ func runDesktop(appBackend *backend.App) {
 			HideWindowButtons: true,
 			Content:           ui.View(uiapp.NewDesktopRootView(uiBackend, bus, func() *mygo.Window { return window })),
 		})
+		if material != mygo.VibrancyNone {
+			window.OnReadyToShow(window.Show)
+		}
 		window.OnFileDrop(func(event *mygo.FileDropEvent) {
 			if err := uiapp.DispatchDroppedArchives(bus.SessionState(), event.Paths); err != nil {
 				log.Printf("modkeeper: install dropped archives: %v", err)
