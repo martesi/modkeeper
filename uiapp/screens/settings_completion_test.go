@@ -91,7 +91,9 @@ func TestSettingsAsyncCompletionIncludesSaveAppearanceAndCallback(t *testing.T) 
 				}
 				completed <- err
 			})
-			screen.save(func() { invalidated.Store(true) }, func(settings *config.AppSettings) { settings.Theme = config.ThemeDark })
+			screen.queueSwitch(func() { invalidated.Store(true) }, &screen.installSwitch, false, func(settings *config.AppSettings, next bool) {
+				settings.EnableModsOnInstall = next
+			})
 			select {
 			case gotErr := <-completed:
 				if !sameError(gotErr, test.wantCompletion) {

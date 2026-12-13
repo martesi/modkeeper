@@ -36,7 +36,8 @@ type Settings struct {
 	OnSettingsChanged  func(config.AppSettings)
 	completionHook     func(error)
 	revision           *ui.Signal[uint64]
-	pendingWarning     *bool
+	installSwitch      settingsSwitch
+	warningSwitch      settingsSwitch
 	pendingAppearance  config.AppearancePatch
 	appearanceRevision uint64
 }
@@ -81,10 +82,13 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	settings := s.visibleSettingsLocked()
-	// Only the switch previews a pending choice. Registry and the root
-	// settings callback must keep using the committed warning preference.
-	if s.pendingWarning != nil {
-		settings.WarnIncompatibleForgeInstall = *s.pendingWarning
+	// Only the switches preview pending choices. Installation, Registry and
+	// the root settings callback must continue using committed preferences.
+	if s.installSwitch.pending != nil {
+		settings.EnableModsOnInstall = *s.installSwitch.pending
+	}
+	if s.warningSwitch.pending != nil {
+		settings.WarnIncompatibleForgeInstall = *s.warningSwitch.pending
 	}
 	uiapp.JourneyTrace("settings.state", map[string]any{
 		"theme": string(settings.Theme), "accentColor": settings.AccentColor,
@@ -136,14 +140,17 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 					row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), func() {
 						value := ui.NewSignal(settings.EnableModsOnInstall)
 						ui.Switch(value, locales.SettingsInstallEnableLabel()).Label(locales.SettingsInstallEnableLabel()).OnChange(func() {
-							next := value.Peek()
-							s.save(refresh, func(x *config.AppSettings) { x.EnableModsOnInstall = next })
+							s.queueSwitch(refresh, &s.installSwitch, value.Peek(), func(x *config.AppSettings, next bool) {
+								x.EnableModsOnInstall = next
+							})
 						})
 					})
 					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
 						value := ui.NewSignal(settings.WarnIncompatibleForgeInstall)
 						ui.Switch(value, locales.SettingsRegistryWarnIncompatibleLabel()).Label(locales.SettingsRegistryWarnIncompatibleLabel()).OnChange(func() {
-							s.queueWarning(refresh, value.Peek())
+							s.queueSwitch(refresh, &s.warningSwitch, value.Peek(), func(x *config.AppSettings, next bool) {
+								x.WarnIncompatibleForgeInstall = next
+							})
 						})
 					})
 					row(locales.SettingsAppearanceLabel(), locales.SettingsAppearanceDescription(), func() {
@@ -236,31 +243,37 @@ func asColor(v uiapp.MKColor) style.Color {
 	return style.RGBA(uint8(v>>24), uint8(v>>16), uint8(v>>8), float32(uint8(v))/255)
 }
 
+// Each switch has its own pending choice; a click on one must never
+// supersede a pending change to the other.
+type settingsSwitch struct {
+	pending *bool
+}
+
 // Capture click order on the UI thread, not by racing goroutines for saveMu.
-// A single worker drains the newest choice through the normal settings path.
-func (s *Settings) queueWarning(invalidate func(), next bool) {
+// One worker per switch drains its newest choice via the normal settings path.
+func (s *Settings) queueSwitch(invalidate func(), sw *settingsSwitch, next bool, apply func(*config.AppSettings, bool)) {
 	s.mu.Lock()
-	start := s.pendingWarning == nil
-	s.pendingWarning = &next
+	start := sw.pending == nil
+	sw.pending = &next
 	s.mu.Unlock()
 	if start {
-		go s.persistWarning(invalidate)
+		go s.persistSwitch(invalidate, sw, apply)
 	}
 }
 
-func (s *Settings) persistWarning(invalidate func()) {
+func (s *Settings) persistSwitch(invalidate func(), sw *settingsSwitch, apply func(*config.AppSettings, bool)) {
 	for {
 		s.mu.Lock()
-		choice := s.pendingWarning
+		choice := sw.pending
 		s.mu.Unlock()
 
-		err := s.saveAsync(func(x *config.AppSettings) { x.WarnIncompatibleForgeInstall = *choice })
+		err := s.saveAsync(func(x *config.AppSettings) { apply(x, *choice) })
 		s.mu.Lock()
 		// A successful write also satisfies a newer click for the same value.
 		// On failure, only a distinct user action warrants another attempt.
-		finished := choice == s.pendingWarning || (err == nil && *choice == *s.pendingWarning)
+		finished := choice == sw.pending || (err == nil && *choice == *sw.pending)
 		if finished {
-			s.pendingWarning = nil
+			sw.pending = nil
 		}
 		s.mu.Unlock()
 		if finished {
@@ -269,14 +282,6 @@ func (s *Settings) persistWarning(invalidate func()) {
 			return
 		}
 	}
-}
-
-func (s *Settings) save(invalidate func(), patch func(*config.AppSettings)) {
-	go func() {
-		err := s.saveAsync(patch)
-		invalidate()
-		s.notifyAsyncCompletionForTesting(err)
-	}()
 }
 
 func (s *Settings) saveAsync(patch func(*config.AppSettings)) error {

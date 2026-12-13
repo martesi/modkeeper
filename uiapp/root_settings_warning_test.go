@@ -15,13 +15,13 @@ import (
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
-type warningSaveGate struct {
+type switchSaveGate struct {
 	uiapp.Backend
 	began   chan config.AppSettings
 	release chan error
 }
 
-func (b *warningSaveGate) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
+func (b *switchSaveGate) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
 	b.began <- settings
 	err, ok := <-b.release
 	if !ok {
@@ -34,6 +34,15 @@ func (b *warningSaveGate) SaveSettings(settings config.AppSettings) (config.AppS
 }
 
 func TestRootWarningSwitchKeepsLastClickDuringSave(t *testing.T) {
+	testRootSwitchDuringSave(t, locales.SettingsRegistryWarnIncompatibleLabel(), func(s *config.AppSettings) *bool { return &s.WarnIncompatibleForgeInstall })
+}
+
+func TestRootInstallSwitchKeepsLastClickDuringSave(t *testing.T) {
+	testRootSwitchDuringSave(t, locales.SettingsInstallEnableLabel(), func(s *config.AppSettings) *bool { return &s.EnableModsOnInstall })
+}
+
+func testRootSwitchDuringSave(t *testing.T, label string, field func(*config.AppSettings) *bool) {
+	install := label == locales.SettingsInstallEnableLabel()
 	for _, tc := range []struct {
 		name    string
 		initial bool
@@ -44,12 +53,12 @@ func TestRootWarningSwitchKeepsLastClickDuringSave(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			initial.WarnIncompatibleForgeInstall = tc.initial
+			*field(&initial) = tc.initial
 			if _, err := f.App.SaveSettings(initial); err != nil {
 				t.Fatal(err)
 			}
 			bus := uiapp.NewEventBus()
-			gated := &warningSaveGate{Backend: uiapp.NewDesktopBackend(f.App, bus), began: make(chan config.AppSettings, 6), release: make(chan error, 1)}
+			gated := &switchSaveGate{Backend: uiapp.NewDesktopBackend(f.App, bus), began: make(chan config.AppSettings, 6), release: make(chan error, 1)}
 			defer close(gated.release)
 			done := make(chan error, 6)
 			uiapp.RegisterRootScreens(func(b uiapp.Backend, _ *uiapp.EventBus, _ func()) uiapp.RootScreens {
@@ -72,29 +81,45 @@ func TestRootWarningSwitchKeepsLastClickDuringSave(t *testing.T) {
 			check := func(want bool) ui.AccessInfo {
 				t.Helper()
 				tester.Frame()
-				node, ok := tester.AccessByRole(ui.RoleSwitch, locales.SettingsRegistryWarnIncompatibleLabel())
+				node, ok := tester.AccessByRole(ui.RoleSwitch, label)
 				if !ok || node.Offscreen || node.Checked != want {
-					t.Fatalf("warning switch: want visible checked=%t, got %+v", want, node)
+					t.Fatalf("%s: want visible checked=%t, got %+v", label, want, node)
 				}
 				return node
 			}
 			click := func(want bool) {
 				t.Helper()
 				node := check(!want)
-				tester.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
+				if install && tc.initial {
+					if !node.Focused {
+						focusRootControl(t, tester, label)
+					}
+					tester.Key(0, ui.KeySpace)
+				} else {
+					tester.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
+				}
 				check(want)
 			}
 			pending := func(want bool) {
 				t.Helper()
-				if got := awaitAppearance(t, gated.began); got.WarnIncompatibleForgeInstall != want {
-					t.Fatalf("pending write = %v, want %v", got.WarnIncompatibleForgeInstall, want)
+				if got := awaitAppearance(t, gated.began); *field(&got) != want {
+					t.Fatalf("pending write = %v, want %v", *field(&got), want)
 				}
+			}
+			if install {
+				stop := bus.Observe(func(e uiapp.Event) {
+					testkit.RecordBusEvent(f.Events, e.Kind, e.Sequence, e.Data, func(err error) { t.Error(err) })
+				})
+				defer stop()
 			}
 			want := !tc.initial
 			click(want)
 			pending(want)
-			if bus.SessionState().Workspace().Settings.WarnIncompatibleForgeInstall != tc.initial {
-				t.Fatal("uncommitted warning leaked to Registry")
+			if bus.SessionState().Workspace().Settings != initial {
+				t.Fatal("uncommitted switch reached the session")
+			}
+			if install {
+				checkNewModEnabled(t, f, "during-save", tc.initial)
 			}
 			click(tc.initial)
 			gated.release <- nil
@@ -112,7 +137,7 @@ func TestRootWarningSwitchKeepsLastClickDuringSave(t *testing.T) {
 			}
 			check(want)
 			expected := initial
-			expected.WarnIncompatibleForgeInstall = want
+			*field(&expected) = want
 			verify := func() {
 				t.Helper()
 				settings, err := backend.NewAppAt(f.ConfigPath).GetSettings()
@@ -121,6 +146,9 @@ func TestRootWarningSwitchKeepsLastClickDuringSave(t *testing.T) {
 				}
 			}
 			verify()
+			if install {
+				checkNewModEnabled(t, f, "after-save", want)
+			}
 			click(tc.initial)
 			pending(tc.initial)
 			// Exercise both the untouched page and a new mount while saving.
@@ -145,4 +173,20 @@ func TestRootWarningSwitchKeepsLastClickDuringSave(t *testing.T) {
 			verify()
 		})
 	}
+}
+
+// A switch preview must never be the policy consulted during a real install.
+func checkNewModEnabled(t *testing.T, f *testkit.Fixture, name string, enabled bool) {
+	t.Helper()
+	f.InstallArchives(f.WriteArchive(name, "payload.txt"))
+	w := f.Workspace()
+	for _, m := range w.ModsByLibraryID[*w.ActiveLibraryID] {
+		if m.Name == name {
+			if m.IsEnabled != enabled {
+				t.Fatalf("%s: enabled=%v, want %v", name, m.IsEnabled, enabled)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing installed fixture %q", name)
 }
