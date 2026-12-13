@@ -36,7 +36,7 @@ func renderForgeBlocks(blocks []forgeDescriptionBlock, attrs ...style.Attr) {
 						text := forgeText(b.runs, style.Of(base, style.TextColor(style.RGB(244, 244, 245))),
 							style.TextColor(style.RGB(147, 197, 253))).Style(style.NoWrap(true), style.TabSize(4), style.Font("monospace"))
 						for _, r := range b.runs {
-							if r.link != "" {
+							if r.link != nil {
 								return
 							}
 						}
@@ -73,13 +73,36 @@ func (r forgeDescriptionRun) style() style.Attr {
 }
 
 func forgeText(runs []forgeDescriptionRun, base style.Attr, linkStyle ...style.Attr) ui.Element {
+	c := ui.Current()
 	return ui.RichText(func() {
-		for _, run := range runs {
-			if run.link != "" {
-				ui.Link(run.text, run.link).Style(run.style()).Style(linkStyle...)
-			} else {
+		for i := 0; i < len(runs); {
+			run := runs[i]
+			i++
+			if run.link == nil {
 				ui.Text(run.text).Style(run.style())
+				continue
 			}
+			// MyGo gives spans in one inline element one accessible link.
+			// Compare source identity rather than URLs: adjacent anchors can share a target.
+			start := i - 1
+			for i < len(runs) && runs[i].link == run.link {
+				i++
+			}
+			if i-start == 1 {
+				ui.Link(run.text, *run.link).Style(run.style()).Style(linkStyle...)
+				continue
+			}
+			spans := make([]ui.Span, 0, i-start)
+			for _, part := range runs[start:i] {
+				spans = append(spans, ui.Span{Text: part.text, Style: part.style()})
+			}
+			url := *run.link
+			// RichText exposes tooltips as the accessible description of a link.
+			ui.Spans(spans).Role(ui.RoleLink).Tooltip(url).OnClick(func() { c.OpenURL(url) }).
+				Style(style.TextColor(style.Palette.Accent), style.Cursor(style.CursorPointer),
+					style.Hover(style.Underline(true)),
+					style.When(func() bool { return c.Preferences().HighContrast }, style.Underline(true))).
+				Style(linkStyle...)
 		}
 	}).Style(style.Width(style.Fill), style.MinWidth(0), base)
 }
@@ -143,7 +166,7 @@ func renderForgeTable(b forgeDescriptionBlock, base style.Attr) {
 								first = text
 							}
 							for _, r := range cell.runs {
-								hasLinks = hasLinks || r.link != ""
+								hasLinks = hasLinks || r.link != nil
 							}
 						})
 					}
