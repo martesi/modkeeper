@@ -239,9 +239,8 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 
 	visible(ui.RoleButton, "Night Flight 101")
 
-	// A failed pending theme save changes the palette back, replacing the
-	// shell while Registry is active. Closing must update the new mount.
-	for _, method := range []string{"Escape", "Close button"} {
+	holdDark := func() {
+		t.Helper()
 		click("Settings")
 		click("Dark")
 		select {
@@ -252,12 +251,9 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("appearance save did not start")
 		}
-		click("Registry")
-		wait("Night Flight 101")
-		result := visible(ui.RoleButton, "Night Flight 101")
-		click("Night Flight 101")
-		wait("v1.0.1")
-		tester.Advance(250 * time.Millisecond)
+	}
+	failDark := func() {
+		t.Helper()
 		dark := tester.Image().RGBAAt(24, 100)
 		gate.release <- errors.New("deliberate appearance rollback")
 		deadline := time.Now().Add(2 * time.Second)
@@ -269,6 +265,19 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 			time.Sleep(time.Millisecond)
 		}
 		tester.Advance(250 * time.Millisecond)
+	}
+
+	// A failed pending theme save changes the palette back, replacing the
+	// shell while Registry is active. Closing must update the new mount.
+	for _, method := range []string{"Escape", "Close button"} {
+		holdDark()
+		click("Registry")
+		wait("Night Flight 101")
+		result := visible(ui.RoleButton, "Night Flight 101")
+		click("Night Flight 101")
+		wait("v1.0.1")
+		tester.Advance(250 * time.Millisecond)
+		failDark()
 		if !tester.Focused(locales.RegistryDetailClose()) {
 			t.Fatal("replaced drawer did not focus its Close button")
 		}
@@ -281,6 +290,59 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 		if got := visible(ui.RoleButton, "Night Flight 101"); got.Disabled || !got.Focused || got.Bounds != result.Bounds {
 			t.Fatalf("%s did not dismiss the remounted inspector and restore focus: before=%+v after=%+v", method, result.Bounds, got)
 		}
+	}
+	click("Library")
+	click("Search mods")
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Key(0, ui.KeyBackspace)
+	wait("Local Pilot 01")
+	scroll(locales.LibraryListLabel(), 384)
+	for _, target := range []string{"Select Local Pilot 07", "Select Local Pilot 08"} {
+		anchor := visible(ui.RoleCheckBox, target)
+		holdDark()
+		click("Library")
+		if err := tester.Focus("Select Local Pilot 07"); err != nil {
+			t.Fatal(err)
+		}
+		if target != "Select Local Pilot 07" {
+			if err := tester.Focus(target); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tester.Frame()
+		if !tester.Focused(target) {
+			t.Fatalf("focus was not on %s before rollback", target)
+		}
+		failDark()
+		if current := visible(ui.RoleCheckBox, target); current.Bounds != anchor.Bounds || current.Checked != anchor.Checked || !current.Focused {
+			t.Fatalf("lost Library keyboard focus after rollback: %s before=%+v after=%+v", target, anchor, current)
+		}
+		tester.Key(0, ui.KeySpace)
+		tester.Frame()
+		if current := visible(ui.RoleCheckBox, target); current.Checked == anchor.Checked {
+			t.Fatalf("keyboard cannot select %s after rollback: %+v", target, current)
+		}
+	}
+
+	holdDark()
+	click("Library")
+	if err := tester.Focus("Select Local Pilot 07"); err != nil {
+		t.Fatal(err)
+	}
+	click("Registry")
+	wait("Night Flight 101")
+	click("Night Flight 101")
+	wait("v1.0.1")
+	tester.Advance(250 * time.Millisecond)
+	failDark()
+	if !tester.Focused(locales.RegistryDetailClose()) {
+		t.Fatal("old Library control stole focus from Registry")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Advance(250 * time.Millisecond)
+	click("Library")
+	if tester.Focused("Select Local Pilot 07") {
+		t.Fatal("return to Library restored a stale checkbox focus")
 	}
 }
 
