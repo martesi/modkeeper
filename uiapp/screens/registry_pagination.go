@@ -154,6 +154,7 @@ func (s *RegistryState) ScheduleSearch(query string, now time.Time) {
 
 func (s *RegistryState) clearSearchResults() {
 	s.Results = nil
+	s.scroll.results = nil
 	s.resultsScopeKnown = false
 	s.resultsScopeGenerationKnown = false
 	s.resultsScopeToken = ""
@@ -430,6 +431,11 @@ func (s *RegistryState) search() {
 				s.RateLimitedUntil = time.Now().Add(time.Minute)
 			}
 		} else {
+			// Keep the old rows stationary while loading. Only move to the top
+			// once a different page or a new query's different rows arrive.
+			if s.resultsPage != resultPage || (s.resultsScope.query != scope.query && !sameRegistryRows(s.Results, response)) {
+				s.scroll.results = nil
+			}
 			s.Page = int(resultPage)
 			s.Results, s.Error = response, ""
 			s.Offline = false
@@ -442,6 +448,12 @@ func (s *RegistryState) search() {
 		}
 		s.Refresh()
 	}()
+}
+
+func sameRegistryRows(a, b *models.ForgeSearchResponse) bool {
+	same := func(x, y models.ForgeSearchItem) bool { return x.Kind == y.Kind && x.ID == y.ID && x.GUID == y.GUID }
+	return a != nil && b != nil && slices.EqualFunc(a.Mods.Items, b.Mods.Items, same) &&
+		slices.EqualFunc(a.Addons.Items, b.Addons.Items, same)
 }
 
 func renderResults(s *RegistryState) {

@@ -81,6 +81,7 @@ type RegistryState struct {
 	mu                                                    sync.Mutex
 	renderMu                                              sync.Mutex
 	refresh                                               func()
+	scroll                                                registryViewScroll
 	openGeneration                                        uint64
 	searchGeneration                                      uint64
 	observedSearchScope                                   registrySearchScope
@@ -136,7 +137,6 @@ func RegistryView(s *RegistryState) {
 		s.renderMu.Unlock()
 	})
 	size := c.Size()
-	scroll := registryViewScroll{results: ui.NewScrollState()}
 	t := s.Theme
 	if t.FontBody == 0 {
 		t = uiapp.Light()
@@ -160,7 +160,7 @@ func RegistryView(s *RegistryState) {
 		content.Children(func() {
 			ui.Dynamic(func() {
 				_ = revision.Get()
-				renderRegistryContent(s, size.Get().Width, t, &scroll)
+				renderRegistryContent(s, size.Get().Width, t)
 			})
 		})
 		header.Children(func() {
@@ -202,7 +202,7 @@ func (s *RegistryState) change(fn func()) {
 	s.Refresh()
 }
 
-func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme, scroll *registryViewScroll) {
+func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme) {
 	c := ui.Current()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -314,6 +314,11 @@ func renderRegistryContent(s *RegistryState, width float32, t uiapp.Theme, scrol
 		} else {
 			if s.Results.Mods.Stale || s.Results.Addons.Stale {
 				ui.Text(locales.RegistryStatusStaleCacheNotice())
+			}
+			// Trackers outlive a route mount; MyGo clamps them when content shrinks.
+			scroll := &s.scroll
+			if scroll.results == nil {
+				scroll.results = ui.NewScrollState()
 			}
 			narrow := width <= 800 && s.Detail != nil
 			ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(8), style.Align(style.Stretch)).Children(func() {

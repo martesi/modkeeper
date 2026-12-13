@@ -119,9 +119,9 @@ tasks:
       - go test -tags e2e -count=1 . -run '^(TestActivationSelection(BusySyncPreflightRejectsUnsafeAndUnexpectedState|RootPreflightRejectsUnsafeRoots|IntermediateSymlinkRootRejectedByParentAndChild|CompleteParentAndChildPreflight)|TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation)$'
 
   test:headless-library-sort-route-e2e:
-    desc: Runs production-root Library responsive geometry and natural-sort route journeys
+    desc: Runs production-root Library geometry, natural sort and Library/Registry route retention
     cmds:
-      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention|TestLibraryResponsiveGeometryPredicates|TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames)$'
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention|TestHeadlessProductionDesktopRootRouteScroll(Wide|Narrow)|TestLibraryResponsiveGeometryPredicates|TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames)$'
 
   test:headless-registry-warning-cancel-e2e:
     desc: Runs Registry warning journeys and their sandbox/preflight regressions

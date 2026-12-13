@@ -23,6 +23,8 @@ type libraryMutator interface {
 	SyncMods(models.SyncModsInput) (*models.OperationAccepted, error)
 }
 
+type libraryScrollFilter struct{ search, status, kind string }
+
 type LibraryState struct {
 	Search, Status, Type, Sort, View string
 	Selection                        map[string]bool
@@ -35,6 +37,8 @@ type LibraryState struct {
 	LocateModID                      string
 	sortOpen, filterOpen, bulkOpen   bool
 	ManageState                      *ManageLibraryState
+	scroll                           *ui.ScrollState
+	scrollFilter                     libraryScrollFilter
 	lastError                        error
 	refresh                          func()
 	completionHook                   func(string, error)
@@ -121,7 +125,6 @@ func LibraryViewWithActions(backend libraryMutator, theme uiapp.Theme, state *Li
 	c := ui.Current()
 	revision := ui.NewSignal(uint64(0))
 	search := ui.NewSignal(state.Search)
-	scroll := ui.NewScrollState()
 	state.mu.Lock()
 	state.refresh = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
 	state.mu.Unlock()
@@ -133,11 +136,11 @@ func LibraryViewWithActions(backend libraryMutator, theme uiapp.Theme, state *Li
 	windowSize := c.Size()
 	ui.Dynamic(func() {
 		_ = revision.Get()
-		libraryContent(backend, theme, state, search, scroll, windowSize.Get().Width, onManage, onImport, onSync)
+		libraryContent(backend, theme, state, search, windowSize.Get().Width, onManage, onImport, onSync)
 	})
 }
 
-func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibraryState, search *ui.Signal[string], scroll *ui.ScrollState, viewportWidth float32, onManage, onImport, onSync func()) {
+func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibraryState, search *ui.Signal[string], viewportWidth float32, onManage, onImport, onSync func()) {
 	if state.View != "list" {
 		state.View = "grid"
 	}
@@ -163,7 +166,7 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 		ui.Text(message)
 	}
 	if w == nil || w.ActiveLibraryID == nil {
-		scroll.ScrollTo(0, 0)
+		state.scroll = nil
 		state.ConfirmDelete, state.deleteModID = false, ""
 		state.prepareLocateMod(nil)
 		empty := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(theme.SpaceUnit*3))
@@ -190,8 +193,8 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 		"activeLibraryId": lid, "libraryName": activeLibraryName(w, lid),
 		"modCount": len(mods), "hostRuntime": activeHostRuntime(w, lid),
 	})
-	if state.LibraryID != lid {
-		scroll.ScrollTo(0, 0)
+	if state.LibraryID != lid || len(mods) == 0 {
+		state.scroll = nil
 	}
 	state.prune(lid, mods)
 	state.prepareLocateMod(mods)
@@ -241,6 +244,12 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 	}
 	visible := make([]models.ModSummary, 0, len(mods))
 	q := strings.ToLower(strings.TrimSpace(state.Search))
+	// Keep only the session's scroll tracker, not the mounted page. A
+	// different filter or a deliberate Locate must not restore old coordinates.
+	filter := libraryScrollFilter{q, state.Status, state.Type}
+	if state.scroll == nil || state.scrollFilter != filter || state.LocateModID != "" {
+		state.scroll, state.scrollFilter = ui.NewScrollState(), filter
+	}
 	for _, m := range mods {
 		if q != "" && !strings.Contains(strings.ToLower(m.Name), q) {
 			continue
@@ -380,7 +389,7 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			}).Style(style.Width(320))
 		})
 	}
-	list := ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.LibraryListLabel())
+	list := ui.ScrollView().TrackScroll(state.scroll).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.LibraryListLabel())
 	list.Children(func() {
 		renderMod := func(m models.ModSummary) {
 			selectMod := func() {
