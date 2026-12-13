@@ -26,11 +26,12 @@ func TestHeadlessTaskCenterCancelsAndRetriesRealForgeDownload(t *testing.T) {
 		if cancel {
 			name = "cancelled"
 		}
-		t.Run(name, func(t *testing.T) { runForgeTaskActions(t, cancel) })
+		t.Run(name, func(t *testing.T) { runForgeTaskActions(t, cancel, false) })
 	}
+	t.Run("same IDs after endpoint change", func(t *testing.T) { runForgeTaskActions(t, false, true) })
 }
 
-func runForgeTaskActions(t *testing.T, cancel bool) {
+func runForgeTaskActions(t *testing.T, cancel, changedEndpoint bool) {
 	fixture, bus, desktopBackend := newSyncFixture(t)
 	archivePath := fixture.WriteArchive("held-forge-install", "plugin.dll")
 	archive, err := os.ReadFile(archivePath)
@@ -165,6 +166,50 @@ func runForgeTaskActions(t *testing.T, cancel bool) {
 	}
 	if cancel {
 		writeTaskActionProof(t, tester, "after-retry.png")
+	}
+	if changedEndpoint {
+		otherArchive, err := os.ReadFile(fixture.WriteArchive("different-forge-package", "other.dll"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var otherRequests atomic.Int32
+		other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			otherRequests.Add(1)
+			switch r.URL.Path {
+			case "/mod/1":
+				fmt.Fprint(w, `{"data":{"id":1,"guid":"different-forge-guid","name":"Different Forge Mod"}}`)
+			case "/mod/1/versions":
+				fmt.Fprintf(w, `{"data":[{"id":2,"version":"1.0.0","link":%q,"content_length":%d,"spt_version_constraint":"4.0.11"}]}`,
+					"http://"+r.Host+"/archive.zip", len(otherArchive))
+			case "/archive.zip":
+				w.Header().Set("Content-Type", "application/zip")
+				w.Header().Set("Content-Disposition", `attachment; filename="DifferentForgeMod.zip"`)
+				_, _ = w.Write(otherArchive)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer other.Close()
+		settings.ForgeEndpoint = other.URL
+		if _, err := fixture.App.SaveSettings(settings); err != nil {
+			t.Fatal(err)
+		}
+		if err := tester.Click(retryLabel); err != nil {
+			t.Fatal(err)
+		}
+		pollForgeTask(t, tester, func() bool { return tester.HasText("The Forge endpoint changed.") })
+		fixture.App.Library.Wait()
+		if got := otherRequests.Load(); got != 0 {
+			t.Fatalf("rejected retry reached the replacement endpoint: %d requests", got)
+		}
+		if got := fixture.Workspace().ModsByLibraryID[libraryID]; len(got) != 0 {
+			t.Fatalf("rejected retry installed a mod: %+v", got)
+		}
+		if got := bus.SessionState().TaskAttempts(); len(got) != 1 || got[0].ClientAttemptID != original.ClientAttemptID || !got[0].Completed {
+			t.Fatalf("rejected retry retained an unexpected attempt: %+v", got)
+		}
+		writeTaskActionProof(t, tester, "after-endpoint-retry.png")
+		return
 	}
 	beforeDetail, beforeVersions := detailReads.Load(), versionReads.Load()
 	if err := tester.Click(retryLabel); err != nil {

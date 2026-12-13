@@ -23,6 +23,8 @@ type Service struct {
 
 type downloadAttempt struct {
 	fingerprint string
+	input       ForgeDownloadVersionInput
+	endpoint    string
 	done        chan struct{}
 	result      json.RawMessage
 	err         error

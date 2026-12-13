@@ -49,3 +49,5 @@ const (
 	LibraryBusy             = "LibraryBusy"
 	SyncConflict            = "SyncConflict"
 )
+
+const ForgeRetryEndpointChanged = "ForgeRetryEndpointChanged"

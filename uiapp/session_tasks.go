@@ -71,6 +71,7 @@ func (s *SessionState) ForgeRetryInput(attemptID string) (models.ForgeDownloadVe
 	return models.ForgeDownloadVersionInput{
 		LibraryID: attempt.LibraryID, Kind: attempt.forgeTarget.Kind,
 		ItemID: attempt.forgeTarget.ItemID, VersionID: attempt.forgeTarget.VersionID,
+		RetryOfClientAttemptID: attemptID,
 	}, true
 }
 

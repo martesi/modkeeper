@@ -110,6 +110,8 @@ type ForgeDownloadVersionInput struct {
 	ItemID          uint64    `json:"itemId"`
 	VersionID       uint64    `json:"versionId"`
 	RefreshMetadata bool      `json:"refreshMetadata,omitempty"` // Explicit same-session retries require network metadata.
+
+	RetryOfClientAttemptID string `json:"retryOfClientAttemptId,omitempty"` // Identifies the original same-session Forge target.
 }
 type ForgeMatchInstalledModInput struct {
 	LibraryID      string    `json:"libraryId"`

@@ -2,6 +2,7 @@ package backend
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -139,6 +140,7 @@ func TestForgeTaskRetryWithFreshMetadataAfterCancellationOrFailure(t *testing.T)
 			requireForgeTaskError(t, app.CancelTask(input.TaskID, libraryID), models.TaskNotFound)
 
 			retry.Store(true)
+			input.RetryOfClientAttemptID = input.ClientAttemptID
 			input.TaskID, input.ClientAttemptID, input.RefreshMetadata = "retry-task", "retry-attempt", true
 			other := testenv.New(t)
 			otherRoot := filepath.Join(other.Root, "other-library")
@@ -189,6 +191,132 @@ func TestForgeTaskRetryWithFreshMetadataAfterCancellationOrFailure(t *testing.T)
 				t.Fatalf("unexpected request totals %d %d %d %d", metadataRequests.Load(), versionsRequests.Load(), oldDownloads.Load(), newDownloads.Load())
 			}
 		})
+	}
+}
+
+// Both configured endpoints publish the same numeric release but point to
+// different archive bytes. An endpoint change must not rebind a user retry.
+func TestForgeRetryUsesOriginalEndpointAtAdmission(t *testing.T) {
+	app, _, root, libraryID := newForgeTestApp(t)
+	sink := &captureSink{}
+	app.Library.SetEventSenders(sink.Progress, sink.Workspace)
+	originalArchive, err := os.ReadFile(writeModArchiveContent(t, "Original.dll", "original synthetic bytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacementArchive, err := os.ReadFile(writeModArchiveContent(t, "Replacement.dll", "different synthetic bytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var originalRequests, originalDownloads, replacementRequests atomic.Int32
+	serve := func(guid string, payload []byte, requests *atomic.Int32, failFirst *atomic.Int32) *httptest.Server {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests.Add(1)
+			switch r.URL.Path {
+			case "/mod/501":
+				fmt.Fprintf(w, `{"data":{"id":501,"guid":%q,"name":"Synthetic Forge mod"}}`, guid)
+			case "/mod/501/versions":
+				fmt.Fprintf(w, `{"data":[{"id":502,"version":"1.0.0","link":%q,"content_length":%d}]}`,
+					"http://"+r.Host+"/archive.zip", len(payload))
+			case "/archive.zip":
+				if failFirst != nil && failFirst.Add(1) == 1 {
+					http.Error(w, "first synthetic attempt failed", http.StatusBadGateway)
+					return
+				}
+				w.Header().Set("Content-Type", "application/zip")
+				_, _ = w.Write(payload)
+			default:
+				t.Errorf("unexpected Forge path %q", r.URL.Path)
+				http.NotFound(w, r)
+			}
+		}))
+		t.Cleanup(server.Close)
+		return server
+	}
+	original := serve("original-guid", originalArchive, &originalRequests, &originalDownloads)
+	replacement := serve("replacement-guid", replacementArchive, &replacementRequests, nil)
+	update := func(endpoint string) error {
+		settings, err := app.GetSettings()
+		if err != nil {
+			return err
+		}
+		settings.ForgeEndpoint = endpoint
+		_, err = app.SaveSettings(settings)
+		return err
+	}
+	if err := update(original.URL); err != nil {
+		t.Fatal(err)
+	}
+	input := models.ForgeDownloadVersionInput{TaskID: "original", ClientAttemptID: "original-attempt",
+		LibraryID: libraryID, Kind: models.ForgeKindMod, ItemID: 501, VersionID: 502}
+	if _, err := app.ForgeDownloadVersion(input); err != nil {
+		t.Fatal(err)
+	}
+	waitForForgeTasks(t, app)
+	assertForgeTerminal(t, sink, input.TaskID, models.TaskStageTaskFailed)
+	manifestPath := filepath.Join(root, "manifest.toml")
+	before, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry := input
+	retry.TaskID, retry.ClientAttemptID, retry.RefreshMetadata = "blocked", "blocked-attempt", true
+	retry.RetryOfClientAttemptID = input.ClientAttemptID
+	if err := update(replacement.URL); err != nil {
+		t.Fatal(err)
+	}
+	// A rejection must occur before the library admission hook or any HTTP.
+	admit := app.Forge.Hooks.Admit
+	var admissions int
+	app.Forge.Hooks.Admit = func(in models.ForgeDownloadVersionInput, cancel context.CancelFunc) (string, string, models.OperationAccepted, error) {
+		admissions++
+		return admit(in, cancel)
+	}
+	_, err = app.ForgeDownloadVersion(retry)
+	requireForgeTaskError(t, err, models.ForgeRetryEndpointChanged)
+	if admissions != 0 || replacementRequests.Load() != 0 || originalRequests.Load() != 3 {
+		t.Fatalf("blocked retry reached admission or HTTP: admissions %d, original %d, replacement %d",
+			admissions, originalRequests.Load(), replacementRequests.Load())
+	}
+	if after, err := os.ReadFile(manifestPath); err != nil || !bytes.Equal(after, before) {
+		t.Fatalf("blocked retry changed the library manifest: %v", err)
+	}
+
+	// Restore the original endpoint with an equivalent trailing slash.
+	// This hook runs after the retry snapshot and before the real library
+	// admission, so a second lookup by the worker would reach replacement.
+	if err := update(original.URL + "/"); err != nil {
+		t.Fatal(err)
+	}
+	app.Forge.Hooks.Admit = func(in models.ForgeDownloadVersionInput, cancel context.CancelFunc) (string, string, models.OperationAccepted, error) {
+		admissions++
+		if err := update(replacement.URL); err != nil {
+			return "", "", models.OperationAccepted{}, err
+		}
+		return admit(in, cancel)
+	}
+	retry.TaskID, retry.ClientAttemptID = "pinned", "pinned-attempt"
+	if _, err := app.ForgeDownloadVersion(retry); err != nil {
+		t.Fatal(err)
+	}
+	waitForForgeTasks(t, app)
+	assertForgeTerminal(t, sink, retry.TaskID, models.TaskStageTaskCompleted)
+	if admissions != 1 || replacementRequests.Load() != 0 || originalRequests.Load() != 6 {
+		t.Fatalf("pinning across admission: admissions %d, original %d, replacement %d",
+			admissions, originalRequests.Load(), replacementRequests.Load())
+	}
+	w, err := app.GetLibraryWorkspace()
+	if err != nil || w.Settings.ForgeEndpoint != replacement.URL {
+		t.Fatalf("settings did not change during admission: %v", err)
+	}
+	mods := w.ModsByLibraryID[libraryID]
+	if len(mods) != 1 || mods[0].InstalledPath == nil {
+		t.Fatalf("pinned retry did not install exactly one mod: %+v", mods)
+	}
+	assertForgeIdentity(t, mods[0], 501, "original-guid", "mod", "1.0.0", 502)
+	path := filepath.Join(*mods[0].InstalledPath, "SPT", "user", "mods", "Original", "Original.dll")
+	if b, err := os.ReadFile(path); err != nil || string(b) != "original synthetic bytes" {
+		t.Fatalf("pinned retry installed wrong bytes: %q, %v", b, err)
 	}
 }
 

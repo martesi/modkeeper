@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
@@ -105,6 +106,7 @@ func (t *TaskCenter) viewContent(refresh func()) {
 	latest := t.latest
 	latestSucceeded := len(history) > 0 && history[0].Status == "success"
 	failure := t.actionFailure
+	forgeCancelPending := maps.Clone(t.forgeCancelPending)
 	outcomes := maps.Clone(t.outcomes)
 	logOpen := maps.Clone(t.logOpen)
 	retryable := make(map[taskHistoryKey]bool, len(history))
@@ -170,13 +172,24 @@ func (t *TaskCenter) viewContent(refresh func()) {
 						operation := taskOperationText(messages, logic.TaskOperation(task.Operation))
 						ui.Text(messages.TaskCenterActiveStage(operation, taskStageText(messages, task.Stage))).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(500))
 						if cancellableTask(task) {
-							cancel := ui.Button(messages.CommonActionCancel()).Label(messages.TaskCenterCancelTask(operation)).Style(s.Height(28), s.FontSize(12), s.NoShrink(true))
+							forge := task.Operation == models.TaskOperationForgeInstall
+							cancel := ui.Button(messages.CommonActionCancel()).Label(messages.TaskCenterCancelTask(operation)).
+								Disabled(forge && forgeCancelPending[task.ClientAttemptID]).Style(s.Height(28), s.FontSize(12), s.NoShrink(true))
 							uiapp.JourneyTraceElement("tasks.cancel."+task.TaskID, cancel)
 							cancel.OnClick(func() {
+								if forge {
+									if t.backend == nil || !t.beginForgeCancel(task) {
+										return
+									}
+									refresh()
+								}
 								go func(task uiapp.TaskAttempt) {
 									if t.backend != nil {
 										if err := t.backend.CancelTask(task.TaskID, task.LibraryID); err != nil {
 											t.mu.Lock()
+											if forge {
+												delete(t.forgeCancelPending, task.ClientAttemptID)
+											}
 											t.actionFailure = taskActionFailure{err: err, cancel: true}
 											t.mu.Unlock()
 										}

@@ -36,6 +36,7 @@ type TaskCenter struct {
 	recoveryDispatchMu  sync.Mutex
 	retrying            map[taskHistoryKey]bool
 	forgeRetries        map[taskHistoryKey]bool
+	forgeCancelPending  map[string]bool
 }
 
 func NewTaskCenter(bus *uiapp.EventBus, backend uiapp.Backend) *TaskCenter {
@@ -160,6 +161,9 @@ func (t *TaskCenter) recordAttempt(attempt uiapp.TaskAttempt) {
 	id := attempt.ClientAttemptID
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if attempt.Completed {
+		delete(t.forgeCancelPending, id)
+	}
 	if t.closed {
 		return
 	}
@@ -476,6 +480,10 @@ func (failure taskActionFailure) text(messages locales.Messages) string {
 	if failure.cancel {
 		return messages.TaskCenterCancelError(failure.err.Error())
 	}
+	var coded *models.Error
+	if errors.As(failure.err, &coded) && coded.Code == models.ForgeRetryEndpointChanged {
+		return messages.TaskCenterForgeRetryEndpointChanged()
+	}
 	return messages.TaskCenterRetryError(failure.err.Error())
 }
 
@@ -502,6 +510,28 @@ func taskProgressLogs(items []models.TaskProgressLog) []logic.TaskProgressLog {
 		logs = append(logs, logic.TaskProgressLog{Level: string(item.Level), Code: item.Code, Message: item.Message})
 	}
 	return logs
+}
+
+// Claim the exact Forge attempt before the backend call. Until the backend's
+// terminal event arrives the last progress frame can still advertise Cancel.
+func (t *TaskCenter) beginForgeCancel(clicked uiapp.TaskAttempt) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || clicked.ClientAttemptID == "" || t.forgeCancelPending[clicked.ClientAttemptID] {
+		return false
+	}
+	for _, current := range t.state.TaskAttempts() {
+		if current.ClientAttemptID == clicked.ClientAttemptID && current.TaskID == clicked.TaskID &&
+			current.LibraryID == clicked.LibraryID && current.ExecutionID == clicked.ExecutionID &&
+			current.Operation == models.TaskOperationForgeInstall && cancellableTask(current) {
+			if t.forgeCancelPending == nil {
+				t.forgeCancelPending = make(map[string]bool)
+			}
+			t.forgeCancelPending[clicked.ClientAttemptID] = true
+			return true
+		}
+	}
+	return false
 }
 
 func cancellableTask(task uiapp.TaskAttempt) bool {

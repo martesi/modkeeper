@@ -435,7 +435,8 @@ func TestForgeRetryTargetAndCancellationBoundarySurviveLateReceipt(t *testing.T)
 	state.applyProgressLocked(progress)
 	retry, ok := state.ForgeRetryInput(attempt.ClientAttemptID)
 	if !ok || retry.TaskID != "" || retry.ClientAttemptID != "" || retry.LibraryID != input.LibraryID ||
-		retry.Kind != input.Kind || retry.ItemID != input.ItemID || retry.VersionID != input.VersionID {
+		retry.Kind != input.Kind || retry.ItemID != input.ItemID || retry.VersionID != input.VersionID ||
+		retry.RetryOfClientAttemptID != attempt.ClientAttemptID {
 		t.Fatalf("wrong retry target: %+v, eligible=%v", retry, ok)
 	}
 

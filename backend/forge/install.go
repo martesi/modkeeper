@@ -60,8 +60,14 @@ func validKind(kind string) error {
 	return nil
 }
 func (s *Service) DownloadVersion(input ForgeDownloadVersionInput) (json.RawMessage, error) {
+	// Linearize the endpoint once; the comparison and the worker must use
+	// the same URL even if settings change during library admission.
+	endpoint := strings.TrimRight(s.endpoint(), "/")
 	if input.ClientAttemptID == "" {
-		return s.downloadVersionOnce(input)
+		if input.RefreshMetadata || input.RetryOfClientAttemptID != "" {
+			return nil, fail(models.ParseError, "Forge retry requires a new client attempt")
+		}
+		return s.downloadVersionOnce(input, endpoint)
 	}
 	fingerprint, err := json.Marshal(input)
 	if err != nil {
@@ -77,21 +83,45 @@ func (s *Service) DownloadVersion(input ForgeDownloadVersionInput) (json.RawMess
 		<-previous.done
 		return append(json.RawMessage(nil), previous.result...), previous.err
 	}
+	var original *downloadAttempt
+	if input.RefreshMetadata || input.RetryOfClientAttemptID != "" {
+		original = s.attempts[input.RetryOfClientAttemptID]
+		if !input.RefreshMetadata || original == nil ||
+			original.input.LibraryID != input.LibraryID || original.input.Kind != input.Kind ||
+			original.input.ItemID != input.ItemID || original.input.VersionID != input.VersionID {
+			s.attemptMu.Unlock()
+			return nil, fail(models.ParseError, "Original Forge retry target is unavailable")
+		}
+		if original.endpoint != endpoint {
+			s.attemptMu.Unlock()
+			return nil, models.Fail(models.ForgeRetryEndpointChanged)
+		}
+	}
 	if s.attempts == nil {
 		s.attempts = make(map[string]*downloadAttempt)
 	}
-	current := &downloadAttempt{fingerprint: string(fingerprint), done: make(chan struct{})}
+	current := &downloadAttempt{fingerprint: string(fingerprint), input: input, endpoint: endpoint, done: make(chan struct{})}
 	s.attempts[input.ClientAttemptID] = current
 	s.attemptMu.Unlock()
 
-	current.result, current.err = s.downloadVersionOnce(input)
+	if original != nil {
+		// The terminal event can precede the original receipt. Read its
+		// admission result only after it is published, outside attemptMu.
+		<-original.done
+		if original.err != nil {
+			current.err = fail(models.ParseError, "Original Forge retry target was not admitted")
+		}
+	}
+	if current.err == nil {
+		current.result, current.err = s.downloadVersionOnce(input, endpoint)
+	}
 	s.attemptMu.Lock()
 	close(current.done)
 	s.attemptMu.Unlock()
 	return append(json.RawMessage(nil), current.result...), current.err
 }
 
-func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.RawMessage, error) {
+func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput, endpoint string) (json.RawMessage, error) {
 	if err := validKind(string(input.Kind)); err != nil {
 		return nil, err
 	}
@@ -107,8 +137,6 @@ func (s *Service) downloadVersionOnce(input ForgeDownloadVersionInput) (json.Raw
 		cancel()
 		return nil, err
 	}
-	// Capture before handing the accepted operation to its background task.
-	endpoint := s.endpoint()
 	progress := task_progress.NewWithReceipt(input.TaskID, input.LibraryID, models.TaskOperationForgeInstall, s.Hooks.SendProgress, receipt)
 	_ = progress.StartAfterAdmission(nil)
 	go func() {
