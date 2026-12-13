@@ -136,6 +136,20 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 						}
 					}
 				}
+				var notes []forgeDescriptionBlock
+				if version.Description != nil {
+					notes = parseForgeDescription(*version.Description)
+				}
+				fullWidth := false
+				for _, block := range notes {
+					if block.kind == forgeTable || block.kind == forgeCode {
+						fullWidth = true
+						break
+					}
+				}
+				renderNotes := func() {
+					renderForgeBlocks(notes, style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+				}
 				ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
 					Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).Children(func() {
 					ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -162,8 +176,8 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 									}
 								})
 							}
-							if version.Description != nil && *version.Description != "" {
-								renderForgeDescription(*version.Description, style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+							if !fullWidth {
+								renderNotes()
 							}
 						})
 						if len(matchable) > 0 {
@@ -183,6 +197,10 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 							})
 						})
 					})
+					// A grid or code block needs the card's full width below Match/Install.
+					if fullWidth {
+						renderNotes()
+					}
 				})
 			}
 		})

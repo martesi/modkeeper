@@ -4,15 +4,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
 
 type forgeDescriptionFormat struct {
-	link               string
-	bold, italic, code bool
+	link                       string
+	bold, italic, code, strike bool
 }
 
 type forgeDescriptionRun struct {
@@ -20,138 +18,317 @@ type forgeDescriptionRun struct {
 	text string
 }
 
-func renderForgeDescription(raw string, attrs ...style.Attr) {
-	runs := parseForgeDescription(raw)
-	if len(runs) == 0 {
-		return
-	}
-	ui.RichText(func() {
-		for _, run := range runs {
-			var text ui.Element
-			if run.link == "" {
-				text = ui.Text(run.text)
-			} else {
-				text = ui.Link(run.text, run.link)
-			}
-			if run.bold {
-				text.Style(style.FontWeight(600))
-			}
-			if run.italic {
-				text.Style(style.Italic(true))
-			}
-			if run.code {
-				text.Style(style.Font("monospace"))
-			}
-		}
-	}).Style(style.Width(style.Fill), style.MinWidth(0)).Style(attrs...).Selectable()
+type forgeBlockKind uint8
+
+const (
+	forgeProse forgeBlockKind = iota
+	forgeCode
+	forgeQuote
+	forgeRule
+	forgeTable
+)
+
+type forgeDescriptionBlock struct {
+	kind forgeBlockKind
+	runs []forgeDescriptionRun
+	rows [][]forgeTableCell
 }
 
-func parseForgeDescription(raw string) []forgeDescriptionRun {
-	if !strings.Contains(raw, "<") {
-		if strings.TrimSpace(raw) == "" {
-			return nil
-		}
-		return []forgeDescriptionRun{{text: html.UnescapeString(raw)}}
-	}
+type forgeTableCell struct {
+	runs              []forgeDescriptionRun
+	header, rowHeader bool
+}
 
+func parseForgeDescription(raw string) []forgeDescriptionBlock {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	if strings.Contains(raw, "```") {
+		if blocks := forgeFences(raw); len(blocks) > 0 {
+			return blocks
+		}
+	}
+	if !strings.Contains(raw, "<") {
+		return []forgeDescriptionBlock{{runs: []forgeDescriptionRun{{text: html.UnescapeString(raw)}}}}
+	}
 	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
 	if err != nil {
 		return nil
 	}
-	var runs []forgeDescriptionRun
-	var breaks int
-	var space bool
-	var bullet string
-	appendText := func(text string, format forgeDescriptionFormat) {
-		if text == "" {
-			return
-		}
-		if len(runs) > 0 {
-			if breaks > 0 {
-				runs = append(runs, forgeDescriptionRun{text: strings.Repeat("\n", breaks)})
-			} else if space {
-				runs = append(runs, forgeDescriptionRun{text: " "})
-			}
-		}
-		breaks, space = 0, false
-		if bullet != "" {
-			runs = append(runs, forgeDescriptionRun{text: bullet})
-			bullet = ""
-		}
-		runs = append(runs, forgeDescriptionRun{forgeDescriptionFormat: format, text: text})
+	var p forgeDescriptionParser
+	for _, n := range nodes {
+		p.walk(n, forgeDescriptionFormat{}, 0)
 	}
-	var walk func(*html.Node, forgeDescriptionFormat, int)
-	walk = func(n *html.Node, format forgeDescriptionFormat, depth int) {
-		switch n.Type {
-		case html.TextNode:
-			space = space || strings.TrimLeft(n.Data, " \t\r\n\f") != n.Data
-			appendText(strings.Join(strings.FieldsFunc(n.Data, func(r rune) bool {
-				return strings.ContainsRune(" \t\r\n\f", r)
-			}), " "), format)
-			space = strings.TrimRight(n.Data, " \t\r\n\f") != n.Data
-			return
-		case html.ElementNode:
-			if n.Namespace != "" {
-				return
+	p.flush()
+	return p.blocks
+}
+
+// Forge usually sends HTML. In a plain description, also recognize paired
+// triple-backtick lines without interpreting the rest as Markdown.
+func forgeFences(raw string) []forgeDescriptionBlock {
+	var blocks []forgeDescriptionBlock
+	add := func(kind forgeBlockKind, text string) {
+		if text != "" {
+			blocks = append(blocks, forgeDescriptionBlock{kind: kind, runs: []forgeDescriptionRun{{text: text}}})
+		}
+	}
+	const fence = "```"
+	start, open, body := 0, -1, 0
+	for at := 0; at < len(raw); {
+		line, _, _ := strings.Cut(raw[at:], "\n")
+		end := min(len(raw), at+len(line)+1)
+		if open < 0 && strings.HasPrefix(line, fence) && !strings.Contains(line[3:], "`") {
+			open, body = at, end
+		} else if open >= 0 && strings.TrimSpace(line) == fence {
+			if strings.Contains(raw[start:open], "<") {
+				return nil
 			}
-		default:
+			add(forgeProse, html.UnescapeString(strings.TrimSuffix(raw[start:open], "\n")))
+			add(forgeCode, raw[body:at])
+			start, open = end, -1
+		}
+		at = end
+	}
+	if len(blocks) == 0 || strings.Contains(raw[start:], "<") {
+		return nil
+	}
+	add(forgeProse, html.UnescapeString(raw[start:]))
+	return blocks
+}
+
+type forgeDescriptionParser struct {
+	blocks      []forgeDescriptionBlock
+	runs        []forgeDescriptionRun
+	breaks      int
+	space       bool
+	bullet      string
+	inline, pre bool
+	cells       int
+}
+
+func (p *forgeDescriptionParser) flush() {
+	if len(p.runs) > 0 {
+		p.blocks = append(p.blocks, forgeDescriptionBlock{runs: p.runs})
+	}
+	p.runs = nil
+	p.space, p.breaks = false, 0
+}
+
+func (p *forgeDescriptionParser) appendText(text string, format forgeDescriptionFormat) {
+	if text == "" {
+		return
+	}
+	if len(p.runs) > 0 {
+		if p.breaks > 0 {
+			p.runs = append(p.runs, forgeDescriptionRun{text: strings.Repeat("\n", p.breaks)})
+		} else if p.space {
+			p.runs = append(p.runs, forgeDescriptionRun{text: " "})
+		}
+	}
+	p.breaks, p.space = 0, false
+	if p.bullet != "" {
+		p.runs = append(p.runs, forgeDescriptionRun{text: p.bullet})
+		p.bullet = ""
+	}
+	p.runs = append(p.runs, forgeDescriptionRun{forgeDescriptionFormat: format, text: text})
+}
+
+func forgeInline(n *html.Node, format forgeDescriptionFormat, pre bool) []forgeDescriptionRun {
+	p := forgeDescriptionParser{inline: true, pre: pre}
+	for child := range n.ChildNodes() {
+		p.walk(child, format, 0)
+	}
+	return p.runs
+}
+
+func (p *forgeDescriptionParser) walk(n *html.Node, format forgeDescriptionFormat, depth int) {
+	switch n.Type {
+	case html.TextNode:
+		if p.pre {
+			p.appendText(n.Data, format)
 			return
 		}
+		p.space = p.space || strings.TrimLeft(n.Data, " \t\r\n\f") != n.Data
+		p.appendText(strings.Join(strings.FieldsFunc(n.Data, func(r rune) bool {
+			return strings.ContainsRune(" \t\r\n\f", r)
+		}), " "), format)
+		p.space = strings.TrimRight(n.Data, " \t\r\n\f") != n.Data
+		return
+	case html.ElementNode:
+		if n.Namespace != "" {
+			return
+		}
+	default:
+		return
+	}
 
-		paragraphGap := max(1, 2-depth)
-		switch n.DataAtom {
-		case atom.Script, atom.Style, atom.Iframe, atom.Object, atom.Embed, atom.Template, atom.Noscript, atom.Plaintext, atom.Xmp, atom.Textarea:
+	paragraphGap := max(1, 2-depth)
+	switch n.DataAtom {
+	case atom.Script, atom.Style, atom.Iframe, atom.Object, atom.Embed, atom.Template, atom.Noscript, atom.Plaintext, atom.Xmp, atom.Textarea:
+		return
+	case atom.Br:
+		if p.pre {
+			p.appendText("\n", format)
 			return
-		case atom.Br:
-			breaks = min(2, breaks+1)
-			return
-		case atom.Ul, atom.Ol:
-			breaks = max(breaks, paragraphGap)
-			number := 1
-			for child := n.FirstChild; child != nil; child = child.NextSibling {
-				if child.DataAtom == atom.Li {
-					marker := "• "
-					if n.DataAtom == atom.Ol {
-						marker = strconv.Itoa(number) + ". "
-						number++
-					}
-					bullet = strings.Repeat("  ", depth) + marker
-					for item := child.FirstChild; item != nil; item = item.NextSibling {
-						walk(item, format, depth+1)
-					}
-					bullet = ""
-					breaks = max(breaks, 1)
+		}
+		p.breaks = min(2, p.breaks+1)
+		return
+	case atom.Ul, atom.Ol:
+		p.breaks = max(p.breaks, paragraphGap)
+		number := 1
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			if child.DataAtom == atom.Li {
+				marker := "• "
+				if n.DataAtom == atom.Ol {
+					marker = strconv.Itoa(number) + ". "
+					number++
 				}
+				p.bullet = strings.Repeat("  ", depth) + marker
+				for item := child.FirstChild; item != nil; item = item.NextSibling {
+					p.walk(item, format, depth+1)
+				}
+				p.bullet = ""
+				p.breaks = max(p.breaks, 1)
 			}
-			breaks = max(breaks, paragraphGap)
+		}
+		p.breaks = max(p.breaks, paragraphGap)
+		return
+	case atom.Table:
+		if !p.inline && p.table(n, format) {
 			return
-		case atom.P, atom.Div, atom.Blockquote:
-			breaks = max(breaks, paragraphGap)
-			defer func() { breaks = max(breaks, paragraphGap) }()
-		case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
-			breaks = max(breaks, paragraphGap)
-			defer func() { breaks = max(breaks, paragraphGap) }()
-			format.bold = true
-		case atom.Strong, atom.B:
-			format.bold = true
-		case atom.Em, atom.I:
-			format.italic = true
-		case atom.Code:
-			format.code = true
-		case atom.A:
-			for _, attr := range n.Attr {
-				if attr.Namespace == "" && attr.Key == "href" && safeRegistryPage(attr.Val) {
-					format.link = attr.Val
+		}
+		// Unsupported or oversized tables stay readable in document
+		// order. Do not guess the grid or expand untrusted spans.
+		inline := p.inline
+		p.inline = true
+		p.breaks = max(p.breaks, paragraphGap)
+		defer func() { p.inline = inline; p.breaks = paragraphGap }()
+	case atom.Tr, atom.Caption:
+		p.breaks = max(1, p.breaks)
+		defer func() { p.breaks = max(1, p.breaks) }()
+	case atom.Th, atom.Td:
+		if len(p.runs) > 0 && p.breaks == 0 {
+			p.space = false
+			p.appendText(" | ", forgeDescriptionFormat{})
+		}
+		format.bold = format.bold || n.DataAtom == atom.Th
+	case atom.Hr:
+		if !p.inline {
+			p.flush()
+			p.blocks = append(p.blocks, forgeDescriptionBlock{kind: forgeRule})
+		} else {
+			p.breaks = 1
+		}
+		return
+	case atom.Pre, atom.Blockquote:
+		if !p.inline {
+			p.flush()
+			kind := forgeQuote
+			if n.DataAtom == atom.Pre {
+				kind = forgeCode
+			}
+			if runs := forgeInline(n, format, kind == forgeCode); len(runs) > 0 {
+				p.blocks = append(p.blocks, forgeDescriptionBlock{kind: kind, runs: runs})
+			}
+			return
+		}
+		fallthrough
+	case atom.P, atom.Div:
+		p.breaks = max(p.breaks, paragraphGap)
+		defer func() { p.breaks = max(p.breaks, paragraphGap) }()
+	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
+		p.breaks = max(p.breaks, paragraphGap)
+		defer func() { p.breaks = max(p.breaks, paragraphGap) }()
+		format.bold = true
+	case atom.Strong, atom.B:
+		format.bold = true
+	case atom.Em, atom.I:
+		format.italic = true
+	case atom.Del, atom.S, atom.Strike:
+		format.strike = true
+	case atom.Code:
+		format.code = true
+	case atom.A:
+		for _, attr := range n.Attr {
+			if attr.Namespace == "" && attr.Key == "href" && safeRegistryPage(attr.Val) {
+				format.link = attr.Val
+				break
+			}
+		}
+	}
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		p.walk(child, format, depth)
+	}
+}
+
+// Bound native layout work per description, not merely per row. No
+// colspan/rowspan is ever used as an allocation or loop count.
+func (p *forgeDescriptionParser) table(n *html.Node, format forgeDescriptionFormat) bool {
+	const maxRows, maxColumns, maxCells = 128, 12, 512
+	var rows [][]forgeTableCell
+	var caption []forgeDescriptionRun
+	count := p.cells
+	for node := range n.Descendants() {
+		if node.Type != html.ElementNode || node.Namespace != "" {
+			continue
+		}
+		switch node.DataAtom {
+		case atom.Table:
+			return false
+		case atom.Caption:
+			if node.Parent != n || caption != nil {
+				return false
+			}
+			caption = forgeInline(node, format, false)
+		case atom.Tr:
+			// Never take rows from templates or nested/foreign content.
+			if node.Parent != n && (node.Parent.Parent != n || (node.Parent.DataAtom != atom.Thead && node.Parent.DataAtom != atom.Tbody && node.Parent.DataAtom != atom.Tfoot)) {
+				return false
+			}
+			if len(rows) >= maxRows {
+				return false
+			}
+			var row []forgeTableCell
+			dataRow := false
+			for c := range node.ChildNodes() {
+				if c.DataAtom == atom.Td {
+					dataRow = true
 					break
 				}
 			}
-		}
-		for child := n.FirstChild; child != nil; child = child.NextSibling {
-			walk(child, format, depth)
+			for child := range node.ChildNodes() {
+				if child.Type != html.ElementNode || child.Namespace != "" || (child.DataAtom != atom.Th && child.DataAtom != atom.Td) {
+					continue
+				}
+				if len(row) >= maxColumns || count >= maxCells {
+					return false
+				}
+				header := child.DataAtom == atom.Th
+				rowHeader := header && dataRow && len(row) == 0
+				for _, a := range child.Attr {
+					switch a.Key {
+					case "colspan", "rowspan":
+						if strings.TrimSpace(a.Val) != "1" {
+							return false
+						}
+					case "scope":
+						rowHeader = header && strings.EqualFold(a.Val, "row")
+					}
+				}
+				row = append(row, forgeTableCell{runs: forgeInline(child, format, false), header: header, rowHeader: rowHeader})
+				count++
+			}
+			if len(row) == 0 || len(rows) > 0 && len(row) != len(rows[0]) {
+				return false
+			}
+			rows = append(rows, row)
 		}
 	}
-	for _, n := range nodes {
-		walk(n, forgeDescriptionFormat{}, 0)
+	if len(rows) == 0 {
+		return false
 	}
-	return runs
+	p.cells = count
+	p.flush()
+	p.blocks = append(p.blocks, forgeDescriptionBlock{kind: forgeTable, rows: rows, runs: caption})
+	return true
 }
