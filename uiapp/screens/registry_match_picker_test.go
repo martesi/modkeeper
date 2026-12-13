@@ -3,6 +3,7 @@ package screens
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,7 @@ import (
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
-func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
+func TestRegistryMatchVersionPopoverFitsInlineSearchAndFooter(t *testing.T) {
 	name := strings.Repeat("Long installed mod name ", 5) + "Complete"
 	for _, width := range []int{1000, 600, 440} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
@@ -80,15 +81,30 @@ func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
 				countText(tester.Texts(), locales.RegistryDetailVersion("2.4.6")) < 2 {
 				t.Fatal("popover didn't bind its badge to the clicked version")
 			}
-			local, ok := tester.AccessByRole(ui.RolePopUpButton, selector)
-			if !ok || !within(local.Bounds, dialog.Bounds) || local.Expanded || local.Value != locales.RegistryDetailMatchSelectPlaceholder() {
-				t.Fatalf("wrong closed selector: %+v", local)
+			field := locales.RegistryDetailMatchSearch()
+			if _, nested := tester.AccessByRole(ui.RolePopUpButton, selector); nested {
+				t.Fatal("inline picker must not require a second popup")
 			}
-			cancel, _ := tester.AccessByRole(ui.RoleButton, locales.CommonActionCancel())
-			match, _ := tester.AccessByRole(ui.RoleButton, confirm)
-			if !within(cancel.Bounds, dialog.Bounds) || !within(match.Bounds, dialog.Bounds) || cancel.Bounds.Y != match.Bounds.Y ||
-				local.Bounds.Y+local.Bounds.H > match.Bounds.Y || cancel.Bounds.X+cancel.Bounds.W > match.Bounds.X || !match.Disabled {
-				t.Fatalf("not a compact Cancel + Match footer: select=%+v Cancel=%+v Match=%+v", local, cancel, match)
+			checkLayout := func(disabled bool) {
+				t.Helper()
+				input, hasInput := tester.AccessByRole(ui.RoleTextField, field)
+				cancel, _ := tester.AccessByRole(ui.RoleButton, locales.CommonActionCancel())
+				match, _ := tester.AccessByRole(ui.RoleButton, confirm)
+				if !hasInput || !within(input.Bounds, dialog.Bounds) || !within(cancel.Bounds, dialog.Bounds) || !within(match.Bounds, dialog.Bounds) ||
+					cancel.Bounds.Y != match.Bounds.Y || cancel.Bounds.X+cancel.Bounds.W > match.Bounds.X || match.Disabled != disabled || input.Bounds.Y+input.Bounds.H > match.Bounds.Y {
+					t.Fatalf("inline field or footer clipped: search=%+v Cancel=%+v Match=%+v", input, cancel, match)
+				}
+				if results, ok := tester.AccessByRole(ui.RoleList, selector); ok {
+					if !within(results.Bounds, dialog.Bounds) || input.Bounds.Y+input.Bounds.H > results.Bounds.Y || results.Bounds.Y+results.Bounds.H > match.Bounds.Y {
+						t.Fatalf("list outside dialog or covers footer: %+v, dialog=%+v", results, dialog.Bounds)
+					}
+				} else if !tester.HasText(locales.RegistryDetailMatchNoResults()) {
+					t.Fatal("missing inline results or empty state")
+				}
+			}
+			checkLayout(true)
+			if !tester.Focused(field) || !tester.HasText(locales.RegistryDetailMatchResultCount(33)) {
+				t.Fatal("search must open focused with active-library result count")
 			}
 			helpButton, ok := tester.AccessByRole(ui.RoleButton, help)
 			if !ok || !helpButton.Focusable || helpButton.Description != explanation || tester.HasText(explanation) {
@@ -101,7 +117,7 @@ func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
 				t.Fatalf("question-mark hover did not render help: %q", tester.Texts())
 			}
 			tester.MoveTo(ui.Point{})
-			// From Cancel, reverse-Tab across the selector to the question-mark help.
+			// From Cancel, reverse-Tab across search to the question-mark help.
 			if err := tester.Focus(locales.CommonActionCancel()); err != nil {
 				t.Fatal(err)
 			}
@@ -111,22 +127,17 @@ func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
 			if !tester.Focused(help) || !tester.HasText(explanation) {
 				t.Fatalf("question-mark keyboard focus did not render help: %q", tester.Texts())
 			}
-			tester.ClickAt(ui.Point{X: local.Bounds.X + local.Bounds.W/2, Y: local.Bounds.Y + local.Bounds.H/2})
-			tester.Advance(200 * time.Millisecond)
-			tester.Frame()
+			tester.Key(0, ui.KeyTab)
+			if !tester.Focused(field) {
+				t.Fatal("Tab from help must reach search")
+			}
+			results, _ := tester.AccessByRole(ui.RoleList, selector)
+			input, _ := tester.AccessByRole(ui.RoleTextField, field)
 			for _, optionName := range []string{"Short mod", name} {
 				option, ok := tester.AccessByRole(ui.RoleListItem, optionName)
-				if !ok || option.Offscreen || option.Bounds.X < local.Bounds.X || option.Bounds.X+option.Bounds.W > local.Bounds.X+local.Bounds.W {
-					t.Fatalf("option %q did not fit its field: %+v, field %+v", optionName, option, local.Bounds)
+				if !ok || option.Offscreen || !within(option.Bounds, results.Bounds) || option.Description != "" {
+					t.Fatalf("wrong inline option or invented path: %+v", option)
 				}
-			}
-			field := locales.RegistryDetailMatchSearch()
-			input, ok := tester.AccessByRole(ui.RoleTextField, field)
-			results, listOK := tester.AccessByRole(ui.RoleList, selector)
-			viewport := ui.Rect{W: float32(width), H: height}
-			if !ok || !listOK || !tester.Focused(field) || !within(input.Bounds, viewport) || !within(results.Bounds, viewport) || input.Bounds.Y+input.Bounds.H > results.Bounds.Y ||
-				results.Bounds.X < local.Bounds.X || results.Bounds.X+results.Bounds.W > local.Bounds.X+local.Bounds.W {
-				t.Fatalf("picker bounds/focus: input=%+v results=%+v", input, results)
 			}
 			tester.Scroll(results.Bounds.Center(), 0, 3000)
 			tester.Frame()
@@ -141,45 +152,33 @@ func TestRegistryMatchVersionPopoverFitsLocalSelectAndFooter(t *testing.T) {
 			if !tester.HasText(locales.RegistryDetailMatchNoResults()) {
 				t.Fatal("foreign install was searchable")
 			}
+			checkLayout(true)
 			tester.Key(0, ui.KeyEscape)
 			tester.Type("7.2.3")
 			tester.Key(0, ui.KeyEnter)
-			if picked, ok := tester.AccessByRole(ui.RolePopUpButton, selector); !ok || picked.Value != tail || picked.Expanded || !tester.Focused(selector) {
-				t.Fatalf("sole filtered result did not stage and restore focus: %+v", picked)
+			checkLayout(false)
+			if picked, ok := tester.AccessByRole(ui.RoleListItem, tail); !ok || !picked.Selected || !tester.Focused(field) {
+				t.Fatalf("sole filtered result did not stage: %+v", picked)
 			}
-			tester.Key(0, ui.KeyDown)
-			if !tester.Focused(field) {
-				t.Fatal("keyboard reopen did not focus search")
-			}
+			tester.Key(ui.Cmd, ui.KeyA)
 			tester.Type("Complete")
+			checkLayout(true)
 			click(name)
-			selection, _ := tester.AccessByRole(ui.RolePopUpButton, selector)
-			if selection.Value != name || selection.Bounds != local.Bounds || selection.Expanded {
-				t.Fatalf("selecting a long label changed or escaped the field: %+v from %+v", selection, local)
-			}
-			match, _ = tester.AccessByRole(ui.RoleButton, confirm)
-			if match.Disabled {
-				t.Fatal("Match remains disabled with an eligible local choice")
-			}
-			// An outside press must only dismiss the nested selector.
-			tester.Key(0, ui.KeyEnter)
-			if !tester.Focused(field) {
-				t.Fatal("Enter did not open the selector")
-			}
-			// The picker opens above the field at this height, leaving the
-			// enabled Match action visible but outside its hit area.
-			if results.Bounds.Y+results.Bounds.H > match.Bounds.Y {
-				t.Fatalf("need an exposed footer for this check: %+v", results.Bounds)
-			}
-			tester.ClickAt(match.Bounds.Center())
-			if restored, ok := tester.AccessByRole(ui.RolePopUpButton, selector); !ok || restored.Expanded || restored.Value != name {
-				t.Fatalf("outside press changed the staged choice: %+v", restored)
+			checkLayout(false)
+			if picked, ok := tester.AccessByRole(ui.RoleListItem, name); !ok || !picked.Selected || !within(picked.Bounds, dialog.Bounds) {
+				t.Fatalf("long result did not retain its accessible name: %+v", picked)
 			}
 			click(locales.CommonActionCancel())
-			if _, ok := tester.AccessByRole(ui.RoleDialog, trigger); ok {
-				t.Fatal("Cancel left the dialog open")
+			if _, ok := tester.AccessByRole(ui.RoleDialog, trigger); ok || !tester.Focused(trigger) {
+				t.Fatal("Cancel did not dismiss and restore trigger focus")
 			}
-			t.Logf("%d×%d: dialog %v, selector %v, full accessible selected label retained", width, height, dialog.Bounds, selection.Bounds)
+			click(trigger)
+			checkLayout(true)
+			tester.Key(0, ui.KeyEscape)
+			if _, ok := tester.AccessByRole(ui.RoleDialog, trigger); ok || !tester.Focused(trigger) {
+				t.Fatal("empty Escape did not dismiss and restore trigger focus")
+			}
+			t.Logf("%d×%d: dialog %v, search %v, list %v", width, height, dialog.Bounds, input.Bounds, results.Bounds)
 		})
 	}
 }
@@ -188,13 +187,8 @@ func TestRegistryMatchSearchBindsDuplicateNamesByID(t *testing.T) {
 	staged := ui.NewSignal("")
 	state := registryState(&registryBackend{})
 	mods := []models.ModSummary{{ID: "first", Name: "Shared name"}, {ID: "second", Name: "Shared name"}}
-	tester := ui.NewTester(func() { renderRegistryLocalMatchSelect(state.Theme, staged, mods) }, 272, 320)
-	picker := locales.RegistryDetailMatchExistingInstallLabel()
-	tester.Key(0, ui.KeyTab)
-	if !tester.Focused(picker) {
-		t.Fatal("Tab did not reach the local picker")
-	}
-	tester.Key(0, ui.KeyEnter)
+	workspace := state.Backend.(*registryBackend).workspace
+	tester := ui.NewTester(func() { renderRegistryMatchPicker(state.Theme, workspace, staged, mods) }, 272, 320)
 	tester.Type(" SHARED ")
 	tester.Key(0, ui.KeyDown)
 	tester.Key(0, ui.KeyDown)
@@ -204,6 +198,26 @@ func TestRegistryMatchSearchBindsDuplicateNamesByID(t *testing.T) {
 	tester.Key(0, ui.KeyEnter)
 	if got := staged.Peek(); got != "second" {
 		t.Fatalf("staged %q, want second ID", got)
+	}
+}
+
+func TestRegistryMatchPathOnlyExposesSafeLibraryRelativeMetadata(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "active")
+	installed := filepath.Join(root, "mods", "from-metadata")
+	if got := registryMatchPath(root, &installed); got != "mods/from-metadata" {
+		t.Fatalf("actual relative path = %q", got)
+	}
+	for _, bad := range []*string{
+		nil, &root, ptr("mods/unknown"), ptr(root + "-other/mods/id"), ptr(root + "/../secret"),
+		ptr(root + "/safe/../other"), ptr(root + "/mods/line\ntext"), ptr(root + "/mods/C:/private"),
+		ptr(root + "/mods/..\\secret"), ptr("https://invalid.local/path"),
+	} {
+		if got := registryMatchPath(root, bad); got != "" {
+			t.Fatalf("unsafe path shown: %q", got)
+		}
+	}
+	if registryMatchPath("", &installed) != "" {
+		t.Fatal("path shown without an active library root")
 	}
 }
 

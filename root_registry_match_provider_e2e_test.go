@@ -175,11 +175,9 @@ func registryMatchProviderJourney(t *testing.T, root string) {
 	stage := func(tester *ui.Tester) {
 		t.Helper()
 		click(tester, locales.RegistryDetailMatchVersion("2.4.6"))
-		picker, ok := tester.AccessByRole(ui.RolePopUpButton, locales.RegistryDetailMatchExistingInstallLabel())
-		if !ok || picker.Offscreen {
-			t.Fatal("local mod selector unavailable")
+		if !tester.Focused(locales.RegistryDetailMatchSearch()) {
+			t.Fatal("inline Match search did not receive focus")
 		}
-		tester.ClickAt(ui.Point{X: picker.Bounds.X + picker.Bounds.W/2, Y: picker.Bounds.Y + picker.Bounds.H/2})
 		click(tester, local.Name)
 	}
 	await := func() error {

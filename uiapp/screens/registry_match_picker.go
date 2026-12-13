@@ -1,107 +1,146 @@
 package screens
 
 import (
+	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
-func renderRegistryLocalMatchSelect(t uiapp.MKTheme, choice *ui.Signal[string], mods []models.ModSummary) {
-	labelFor := func(mod models.ModSummary) string {
+type registryMatchOption struct{ id, text, path string }
+
+// The backend's installed path is usually absolute. Only display the actual
+// suffix below the active library, never its root or a guessed mod location.
+func registryMatchPath(root string, installed *string) string {
+	if installed == nil || !filepath.IsAbs(root) || !filepath.IsAbs(*installed) ||
+		filepath.Clean(root) != root || filepath.Dir(root) == root || filepath.Clean(*installed) != *installed {
+		return ""
+	}
+	rel, err := filepath.Rel(root, *installed)
+	if err != nil || !filepath.IsLocal(rel) || rel == "." {
+		return ""
+	}
+	rel = filepath.ToSlash(rel)
+	if !fs.ValidPath(rel) || strings.ContainsAny(rel, ":\\") || strings.IndexFunc(rel, unicode.IsControl) >= 0 {
+		return ""
+	}
+	return rel
+}
+
+// Only a staged ID still in the filtered list can be confirmed. Clearing
+// the filter reveals a previous choice without selecting anything new.
+func renderRegistryMatchPicker(t uiapp.MKTheme, workspace *models.LibraryWorkspace, choice *ui.Signal[string], mods []models.ModSummary) *ui.Memo[string] {
+	root := ""
+	for _, entry := range workspace.Libraries {
+		if entry.Summary != nil && entry.Summary.ID == *workspace.ActiveLibraryID {
+			root = entry.Summary.LibraryRoot
+			break
+		}
+	}
+	options := make([]registryMatchOption, 0, len(mods))
+	for _, mod := range mods {
+		label := mod.Name
 		if mod.Version != nil && *mod.Version != "" {
-			return locales.RegistryDetailLocalModVersion(mod.Name, *mod.Version)
+			label = locales.RegistryDetailLocalModVersion(label, *mod.Version)
 		}
-		return mod.Name
+		options = append(options, registryMatchOption{id: mod.ID, text: label, path: registryMatchPath(root, mod.InstalledPath)})
 	}
-	selectedLabel := func() string {
-		selected := choice.Get()
-		for _, mod := range mods {
-			if mod.ID == selected {
-				return labelFor(mod)
+	query := ui.NewSignal("")
+	filtered := ui.NewMemoFunc(func() []registryMatchOption {
+		needle := strings.ToLower(strings.TrimSpace(query.Get()))
+		if needle == "" {
+			return options
+		}
+		var matches []registryMatchOption
+		for _, o := range options {
+			if strings.Contains(strings.ToLower(o.text), needle) {
+				matches = append(matches, o)
 			}
 		}
-		return locales.RegistryDetailMatchSelectPlaceholder()
-	}
-	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
-		label := locales.RegistryDetailMatchExistingInstallLabel()
-		ui.Text(label).Style(style.FontSize(t.FontSmall), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
-		open := ui.NewSignal(false)
-		selectField := ui.SelectBaseOpen(choice, open)
-		selectField.Trigger.Label(label).Value(selectedLabel).
-			Style(style.Width(style.Fill), style.Height(32), style.Padding(0, 10), style.Gap(8), style.Radius(6),
-				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface),
-				style.Align(style.Center), style.Justify(style.SpaceBetween), style.Focused(style.BorderColor(style.Palette.Accent))).
-			Children(func() {
-				ui.Text(selectedLabel).Tooltip(selectedLabel).
-					Style(style.FontSize(t.FontSmall), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
-				ui.Icon(selectChevronIcon).
-					Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+		return matches
+	}, slices.Equal[[]registryMatchOption])
+	label := locales.RegistryDetailMatchExistingInstallLabel()
+	ui.Column().Style(style.Width(style.Fill), style.MinHeight(0), style.Gap(6)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+			ui.Text(label).Style(style.FontSize(t.FontSmall), style.FontWeight(500))
+			ui.Text(func() string { return locales.RegistryDetailMatchResultCount(len(filtered.Get())) }).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+		})
+		search := ui.SearchField(query).Placeholder(locales.RegistryDetailMatchSearch())
+		search.Label(locales.RegistryDetailMatchSearch()).AutoFocus().
+			Style(style.Width(style.Fill), style.Height(30), style.NoShrink(true), style.FontSize(t.FontSmall), style.Radius(5))
+			// The result area alone may shrink when the popup flips above a
+		// version row. Its height stays stable when the filter changes.
+		results := ui.Column().Role(ui.RoleGroup).Label(label).
+			Style(style.Width(style.Fill), style.MinHeight(0), style.Height(min(168, len(options)*58)),
+				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(6),
+				style.Background(style.Palette.Surface), style.Padding(3))
+		search.Controls(results)
+		results.Children(func() {
+			ui.DynamicOn(query.Get, func(raw string) {
+				renderRegistryMatchOptions(t, search, filtered.Peek(), raw, choice)
 			})
-		selectField.Popup(func(panel ui.Element) {
-			// The native select still handles outside press, Escape and Tab.
-			panel.Role(ui.RoleGroup).Label(label).Style(style.Padding(5), style.Gap(4), style.Radius(6),
-				style.Background(asColor(t.Surface|0xff)), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
-			query := ui.NewSignal("")
-			search := ui.SearchField(query).Placeholder(locales.RegistryDetailMatchSearch())
-			search.Label(locales.RegistryDetailMatchSearch()).AutoFocus().
-				Style(style.Width(style.Fill), style.Height(30), style.NoShrink(true), style.FontSize(t.FontSmall), style.Radius(5))
-			stage := func(id string) {
-				choice.Set(id)
-				open.Set(false)
-			}
-			// Keep the picker and its input anchored during filtering; only
-			// the result rows scroll. A new query drops the old highlight.
-			results := ui.Column().Style(style.Width(style.Fill), style.MinHeight(0), style.Height(min(168, len(mods)*44)))
-			search.Controls(results.Role(ui.RoleGroup).Label(label))
-			results.Children(func() {
-				ui.DynamicOn(query.Get, func(raw string) {
-					var options []registryMatchOption
-					needle := strings.ToLower(strings.TrimSpace(raw))
-					for _, mod := range mods {
-						text := labelFor(mod)
-						if strings.Contains(strings.ToLower(text), needle) {
-							options = append(options, registryMatchOption{id: mod.ID, text: text})
-						}
-					}
-					renderRegistryMatchOptions(t, search, options, choice.Peek(), raw, stage)
-				})
-			})
-		}, ui.Placement{MatchWidth: true, Offset: 4})
+		})
+	})
+	return ui.NewMemo(func() string {
+		id := choice.Get()
+		if id != "" && slices.ContainsFunc(filtered.Get(), func(o registryMatchOption) bool { return o.id == id }) {
+			return id
+		}
+		return ""
 	})
 }
 
-type registryMatchOption struct{ id, text string }
-
 // The list keeps keyboard focus in Search so typing can refine the query
 // even after moving through the results. Highlighting is not a choice.
-func renderRegistryMatchOptions(t uiapp.MKTheme, search *ui.TextInputElement, options []registryMatchOption, staged, query string, stage func(string)) {
+func renderRegistryMatchOptions(t uiapp.MKTheme, search *ui.TextInputElement, options []registryMatchOption, query string, choice *ui.Signal[string]) {
 	search.ActiveDescendant(ui.Element{})
 	if len(options) == 0 {
 		search.OnTextKey(func(k ui.TextKey) bool { return k.Key == ui.KeyEnter })
 		ui.Text(locales.RegistryDetailMatchNoResults()).Role(ui.RoleStatus).Style(style.Padding(8), style.Width(style.Fill), style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
 		return
 	}
+	staged := choice.Peek()
 	if query != "" {
 		staged = ""
 	}
 	index := slices.IndexFunc(options, func(o registryMatchOption) bool { return o.id == staged })
 	active := ui.NewSignal(staged)
 	list := ui.List(options, func(o registryMatchOption) string { return o.id }, func(o registryMatchOption, row ui.ListRow) {
-		row.Element().OnClick(func() { stage(o.id) })
+		row.Element().OnClick(func() {
+			index = row.Index()
+			choice.Set(o.id)
+		})
 		ui.Effect(func() {
 			if row.Selected() {
 				search.ActiveDescendant(row.Element())
 			}
 		})
-		ui.Text(o.text).Tooltip(o.text).Style(style.FontSize(t.FontSmall), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(2), style.Ellipsis("…"))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(o.text).Tooltip(o.text).Style(style.FontSize(t.FontSmall), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(2), style.Ellipsis("…"))
+			if o.path != "" {
+				row.Element().Description(o.path)
+				ui.Text(o.path).Tooltip(o.path).Style(style.FontSize(t.FontSmall-1), style.Width(style.Fill), style.SingleLine(true), style.Ellipsis("…"),
+					style.Dynamic(func() style.Attr {
+						if !row.Selected() {
+							return style.TextColor(style.Palette.TextMuted)
+						}
+						return style.TextColor(style.Palette.AccentText)
+					}))
+			}
+		})
+		ui.Icon(icons.MaterialCheck).Hidden(func() bool { return choice.Get() != o.id }).
+			Style(style.Width(14), style.Height(14), style.NoShrink(true))
 	}).Select(active).KeepFocus().Label(locales.RegistryDetailMatchExistingInstallLabel()).Role(ui.RoleListBox).
 		RowLabel(func(o registryMatchOption) string { return o.text }).
-		RowStyle(style.Of(style.Padding(6, 8), style.Radius(4), style.Hover(style.Background(style.Palette.SurfaceHover)))).
+		RowStyle(style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(5, 8), style.Gap(4), style.Radius(4), style.Hover(style.Background(style.Palette.SurfaceHover)))).
 		Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 	list.KeepScrollbars(true)
 	highlight := func(i int) {
@@ -143,9 +182,10 @@ func renderRegistryMatchOptions(t uiapp.MKTheme, search *ui.TextInputElement, op
 			}
 		case ui.KeyEnter:
 			if index >= 0 {
-				stage(options[index].id)
+				choice.Set(options[index].id)
 			} else if len(options) == 1 {
-				stage(options[0].id)
+				highlight(0)
+				choice.Set(options[0].id)
 			} else {
 				highlight(0)
 			}

@@ -276,6 +276,13 @@
       }
     }
   },
+  "@registryDetailMatchResultCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@registryDetailVersionCount": {
     "placeholders": {
       "count": {
@@ -796,9 +803,9 @@
   "registryDetailMatchTitle": "Match existing install",
   "registryDetailMatchConfirm": "Confirm match",
   "registryDetailMatchNoLocalMods": "No local mods to match.",
+  "registryDetailMatchResultCount": "{count, plural, one {# result} other {# results}}",
   "registryDetailMatchSearch": "Search local mods",
   "registryDetailMatchNoResults": "No matching local mods.",
-  "registryDetailMatchSelectPlaceholder": "Select a local mod...",
   "registryDetailModHeading": "MOD DETAILS",
   "registryDetailParentRequiredLabel": "Required parent mod and version",
   "registryDetailParentRequirement": "Requires: {name} ({constraint})",

@@ -215,7 +215,7 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 		panel.Role(ui.RoleDialog).Label(locales.RegistryDetailMatchVersion(version.Version)).
 			Style(style.Width(272), style.Padding(12), style.Gap(10)).
 			Children(func() {
-				ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.RegistryDetailMatchTitle()).Style(style.Grow(1), style.MinWidth(0), style.FontWeight(600))
 					uiapp.MKBadge(t, locales.RegistryDetailVersion(version.Version)).Style(style.NoShrink(true))
 					ui.ButtonBase().Label(locales.RegistryDetailMatchHelp()).Tooltip(locales.RegistryDetailMatchDescription()).
@@ -224,16 +224,16 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 							style.Hover(style.Background(style.Palette.SurfaceHover)), style.FocusVisible(style.BorderColor(style.Palette.Accent))).
 						Children(func() { ui.Text("?").Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted)) })
 				})
-				renderRegistryLocalMatchSelect(t, choice, mods)
-				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Justify(style.End)).Children(func() {
+				visibleChoice := renderRegistryMatchPicker(t, workspace, choice, mods)
+				ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(8), style.Align(style.Center), style.Justify(style.End)).Children(func() {
 					uiapp.MKSecondaryButton(t, locales.CommonActionCancel(), uiapp.MKButtonOptions{}).
 						Style(style.Height(32), style.Padding(4, 12), style.FontSize(t.FontSmall)).
 						OnClick(func() { choice.Set(""); open.Set(false) })
 					uiapp.MKPrimaryButton(t, locales.RegistryActionsMatch(), uiapp.MKButtonOptions{}).
-						Label(locales.RegistryDetailMatchConfirm()).Disabled(func() bool { return choice.Get() == "" }).
+						Label(locales.RegistryDetailMatchConfirm()).Disabled(func() bool { return visibleChoice.Get() == "" }).
 						Style(style.Height(32), style.Padding(4, 12), style.FontSize(t.FontSmall)).
 						OnClick(func() {
-							id := choice.Peek()
+							id := visibleChoice.Peek()
 							if id != "" {
 								open.Set(false)
 								s.change(func() { s.confirmRegistryLocalMatch(id, version, workspace) })
