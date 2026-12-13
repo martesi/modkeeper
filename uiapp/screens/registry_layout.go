@@ -207,7 +207,7 @@ func renderRegistryPager(t uiapp.Theme, s *RegistryState, revision *ui.Signal[ui
 
 func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
 	busy := s.Loading || !s.debounceDeadline.IsZero()
-	c := ui.Current()
+	size := ui.Current().Size()
 	t := s.Theme
 	endpoint, sptVersion := "", ""
 	if workspace, err := s.currentWorkspace(); err == nil && workspace != nil {
@@ -215,8 +215,11 @@ func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
 		sptVersion = activeSPTVersion(workspace)
 	}
 	if s.ShellLayout {
-		width := c.Size().Get().Width
-		cardLayout(s.View, width).Children(func() {
+		// Change only the grid tracks at the breakpoint. The result cards
+		// and their scroller stay mounted, even beneath an open inspector.
+		columns := ui.NewMemo(func() int { return cardGridColumns(size.Get().Width) })
+		tracks := style.Columns(func() style.TrackList { return style.Repeat(columns.Get(), style.Fr(1)) })
+		cardLayoutWithColumns(s.View, tracks).Children(func() {
 			for _, item := range items {
 				renderRegistryCard(s, item, endpoint, sptVersion)
 			}
@@ -296,8 +299,9 @@ func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
 	}
 	switch s.View {
 	case "grid":
-		width := c.Size().Get().Width
-		ui.Box().Style(style.Columns(style.Repeat(max(1, int((width+8)/228)), style.Fr(1))), style.Width(style.Fill), style.Gap(8)).Children(func() {
+		columns := ui.NewMemo(func() int { return max(1, int((size.Get().Width+8)/228)) })
+		tracks := style.Columns(func() style.TrackList { return style.Repeat(columns.Get(), style.Fr(1)) })
+		ui.Box().Style(tracks, style.Width(style.Fill), style.Gap(8)).Children(func() {
 			for _, item := range items {
 				row(item)
 			}
