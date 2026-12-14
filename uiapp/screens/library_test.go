@@ -554,10 +554,10 @@ func TestLibraryHiddenSelectionBulkScopeAndDeleteConfirmation(t *testing.T) {
 	if err := tester.Click("Delete selected"); err != nil {
 		t.Fatal(err)
 	}
-	if len(b.actions) != 0 || !s.ConfirmDelete {
+	if len(b.actions) != 0 || !tester.HasText("Remove 2 mods?") || !tester.HasText("Mod 10") {
 		t.Fatal("delete ran without confirmation")
 	}
-	if err := tester.Click("Confirm delete"); err != nil {
+	if err := tester.Click("Remove 2 mods"); err != nil {
 		t.Fatal(err)
 	}
 	waitForLibrary(t, func() bool { return len(b.actions) == 1 })

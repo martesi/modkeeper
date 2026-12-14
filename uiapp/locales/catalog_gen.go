@@ -381,40 +381,64 @@ func (msgs Messages) LibraryActionsSync() string {
 	return Catalog.Format(msgs.locale, "libraryActionsSync", nil)
 }
 
-// LibraryBulkCancelDelete says "Cancel delete"
+// LibraryBulkCancelDelete says "Cancel"
 // in the language the app shows.
 func LibraryBulkCancelDelete() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryBulkCancelDelete() })
 }
 
-// LibraryBulkCancelDelete says "Cancel delete"
+// LibraryBulkCancelDelete says "Cancel"
 // in the language of msgs.
 func (msgs Messages) LibraryBulkCancelDelete() string {
 	return Catalog.Format(msgs.locale, "libraryBulkCancelDelete", nil)
 }
 
-// LibraryBulkConfirmDelete says "Confirm delete"
+// LibraryBulkConfirmDelete says "Remove mod"
 // in the language the app shows.
 func LibraryBulkConfirmDelete() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryBulkConfirmDelete() })
 }
 
-// LibraryBulkConfirmDelete says "Confirm delete"
+// LibraryBulkConfirmDelete says "Remove mod"
 // in the language of msgs.
 func (msgs Messages) LibraryBulkConfirmDelete() string {
 	return Catalog.Format(msgs.locale, "libraryBulkConfirmDelete", nil)
 }
 
-// LibraryBulkDeleteModsQuestion says "Delete selected mods?"
+// LibraryRemoveCount says "Remove {count} mods"
 // in the language the app shows.
-func LibraryBulkDeleteModsQuestion() string {
-	return i18n.Say(func(l string) string { return In(l).LibraryBulkDeleteModsQuestion() })
+func LibraryRemoveCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryRemoveCount(count) })
 }
 
-// LibraryBulkDeleteModsQuestion says "Delete selected mods?"
+// LibraryRemoveCount says "Remove {count} mods"
 // in the language of msgs.
-func (msgs Messages) LibraryBulkDeleteModsQuestion() string {
-	return Catalog.Format(msgs.locale, "libraryBulkDeleteModsQuestion", nil)
+func (msgs Messages) LibraryRemoveCount(count int) string {
+	return Catalog.Format(msgs.locale, "libraryRemoveCount", map[string]any{"count": count})
+}
+
+// LibraryRemoveQuestion says "Remove {count} mods?"
+// in the language the app shows.
+func LibraryRemoveQuestion(count int) string {
+	return i18n.Say(func(l string) string { return In(l).LibraryRemoveQuestion(count) })
+}
+
+// LibraryRemoveQuestion says "Remove {count} mods?"
+// in the language of msgs.
+func (msgs Messages) LibraryRemoveQuestion(count int) string {
+	return Catalog.Format(msgs.locale, "libraryRemoveQuestion", map[string]any{"count": count})
+}
+
+// LibraryRemoveScope says "This deletes the listed mod files from the active library folder. Your library settings and other mods stay intact."
+// in the language the app shows.
+func LibraryRemoveScope() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryRemoveScope() })
+}
+
+// LibraryRemoveScope says "This deletes the listed mod files from the active library folder. Your library settings and other mods stay intact."
+// in the language of msgs.
+func (msgs Messages) LibraryRemoveScope() string {
+	return Catalog.Format(msgs.locale, "libraryRemoveScope", nil)
 }
 
 // LibraryBulkDeleteSelected says "Delete selected"
@@ -465,13 +489,13 @@ func (msgs Messages) LibraryCardDelete() string {
 	return Catalog.Format(msgs.locale, "libraryCardDelete", nil)
 }
 
-// LibraryCardDeleteQuestion says "Delete {name}?"
+// LibraryCardDeleteQuestion says "Remove {name}?"
 // in the language the app shows.
 func LibraryCardDeleteQuestion(name string) string {
 	return i18n.Say(func(l string) string { return In(l).LibraryCardDeleteQuestion(name) })
 }
 
-// LibraryCardDeleteQuestion says "Delete {name}?"
+// LibraryCardDeleteQuestion says "Remove {name}?"
 // in the language of msgs.
 func (msgs Messages) LibraryCardDeleteQuestion(name string) string {
 	return Catalog.Format(msgs.locale, "libraryCardDeleteQuestion", map[string]any{"name": name})

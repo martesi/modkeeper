@@ -112,10 +112,15 @@ func TestLibraryRowDeleteOnlyTargetsItsMod(t *testing.T) {
 				t.Fatal("Delete mod is missing from the row menu")
 			}
 			clickLibraryActions(t, tester, "Delete mod")
-			if !tester.HasText("Delete Mod 2?") {
+			if _, ok := tester.AccessByRole(ui.RoleDialog, "Remove Mod 2?"); !ok || !tester.Focused("Cancel") {
 				t.Fatalf("missing named confirmation: %q", tester.Texts())
 			}
-			clickLibraryActions(t, tester, "Cancel delete", "More options for Mod 2", "Delete mod", "Confirm delete")
+			tester.Key(0, ui.KeyEscape)
+			tester.Frame()
+			if !tester.Focused("More options for Mod 2") {
+				t.Fatal("Escape lost the mod menu trigger")
+			}
+			clickLibraryActions(t, tester, "More options for Mod 2", "Delete mod", "Cancel", "More options for Mod 2", "Delete mod", "Remove mod")
 			waitForLibrary(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return len(b.actions) == 1 })
 			b.mu.Lock()
 			defer b.mu.Unlock()

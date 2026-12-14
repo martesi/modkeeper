@@ -112,11 +112,11 @@ func libraryModTypeLabel(kind models.ModType) string {
 	}
 }
 
-func libraryModMenu(mod models.ModSummary, requestDelete func()) {
+func libraryModMenu(mod models.ModSummary, requestDelete func(ui.Element)) {
 	more := libraryControl(locales.LibraryCardMore(mod.Name), icons.MaterialMore, false, false, false).Style(s.Width(28), s.Height(28))
 	more.PopoverMenuButton(func(menu *ui.Menu) {
 		menu.Item(locales.LibraryCardDelete()).Icon(icons.MaterialDeleteMenuIcon).IconColor(s.Palette.Danger).OnClick(func() {
-			requestDelete()
+			requestDelete(more)
 		})
 	}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Side: ui.SideBottom, Align: s.End}})
 }
