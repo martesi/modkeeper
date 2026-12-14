@@ -580,7 +580,8 @@ func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspac
 	if width := c.Size().Get().Width; width < 640 {
 		pad = theme.Space(3)
 	}
-	ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
+	// Keep the reading surface mounted but inert behind the version sheet.
+	ui.ScrollView().TrackScroll(scroll).Disabled(s.scroll.sheet).DimDisabled(false).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(4))).Children(func() { renderDetail(s, workspace) })
 	})
 	if s.Versions != nil && len(s.Versions.Versions) > 0 {

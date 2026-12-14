@@ -140,7 +140,7 @@ func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim 
 				s.CompatibleOnly = compatibleOnly.Peek()
 				s.mu.Unlock()
 			})
-			*closeSheet = libraryControl(locales.RegistryDetailCloseVersions(), registryCloseIcon, false, false, false).OnClick(func() { open.Set(false) })
+			*closeSheet = libraryControl(locales.RegistryDetailCloseVersions(), registryCloseIcon, false, false, false).OnShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
 		})
 		ui.ScrollView().TrackScroll(s.scroll.releases).Label(locales.RegistryDetailSelectRelease()).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(8, pad, 12)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {

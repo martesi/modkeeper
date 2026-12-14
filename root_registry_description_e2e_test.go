@@ -227,6 +227,8 @@ func verifyRegistryStyledForgeLinks(t *testing.T, root string) {
 	if urls := tester.OpenedURLs(); len(urls) != 0 {
 		t.Fatalf("rendering opened URLs: %q", urls)
 	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
 	linkFocused := func(name string) bool { link, _ := tester.AccessByRole(ui.RoleLink, name); return link.Focused }
 	for i := 0; i < 50 && !linkFocused(first); i++ {
 		tester.Key(0, ui.KeyTab)
@@ -244,6 +246,7 @@ func verifyRegistryStyledForgeLinks(t *testing.T, root string) {
 	if !linkFocused(first) {
 		t.Fatal("Shift+Tab should return to the first anchor")
 	}
+	chooseRegistryVersion(t, tester)
 	for i := 0; i < 25 && !linkFocused(third); i++ {
 		tester.Key(0, ui.KeyTab)
 	}

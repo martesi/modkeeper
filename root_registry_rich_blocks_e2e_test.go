@@ -79,9 +79,9 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	}
 	filter := func() ui.AccessInfo { return visible(ui.RoleSwitch, "Compatible versions only") }
 	y := filter().Bounds.Y
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
 	if width == 440 {
-		tester.Key(0, ui.KeyEscape)
-		tester.Frame()
 		// The longer anchor must start clipped even with Liberation Sans in
 		// the full-height 392 DIP drawer. Both Tab and a horizontal wheel
 		// gesture must reveal it without moving the inspector.
@@ -106,15 +106,7 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 			t.Fatalf("table scroll was not isolated: %+v -> %+v", left, right)
 		}
 	}
-	for _, label := range []string{"Field notes guide", "All changes"} {
-		if width == 440 && label == "All changes" {
-			chooseRegistryVersion(t, tester)
-		}
-		tester.ClickAt(visible(ui.RoleLink, label).Bounds.Center())
-	}
-	if got := tester.OpenedURLs(); len(got) != 2 || got[0] != "https://example.com/setup" || got[1] != "https://example.com/changes" {
-		t.Fatalf("opened %q", got)
-	}
+	tester.ClickAt(visible(ui.RoleLink, "Field notes guide").Bounds.Center())
 	copyAll := func(cell string) string {
 		tester.ClickAt(visible(ui.RoleText, cell).Bounds.Center())
 		tester.Key(ui.Cmd, ui.KeyA)
@@ -124,6 +116,11 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	text := copyAll("Clear")
 	if !strings.HasPrefix(text, "Patrol presets") || !strings.Contains(text, "Field notes guide") || !strings.Contains(text, "[patrol]\n    route = north\n    count = 3") || !strings.HasSuffix(text, "Automatic setup now available.") {
 		t.Fatalf("item copy: %q", text)
+	}
+	chooseRegistryVersion(t, tester)
+	tester.ClickAt(visible(ui.RoleLink, "All changes").Bounds.Center())
+	if got := tester.OpenedURLs(); len(got) != 2 || got[0] != "https://example.com/setup" || got[1] != "https://example.com/changes" {
+		t.Fatalf("opened %q", got)
 	}
 	if got := copyAll("Rounds"); !strings.HasPrefix(got, "Release notes") || !strings.Contains(got, "Now") || !strings.HasSuffix(got, "All changes") {
 		t.Fatalf("release copy: %q", got)

@@ -126,6 +126,7 @@ func (s *RegistryState) ConfirmInstall(workspace *models.LibraryWorkspace) {
 
 type registryViewScroll struct {
 	results, detail, releases *ui.ScrollState
+	focusSheet                bool
 	sheet, expanded           *ui.Signal[bool]
 	detailGeneration          uint64
 }

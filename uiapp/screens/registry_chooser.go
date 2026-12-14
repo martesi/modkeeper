@@ -53,6 +53,12 @@ func renderVersionChooser(s *RegistryState, workspace *models.LibraryWorkspace, 
 	ui.Column().Hidden(func() bool { return !open.Get() }).Style(style.Position(style.Absolute), style.Bottom(57), style.Left(0), style.Right(0), size, style.Background(surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border)).OnPointer(func(ui.PointerEvent) {}).Children(func() {
 		renderReleases(s, workspace, scrim, pad, &closeSheet, open)
 	})
+	// Card Install opens directly on release choices. Do not refocus
+	// after workspace refresh, Match, or an install warning.
+	if s.scroll.focusSheet {
+		closeSheet.AutoFocus(ui.FocusOptions{PreventScroll: true})
+		s.scroll.focusSheet = false
+	}
 	// A workspace refresh remounts the body. Ignore the initial watch call
 	// so a refreshed sheet cannot steal focus from Install or the switch.
 	was := open.Peek()

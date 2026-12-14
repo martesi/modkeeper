@@ -124,7 +124,8 @@ func renderRegistryOverlay(s *RegistryState, origin uiapp.ShellContentOrigin, vi
 			scroll := &s.scroll
 			if scroll.detail == nil || scroll.detailGeneration != s.openGeneration {
 				scroll.detail, scroll.releases, scroll.detailGeneration = ui.NewScrollState(), ui.NewScrollState(), s.openGeneration
-				scroll.sheet, scroll.expanded = ui.NewSignal(s.trigger.install && s.Versions != nil && len(s.Versions.Versions) > 0), ui.NewSignal(false)
+				scroll.focusSheet = s.trigger.install && s.Versions != nil && len(s.Versions.Versions) > 0
+				scroll.sheet, scroll.expanded = ui.NewSignal(scroll.focusSheet), ui.NewSignal(false)
 			}
 			expanded := scroll.expanded
 			s.mu.Unlock()
