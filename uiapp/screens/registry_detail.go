@@ -17,17 +17,14 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 	d := s.Detail
 	t := s.Theme
 	theme := c.Theme()
-	// The kind badge, Fika badge and Forge link belong to the header block;
-	// keeping them as top-level inspector children would add extra section
-	// gaps that the browser layout does not have.
-	ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Align(style.Center)).Children(func() {
 		endpoint := ""
 		if workspace != nil {
 			endpoint = workspace.Settings.ForgeEndpoint
 		}
-		registryAvatar(d.Name, d.Kind, d.Thumbnail, endpoint, 48)
-		ui.Column().Style(style.Gap(4)).Children(func() {
-			ui.Text(d.Name).Style(style.FontSize(t.FontBody + 3))
+		registryAvatar(d.Name, d.Kind, d.Thumbnail, endpoint, 44)
+		ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(0)).Children(func() {
+			ui.Text(d.Name).Style(style.FontSize(16), style.FontWeight(600), style.Width(style.Fill))
 			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 				if d.Kind == models.ForgeKindAddon {
 					uiapp.MKBadge(t, locales.RegistryBadgeAddon())
@@ -40,9 +37,6 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 					}
 				}
 			})
-			if d.DetailURL != nil && safeRegistryPage(*d.DetailURL) {
-				ui.Link(locales.RegistryActionsViewOnForge(), *d.DetailURL)
-			}
 		})
 	})
 	if d.Kind == models.ForgeKindAddon && (d.IsDetached == nil || !*d.IsDetached) {
@@ -126,12 +120,14 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 					}).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
 				})
 			})
-			ui.Checkbox(compatibleOnly, locales.RegistryDetailCompatibleOnly()).OnChange(func() {
-				// Keep this session preference across inspector mounts. The
-				// local signal updates only the count and incompatible rows.
-				s.mu.Lock()
-				s.CompatibleOnly = compatibleOnly.Peek()
-				s.mu.Unlock()
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+				ui.Switch(compatibleOnly, locales.RegistryDetailCompatibleOnly()).Style(style.Reverse(true), style.FontSize(12)).OnChange(func() {
+					// Keep this session preference across inspector mounts. The
+					// local signal updates only the count and incompatible rows.
+					s.mu.Lock()
+					s.CompatibleOnly = compatibleOnly.Peek()
+					s.mu.Unlock()
+				})
 			})
 			for i, version := range versions {
 				incompatible := incompatibleVersions[i]
@@ -153,23 +149,13 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 				if version.Description != nil {
 					notes = parseForgeDescription(*version.Description)
 				}
-				fullWidth := false
-				for _, block := range notes {
-					if block.kind == forgeTable || block.kind == forgeCode {
-						fullWidth = true
-						break
-					}
-				}
-				renderNotes := func() {
-					renderForgeBlocks(notes, style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
-				}
-				ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
+				ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(14), style.Radius(8), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
 					Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).
 					Hidden(func() bool { return incompatible && compatibleOnly.Get() }).Children(func() {
 					ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(0)).Children(func() {
 							ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
-								ui.Text(locales.RegistryDetailVersion(version.Version)).Style(style.FontWeight(600))
+								ui.Text(locales.RegistryDetailVersion(version.Version)).Style(style.Font("monospace"), style.FontSize(13), style.FontWeight(600))
 								if i == 0 {
 									uiapp.MKBadge(t, locales.RegistryDetailLatestVersion())
 								}
@@ -189,9 +175,6 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 										badge.Style(style.TextColor(style.Palette.Danger)).Style(style.Background(style.Palette.Danger.Alpha(.10)))
 									}
 								})
-							}
-							if !fullWidth {
-								renderNotes()
 							}
 						})
 						if len(matchable) > 0 {
@@ -214,10 +197,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 							})
 						})
 					})
-					// A grid or code block needs the card's full width below Match/Install.
-					if fullWidth {
-						renderNotes()
-					}
+					renderForgeBlocks(notes, style.FontSize(12), style.LineHeight(16.0/12), style.TextColor(style.Palette.TextMuted))
 				})
 			}
 		})
@@ -237,10 +217,6 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 		Label(locales.RegistryDetailMatchVersion(version.Version)).HasPopup(ui.PopupDialog).Expanded(open).
 		Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall),
 			style.FocusVisible(style.BorderColor(style.Palette.Accent)))
-	if !disabled {
-		match.Style(style.TextColor(style.Palette.Accent), style.BorderColor(style.Palette.Accent.Alpha(.55)),
-			style.Hover(style.Background(style.Palette.Accent.Alpha(.10))))
-	}
 	match.OnClick(func() {
 		choice.Set("")
 		open.Set(!open.Peek())

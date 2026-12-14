@@ -206,7 +206,7 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 			t.Fatal("wheel reached covered results")
 		}
 	}
-	filterY := visible(ui.RoleCheckBox, locales.RegistryDetailCompatibleOnly()).Bounds.Y
+	filterY := visible(ui.RoleSwitch, locales.RegistryDetailCompatibleOnly()).Bounds.Y
 	scroll(locales.RegistryA11yDetailContent(), 272)
 	releaseY := func() float32 { return visible(ui.RoleButton, locales.RegistryActionsInstallVersion("1.0.4")).Bounds.Y }
 	y := releaseY()
@@ -225,7 +225,7 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 	scroll(locales.RegistryA11yResults(), -5000)
 	click("Night Flight 02")
 	wait("v1.0.1")
-	if got := visible(ui.RoleCheckBox, locales.RegistryDetailCompatibleOnly()).Bounds.Y; got != filterY {
+	if got := visible(ui.RoleSwitch, locales.RegistryDetailCompatibleOnly()).Bounds.Y; got != filterY {
 		t.Fatalf("new detail inherited previous position: got %g, want %g", got, filterY)
 	}
 	click(locales.RegistryDetailClose())
