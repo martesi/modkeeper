@@ -16,7 +16,7 @@ Modkeeper does not install SPT or the game. It works with an SPT installation yo
 
 ## Run modes
 
-- **Desktop:** run `task build`, then `./build/bin/modkeeper`.
+- **Desktop:** from the repository root, run `nix develop -c task run`. Inside the shell, use `task run`.
 - **Server:** run `task build:server`, then `./build/bin/modkeeper-server`.
   The default listener is loopback. The web picker reads mod paths on the host, starting in the host account's home.
   Bind outside loopback only behind access controls you manage; ModKeeper has no server authentication.

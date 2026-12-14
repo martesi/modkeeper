@@ -1,6 +1,6 @@
 package models
 
-// Forge response records define the wire shape used by the Wails bindings.
+// Forge response records define the shared JSON wire format.
 // Optional fields stay pointers without omitempty so the frontend contract
 // receives each key with either a value or explicit null. Numeric widths keep
 // identifiers within uint32 and content lengths within uint64.
