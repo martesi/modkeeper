@@ -363,6 +363,7 @@ func registryWarningPreferenceJourneyChild(t *testing.T, root, failureMode strin
 	if err := tester.Click("Warning Preference Fixture"); err != nil {
 		t.Fatalf("open local Forge result: %v; UI=%q", err, tester.Texts())
 	}
+	chooseRegistryVersion(t, tester)
 	if !waitForDesktopRootText(t, tester, "Local Forge warning-preference install journey") || !waitForDesktopRootText(t, tester, "Install "+registryWarningPreferenceVersion) {
 		t.Fatalf("real Registry details and incompatible version did not load: UI=%q requests=%+v", tester.Texts(), registryWarningPreferenceRequests(&requestMu, &requests))
 	}

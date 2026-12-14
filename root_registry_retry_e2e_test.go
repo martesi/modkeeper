@@ -213,6 +213,7 @@ func registryRetryJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Retry Recovery Fixture"); err != nil {
 		t.Fatalf("open recovered Registry result: %v; UI=%q", err, tester.Texts())
 	}
+	chooseRegistryVersion(t, tester)
 	if !waitForDesktopRootText(t, tester, "Recovered transient Registry search") || !waitForDesktopRootText(t, tester, "Install 8.1.2") {
 		t.Fatalf("recovered result details and versions did not load: UI=%q requests=%v", tester.Texts(), registryRetryRequests(&requestMu, &requests))
 	}

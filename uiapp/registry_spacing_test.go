@@ -137,21 +137,22 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 			return r
 		}
 		parent := rect(locales.RegistryDetailParentRequirements())
-		versions, row := rect(locales.RegistryDetailVersionsGroup()), rect(locales.RegistryDetailVersionGroup("1.0.0"))
+		versions := rect(locales.RegistryDetailVersionsGroup())
 		if got := versions.Y - (parent.Y + parent.H); got != sectionGap {
 			t.Errorf("%s parent to versions gap = %g, want %g", size.tag, got, sectionGap)
 		}
-		// Version rows stay inside the versions section's eight-pixel rhythm
-		// instead of inheriting the wider section gap. Below the fold the
-		// tester reports zero-sized rects, so check this only at 1200.
-		if size.tag == "1200" {
-			filter := rect(locales.RegistryDetailCompatibleOnly())
-			if got := filter.Y - versions.Y - versions.H; got != 8 {
-				t.Errorf("%s heading to filter gap = %g, want 8", size.tag, got)
-			}
-			if got := row.Y - filter.Y - filter.H; got != 8 {
-				t.Errorf("%s filter to first row gap = %g, want 8", size.tag, got)
-			}
+		if err := tester.Click(locales.RegistryDetailChooseVersion()); err != nil {
+			t.Fatal(err)
+		}
+		tester.Frame()
+		row := rect(locales.RegistryDetailVersionGroup("1.0.0"))
+		// First release starts eight DIP inside the independent scroller.
+		scroller, ok := tester.AccessByRole(ui.RoleScroll, locales.RegistryDetailSelectRelease())
+		if !ok {
+			t.Fatal("missing release scroller")
+		}
+		if got := row.Y - scroller.Bounds.Y; got != 8 {
+			t.Errorf("%s first release inset=%g, want 8", size.tag, got)
 		}
 		// Everything remains present and reachable in the scroll area at 560,
 		// where the versions section starts below the fold.
