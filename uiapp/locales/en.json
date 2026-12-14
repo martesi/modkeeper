@@ -643,6 +643,8 @@
   "libraryManageDefaultRootLabel": "Default library root",
   "libraryManageDeleteConfirm": "Confirm deletion",
   "libraryManageDismissError": "Dismiss error notification",
+  "libraryManageDeleteFailedTitle": "Couldn’t remove library",
+  "libraryManageDeletingLibrary": "Deleting…",
   "libraryManageDeleteLibrary": "Delete Library",
   "libraryManageDeleteLibraryDescription": "The library entry is removed from Modkeeper.",
   "libraryManageDeleteLibraryFiles": "Delete library files",

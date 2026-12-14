@@ -106,6 +106,7 @@ func manageLibraryDialog(b libraryManager, theme uiapp.Theme, shown *ui.Signal[b
 }
 
 func ManageLibraryViewWithState(b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+	manageLibraryToastViewport()
 	c := ui.Current()
 	revision := ui.NewSignal(uint64(0))
 	s.mu.Lock()

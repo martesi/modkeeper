@@ -3,6 +3,7 @@
 package uiapp_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -206,4 +207,43 @@ func countText(texts []string, want string) int {
 		}
 	}
 	return count
+}
+
+type failingRootDeleteBackend struct{ uiapp.Backend }
+
+func (b failingRootDeleteBackend) DeleteLibrary(models.DeleteLibraryInput) (*models.LibraryWorkspace, error) {
+	return nil, errors.New("Files are open. Close them before deleting this library.")
+}
+
+func TestRootManageLibraryDeleteFailureUsesTopmostToast(t *testing.T) {
+	fixture := testkit.NewFixture(t)
+	bus := uiapp.NewEventBus()
+	b := failingRootDeleteBackend{uiapp.NewDesktopBackend(fixture.App, bus)}
+	installRootScreens(new(uiapp.Theme))
+	const width, height = 1200, 800
+	tt := ui.NewTester(uiapp.NewRootView(b, bus), width, height)
+	waitForRoot(t, tt)
+	library := fixture.Workspace().Libraries[0].Summary
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click("Manage Library")
+	click("Delete Library " + library.Name)
+	click("Confirm library deletion")
+	waitForRootText(t, tt, "Couldn’t remove library")
+	waitForRootText(t, tt, "Files are open. Close them before deleting this library.")
+	alert, ok := tt.AccessByRole(ui.RoleAlert, "Couldn’t remove library")
+	if !ok || alert.Bounds.X+alert.Bounds.W < width-20 || alert.Bounds.Y+alert.Bounds.H < height-20 {
+		t.Fatalf("expected the production bottom-right alert: %+v, found=%t", alert, ok)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Manage Library dialog"); !ok || tt.HasText("Confirm library deletion") {
+		t.Fatal("failure must keep Manage Library open and close confirmation")
+	}
+	click("Dismiss error notification")
+	if tt.HasText("Couldn’t remove library") || !tt.Focused("Delete Library "+library.Name) {
+		t.Fatal("dismissal did not clear the toast and restore focus")
+	}
 }

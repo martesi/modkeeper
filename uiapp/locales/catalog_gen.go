@@ -1185,6 +1185,30 @@ func (msgs Messages) LibraryManageDismissError() string {
 	return Catalog.Format(msgs.locale, "libraryManageDismissError", nil)
 }
 
+// LibraryManageDeleteFailedTitle says "Couldn’t remove library"
+// in the language the app shows.
+func LibraryManageDeleteFailedTitle() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteFailedTitle() })
+}
+
+// LibraryManageDeleteFailedTitle says "Couldn’t remove library"
+// in the language of msgs.
+func (msgs Messages) LibraryManageDeleteFailedTitle() string {
+	return Catalog.Format(msgs.locale, "libraryManageDeleteFailedTitle", nil)
+}
+
+// LibraryManageDeletingLibrary says "Deleting…"
+// in the language the app shows.
+func LibraryManageDeletingLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeletingLibrary() })
+}
+
+// LibraryManageDeletingLibrary says "Deleting…"
+// in the language of msgs.
+func (msgs Messages) LibraryManageDeletingLibrary() string {
+	return Catalog.Format(msgs.locale, "libraryManageDeletingLibrary", nil)
+}
+
 // LibraryManageDeleteLibrary says "Delete Library"
 // in the language the app shows.
 func LibraryManageDeleteLibrary() string {

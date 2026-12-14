@@ -40,7 +40,6 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 		}
 	}
 	confirmingDelete := ui.NewSignal(false)
-	deleteError := ui.NewSignal("")
 	manageLibraryBody().Style(style.Padding(libraryModalInset), style.Gap(16)).Children(func() {
 		manageLibraryPaths(func() {
 			manageLibraryPath(b, s, messages.LibraryManageGamePath(), messages.LibraryManageCopyGamePath(l.Name), messages.LibraryManageOpenGamePath(l.Name), l.GameRoot)
@@ -80,7 +79,7 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 				asyncManageLibraryAction(s, "rebuild", func() error { _, err := b.RebuildLibraryCache(input); return err })
 			})
 			deleteButton := ui.Button(messages.LibraryManageDeleteLibrary()).Label(messages.LibraryManageDeleteLibraryNamed(l.Name)).Style(style.Height(32), style.TextColor(style.Palette.Danger)).Disabled(s.saving || s.activating)
-			manageLibraryDeletePopover(b, s, l, deleteButton, confirmingDelete, deleteError)
+			manageLibraryDeletePopover(b, s, l, deleteButton, confirmingDelete)
 		})
 		draft := func() string { return strings.TrimSpace(draftName.Get()) }
 		policyDirty := active && s.policyChanged(l)
@@ -122,8 +121,6 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 			})
 		})
 	})
-	// Leave space for the top-layer alert below the modal footer on short windows.
-	ui.Show(func() bool { return deleteError.Get() != "" && c.Size().Get().Height < 760 }, func() { ui.Box().Style(style.Height(56), style.NoShrink(true)) })
 }
 
 type policyOption struct {
