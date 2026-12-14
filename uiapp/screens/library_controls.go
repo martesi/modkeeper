@@ -160,9 +160,9 @@ func libraryControl(label string, icon *ui.SVG, selected, primary, disabled bool
 
 type libraryOption struct{ value, label string }
 
-func libraryOptions(label string, icon *ui.SVG, open *bool, current *string, options []libraryOption, refresh func()) ui.Element {
+func libraryOptions(anchor ui.Element, open *bool, current *string, options []libraryOption, refresh func()) {
 	shown, choice := ui.NewSignal(*open), ui.NewSignal(*current)
-	anchor := libraryControl(label, icon, false, false, false).Checked(shown).
+	anchor.Checked(shown).
 		OnClick(func() { shown.Set(!shown.Peek()) })
 	ui.Watch(shown.Get, func(value, _ bool) { *open = value })
 	ui.Popover(anchor, shown, func(panel ui.Element) {
@@ -179,7 +179,6 @@ func libraryOptions(label string, icon *ui.SVG, open *bool, current *string, opt
 			}
 		})
 	})
-	return anchor
 }
 
 func libraryStatusOptions() []libraryOption {

@@ -10,6 +10,9 @@ import (
 // Material Symbols Outlined (24 px) from https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web.
 // Apache-2.0; see material/LICENSE.
 
+//go:embed material/help.svg
+var help []byte
+
 //go:embed material/sort.svg
 var sort []byte
 
@@ -74,6 +77,7 @@ var delete []byte
 var moreVert []byte
 
 var (
+	MaterialHelp         = ui.MustParseSVG(help)
 	MaterialSort         = ui.MustParseSVG(sort)
 	MaterialFilterList   = ui.MustParseSVG(filter_list)
 	MaterialArrowUp      = ui.MustParseSVG(arrow_upward)

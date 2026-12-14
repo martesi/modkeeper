@@ -62,6 +62,9 @@ func TestSettingsThemeControlsVisible(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing switch for %q", label)
 		}
+		if bounds := switchControl.Bounds; bounds.W != 36 || bounds.H != 20 || !switchControl.Focusable {
+			t.Errorf("switch for %q must be a focusable unlabeled track: %+v", label, switchControl)
+		}
 		textBounds, _ := tester.Find(label)
 		if switchControl.Bounds.X <= textBounds.X {
 			t.Errorf("switch for %q is not right-aligned: switch=%+v label=%+v", label, switchControl.Bounds, textBounds)

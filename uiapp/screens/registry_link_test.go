@@ -8,7 +8,7 @@ import (
 	"github.com/martes/modkeeper/uiapp"
 )
 
-func TestRegistryCardShowsOnlySafeForgeLinks(t *testing.T) {
+func TestRegistryMenuShowsOnlySafeForgeLinks(t *testing.T) {
 	for _, tc := range []struct {
 		url  string
 		want bool
@@ -22,13 +22,23 @@ func TestRegistryCardShowsOnlySafeForgeLinks(t *testing.T) {
 	} {
 		item := models.ForgeSearchItem{ID: 1, Kind: models.ForgeKindMod, Name: "Mod", DetailURL: &tc.url}
 		screen := &RegistryState{Theme: uiapp.Light()}
+		item.SPTConstraints = []string{"^4.0.0"}
 		tester := ui.NewTester(func() {
-			renderRegistryCard(screen, item, "", "4.0.11")
+			renderRegistryCard(screen, item, "")
+			detail := &models.ForgeDetail{Name: item.Name, DetailURL: item.DetailURL}
+			renderRegistryInspectorHeader(screen, ui.NewSignal(registryPresentation{registryDialogKey: registryDialogKey{detail: detail}}))
 		}, 800, 500)
-		if _, ok := tester.AccessByRole(ui.RoleLink, "Open in Forge"); ok != tc.want {
-			t.Fatalf("Open in Forge link presence = %v, want %v for %q", ok, tc.want, tc.url)
+		if tester.HasText("Open in Forge") || tester.HasText("SPT Compatible") {
+			t.Fatal("redundant card metadata")
+		}
+		const more = "More options for Mod"
+		if _, ok := tester.Find(more); ok != tc.want {
+			t.Fatalf("Forge menu present=%v for %s", ok, tc.url)
 		}
 		if tc.want {
+			if err := tester.Click(more); err != nil {
+				t.Fatal(err)
+			}
 			if err := tester.Click("Open in Forge"); err != nil {
 				t.Fatal(err)
 			}
