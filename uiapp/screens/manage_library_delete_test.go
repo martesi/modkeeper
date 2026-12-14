@@ -76,11 +76,18 @@ func TestManageLibraryDeletePopover(t *testing.T) {
 			t.Fatal("file deletion must reset")
 		}
 		click(submit)
+		if button, ok := tt.AccessByRole(ui.RoleButton, "Deleting…"); !ok || !button.Disabled || !button.Busy || !tt.HasText("Deleting…") {
+			t.Fatalf("%v: Delete did not enter disabled loading state: %+v", size, button)
+		}
+		if button, ok := tt.AccessByRole(ui.RoleButton, "Cancel library deletion"); !ok || !button.Disabled {
+			t.Fatalf("%v: Cancel remained available during deletion", size)
+		}
 		tt.Key(0, ui.KeyEscape)
-		if !tt.HasText(submit) {
+		if !tt.HasText("Deleting…") {
 			t.Fatal("in-flight request dismissed")
 		}
-		click(submit)
+		_ = tt.Click("Cancel library deletion")
+		_ = tt.Click("Deleting…")
 		select {
 		case in := <-b.calls:
 			if in.LibraryID != id || in.DeleteFiles {
@@ -90,20 +97,25 @@ func TestManageLibraryDeletePopover(t *testing.T) {
 			t.Fatal("delete request missing")
 		}
 		finish(errors.New("File locked"))
-		alert, ok := tt.AccessByRole(ui.RoleAlert, "The library operation failed: File locked")
-		confirm, shown := tt.AccessByRole(ui.RoleButton, submit)
-		if !ok || !shown || alert.Bounds.Y < confirm.Bounds.Y+confirm.Bounds.H || alert.Bounds.X+alert.Bounds.W < size[0]-20 || alert.Bounds.Y+alert.Bounds.H < size[1]-20 || !tt.Focused(submit) || draft != "New name" {
-			t.Fatalf("%v: wrong alert geometry/focus after failure: alert=%+v confirm=%+v focus=%t", size, alert.Bounds, confirm.Bounds, tt.Focused(submit))
+		alert, ok := tt.AccessByRole(ui.RoleAlert, "Couldn’t remove library")
+		if !ok || tt.HasText(submit) || !tt.HasText("File locked") ||
+			alert.Bounds.X+alert.Bounds.W < size[0]-20 || alert.Bounds.Y+alert.Bounds.H < size[1]-20 ||
+			!open || !tt.HasText("Rename Main") || tt.HasText("Retry") || draft != "New name" {
+			t.Fatalf("%v: wrong result after failure: alert=%+v", size, alert.Bounds)
 		}
 		click("Dismiss error notification")
-		if !tt.HasText(submit) || tt.HasText("Dismiss error notification") {
-			t.Fatalf("%v: dismissal lost confirmation", size)
+		if tt.HasText(submit) || tt.HasText("Dismiss error notification") || !tt.Focused(trigger) {
+			t.Fatalf("%v: dismissal changed the confirmation or failed to return focus", size)
+		}
+		click(trigger)
+		if box, ok := tt.AccessByRole(ui.RoleCheckBox, files); !ok || box.Checked {
+			t.Fatal("fresh confirmation retained the prior file choice")
 		}
 		click(files)
 		click(submit)
 		finish(nil)
-		if len(b.calls) != 1 || !(<-b.calls).DeleteFiles || tt.HasText(submit) {
-			t.Fatal("duplicate request, missing explicit opt-in or stale confirmation")
+		if len(b.calls) != 1 || !(<-b.calls).DeleteFiles || tt.HasText(submit) || tt.HasText("Dismiss error notification") {
+			t.Fatal("duplicate request, missing explicit opt-in, or stale confirmation/error")
 		}
 	}
 }
