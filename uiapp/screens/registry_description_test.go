@@ -31,6 +31,10 @@ func TestRegistryDescriptionsRenderNatively(t *testing.T) {
 	state.Results.Mods.Items = []models.ForgeSearchItem{searchItem(models.ForgeKindMod, 51, "Night Patrol")}
 	bindRegistryTestResultsScope(state)
 	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 760)
+	if err := tester.Click("Choose version"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 	visible := strings.Join(tester.Texts(), "")
 	for _, want := range []string{"Explore Night Patrol & keep your kit.", "• New routes\n• Night signals", "Release notes\nImproved tracking.", "Unsafe link label"} {
 		if !strings.Contains(visible, want) {
@@ -45,6 +49,8 @@ func TestRegistryDescriptionsRenderNatively(t *testing.T) {
 	if _, ok := tester.AccessByRole(ui.RoleLink, "Unsafe link label"); ok {
 		t.Error("unsafe URL became a link")
 	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
 	const address = "https://example.com/guide"
 	link, ok := tester.AccessByRole(ui.RoleLink, "setup guide")
 	if !ok || link.Value != address || link.Offscreen {

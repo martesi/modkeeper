@@ -199,6 +199,7 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 			t.Fatalf("expected 15%% black over %v, got %v", paper, dim)
 		}
 	}
+	chooseRegistryVersion(t, tester)
 	if !narrow {
 		verifyRegistryOverlayInteractions(t, tester, registry)
 		scroll(locales.RegistryA11yResults(), 318)
@@ -206,8 +207,8 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 			t.Fatal("wheel reached covered results")
 		}
 	}
-	filterY := visible(ui.RoleCheckBox, locales.RegistryDetailCompatibleOnly()).Bounds.Y
-	scroll(locales.RegistryA11yDetailContent(), 272)
+	filterY := visible(ui.RoleSwitch, locales.RegistryDetailCompatibleOnly()).Bounds.Y
+	scroll(locales.RegistryDetailSelectRelease(), 272)
 	releaseY := func() float32 { return visible(ui.RoleButton, locales.RegistryActionsInstallVersion("1.0.4")).Bounds.Y }
 	y := releaseY()
 	awayBack("Registry")
@@ -219,13 +220,19 @@ func verifyRouteScroll(t *testing.T, root string, width float32) {
 	}
 	tester.Key(0, ui.KeyEscape)
 	tester.Frame()
+	if !tester.Focused(locales.RegistryDetailChooseVersion()) {
+		t.Fatal("sheet dismissal lost trigger focus")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
 	if !result().Focused || result().Disabled || result().Bounds != origin {
 		t.Fatalf("did not restore trigger: %+v", result())
 	}
 	scroll(locales.RegistryA11yResults(), -5000)
 	click("Night Flight 02")
 	wait("v1.0.1")
-	if got := visible(ui.RoleCheckBox, locales.RegistryDetailCompatibleOnly()).Bounds.Y; got != filterY {
+	chooseRegistryVersion(t, tester)
+	if got := visible(ui.RoleSwitch, locales.RegistryDetailCompatibleOnly()).Bounds.Y; got != filterY {
 		t.Fatalf("new detail inherited previous position: got %g, want %g", got, filterY)
 	}
 	click(locales.RegistryDetailClose())

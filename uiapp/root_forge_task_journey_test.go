@@ -103,6 +103,10 @@ func runForgeTaskActions(t *testing.T, cancel, changedEndpoint bool) {
 	if err := tester.Click("Held Forge Mod"); err != nil {
 		t.Fatal(err)
 	}
+	waitForRootText(t, tester, "Choose version")
+	if err := tester.Click("Choose version"); err != nil {
+		t.Fatal(err)
+	}
 	waitForRootText(t, tester, "Install 1.0.0")
 	if err := tester.Click("Install 1.0.0"); err != nil {
 		t.Fatal(err)

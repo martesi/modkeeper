@@ -161,6 +161,7 @@ func registryMatchProviderJourney(t *testing.T, root string) {
 		if err := tester.Click(name); err != nil {
 			t.Fatal(err)
 		}
+		chooseRegistryVersion(t, tester)
 		if !waitForDesktopRootText(t, tester, "Synthetic release at "+name) || !waitForDesktopRootText(t, tester, "v2.4.6") {
 			t.Fatalf("provider %q version not rendered: %q", name, tester.Texts())
 		}

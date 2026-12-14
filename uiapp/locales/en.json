@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "@registryDetailCompatibleReleases": { "placeholders": { "count": { "type": "int" }, "version": { "type": "String" } } },
+  "@registryDetailAvailableReleases": { "placeholders": { "count": { "type": "int" } } },
   "@libraryCardDeleteQuestion": { "placeholders": { "name": { "type": "String" } } },
   "@libraryCardMore": { "placeholders": { "name": { "type": "String" } } },
   "@libraryCardEnabledMod": {
@@ -816,6 +818,13 @@
   "registryDetailVersion": "v{version}",
   "registryDetailVersionCount": "{count, plural, one {# version} other {# versions}}",
   "registryDetailVersionGroup": "Version {version}",
+  "registryDetailExpand": "Expand",
+  "registryDetailCollapse": "Collapse",
+  "registryDetailChooseVersion": "Choose version",
+  "registryDetailCloseVersions": "Close version list",
+  "registryDetailSelectRelease": "Select a release",
+  "registryDetailAvailableReleases": "{count, plural, one {# release available} other {# releases available}}",
+  "registryDetailCompatibleReleases": "{count} compatible with SPT {version}",
   "registryDetailVersionsGroup": "Version and compatibility details",
   "registryDetailVersionsHeader": "VERSIONS & COMPATIBILITY",
   "registryEmptyManageLibraries": "Manage Libraries",

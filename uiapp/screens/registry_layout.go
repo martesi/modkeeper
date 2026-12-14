@@ -74,11 +74,12 @@ func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *mo
 				}, func(options viewOptions) {
 					s.mu.Lock()
 					defer s.mu.Unlock()
-					sort := libraryOptions(locales.RegistryToolbarSortLabel(), icons.MaterialSort, &s.sortOpen, &s.Sort, []libraryOption{
+					sort := registryToolButton(icons.MaterialSort, locales.RegistryToolbarSortLabel(), 32, false)
+					libraryOptions(sort, &s.sortOpen, &s.Sort, []libraryOption{
 						{"Relevance", locales.RegistryToolbarSortForgeDefault()},
 						{"Name", locales.RegistryToolbarSortName()},
 					}, s.Refresh)
-					sort.Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface),
+					sort.Style(style.Height(32), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface),
 						style.Hover(style.Background(style.Palette.SurfaceHover)))
 					ui.Row().Style(style.Gap(2), style.Padding(1), style.Radius(6), style.Background(style.Palette.SurfaceHover), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 						for _, option := range registryViews {
@@ -221,7 +222,7 @@ func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
 		tracks := style.Columns(func() style.TrackList { return style.Repeat(columns.Get(), style.Fr(1)) })
 		cardLayoutWithColumns(s.View, tracks).Children(func() {
 			for _, item := range items {
-				renderRegistryCard(s, item, endpoint, sptVersion)
+				renderRegistryCard(s, item, endpoint)
 			}
 		})
 		return
@@ -318,7 +319,7 @@ func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
 	}
 }
 
-func renderRegistryCard(s *RegistryState, item models.ForgeSearchItem, endpoint, sptVersion string) {
+func renderRegistryCard(s *RegistryState, item models.ForgeSearchItem, endpoint string) {
 	busy := s.Loading || !s.debounceDeadline.IsZero()
 	t := s.Theme
 	installed := false
@@ -354,22 +355,17 @@ func renderRegistryCard(s *RegistryState, item models.ForgeSearchItem, endpoint,
 			if item.Teaser != nil && *item.Teaser != "" {
 				ui.Text(*item.Teaser).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(2), style.Overflow(style.ClipX)).Tooltip(*item.Teaser)
 			}
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-				if item.Kind == models.ForgeKindAddon {
+			if item.Kind == models.ForgeKindAddon {
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+
 					uiapp.MKBadge(t, locales.RegistryBadgeAddon())
 					if item.ParentModName != nil && *item.ParentModName != "" {
 						label := locales.RegistryBadgeExtends(*item.ParentModName)
 						ui.Text(label).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(style.Percent(
 							100)), style.Shrink(1), style.Ellipsis("…")).Tooltip(label)
 					}
-				}
-				if compatibility := s.registryResultCompatibility(item, sptVersion); compatibility != registryCompatibilityUnknown {
-					ui.Text(compatibility.label()).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
-				}
-				if item.DetailURL != nil && safeRegistryPage(*item.DetailURL) {
-					ui.Link(locales.RegistryActionsOpenInForge(), *item.DetailURL).Style(style.FontSize(t.FontSmall))
-				}
-			})
+				})
+			}
 		})
 	})
 }
@@ -524,7 +520,7 @@ func sameRegistryOrigin(a, b *url.URL) bool {
 }
 
 func renderRegistryInspectorHeader(s *RegistryState, view *ui.Signal[registryPresentation]) {
-	ui.Row().Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true), style.Padding(4, 12), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(44), style.NoShrink(true), style.Padding(4, 20), style.Align(style.Center), style.Gap(4)).Children(func() {
 		ui.Text(func() string {
 			detail := view.Get().detail
 			if detail != nil {
@@ -536,7 +532,36 @@ func renderRegistryInspectorHeader(s *RegistryState, view *ui.Signal[registryPre
 				}
 			}
 			return locales.RegistryDetailModHeading()
-		}).Style(style.MinWidth(0), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(s.Theme.FontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+		}).Style(style.MinWidth(0), style.Grow(1), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(13), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+		if expanded := s.scroll.expanded; expanded != nil {
+			caption := func() string {
+				if expanded.Get() {
+					return locales.RegistryDetailCollapse()
+				}
+				return locales.RegistryDetailExpand()
+			}
+			ui.ButtonBase().Label(caption).Expanded(expanded).Style(style.Height(28), style.Padding(4, 10), style.Align(style.Center), style.Gap(6), style.Radius(4), style.Hover(style.Background(style.Palette.SurfaceHover))).OnClick(func() { expanded.Set(!expanded.Peek()) }).Children(func() {
+				ui.DynamicOn(expanded.Get, func(full bool) {
+					icon := icons.MaterialOpenInFull
+					if full {
+						icon = icons.MaterialCloseFullscreen
+					}
+					ui.Icon(icon).Style(style.Width(14), style.Height(14)).AccessHidden(true)
+				})
+				ui.Text(caption).Style(style.FontSize(12))
+			})
+		}
+		c := ui.Current()
+		ui.DynamicOn(func() *models.ForgeDetail { return view.Get().detail }, func(d *models.ForgeDetail) {
+			if d == nil || d.DetailURL == nil || !safeRegistryPage(*d.DetailURL) {
+				return
+			}
+			target := *d.DetailURL
+			more := registryToolButton(icons.MaterialMore, locales.LibraryCardMore(d.Name), 28, false)
+			more.PopoverMenuButton(func(menu *ui.Menu) {
+				menu.Item(locales.RegistryActionsOpenInForge()).OnClick(func() { c.OpenURL(target) })
+			}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Side: ui.SideBottom, Align: style.End}})
+		})
 		close := libraryControl(locales.RegistryDetailClose(), registryCloseIcon, false, false, false)
 		uiapp.JourneyTraceElementReady("registry.detail-close", close)
 		// A shown tooltip otherwise consumes the first Escape at the layer level.
@@ -551,16 +576,16 @@ func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspac
 	c := ui.Current()
 	theme := c.Theme()
 
-	// The browser inspector spaces its detail sections with space-y-5 and
-	// pads the scroll area with p-3 below the small breakpoint and p-4 at
-	// and above it. Use the shared spacing steps so the rhythm follows the
-	// theme instead of hard-coded screenshot offsets.
-	pad := theme.Space(3)
-	if width := c.Size().Get().Width; width >= 640 {
-		pad = theme.Space(4)
+	pad := theme.Space(5)
+	if width := c.Size().Get().Width; width < 640 {
+		pad = theme.Space(3)
 	}
-	ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(5))).Children(func() { renderDetail(s, workspace, scrim) })
+	// Keep the reading surface mounted but inert behind the version sheet.
+	ui.ScrollView().TrackScroll(scroll).Disabled(s.scroll.sheet).DimDisabled(false).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(4))).Children(func() { renderDetail(s, workspace) })
 	})
+	if s.Versions != nil && len(s.Versions.Versions) > 0 {
+		renderVersionChooser(s, workspace, scrim, pad)
+	}
 	renderRegistryWarning(s, workspace)
 }

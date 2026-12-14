@@ -53,7 +53,7 @@ func decodeAPIResponse(reader io.Reader) (json.RawMessage, error) {
 }
 
 // Backend is the UI boundary shared by the desktop and browser frontends.
-// Keep this contract free of Wails types so it also compiles to WebAssembly.
+// Keep this contract free of native window types so it also compiles to WebAssembly.
 type Backend interface {
 	ApplyWindowEffect(isDark *bool) error
 	ForgeSearch(query string, modPage, addonPage, perPage uint32) (*models.ForgeSearchResponse, error)

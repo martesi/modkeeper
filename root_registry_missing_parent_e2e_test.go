@@ -423,6 +423,7 @@ func registryMissingParentJourneyChild(t *testing.T, root string) {
 	if err := tester.Click(registryMissingParentAddonName); err != nil {
 		t.Fatalf("open missing-parent add-on details: %v; UI=%q", err, tester.Texts())
 	}
+	chooseRegistryVersion(t, tester)
 	if !waitForDesktopRootText(t, tester, "Production Registry missing-parent journey") || !waitForDesktopRootText(t, tester, "Install 1.0.0") {
 		t.Fatalf("local Forge add-on detail and version did not load: UI=%q requests=%+v", tester.Texts(), registryMissingParentRequests(&requestMu, &requests))
 	}

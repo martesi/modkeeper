@@ -132,13 +132,14 @@ func renderRegistryMatchOptions(t uiapp.MKTheme, search *ui.TextInputElement, op
 						if !row.Selected() {
 							return style.TextColor(style.Palette.TextMuted)
 						}
-						return style.TextColor(style.Palette.AccentText)
+						return style.TextColor(style.Palette.Text)
 					}))
 			}
 		})
 		ui.Icon(icons.MaterialCheck).Hidden(func() bool { return choice.Get() != o.id }).
 			Style(style.Width(14), style.Height(14), style.NoShrink(true))
-	}).Select(active).KeepFocus().Label(locales.RegistryDetailMatchExistingInstallLabel()).Role(ui.RoleListBox).
+	}).Select(active).KeepFocus().SelectionColor(style.Palette.Accent.Alpha(.10)).
+		Label(locales.RegistryDetailMatchExistingInstallLabel()).Role(ui.RoleListBox).
 		RowLabel(func(o registryMatchOption) string { return o.text }).
 		RowStyle(style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Padding(5, 8), style.Gap(4), style.Radius(4), style.Hover(style.Background(style.Palette.SurfaceHover)))).
 		Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))

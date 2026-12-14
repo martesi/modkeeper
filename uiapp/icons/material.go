@@ -10,6 +10,9 @@ import (
 // Material Symbols Outlined (24 px) from https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web.
 // Apache-2.0; see material/LICENSE.
 
+//go:embed material/help.svg
+var help []byte
+
 //go:embed material/sort.svg
 var sort []byte
 
@@ -58,6 +61,15 @@ var add []byte
 //go:embed material/create_new_folder.svg
 var create_new_folder []byte
 
+//go:embed material/open_in_full.svg
+var open_in_full []byte
+
+//go:embed material/close_fullscreen.svg
+var close_fullscreen []byte
+
+//go:embed material/expand_less.svg
+var expand_less []byte
+
 //go:embed material/expand_more.svg
 var expand_more []byte
 
@@ -74,26 +86,30 @@ var delete []byte
 var moreVert []byte
 
 var (
-	MaterialSort         = ui.MustParseSVG(sort)
-	MaterialFilterList   = ui.MustParseSVG(filter_list)
-	MaterialArrowUp      = ui.MustParseSVG(arrow_upward)
-	MaterialArrowDown    = ui.MustParseSVG(arrow_downward)
-	MaterialCheck        = ui.MustParseSVG(check)
-	MaterialSell         = ui.MustParseSVG(sell)
-	MaterialList         = ui.MustParseSVG(view_list)
-	MaterialGrid         = ui.MustParseSVG(grid_view)
-	MaterialPrevious     = ui.MustParseSVG(chevron_left)
-	MaterialNext         = ui.MustParseSVG(chevron_right)
-	MaterialExtension    = ui.MustParseSVG(extension)
-	MaterialDownload     = ui.MustParseSVG(download)
-	MaterialFolderOpen   = ui.MustParseSVG(folder_open)
-	MaterialSync         = ui.MustParseSVG(sync)
-	MaterialAdd          = ui.MustParseSVG(add)
-	MaterialCreateFolder = ui.MustParseSVG(create_new_folder)
-	MaterialExpandMore   = ui.MustParseSVG(expand_more)
-	MaterialCheckCircle  = ui.MustParseSVG(check_circle)
-	MaterialCancel       = ui.MustParseSVG(cancel)
-	MaterialDelete       = ui.MustParseSVG(delete)
+	MaterialHelp            = ui.MustParseSVG(help)
+	MaterialSort            = ui.MustParseSVG(sort)
+	MaterialFilterList      = ui.MustParseSVG(filter_list)
+	MaterialArrowUp         = ui.MustParseSVG(arrow_upward)
+	MaterialArrowDown       = ui.MustParseSVG(arrow_downward)
+	MaterialCheck           = ui.MustParseSVG(check)
+	MaterialSell            = ui.MustParseSVG(sell)
+	MaterialList            = ui.MustParseSVG(view_list)
+	MaterialGrid            = ui.MustParseSVG(grid_view)
+	MaterialPrevious        = ui.MustParseSVG(chevron_left)
+	MaterialNext            = ui.MustParseSVG(chevron_right)
+	MaterialExtension       = ui.MustParseSVG(extension)
+	MaterialDownload        = ui.MustParseSVG(download)
+	MaterialFolderOpen      = ui.MustParseSVG(folder_open)
+	MaterialSync            = ui.MustParseSVG(sync)
+	MaterialAdd             = ui.MustParseSVG(add)
+	MaterialCreateFolder    = ui.MustParseSVG(create_new_folder)
+	MaterialOpenInFull      = ui.MustParseSVG(open_in_full)
+	MaterialCloseFullscreen = ui.MustParseSVG(close_fullscreen)
+	MaterialExpandLess      = ui.MustParseSVG(expand_less)
+	MaterialExpandMore      = ui.MustParseSVG(expand_more)
+	MaterialCheckCircle     = ui.MustParseSVG(check_circle)
+	MaterialCancel          = ui.MustParseSVG(cancel)
+	MaterialDelete          = ui.MustParseSVG(delete)
 )
 
 var MaterialMore = ui.MustParseSVG(moreVert)

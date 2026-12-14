@@ -51,7 +51,12 @@ func verifyRegistryDescriptions(t *testing.T, root string) {
 		t.Fatalf("rendering automatically opened URLs: %q", urls)
 	}
 	writeRegistryDescriptionProof(t, tester)
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
 	for _, item := range []struct{ label, url string }{{"setup guide", setup}, {"Full changes", changes}} {
+		if item.label == "Full changes" {
+			chooseRegistryVersion(t, tester)
+		}
 		link, ok := tester.AccessByRole(ui.RoleLink, item.label)
 		if !ok || link.Offscreen || link.Value != item.url {
 			t.Fatalf("missing visible safe %q link: %+v", item.label, link)
@@ -163,6 +168,7 @@ func mountRegistryDescription(t *testing.T, root string, width, height float32, 
 		t.Fatalf("synthetic Forge release did not load: %q", tester.Texts())
 	}
 
+	chooseRegistryVersion(t, tester)
 	return tester
 }
 
@@ -221,6 +227,8 @@ func verifyRegistryStyledForgeLinks(t *testing.T, root string) {
 	if urls := tester.OpenedURLs(); len(urls) != 0 {
 		t.Fatalf("rendering opened URLs: %q", urls)
 	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
 	linkFocused := func(name string) bool { link, _ := tester.AccessByRole(ui.RoleLink, name); return link.Focused }
 	for i := 0; i < 50 && !linkFocused(first); i++ {
 		tester.Key(0, ui.KeyTab)
@@ -238,6 +246,7 @@ func verifyRegistryStyledForgeLinks(t *testing.T, root string) {
 	if !linkFocused(first) {
 		t.Fatal("Shift+Tab should return to the first anchor")
 	}
+	chooseRegistryVersion(t, tester)
 	for i := 0; i < 25 && !linkFocused(third); i++ {
 		tester.Key(0, ui.KeyTab)
 	}

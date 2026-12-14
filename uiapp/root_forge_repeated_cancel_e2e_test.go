@@ -94,6 +94,10 @@ func TestHeadlessTaskCenterRepeatedForgeCancelIgnoresSecondClick(t *testing.T) {
 	click("Registry")
 	waitForRootText(t, tester, "Held Forge Mod")
 	click("Held Forge Mod")
+	waitForRootText(t, tester, "Choose version")
+	if err := tester.Click("Choose version"); err != nil {
+		t.Fatal(err)
+	}
 	waitForRootText(t, tester, "Install 1.0.0")
 	click("Install 1.0.0")
 	select {
