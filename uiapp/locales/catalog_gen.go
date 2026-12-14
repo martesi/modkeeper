@@ -1137,6 +1137,30 @@ func (msgs Messages) LibraryManageDefaultRootLabel() string {
 	return Catalog.Format(msgs.locale, "libraryManageDefaultRootLabel", nil)
 }
 
+// LibraryManageDeleteConfirm says "Confirm deletion"
+// in the language the app shows.
+func LibraryManageDeleteConfirm() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteConfirm() })
+}
+
+// LibraryManageDeleteConfirm says "Confirm deletion"
+// in the language of msgs.
+func (msgs Messages) LibraryManageDeleteConfirm() string {
+	return Catalog.Format(msgs.locale, "libraryManageDeleteConfirm", nil)
+}
+
+// LibraryManageDismissError says "Dismiss error notification"
+// in the language the app shows.
+func LibraryManageDismissError() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryManageDismissError() })
+}
+
+// LibraryManageDismissError says "Dismiss error notification"
+// in the language of msgs.
+func (msgs Messages) LibraryManageDismissError() string {
+	return Catalog.Format(msgs.locale, "libraryManageDismissError", nil)
+}
+
 // LibraryManageDeleteLibrary says "Delete Library"
 // in the language the app shows.
 func LibraryManageDeleteLibrary() string {

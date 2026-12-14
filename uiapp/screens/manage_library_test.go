@@ -201,17 +201,6 @@ func TestManageLibraryCreateAndActivate(t *testing.T) {
 	}
 }
 
-func TestManageLibraryDeleteFilesResetsOnOpen(t *testing.T) {
-	s := NewManageLibraryState()
-	s.DeleteFiles = true
-	s.ConfirmDelete = true
-	s.Selected = "library-to-delete"
-	s.Open()
-	if s.DeleteFiles || s.ConfirmDelete || s.Selected != "" {
-		t.Fatal("delete confirmation state was not reset on open")
-	}
-}
-
 func TestManageLibraryUnreadableEntryRemoveIsNonDestructive(t *testing.T) {
 	b := &asyncLibraryBackend{libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{models.StubEntry("/unreadable")}}}, done: make(chan struct{})}
 	s := NewManageLibraryState()

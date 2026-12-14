@@ -39,38 +39,31 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 			idle = !busy
 		}
 	}
-	confirmingDelete := s.ConfirmDelete && s.Selected == l.ID
-
-	restoreDeleteFocus := s.restoreDeleteFocus
-	s.restoreDeleteFocus = false
-	if confirmingDelete {
-		manageLibraryDeleteConfirmation(b, s, l)
-	} else {
-		manageLibraryBody().Style(style.Padding(libraryModalInset), style.Gap(16)).Children(func() {
-			manageLibraryPaths(func() {
-				manageLibraryPath(b, s, messages.LibraryManageGamePath(), messages.LibraryManageCopyGamePath(l.Name), messages.LibraryManageOpenGamePath(l.Name), l.GameRoot)
-				manageLibraryPath(b, s, messages.LibraryManageLibraryRootLabel(), messages.LibraryManageCopyLibraryPath(l.Name), messages.LibraryManageOpenLibraryPath(l.Name), l.LibraryRoot)
-			})
-			ui.Field(messages.LibraryManageLibraryName(), func() {
-				ui.TextInput(draftName).Label(messages.LibraryManageRename(l.Name)).Style(style.Height(32), style.Width(style.Fill)).
-					Disabled(s.saving || s.activating).OnChange(func() {
-					s.mu.Lock()
-					defer s.mu.Unlock()
-					*name = draftName.Peek()
-				})
-			}).Style(style.Width(style.Fill), style.Gap(4))
-			ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-				ui.Text(messages.LibraryManageDeploymentPolicySection()).Style(style.FontSize(12), style.FontWeight(600))
-				manageLibraryPolicy(s, l, active, idle, busy)
-			})
+	confirmingDelete := ui.NewSignal(false)
+	deleteError := ui.NewSignal("")
+	manageLibraryBody().Style(style.Padding(libraryModalInset), style.Gap(16)).Children(func() {
+		manageLibraryPaths(func() {
+			manageLibraryPath(b, s, messages.LibraryManageGamePath(), messages.LibraryManageCopyGamePath(l.Name), messages.LibraryManageOpenGamePath(l.Name), l.GameRoot)
+			manageLibraryPath(b, s, messages.LibraryManageLibraryRootLabel(), messages.LibraryManageCopyLibraryPath(l.Name), messages.LibraryManageOpenLibraryPath(l.Name), l.LibraryRoot)
 		})
-	}
-	confirmingDelete = s.ConfirmDelete && s.Selected == l.ID
+		ui.Field(messages.LibraryManageLibraryName(), func() {
+			ui.TextInput(draftName).Label(messages.LibraryManageRename(l.Name)).Style(style.Height(32), style.Width(style.Fill)).
+				Disabled(s.saving || s.activating).OnChange(func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				*name = draftName.Peek()
+			})
+		}).Style(style.Width(style.Fill), style.Gap(4))
+		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+			ui.Text(messages.LibraryManageDeploymentPolicySection()).Style(style.FontSize(12), style.FontWeight(600))
+			manageLibraryPolicy(s, l, active, idle, busy)
+		})
+	})
 	libraryModalFooter().Style(style.Justify(style.SpaceBetween)).Children(func() {
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-			rebuildDisabled := !active || !idle || busy || confirmingDelete || s.saving || s.activating
+			rebuildDisabled := !active || !idle || busy || s.saving || s.activating
 			rebuild := ui.ButtonBase().Label(messages.LibraryManageRebuildCache()).Tooltip(messages.LibraryManageRebuildCacheTooltip()).
-				Disabled(rebuildDisabled).Style(style.Height(32), style.Width(140), style.Padding(6, 10), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.
+				Disabled(func() bool { return rebuildDisabled || confirmingDelete.Get() }).Style(style.Height(32), style.Width(140), style.Padding(6, 10), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.
 				Surface), style.TextColor(style.Palette.
 				Text))
 			if !rebuildDisabled {
@@ -86,16 +79,8 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 				input := models.RebuildLibraryCacheInput{LibraryID: l.ID, TaskID: fmt.Sprintf("rebuild-%d", time.Now().UnixNano())}
 				asyncManageLibraryAction(s, "rebuild", func() error { _, err := b.RebuildLibraryCache(input); return err })
 			})
-			deleteButton := ui.Button(messages.LibraryManageDeleteLibrary()).Label(messages.LibraryManageDeleteLibraryNamed(l.Name)).Style(style.Height(32), style.TextColor(style.Palette.Danger)).Disabled(confirmingDelete || s.saving || s.activating)
-			if restoreDeleteFocus {
-				deleteButton.AutoFocus()
-			}
-			deleteButton.OnClick(func() {
-				s.mu.Lock()
-				s.Selected, s.ConfirmDelete, s.DeleteFiles = l.ID, true, false
-				s.mu.Unlock()
-				s.Refresh()
-			})
+			deleteButton := ui.Button(messages.LibraryManageDeleteLibrary()).Label(messages.LibraryManageDeleteLibraryNamed(l.Name)).Style(style.Height(32), style.TextColor(style.Palette.Danger)).Disabled(s.saving || s.activating)
+			manageLibraryDeletePopover(b, s, l, deleteButton, confirmingDelete, deleteError)
 		})
 		draft := func() string { return strings.TrimSpace(draftName.Get()) }
 		policyDirty := active && s.policyChanged(l)
@@ -103,7 +88,7 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 			if !active {
 				activate := ui.Button(messages.LibraryManageActivateLibrary()).Style(style.Height(32), style.NoShrink(true)).
-					Disabled(s.activating || s.saving || unsaved || confirmingDelete)
+					Disabled(func() bool { return s.activating || s.saving || unsaved || confirmingDelete.Get() })
 				if unsaved {
 					activate.Tooltip(messages.LibraryManageSaveBeforeActivation())
 				}
@@ -117,7 +102,7 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 			}
 			save := ui.PrimaryButton(saveLabel).Style(style.Height(32)).Disabled(func() bool {
 				name := draft()
-				return s.saving || s.activating || confirmingDelete || name == "" ||
+				return s.saving || s.activating || confirmingDelete.Get() || name == "" ||
 					(policyDirty && !policyChanged) || (name == l.Name && !policyChanged)
 			})
 			uiapp.JourneyTraceElement("manage.save-settings", save)
@@ -137,37 +122,8 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 			})
 		})
 	})
-}
-
-func manageLibraryDeleteConfirmation(b libraryManager, s *ManageLibraryState, l *models.LibrarySummary) {
-	c := ui.Current()
-	messages := locales.In(c.Locale())
-	manageLibraryBody().Style(style.Padding(libraryModalInset), style.Gap(8)).Children(func() {
-		ui.Text(messages.LibraryManageDeleteLibraryTitle(l.Name)).Style(style.FontWeight(style.Bold))
-		ui.Text(messages.LibraryManageDeleteLibraryDescription())
-		deleteFiles := ui.NewSignal(s.DeleteFiles)
-		ui.Checkbox(deleteFiles, messages.LibraryManageDeleteLibraryFiles()).OnChange(func() {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.DeleteFiles = deleteFiles.Peek()
-		})
-		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
-			ui.Button(messages.LibraryManageCancelDeletion()).AutoFocus().OnClick(func() {
-				s.mu.Lock()
-				s.ConfirmDelete, s.DeleteFiles, s.restoreDeleteFocus = false, false, true
-				s.mu.Unlock()
-				s.Refresh()
-			})
-			ui.Button(messages.LibraryManageConfirmDeletion()).OnClick(func() {
-				input := models.DeleteLibraryInput{LibraryID: l.ID, DeleteFiles: s.DeleteFiles}
-				asyncManageLibraryAction(s, "delete-library", func() error { _, err := b.DeleteLibrary(input); return err })
-				s.mu.Lock()
-				s.ConfirmDelete = false
-				s.mu.Unlock()
-				s.Refresh()
-			})
-		})
-	})
+	// Leave space for the top-layer alert below the modal footer on short windows.
+	ui.Show(func() bool { return deleteError.Get() != "" && c.Size().Get().Height < 760 }, func() { ui.Box().Style(style.Height(56), style.NoShrink(true)) })
 }
 
 type policyOption struct {
