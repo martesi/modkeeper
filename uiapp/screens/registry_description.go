@@ -9,8 +9,8 @@ import (
 )
 
 type forgeDescriptionFormat struct {
-	link                       *string // One accepted URL value per source anchor.
-	bold, italic, code, strike bool
+	link                                *string // One accepted URL value per source anchor.
+	bold, italic, code, strike, heading bool
 }
 
 type forgeDescriptionRun struct {
@@ -245,7 +245,7 @@ func (p *forgeDescriptionParser) walk(n *html.Node, format forgeDescriptionForma
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		p.breaks = max(p.breaks, paragraphGap)
 		defer func() { p.breaks = max(p.breaks, paragraphGap) }()
-		format.bold = true
+		format.bold, format.heading = true, true
 	case atom.Strong, atom.B:
 		format.bold = true
 	case atom.Em, atom.I:
@@ -253,7 +253,7 @@ func (p *forgeDescriptionParser) walk(n *html.Node, format forgeDescriptionForma
 	case atom.Del, atom.S, atom.Strike:
 		format.strike = true
 	case atom.Code:
-		format.code = true
+		format.code = !p.pre
 	case atom.A:
 		for _, attr := range n.Attr {
 			if attr.Namespace == "" && attr.Key == "href" && safeRegistryPage(attr.Val) {

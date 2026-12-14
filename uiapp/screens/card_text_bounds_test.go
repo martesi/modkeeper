@@ -36,7 +36,7 @@ func testCardTextBounds(t *testing.T, view string, width int) {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			cardLayout(view, float32(width)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Label("Registry card bounds").Children(func() {
-					renderRegistryCard(state, item, "", "4.0.11")
+					renderRegistryCard(state, item, "")
 				})
 				libraryCard(uiapp.Light(), mod, view, false, func() {}, func() {})
 			})
@@ -60,6 +60,6 @@ func testCardTextBounds(t *testing.T, view string, width int) {
 			}
 		}
 	}
-	check("Registry card bounds", teaser, locales.RegistryBadgeExtends(parent), locales.RegistryActionsOpenInForge())
+	check("Registry card bounds", teaser, locales.RegistryBadgeExtends(parent))
 	check(libraryLabel, path)
 }

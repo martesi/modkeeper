@@ -77,7 +77,7 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 			t.Fatalf("action %q overlaps table or outside inspector: %+v", name, button)
 		}
 	}
-	filter := func() ui.AccessInfo { return visible(ui.RoleCheckBox, "Compatible versions only") }
+	filter := func() ui.AccessInfo { return visible(ui.RoleSwitch, "Compatible versions only") }
 	y := filter().Bounds.Y
 	if width == 440 {
 		// The longer anchor must start clipped even with Liberation Sans in
