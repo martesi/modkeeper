@@ -96,10 +96,12 @@ func TestRegistryStartsBrowseWithEmptyQuery(t *testing.T) {
 	backend := &registryBackend{}
 	state := registryState(backend)
 	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	// The empty-query browse runs in the background. Wait for the rendered
+	// response before checking how many requests it made.
+	waitForText(t, tester, "No Registry results")
 	if calls := backend.searchCalls.Load(); calls != 1 {
 		t.Fatalf("initial empty-query browse calls=%d; want 1", calls)
 	}
-	waitForText(t, tester, "No Registry results")
 }
 
 func TestRegistryDetailOverlaysResults(t *testing.T) {
