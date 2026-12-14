@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
@@ -263,13 +264,15 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 			Style(style.Width(272), style.Padding(12), style.Gap(10)).
 			Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(6), style.Align(style.Center)).Children(func() {
-					ui.Text(locales.RegistryDetailMatchTitle()).Style(style.Grow(1), style.MinWidth(0), style.FontWeight(600))
-					uiapp.MKBadge(t, locales.RegistryDetailVersion(version.Version)).Style(style.NoShrink(true))
+					ui.Text(locales.RegistryDetailMatchTitle()).Style(style.FontSize(t.FontSmall), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.FontWeight(600))
 					ui.ButtonBase().Label(locales.RegistryDetailMatchHelp()).Tooltip(locales.RegistryDetailMatchDescription()).
-						Style(style.Width(20), style.Height(20), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
-							style.Radius(10), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+						Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center), style.Radius(8), style.BorderWidth(1), style.BorderColor(style.Transparent),
 							style.Hover(style.Background(style.Palette.SurfaceHover)), style.FocusVisible(style.BorderColor(style.Palette.Accent))).
-						Children(func() { ui.Text("?").Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted)) })
+						Children(func() {
+							ui.Icon(icons.MaterialHelp).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted))
+						})
+					ui.Box().Style(style.Grow(1))
+					uiapp.MKBadge(t, locales.RegistryDetailVersion(version.Version)).Style(style.NoShrink(true))
 				})
 				visibleChoice := renderRegistryMatchPicker(t, workspace, choice, mods)
 				ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(8), style.Align(style.Center), style.Justify(style.End)).Children(func() {
