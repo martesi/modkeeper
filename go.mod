@@ -6,7 +6,7 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/bodgit/sevenzip v1.6.5
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.12
+	github.com/egoist/mygo v1.0.0-beta.13
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/zeebo/blake3 v0.2.4
 	golang.org/x/net v0.60.0

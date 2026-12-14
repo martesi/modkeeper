@@ -102,7 +102,7 @@ func TestRegistryStartsBrowseWithEmptyQuery(t *testing.T) {
 	waitForText(t, tester, "No Registry results")
 }
 
-func TestRegistryDetailUsesSideInspector(t *testing.T) {
+func TestRegistryDetailOverlaysResults(t *testing.T) {
 	state := registryState(&registryBackend{})
 	item := searchItem(models.ForgeKindMod, 7, "Result item")
 	state.Results = &models.ForgeSearchResponse{Mods: models.ForgeSearchPage{Items: []models.ForgeSearchItem{item}, Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}, Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}}
@@ -118,9 +118,9 @@ func TestRegistryDetailUsesSideInspector(t *testing.T) {
 			break
 		}
 	}
-	detail, detailOK := tester.AccessNamed("Inspector detail")
-	if !resultOK || !detailOK || detail.Bounds.X < result.Bounds.X+result.Bounds.W {
-		t.Fatalf("expected detail inspector beside results: result=%+v (%v), detail=%+v (%v)", result.Bounds, resultOK, detail.Bounds, detailOK)
+	dialog, ok := tester.AccessByRole(ui.RoleDialog, "Registry details")
+	if !resultOK || !result.Disabled || !ok || dialog.Bounds != (ui.Rect{X: 540, W: 460, H: 800}) || !tester.HasText("Inspector detail") || result.Bounds.X+result.Bounds.W < dialog.Bounds.X+dialog.Bounds.W-1 {
+		t.Fatalf("expected dialog over a disabled full-width result: result=%+v dialog=%+v", result, dialog)
 	}
 }
 
@@ -327,6 +327,36 @@ func TestRegistryVersionFilteringAndWarningConfirmation(t *testing.T) {
 	}
 	if err := tester.Click(locales.RegistryDetailCompatibleOnly()); err != nil {
 		t.Fatal(err)
+	}
+	if !tester.Focused(locales.RegistryDetailCompatibleOnly()) {
+		t.Fatal("filter remount stole focus")
+	}
+	state.Refresh()
+	tester.Frame()
+	if !tester.Focused(locales.RegistryDetailCompatibleOnly()) {
+		t.Fatal("background refresh stole focus")
+	}
+	for _, action := range []string{"escape", "scrim", "cancel"} {
+		if err := tester.Click("Install 2.0.0"); err != nil {
+			t.Fatal(err)
+		}
+		if !tester.HasText("Install anyway") {
+			t.Fatal("missing warning")
+		}
+		switch action {
+		case "escape":
+			tester.Key(0, ui.KeyEscape)
+		case "scrim":
+			tester.ClickAt(ui.Point{X: 80, Y: 130})
+		case "cancel":
+			if err := tester.Click("Cancel"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tester.Frame()
+		if tester.HasText("Install anyway") || state.SelectedVersion != nil || state.PendingLibraryID != "" || state.Detail == nil || !tester.Focused("Install 2.0.0") {
+			t.Fatalf("%s should only cancel the warning and focus its trigger", action)
+		}
 	}
 	if err := tester.Click("Install 2.0.0"); err != nil {
 		t.Fatal(err)

@@ -97,7 +97,10 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 		}
 		registry.OnManageLibraries = manage
 		return uiapp.RootScreens{
-			Registry: func(theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(registry) },
+			Registry: func(theme uiapp.Theme, origin uiapp.ShellContentOrigin) {
+				registry.Theme = theme
+				screens.RegistryViewInShell(registry, origin)
+			},
 		}
 	})
 

@@ -237,3 +237,25 @@ func TestForgeCodeAndLongCellStayInsidePanel(t *testing.T) {
 		t.Fatalf("cross-block selection: %q", got)
 	}
 }
+
+func TestForgeStyledLinkRemainsSelectableInline(t *testing.T) {
+	const text = "Plain before read the bold guide to continue."
+	const url = "https://example.com/setup"
+	tester := ui.NewTester(func() {
+		renderForgeDescription(`<p>Plain before <a href="` + url + `">read the <strong>bold guide</strong> to continue</a>.</p>`)
+	}, 480, 300)
+	paragraph, ok := tester.Find(text)
+	link, linked := tester.AccessByRole(ui.RoleLink, "read the bold guide to continue")
+	if !ok || !linked {
+		t.Fatalf("missing paragraph or grouped link: paragraph=%+v link=%+v", paragraph, link)
+	}
+	y := link.Bounds.Center().Y
+	tester.Drag(ui.Point{X: paragraph.X + 1, Y: y}, ui.Point{X: link.Bounds.X + link.Bounds.W - 1, Y: y})
+	tester.Key(ui.Cmd, ui.KeyC)
+	if copied := tester.Clipboard(); !strings.HasPrefix(copied, "Plain before") || !strings.Contains(copied, "bold guide") {
+		t.Fatalf("drag across the grouped link did not copy inline text: %q", copied)
+	}
+	if urls := tester.OpenedURLs(); len(urls) != 0 {
+		t.Fatalf("selection unexpectedly activated the link: %q", urls)
+	}
+}

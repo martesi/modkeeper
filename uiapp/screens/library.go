@@ -26,7 +26,14 @@ type libraryMutator interface {
 
 type libraryScrollFilter struct{ search, status, kind string }
 
+type librarySelectionFocus struct {
+	id, libraryID string
+	element       ui.Element
+}
+
 type LibraryState struct {
+	lastTheme                        uiapp.Theme
+	selectionFocus                   librarySelectionFocus
 	Search, Status, Type, Sort, View string
 	Selection                        map[string]bool
 	LibraryID                        string
@@ -41,6 +48,7 @@ type LibraryState struct {
 	scroll                           *ui.ScrollState
 	scrollFilter                     libraryScrollFilter
 	lastError                        error
+	refreshRevision                  *ui.Signal[uint64]
 	refresh                          func()
 	completionHook                   func(string, error)
 	mu                               sync.Mutex
@@ -126,22 +134,33 @@ func LibraryViewWithActions(backend libraryMutator, theme uiapp.Theme, state *Li
 	c := ui.Current()
 	revision := ui.NewSignal(uint64(0))
 	search := ui.NewSignal(state.Search)
+	// A palette change can replace the shell. Preserve only a live Library checkbox.
+	var restore librarySelectionFocus
+	if state.lastTheme != theme && state.selectionFocus.element.Focused() {
+		restore = state.selectionFocus
+	}
+	state.lastTheme = theme
 	state.mu.Lock()
+	state.refreshRevision = revision
 	state.refresh = func() { c.Post(func() { revision.Set(revision.Peek() + 1) }) }
 	state.mu.Unlock()
 	ui.OnCleanup(func() {
 		state.mu.Lock()
-		state.refresh = nil
+		if state.refreshRevision == revision {
+			state.refreshRevision = nil
+			state.refresh = nil
+		}
 		state.mu.Unlock()
 	})
 	windowSize := c.Size()
 	ui.Dynamic(func() {
 		_ = revision.Get()
-		libraryContent(backend, theme, state, search, windowSize.Get().Width, onManage, onImport, onSync)
+		libraryContent(backend, theme, state, search, windowSize.Get().Width, onManage, onImport, onSync, restore)
+		restore = librarySelectionFocus{}
 	})
 }
 
-func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibraryState, search *ui.Signal[string], viewportWidth float32, onManage, onImport, onSync func()) {
+func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibraryState, search *ui.Signal[string], viewportWidth float32, onManage, onImport, onSync func(), restore librarySelectionFocus) {
 	if state.View != "list" {
 		state.View = "grid"
 	}
@@ -397,6 +416,17 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 				chosen := ui.NewSignal(state.Selection[m.ID])
 				check := ui.Checkbox(chosen, "").Label(locales.LibraryCardSelectMod(m.Name)).Style(style.NoShrink(true))
 				libraryPairTrace("check."+m.Name, check)
+				check.OnFocus(func(on bool) {
+					if on {
+						state.selectionFocus = librarySelectionFocus{m.ID, lid, check}
+					} else if state.selectionFocus.element == check {
+						state.selectionFocus = librarySelectionFocus{}
+					}
+				})
+				if restore.id == m.ID && restore.libraryID == lid {
+					check.AutoFocus(ui.FocusOptions{PreventScroll: true})
+					restore = librarySelectionFocus{}
+				}
 				check.OnChange(func() {
 					state.Selection[m.ID] = chosen.Peek()
 					state.Refresh()

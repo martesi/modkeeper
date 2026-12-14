@@ -21,7 +21,7 @@ func (m *rootModel) view(window *mygo.Window) {
 		})
 	}
 	applyMyGoTheme(m.theme)
-	content := func(destination MKDestination) {
+	content := func(destination MKDestination, origin ShellContentOrigin) {
 		if destination != MKRegistry {
 			JourneyTraceClear("registry.detail-close")
 		}
@@ -48,7 +48,7 @@ func (m *rootModel) view(window *mygo.Window) {
 			}
 		case MKRegistry:
 			if screens.Registry != nil {
-				screens.Registry(m.theme)
+				screens.Registry(m.theme, origin)
 			}
 		case MKTasks:
 			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(locales.TaskCenterContent()).Children(func() {

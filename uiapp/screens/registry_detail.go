@@ -11,7 +11,7 @@ import (
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
-func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
+func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element) {
 	c := ui.Current()
 	d := s.Detail
 	t := s.Theme
@@ -98,6 +98,17 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	}
 
 	if s.Versions != nil {
+		versions := s.Versions.Versions
+		compatibleOnly := ui.NewSignal(s.CompatibleOnly)
+		sptVersion := activeSPTVersion(workspace)
+		incompatibleVersions := make([]bool, len(versions))
+		compatibleCount := len(versions)
+		for i, version := range versions {
+			incompatibleVersions[i] = logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: stringValue(version.SPTVersionConstraint)}, sptVersion)
+			if incompatibleVersions[i] {
+				compatibleCount--
+			}
+		}
 		// The versions section keeps its own space-y-2 rhythm; the wider
 		// section gap applies only between top-level inspector sections.
 		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
@@ -106,22 +117,23 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 					ui.Text(locales.RegistryDetailVersionsHeader()).Style(style.FontSize(t.FontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 				})
 				ui.Row().Children(func() {
-					ui.Text(locales.RegistryDetailVersionCount(len(s.Versions.Versions))).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+					ui.Text(func() string {
+						if compatibleOnly.Get() {
+							return locales.RegistryDetailVersionCount(compatibleCount)
+						}
+						return locales.RegistryDetailVersionCount(len(versions))
+					}).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
 				})
 			})
-			compatibleOnly := ui.NewSignal(s.CompatibleOnly)
-			ui.Checkbox(compatibleOnly, locales.RegistryDetailCompatibleOnly()).
-				OnChange(func() { s.change(func() { s.CompatibleOnly = compatibleOnly.Peek() }) })
-			versions := make([]models.ForgeVersion, 0, len(s.Versions.Versions))
-			for _, v := range s.Versions.Versions {
-				incompatible := logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: stringValue(v.SPTVersionConstraint)}, activeSPTVersion(workspace))
-				if !s.CompatibleOnly || !incompatible {
-					versions = append(versions, v)
-				}
-			}
-			for i, v := range versions {
-				version := v
-				incompatible := logic.IsForgeVersionIncompatible(logic.ForgeVersion{SPTVersionConstraint: stringValue(version.SPTVersionConstraint)}, activeSPTVersion(workspace))
+			ui.Checkbox(compatibleOnly, locales.RegistryDetailCompatibleOnly()).OnChange(func() {
+				// Keep this session preference across inspector mounts. The
+				// local signal updates only the count and incompatible rows.
+				s.mu.Lock()
+				s.CompatibleOnly = compatibleOnly.Peek()
+				s.mu.Unlock()
+			})
+			for i, version := range versions {
+				incompatible := incompatibleVersions[i]
 				disabled := !s.canInstall(version, workspace)
 				installed, matched := false, false
 				if workspace != nil && workspace.ActiveLibraryID != nil {
@@ -151,12 +163,13 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 					renderForgeBlocks(notes, style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
 				}
 				ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
-					Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).Children(func() {
+					Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).
+					Hidden(func() bool { return incompatible && compatibleOnly.Get() }).Children(func() {
 					ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(0)).Children(func() {
 							ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 								ui.Text(locales.RegistryDetailVersion(version.Version)).Style(style.FontWeight(600))
-								if i == 0 && len(s.Versions.Versions) > 0 && version.ID == s.Versions.Versions[0].ID {
+								if i == 0 {
 									uiapp.MKBadge(t, locales.RegistryDetailLatestVersion())
 								}
 								if version.ContentLength > 0 {
@@ -181,10 +194,13 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 							}
 						})
 						if len(matchable) > 0 {
-							renderRegistryMatch(s, workspace, version, matchable, disabled || installed, matched)
+							renderRegistryMatch(s, workspace, version, matchable, disabled || installed, matched, scrim)
 						}
 						b := uiapp.MKPrimaryButton(t, locales.RegistryActionsInstallVersion(version.Version), uiapp.MKButtonOptions{Disabled: disabled}).
 							Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall))
+						if s.returnInstall != 0 && s.returnInstall == version.ID {
+							b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+						}
 						b.OnClick(func() {
 							s.change(func() {
 								if incompatible && workspace != nil && workspace.ActiveLibraryID != nil && workspace.Settings.WarnIncompatibleForgeInstall {
@@ -207,7 +223,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	}
 }
 
-func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, version models.ForgeVersion, mods []models.ModSummary, disabled, matched bool) {
+func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, version models.ForgeVersion, mods []models.ModSummary, disabled, matched bool, scrim ui.Element) {
 	t := s.Theme
 	if matched {
 		uiapp.MKSecondaryButton(t, locales.RegistryActionsMatched(), uiapp.MKButtonOptions{Disabled: true}).
@@ -230,6 +246,19 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 	})
 
 	ui.Popover(match, open, func(panel ui.Element) {
+		// Popover normally passes an outside press through. In a nested
+		// dialog that could install a version or close two layers at once.
+		// Keep the rail and title bar outside this Registry-only shield.
+		ui.Overlay(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0), style.Right(0)).
+				AccessHidden(true).HitTest(func(x, y float32, _ ui.Rect) bool {
+				p := ui.Point{X: x, Y: y}
+				return scrim.LayoutBounds().Contains(p) && !panel.LayoutBounds().Contains(p)
+			}).OnClick(func() {
+				open.Set(false)
+				match.Focus(ui.FocusOptions{PreventScroll: true})
+			})
+		})
 		panel.Role(ui.RoleDialog).Label(locales.RegistryDetailMatchVersion(version.Version)).
 			Style(style.Width(272), style.Padding(12), style.Gap(10)).
 			Children(func() {
@@ -275,13 +304,7 @@ func renderRegistryWarning(s *RegistryState, workspace *models.LibraryWorkspace)
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(theme.Space(2))).Children(func() {
 			uiapp.MKPrimaryButton(s.Theme, locales.RegistryInstallIncompatibleConfirm(), uiapp.MKButtonOptions{}).
 				OnClick(func() { s.change(func() { s.ConfirmInstall(workspace) }) })
-			ui.Button(locales.CommonActionCancel()).OnClick(func() {
-				s.change(func() {
-					s.ConfirmIncompatible = false
-					s.SelectedVersion = nil
-					s.PendingLibraryID = ""
-				})
-			})
+			ui.Button(locales.CommonActionCancel()).OnClick(func() { s.change(s.cancelRegistryWarning) })
 		})
 	})
 }

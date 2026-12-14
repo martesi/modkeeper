@@ -96,6 +96,38 @@ func TestRootAppearancePreviewsAndSavesLatestWithoutWorkspaceCapture(t *testing.
 	if after := fixture.App.Library.Workspace().WorkspaceRevision; after != revision+1 {
 		t.Fatalf("appearance save captured workspace: revision went from %d to %d", revision, after)
 	}
+
+	// In a short window, scrolling is required to reach the accent controls.
+	tester.Resize(530, 410)
+	name := uiapp.MKAccentPalettes()[1].Name
+	scroll, ok := tester.AccessByRole(ui.RoleScroll, "Settings scroll")
+	if !ok || scroll.Bounds.H == 0 {
+		t.Fatal("Settings scroller is missing")
+	}
+	tester.Scroll(ui.Point{X: scroll.Bounds.X + 30, Y: scroll.Bounds.Y + 50}, 0, 120)
+	tester.Frame()
+	before, ok := tester.AccessNamed(name)
+	if !ok || before.Bounds.H < 20 {
+		t.Fatalf("could not scroll to %s accent: %+v", name, before)
+	}
+	assertAccentPosition := func(phase string) {
+		t.Helper()
+		node, ok := tester.AccessNamed(name)
+		if !ok || node.Bounds != before.Bounds || !node.Focused {
+			t.Fatalf("%s: accent moved or lost focus: before=%+v after=%+v", phase, before.Bounds, node)
+		}
+	}
+	for _, result := range []error{errors.New("fixture write failed"), nil} {
+		click(name)
+		awaitAppearance(t, gated.began)
+		assertAccentPosition("before saving")
+		gated.release <- result
+		if got := awaitAppearance(t, completed); !errors.Is(got, result) {
+			t.Fatalf("appearance save error = %v, want %v", got, result)
+		}
+		tester.Frame()
+		assertAccentPosition("after saving")
+	}
 }
 
 type appearanceSaveGate struct {

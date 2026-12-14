@@ -77,8 +77,11 @@ func TestRootRegistryOpenDoesNotBlockFrameWhileBackendIsPending(t *testing.T) {
 	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, _ func()) uiapp.RootScreens {
 		registry := &screens.RegistryState{Backend: blocking, Theme: uiapp.Light(), Kind: "All", Sort: "Relevance", View: "list", Page: 1}
 		return uiapp.RootScreens{
-			Library:  func(_ uiapp.Theme) { ui.Text("Responsive Library") },
-			Registry: func(theme uiapp.Theme) { registry.Theme = theme; screens.RegistryView(registry) },
+			Library: func(_ uiapp.Theme) { ui.Text("Responsive Library") },
+			Registry: func(theme uiapp.Theme, origin uiapp.ShellContentOrigin) {
+				registry.Theme = theme
+				screens.RegistryViewInShell(registry, origin)
+			},
 		}
 	})
 	defer close(blocking.release)

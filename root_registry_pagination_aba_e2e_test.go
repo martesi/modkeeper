@@ -208,6 +208,17 @@ func assertRegistryPaginationStaleABAPaginationAdmissionChange(
 		t.Fatalf("Registry inspector disappeared before stale pagination admission: UI=%q", tester.Texts())
 	}
 
+	// The Registry-scoped dialog now blocks the pager. Dismiss it without
+	// refreshing the stale token: the page request must still be rejected.
+	if next, ok := tester.AccessByRole(ui.RoleButton, "Next page"); !ok || !next.Disabled {
+		t.Fatalf("covered pager is not blocked: %+v", next)
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if state.Detail != nil || state.Page != 2 || state.Results == nil || state.Results.ScopeToken != preABAPaginationToken {
+		t.Fatal("closing the inspector must leave the stale pagination token intact")
+	}
+
 	replacementStarted := make(chan struct{}, 1)
 	releaseReplacement := make(chan struct{})
 	var holdReplacement atomic.Bool

@@ -24,8 +24,15 @@ func libraryIcon(body string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + body + `</svg>`))
 }
 
+// The Stitch button timing applies to color only; reduced motion keeps instant state feedback.
+var libraryNeutralActionMotion = ui.Transition{
+	Colors:    true,
+	Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
+}
+
 func libraryHeaderAction(label string, icon *ui.SVG, primary, disabled bool) ui.Element {
-	size := ui.Current().Size()
+	c := ui.Current()
+	size := c.Size()
 	wide := func() bool { return size.Get().Width >= 650 }
 	iconSize := func() float32 {
 		if wide() {
@@ -49,7 +56,11 @@ func libraryHeaderAction(label string, icon *ui.SVG, primary, disabled bool) ui.
 			return s.Of(s.Width(32), s.Radius(4), s.Align(s.Center), s.Justify(s.Center))
 		})).Disabled(disabled)
 	if !primary && !disabled {
-		button.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+		button.Style(
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+			s.Pressed(s.Background(s.Palette.SurfacePressed)),
+			s.When(func() bool { return !c.Preferences().ReduceMotion }, ui.Animate(&libraryNeutralActionMotion)),
+		)
 	}
 	button.Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
