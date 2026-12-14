@@ -94,6 +94,7 @@ func TestNativeHeadlessLibraryCardDensity(t *testing.T) {
 		{1280, "grid", 2},
 		{700, "grid", 1},
 		{1280, "list", 1},
+		{700, "list", 1},
 		{1280, "icons", 2},
 	} {
 		t.Run(fmt.Sprintf("%s/%d", tc.view, tc.width), func(t *testing.T) {
@@ -117,11 +118,11 @@ func TestNativeHeadlessLibraryCardDensity(t *testing.T) {
 			}
 			a, b, c := rects[0], rects[1], rects[2]
 			if tc.columns == 2 {
-				if a.Y != b.Y || b.X < a.X+a.W || c.X != a.X || c.Y < a.Y+a.H {
-					t.Fatalf("want two columns; got %+v", rects)
+				if a.Y != b.Y || b.X-(a.X+a.W) != 12 || c.X != a.X || c.Y-(a.Y+a.H) != 12 {
+					t.Fatalf("want two columns with 12 DIP gaps; got %+v", rects)
 				}
-			} else if a.X != b.X || b.X != c.X || b.Y < a.Y+a.H || c.Y < b.Y+b.H {
-				t.Fatalf("want stacked cards; got %+v", rects)
+			} else if a.X != b.X || b.X != c.X || b.Y-(a.Y+a.H) != 12 || c.Y-(b.Y+b.H) != 12 {
+				t.Fatalf("want stacked cards with 12 DIP gaps; got %+v", rects)
 			}
 		})
 	}
