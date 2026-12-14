@@ -247,6 +247,7 @@ func registrySwitchStaleJourneyChild(t *testing.T, root, nonce string) {
 	if err := tester.Click(registrySwitchStaleAddonName); err != nil {
 		t.Fatalf("open exact local add-on inspector: %v; UI=%q", err, tester.Texts())
 	}
+	chooseRegistryVersion(t, tester)
 	if !waitForDesktopRootText(t, tester, registrySwitchStaleAddonDetail) || !waitForDesktopRootText(t, tester, "Install "+registrySwitchStaleVersion) {
 		t.Fatalf("exact add-on inspector/version did not render: UI=%q requests=%+v", tester.Texts(), forgeFixture.snapshot())
 	}

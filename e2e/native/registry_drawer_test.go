@@ -34,7 +34,7 @@ func TestNativeRegistryDrawer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const item = `{"id":51,"name":"Night Flight","guid":"night-flight","slug":"night-flight"}`
+	item := `{"id":51,"name":"Night Flight","guid":"night-flight","slug":"night-flight","description":"` + strings.Repeat("<p>Follow the marked route and return to the main checkpoint.</p>", 35) + `"}`
 	const meta = `"meta":{"current_page":1,"last_page":1}`
 	var unexpected atomic.Int32
 	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +75,8 @@ func TestNativeRegistryDrawer(t *testing.T) {
 		trigger     = `[button] "Night Flight"`
 		results     = `[scroll] "Registry results"`
 		dialog      = `[dialog] "Registry details"`
+		choose      = `[button] "Choose version"`
+		install     = `[button] "Install 1.0.1"`
 		closeButton = `[button] "Close details"`
 	)
 	tree := waitManageRouteTree(t, cli, root, "fixture library", func(tree string) bool { return strings.Contains(tree, nav) && strings.Contains(tree, "Local Pilot") })
@@ -88,7 +90,7 @@ func TestNativeRegistryDrawer(t *testing.T) {
 	waitPanel := func(want semanticRect) string {
 		t.Helper()
 		return waitManageRouteTree(t, cli, root, "settled Registry drawer", func(tree string) bool {
-			if strings.Count(tree, dialog) != 1 || strings.Count(tree, closeButton) != 1 || !semanticFocused(tree, closeButton) || !strings.Contains(tree, `[button] "Install 1.0.1"`) {
+			if strings.Count(tree, dialog) != 1 || strings.Count(tree, closeButton) != 1 || !semanticFocused(tree, closeButton) || !strings.Contains(tree, choose) || strings.Contains(tree, install) {
 				return false
 			}
 			// A native snapshot can precede layout or still show the
@@ -105,6 +107,32 @@ func TestNativeRegistryDrawer(t *testing.T) {
 			return false
 		})
 	}
+	tree = waitPanel(semanticRect{740, 44, 460, 756})
+	// Version actions stay out of the reading surface until requested.
+	for _, step := range []struct {
+		action, next string
+		width        float64
+	}{
+		{`[button] "Expand"`, `[button] "Collapse"`, 1152},
+		{`[button] "Collapse"`, `[button] "Expand"`, 460},
+	} {
+		click(step.action)
+		tree = waitManageRouteTree(t, cli, root, step.next, func(tree string) bool {
+			return strings.Contains(tree, step.next) && semanticBounds(t, tree, dialog).width == step.width
+		})
+		if semanticBounds(t, tree, results) != grid {
+			t.Fatal("expanding drawer resized results")
+		}
+	}
+	click(choose)
+	tree = waitManageRouteTree(t, cli, root, "release sheet", func(tree string) bool {
+		return strings.Contains(tree, install) && strings.Contains(tree, `[button] "Match version 1.0.1"`)
+	})
+	xdotoolInput(t, xserver, app.Process.Pid, window, "key", "Escape")
+	tree = waitManageRouteTree(t, cli, root, "close sheet", func(tree string) bool { return semanticFocused(tree, choose) && !strings.Contains(tree, install) })
+	click(closeButton)
+	tree = waitManageRouteTree(t, cli, root, "return to results", func(tree string) bool { return !strings.Contains(tree, dialog) && semanticFocused(tree, trigger) })
+	click(trigger)
 	tree = waitPanel(semanticRect{740, 44, 460, 756})
 	if got := semanticBounds(t, tree, results); got != grid {
 		t.Fatalf("opening resized the grid: %+v -> %+v", grid, got)

@@ -12,11 +12,10 @@ import (
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
-func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element) {
-	c := ui.Current()
+func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	d := s.Detail
 	t := s.Theme
-	theme := c.Theme()
+
 	ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Align(style.Center)).Children(func() {
 		endpoint := ""
 		if workspace != nil {
@@ -48,7 +47,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 		if d.ModVersionConstraint != nil && strings.TrimSpace(*d.ModVersionConstraint) != "" {
 			constraint = *d.ModVersionConstraint
 		}
-		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2)), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.
+		ui.Column().Style(style.Width(style.Fill), style.Gap(ui.Current().Theme().Space(2)), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.
 			Accent.Alpha(.24)), style.Background(style.Palette.
 			Accent.Alpha(.08))).
 			Role(ui.RoleGroup).Label(locales.RegistryDetailParentRequirements()).Children(func() {
@@ -73,13 +72,6 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 		})
 	}
 
-	matchable := make([]models.ModSummary, 0)
-	if workspace != nil && workspace.ActiveLibraryID != nil {
-		for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
-			matchable = append(matchable, mod)
-		}
-	}
-
 	if s.matchDurabilityWarning != nil && *s.matchDurabilityWarning == s.openGeneration {
 		warning := asColor(t.Warning)
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Radius(6), style.BorderWidth(1),
@@ -90,6 +82,35 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 
 	if d.Description != nil {
 		renderForgeDescription(*d.Description)
+	}
+
+	if s.Versions != nil && len(s.Versions.Versions) > 0 {
+		ui.Column().AccessHidden(s.scroll.sheet).Role(ui.RoleGroup).Label(locales.RegistryDetailVersionsGroup()).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+			ui.Text(locales.RegistryDetailVersionsHeader()).Style(style.FontSize(t.FontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+			for i, v := range s.Versions.Versions {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(8, 12), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center)).Children(func() {
+					ui.Text(locales.RegistryDetailVersion(v.Version)).Style(style.Font("monospace"), style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					if i == 0 {
+						uiapp.MKBadge(t, locales.RegistryDetailLatestVersion())
+					}
+					ui.Box().Style(style.Grow(1))
+					if constraint := stringValue(v.SPTVersionConstraint); constraint != "" {
+						ui.Text(locales.RegistryBadgeSpt(constraint)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					}
+				})
+			}
+		})
+	}
+}
+
+func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element, pad float32, closeSheet *ui.Element, open *ui.Signal[bool]) {
+	theme := ui.Current().Theme()
+	t := s.Theme
+	matchable := make([]models.ModSummary, 0)
+	if workspace != nil && workspace.ActiveLibraryID != nil {
+		for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
+			matchable = append(matchable, mod)
+		}
 	}
 
 	if s.Versions != nil {
@@ -104,102 +125,97 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui
 				compatibleCount--
 			}
 		}
-		// The versions section keeps its own space-y-2 rhythm; the wider
-		// section gap applies only between top-level inspector sections.
-		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Row().Role(ui.RoleGroup).Label(locales.RegistryDetailVersionsGroup()).Children(func() {
-					ui.Text(locales.RegistryDetailVersionsHeader()).Style(style.FontSize(t.FontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
-				})
-				ui.Row().Children(func() {
-					ui.Text(func() string {
-						if compatibleOnly.Get() {
-							return locales.RegistryDetailVersionCount(compatibleCount)
-						}
-						return locales.RegistryDetailVersionCount(len(versions))
-					}).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
-				})
+		ui.Row().Style(style.Padding(4, pad), style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(locales.RegistryDetailSelectRelease()).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(func() string {
+					if compatibleOnly.Get() {
+						return locales.RegistryDetailVersionCount(compatibleCount)
+					}
+					return locales.RegistryDetailVersionCount(len(versions))
+				}).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
 			})
-			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
-				ui.Switch(compatibleOnly, locales.RegistryDetailCompatibleOnly()).Style(style.Reverse(true), style.FontSize(12)).OnChange(func() {
-					// Keep this session preference across inspector mounts. The
-					// local signal updates only the count and incompatible rows.
-					s.mu.Lock()
-					s.CompatibleOnly = compatibleOnly.Peek()
-					s.mu.Unlock()
-				})
+			ui.Switch(compatibleOnly, locales.RegistryDetailCompatibleOnly()).Style(style.Reverse(true), style.FontSize(12)).OnChange(func() {
+				s.mu.Lock()
+				s.CompatibleOnly = compatibleOnly.Peek()
+				s.mu.Unlock()
 			})
-			for i, version := range versions {
-				incompatible := incompatibleVersions[i]
-				disabled := !s.canInstall(version, workspace)
-				installed, matched := false, false
-				if workspace != nil && workspace.ActiveLibraryID != nil {
-					for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
-						if mod.ForgeID != nil && *mod.ForgeID == uint64(version.ItemID) && mod.Version != nil && *mod.Version == version.Version {
-							installed = true
-							if mod.ForgeKind != nil && *mod.ForgeKind == version.Kind &&
-								mod.ForgeVersionID != nil && *mod.ForgeVersionID == uint64(version.ID) {
-								matched = true
-								break
+			*closeSheet = libraryControl(locales.RegistryDetailCloseVersions(), registryCloseIcon, false, false, false).OnClick(func() { open.Set(false) })
+		})
+		ui.ScrollView().TrackScroll(s.scroll.releases).Label(locales.RegistryDetailSelectRelease()).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(8, pad, 12)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
+				for i, version := range versions {
+					incompatible := incompatibleVersions[i]
+					disabled := !s.canInstall(version, workspace)
+					installed, matched := false, false
+					if workspace != nil && workspace.ActiveLibraryID != nil {
+						for _, mod := range workspace.ModsByLibraryID[*workspace.ActiveLibraryID] {
+							if mod.ForgeID != nil && *mod.ForgeID == uint64(version.ItemID) && mod.Version != nil && *mod.Version == version.Version {
+								installed = true
+								if mod.ForgeKind != nil && *mod.ForgeKind == version.Kind &&
+									mod.ForgeVersionID != nil && *mod.ForgeVersionID == uint64(version.ID) {
+									matched = true
+									break
+								}
 							}
 						}
 					}
-				}
-				var notes []forgeDescriptionBlock
-				if version.Description != nil {
-					notes = parseForgeDescription(*version.Description)
-				}
-				ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(14), style.Radius(8), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
-					Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).
-					Hidden(func() bool { return incompatible && compatibleOnly.Get() }).Children(func() {
-					ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(0)).Children(func() {
-							ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
-								ui.Text(locales.RegistryDetailVersion(version.Version)).Style(style.Font("monospace"), style.FontSize(13), style.FontWeight(600))
-								if i == 0 {
-									uiapp.MKBadge(t, locales.RegistryDetailLatestVersion())
-								}
-								if version.ContentLength > 0 {
-									ui.Row().Children(func() {
-										ui.Text(forgeVersionSize(version.ContentLength)).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
-									})
-								}
-								if installed {
-									uiapp.MKBadge(t, locales.RegistryActionsInstalled())
-								}
-							})
-							if constraint := stringValue(version.SPTVersionConstraint); constraint != "" {
-								ui.Row().Children(func() {
-									badge := uiapp.MKBadge(t, locales.RegistryBadgeSpt(constraint))
-									if incompatible {
-										badge.Style(style.TextColor(style.Palette.Danger)).Style(style.Background(style.Palette.Danger.Alpha(.10)))
+					var notes []forgeDescriptionBlock
+					if version.Description != nil {
+						notes = parseForgeDescription(*version.Description)
+					}
+					ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(14), style.Radius(8), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).
+						Role(ui.RoleGroup).Label(locales.RegistryDetailVersionGroup(version.Version)).
+						Hidden(func() bool { return incompatible && compatibleOnly.Get() }).Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+							ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(0)).Children(func() {
+								ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
+									ui.Text(locales.RegistryDetailVersion(version.Version)).Style(style.Font("monospace"), style.FontSize(13), style.FontWeight(600))
+									if i == 0 {
+										uiapp.MKBadge(t, locales.RegistryDetailLatestVersion())
+									}
+									if version.ContentLength > 0 {
+										ui.Row().Children(func() {
+											ui.Text(forgeVersionSize(version.ContentLength)).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+										})
+									}
+									if installed {
+										uiapp.MKBadge(t, locales.RegistryActionsInstalled())
 									}
 								})
-							}
-						})
-						if len(matchable) > 0 {
-							renderRegistryMatch(s, workspace, version, matchable, disabled || installed, matched, scrim)
-						}
-						b := uiapp.MKPrimaryButton(t, locales.RegistryActionsInstallVersion(version.Version), uiapp.MKButtonOptions{Disabled: disabled}).
-							Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall))
-						if s.returnInstall != 0 && s.returnInstall == version.ID {
-							b.AutoFocus(ui.FocusOptions{PreventScroll: true})
-						}
-						b.OnClick(func() {
-							s.change(func() {
-								if incompatible && workspace != nil && workspace.ActiveLibraryID != nil && workspace.Settings.WarnIncompatibleForgeInstall {
-									s.SelectedVersion = &version
-									s.PendingLibraryID = *workspace.ActiveLibraryID
-									s.ConfirmIncompatible = true
-								} else {
-									s.install(version, workspace)
+								if constraint := stringValue(version.SPTVersionConstraint); constraint != "" {
+									ui.Row().Children(func() {
+										badge := uiapp.MKBadge(t, locales.RegistryBadgeSpt(constraint))
+										if incompatible {
+											badge.Style(style.TextColor(style.Palette.Danger)).Style(style.Background(style.Palette.Danger.Alpha(.10)))
+										}
+									})
 								}
 							})
+							if len(matchable) > 0 {
+								renderRegistryMatch(s, workspace, version, matchable, disabled || installed, matched, scrim)
+							}
+							b := uiapp.MKPrimaryButton(t, locales.RegistryActionsInstallVersion(version.Version), uiapp.MKButtonOptions{Disabled: disabled}).
+								Style(style.Height(32), style.Padding(4, 12), style.NoShrink(true), style.FontSize(t.FontSmall))
+							if s.returnInstall != 0 && s.returnInstall == version.ID {
+								b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+							}
+							b.OnClick(func() {
+								s.change(func() {
+									if incompatible && workspace != nil && workspace.ActiveLibraryID != nil && workspace.Settings.WarnIncompatibleForgeInstall {
+										s.SelectedVersion = &version
+										s.PendingLibraryID = *workspace.ActiveLibraryID
+										s.ConfirmIncompatible = true
+									} else {
+										s.install(version, workspace)
+									}
+								})
+							})
 						})
+						renderForgeBlocks(notes, style.FontSize(12), style.LineHeight(16.0/12), style.TextColor(style.Palette.TextMuted))
 					})
-					renderForgeBlocks(notes, style.FontSize(12), style.LineHeight(16.0/12), style.TextColor(style.Palette.TextMuted))
-				})
-			}
+				}
+			})
 		})
 	}
 }

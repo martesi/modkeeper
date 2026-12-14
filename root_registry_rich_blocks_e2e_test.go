@@ -80,6 +80,8 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	filter := func() ui.AccessInfo { return visible(ui.RoleSwitch, "Compatible versions only") }
 	y := filter().Bounds.Y
 	if width == 440 {
+		tester.Key(0, ui.KeyEscape)
+		tester.Frame()
 		// The longer anchor must start clipped even with Liberation Sans in
 		// the full-height 392 DIP drawer. Both Tab and a horizontal wheel
 		// gesture must reveal it without moving the inspector.
@@ -100,11 +102,14 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 		left := visible(ui.RoleColumnHeader, "Setup guide").Bounds
 		tester.Scroll(point, 400, 0)
 		right := visible(ui.RoleColumnHeader, "Setup guide").Bounds
-		if right.X >= left.X || right.W <= left.W || filter().Bounds.Y != y {
+		if right.X >= left.X || right.W <= left.W || visible(ui.RoleColumnHeader, "Preset").Bounds.Y != header.Bounds.Y {
 			t.Fatalf("table scroll was not isolated: %+v -> %+v", left, right)
 		}
 	}
 	for _, label := range []string{"Field notes guide", "All changes"} {
+		if width == 440 && label == "All changes" {
+			chooseRegistryVersion(t, tester)
+		}
 		tester.ClickAt(visible(ui.RoleLink, label).Bounds.Center())
 	}
 	if got := tester.OpenedURLs(); len(got) != 2 || got[0] != "https://example.com/setup" || got[1] != "https://example.com/changes" {
@@ -123,9 +128,10 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 	if got := copyAll("Rounds"); !strings.HasPrefix(got, "Release notes") || !strings.Contains(got, "Now") || !strings.HasSuffix(got, "All changes") {
 		t.Fatalf("release copy: %q", got)
 	}
-	tester.Scroll(visible(ui.RoleCell, "Clear").Bounds.Center(), 0, 52)
+	releaseY := visible(ui.RoleCell, "Rounds").Bounds.Y
+	tester.Scroll(visible(ui.RoleCell, "Rounds").Bounds.Center(), 0, 52)
 	offset := filter().Bounds.Y
-	if offset >= y {
+	if offset != y || visible(ui.RoleCell, "Rounds").Bounds.Y >= releaseY {
 		t.Fatal("vertical wheel over table did not scroll the inspector")
 	}
 	scrolledTable := visible(ui.RoleColumnHeader, "Setup guide").Bounds
@@ -136,7 +142,7 @@ func verifyRegistryRichBlocks(t *testing.T, root string, width float32) {
 			tester.Key(0, ui.KeySpace)
 		}
 		check := filter()
-		if !check.Focused || check.Checked != want || check.Bounds.Y != offset || tester.HasText("v2.3.0") == want || !tester.HasText("v2.4.6") || !tester.HasText("v2.2.0") || !tester.HasText("v2.1.0") {
+		if !check.Focused || check.Checked != want || check.Bounds.Y != offset || tester.HasText("Install 2.3.0") == want || !tester.HasText("Install 2.4.6") || !tester.HasText("Install 2.2.0") || !tester.HasText("Install 2.1.0") {
 			t.Fatalf("compatibility filter moved from %v, lost focus or returned wrong releases: %+v %q", offset, check, tester.Texts())
 		}
 		if got := visible(ui.RoleColumnHeader, "Setup guide").Bounds; got != scrolledTable {

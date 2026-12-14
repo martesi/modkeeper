@@ -131,6 +131,10 @@ func rootSettingsSaveChangesRegistryWarningBehaviorChild(t *testing.T, root stri
 	if err := tester.Click("Registry"); err != nil {
 		t.Fatal(err)
 	}
+	waitForRootText(t, tester, "Choose version")
+	if err := tester.Click("Choose version"); err != nil {
+		t.Fatal(err)
+	}
 	installReadyBy := time.Now().Add(2 * time.Second)
 	for {
 		tester.Frame()

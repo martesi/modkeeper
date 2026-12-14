@@ -51,7 +51,12 @@ func verifyRegistryDescriptions(t *testing.T, root string) {
 		t.Fatalf("rendering automatically opened URLs: %q", urls)
 	}
 	writeRegistryDescriptionProof(t, tester)
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
 	for _, item := range []struct{ label, url string }{{"setup guide", setup}, {"Full changes", changes}} {
+		if item.label == "Full changes" {
+			chooseRegistryVersion(t, tester)
+		}
 		link, ok := tester.AccessByRole(ui.RoleLink, item.label)
 		if !ok || link.Offscreen || link.Value != item.url {
 			t.Fatalf("missing visible safe %q link: %+v", item.label, link)
@@ -163,6 +168,7 @@ func mountRegistryDescription(t *testing.T, root string, width, height float32, 
 		t.Fatalf("synthetic Forge release did not load: %q", tester.Texts())
 	}
 
+	chooseRegistryVersion(t, tester)
 	return tester
 }
 

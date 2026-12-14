@@ -3285,6 +3285,90 @@ func (msgs Messages) RegistryDetailVersionGroup(version string) string {
 	return Catalog.Format(msgs.locale, "registryDetailVersionGroup", map[string]any{"version": version})
 }
 
+// RegistryDetailExpand says "Expand"
+// in the language the app shows.
+func RegistryDetailExpand() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailExpand() })
+}
+
+// RegistryDetailExpand says "Expand"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailExpand() string {
+	return Catalog.Format(msgs.locale, "registryDetailExpand", nil)
+}
+
+// RegistryDetailCollapse says "Collapse"
+// in the language the app shows.
+func RegistryDetailCollapse() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailCollapse() })
+}
+
+// RegistryDetailCollapse says "Collapse"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailCollapse() string {
+	return Catalog.Format(msgs.locale, "registryDetailCollapse", nil)
+}
+
+// RegistryDetailChooseVersion says "Choose version"
+// in the language the app shows.
+func RegistryDetailChooseVersion() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailChooseVersion() })
+}
+
+// RegistryDetailChooseVersion says "Choose version"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailChooseVersion() string {
+	return Catalog.Format(msgs.locale, "registryDetailChooseVersion", nil)
+}
+
+// RegistryDetailCloseVersions says "Close version list"
+// in the language the app shows.
+func RegistryDetailCloseVersions() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailCloseVersions() })
+}
+
+// RegistryDetailCloseVersions says "Close version list"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailCloseVersions() string {
+	return Catalog.Format(msgs.locale, "registryDetailCloseVersions", nil)
+}
+
+// RegistryDetailSelectRelease says "Select a release"
+// in the language the app shows.
+func RegistryDetailSelectRelease() string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailSelectRelease() })
+}
+
+// RegistryDetailSelectRelease says "Select a release"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailSelectRelease() string {
+	return Catalog.Format(msgs.locale, "registryDetailSelectRelease", nil)
+}
+
+// RegistryDetailAvailableReleases says "{count, plural, one {# release available} other {# releases available}}"
+// in the language the app shows.
+func RegistryDetailAvailableReleases(count int) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailAvailableReleases(count) })
+}
+
+// RegistryDetailAvailableReleases says "{count, plural, one {# release available} other {# releases available}}"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailAvailableReleases(count int) string {
+	return Catalog.Format(msgs.locale, "registryDetailAvailableReleases", map[string]any{"count": count})
+}
+
+// RegistryDetailCompatibleReleases says "{count} compatible with SPT {version}"
+// in the language the app shows.
+func RegistryDetailCompatibleReleases(count int, version string) string {
+	return i18n.Say(func(l string) string { return In(l).RegistryDetailCompatibleReleases(count, version) })
+}
+
+// RegistryDetailCompatibleReleases says "{count} compatible with SPT {version}"
+// in the language of msgs.
+func (msgs Messages) RegistryDetailCompatibleReleases(count int, version string) string {
+	return Catalog.Format(msgs.locale, "registryDetailCompatibleReleases", map[string]any{"count": count, "version": version})
+}
+
 // RegistryDetailVersionsGroup says "Version and compatibility details"
 // in the language the app shows.
 func RegistryDetailVersionsGroup() string {

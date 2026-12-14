@@ -60,6 +60,10 @@ func TestRegistryMatchVersionPopoverFitsInlineSearchAndFooter(t *testing.T) {
 				return inner.W > 0 && inner.H > 0 && inner.X >= outer.X && inner.Y >= outer.Y &&
 					inner.X+inner.W <= outer.X+outer.W && inner.Y+inner.H <= outer.Y+outer.H
 			}
+			if err := tester.Click(locales.RegistryDetailChooseVersion()); err != nil {
+				t.Fatal(err)
+			}
+			tester.Frame()
 			trigger := locales.RegistryDetailMatchVersion("2.4.6")
 			confirm := locales.RegistryDetailMatchConfirm()
 			selector := locales.RegistryDetailMatchExistingInstallLabel()

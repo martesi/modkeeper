@@ -533,6 +533,24 @@ func renderRegistryInspectorHeader(s *RegistryState, view *ui.Signal[registryPre
 			}
 			return locales.RegistryDetailModHeading()
 		}).Style(style.MinWidth(0), style.Grow(1), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(13), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+		if expanded := s.scroll.expanded; expanded != nil {
+			caption := func() string {
+				if expanded.Get() {
+					return locales.RegistryDetailCollapse()
+				}
+				return locales.RegistryDetailExpand()
+			}
+			ui.ButtonBase().Label(caption).Expanded(expanded).Style(style.Height(28), style.Padding(4, 10), style.Align(style.Center), style.Gap(6), style.Radius(4), style.Hover(style.Background(style.Palette.SurfaceHover))).OnClick(func() { expanded.Set(!expanded.Peek()) }).Children(func() {
+				ui.DynamicOn(expanded.Get, func(full bool) {
+					icon := icons.MaterialOpenInFull
+					if full {
+						icon = icons.MaterialCloseFullscreen
+					}
+					ui.Icon(icon).Style(style.Width(14), style.Height(14)).AccessHidden(true)
+				})
+				ui.Text(caption).Style(style.FontSize(12))
+			})
+		}
 		c := ui.Current()
 		ui.DynamicOn(func() *models.ForgeDetail { return view.Get().detail }, func(d *models.ForgeDetail) {
 			if d == nil || d.DetailURL == nil || !safeRegistryPage(*d.DetailURL) {
@@ -563,7 +581,10 @@ func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspac
 		pad = theme.Space(3)
 	}
 	ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(4))).Children(func() { renderDetail(s, workspace, scrim) })
+		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(4))).Children(func() { renderDetail(s, workspace) })
 	})
+	if s.Versions != nil && len(s.Versions.Versions) > 0 {
+		renderVersionChooser(s, workspace, scrim, pad)
+	}
 	renderRegistryWarning(s, workspace)
 }

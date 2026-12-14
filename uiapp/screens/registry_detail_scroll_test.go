@@ -15,8 +15,8 @@ func TestRegistryDetailScrollSurvivesCompatibilityFilter(t *testing.T) {
 }
 
 func TestRegistryDetailScrollClampsForShortCompatibleList(t *testing.T) {
-	// The full-height overlay fits one more release than the old split pane.
-	testRegistryDetailCompatibilityScroll(t, 4, true)
+	// Three releases exceed the bounded sheet height.
+	testRegistryDetailCompatibilityScroll(t, 3, true)
 }
 
 func TestRegistryDetailScrollResetsForFullyFittingCompatibleList(t *testing.T) {
@@ -78,6 +78,10 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 		}
 		waitForRegistryAsync(t, state)
 		tester.Frame()
+		if err := tester.Click(locales.RegistryDetailChooseVersion()); err != nil {
+			t.Fatal(err)
+		}
+		tester.Frame()
 		if _, ok := tester.AccessByRole(ui.RoleSwitch, filter); !ok {
 			t.Fatalf("version filter missing for %q", mod)
 		}
@@ -93,23 +97,26 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 
 	open(first)
 	atTop := check(false)
-	scroller, ok := tester.AccessByRole(ui.RoleScroll, locales.RegistryA11yDetailContent())
+	scroller, ok := tester.AccessByRole(ui.RoleScroll, locales.RegistryDetailSelectRelease())
 	if !ok {
 		t.Fatal("missing Registry detail scroller")
 	}
 	delta := float32(92)
 	if wantClamp {
-		delta = 125
+		delta = 250
 	}
 	tester.Scroll(ui.Point{X: scroller.Bounds.X + 30, Y: scroller.Bounds.Y + 30}, 0, delta)
 	tester.Frame()
-	scrolled := check(false)
-	if scrolled.Bounds.Y >= atTop.Bounds.Y {
-		t.Fatalf("pointer scroll did not move filter: before %g, after %g", atTop.Bounds.Y, scrolled.Bounds.Y)
+	if check(false).Bounds.Y != atTop.Bounds.Y {
+		t.Fatal("release filter must remain pinned")
+	}
+	scrolled := state.scroll.releases.Y()
+	if scrolled <= 0 {
+		t.Fatal("release list did not scroll")
 	}
 	lastCompatible := fmt.Sprintf("1.0.%d", compatible)
 	firstIncompatible := fmt.Sprintf("v1.0.%d", compatible+1)
-	if !tester.HasText(firstIncompatible) {
+	if !tester.HasText("Install " + firstIncompatible[1:]) {
 		t.Fatal("incompatible version missing before filtering")
 	}
 	if !tester.HasText(locales.RegistryDetailVersionCount(20)) {
@@ -124,17 +131,16 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	if !filtered.Focused || tester.Stats().Made != made || !tester.HasText(locales.RegistryDetailVersionCount(compatible)) {
 		t.Fatal("filter lost focus, remounted content, or showed the wrong version count")
 	}
-	if tester.HasText(firstIncompatible) || compatible > 0 && !tester.HasText("v"+lastCompatible) {
+	if tester.HasText("Install "+firstIncompatible[1:]) || compatible > 0 && !tester.HasText("Install "+lastCompatible) {
 		t.Fatal("compatible filter did not hide only the incompatible versions")
 	}
-	t.Logf("Compatible only checkbox y: top=%g, before toggle=%g, filtered=%g", atTop.Bounds.Y, scrolled.Bounds.Y, filtered.Bounds.Y)
+	if filtered.Bounds.Y != atTop.Bounds.Y {
+		t.Fatal("filter moved")
+	}
+	offset := state.scroll.releases.Y()
 	if wantClamp {
-		if compatible <= 1 {
-			if filtered.Bounds.Y != atTop.Bounds.Y || state.scroll.detail.MaxY() != 0 {
-				t.Fatalf("zero or one release should fit at the top: Y=%g max=%g", filtered.Bounds.Y, state.scroll.detail.MaxY())
-			}
-		} else if filtered.Bounds.Y <= scrolled.Bounds.Y || filtered.Bounds.Y >= atTop.Bounds.Y || state.scroll.detail.Y() != state.scroll.detail.MaxY() {
-			t.Fatalf("short list should clamp to a smaller nonzero offset: top=%g, unfiltered=%g, filtered=%g", atTop.Bounds.Y, scrolled.Bounds.Y, filtered.Bounds.Y)
+		if offset != state.scroll.releases.MaxY() || offset >= scrolled || (compatible <= 1) != (offset == 0) {
+			t.Fatalf("invalid sheet clamp: %g -> %g, max=%g", scrolled, offset, state.scroll.releases.MaxY())
 		}
 		if compatible > 0 {
 			last, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryActionsInstallVersion(lastCompatible))
@@ -144,11 +150,11 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 		}
 		tester.Scroll(ui.Point{X: scroller.Bounds.X + 30, Y: scroller.Bounds.Y + 30}, 0, 92)
 		tester.Frame()
-		if got := check(true).Bounds.Y; got != filtered.Bounds.Y {
-			t.Fatalf("filtered list could still scroll at the supposedly clamped end: before %g, after %g", filtered.Bounds.Y, got)
+		if got := state.scroll.releases.Y(); got != offset {
+			t.Fatalf("filtered list could still scroll at the supposedly clamped end: before %g, after %g", offset, got)
 		}
-	} else if filtered.Bounds.Y != scrolled.Bounds.Y {
-		t.Fatalf("changing filter reset the detail scroll: filter moved from %g to %g", scrolled.Bounds.Y, filtered.Bounds.Y)
+	} else if offset != scrolled {
+		t.Fatalf("changing filter reset the detail scroll: filter moved from %g to %g", scrolled, offset)
 	}
 
 	tester.Key(0, ui.KeySpace)
@@ -156,8 +162,8 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	if !tester.Focused(filter) || tester.Stats().Made != made || !tester.HasText(locales.RegistryDetailVersionCount(20)) {
 		t.Fatal("clearing filter lost focus, remounted content, or showed the wrong version count")
 	}
-	if got := check(false).Bounds.Y; got != filtered.Bounds.Y || !tester.HasText(firstIncompatible) {
-		t.Fatalf("clearing filter did not restore versions at the current scroll position: want %g, got %g", filtered.Bounds.Y, got)
+	if got := state.scroll.releases.Y(); got != offset || !tester.HasText("Install "+firstIncompatible[1:]) {
+		t.Fatalf("clearing filter did not restore versions at the current scroll position: want %g, got %g", offset, got)
 	}
 
 	if err := tester.Click(locales.RegistryDetailClose()); err != nil {
@@ -165,7 +171,7 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	}
 	tester.Frame()
 	open(second)
-	if got := check(false).Bounds.Y; got != atTop.Bounds.Y {
-		t.Fatalf("opening a different mod reused its previous scroll position: want %g, got %g", atTop.Bounds.Y, got)
+	if got := state.scroll.releases.Y(); got != 0 {
+		t.Fatalf("opening a different mod reused its previous scroll position: want %g, got %g", float32(0), got)
 	}
 }
