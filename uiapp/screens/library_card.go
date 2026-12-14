@@ -21,10 +21,11 @@ func cardLayout(view string, width float32) ui.Element {
 }
 
 func cardLayoutWithColumns(view string, columns s.Attr) ui.Element {
+	gap := s.Gap(12)
 	if view == "list" {
-		return ui.Column().Style(s.Width(s.Fill), s.Gap(8))
+		return ui.Column().Style(s.Width(s.Fill), gap)
 	}
-	return ui.Box().Style(columns, s.Width(s.Fill), s.Gap(12))
+	return ui.Box().Style(columns, s.Width(s.Fill), gap)
 }
 
 func cardGridColumns(width float32) int {
