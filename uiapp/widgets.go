@@ -40,13 +40,22 @@ func MKAccentSwatches(theme Theme, selected string, onSelect func(string)) ui.El
 
 // MKSegmented builds a compact, accessible segmented radio group.
 func MKSegmented(theme Theme, options []string, index int, onSelect func(int)) ui.Element {
+	return MKSegmentedWithDisabled(theme, options, index, nil, onSelect)
+}
+
+// MKSegmentedWithDisabled keeps unavailable choices visible and lets MyGo
+// skip their radio buttons for pointer, keyboard and accessibility actions.
+func MKSegmentedWithDisabled(theme Theme, options []string, index int, disabled func(int) bool, onSelect func(int)) ui.Element {
 	choice := ui.NewSignal(index)
 	parts := ui.SegmentedBase(choice)
 	parts.Group.Style(s.Padding(3), s.Radius(4), s.BorderWidth(1), s.BorderColor(color(theme.Border)),
 		s.Background(color(theme.Muted))).Children(func() {
-		for _, option := range options {
+		for i, option := range options {
 			seg := parts.Segment().Style(s.Height(28), s.Padding(6, 12), s.Radius(3),
 				s.Checked(s.Background(color(theme.Surface)), s.TextColor(color(theme.Foreground)))).Label(option)
+			if disabled != nil && disabled(i) {
+				seg.Disabled(true)
+			}
 			seg.Children(func() { ui.Text(option).Style(s.SingleLine(true)) })
 		}
 	}).OnChange(func() {

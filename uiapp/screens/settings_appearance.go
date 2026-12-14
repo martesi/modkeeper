@@ -18,10 +18,15 @@ func (s *Settings) publishSettingsLocked() {
 	}
 }
 
-// previewAppearance runs during the frame with mu held. Keep one pending patch
-// so a slow response cannot overwrite a more recent theme or accent selection.
+// Capture changes in click order under the same lock as the save worker
+// so a slow response cannot overwrite a more recent appearance selection.
 func (s *Settings) previewAppearance(invalidate func(), patch config.AppearancePatch) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	startSave := s.pendingAppearance == (config.AppearancePatch{})
+	if patch.WindowBackdrop != "" {
+		s.pendingAppearance.WindowBackdrop = patch.WindowBackdrop
+	}
 	if patch.Theme != "" {
 		s.pendingAppearance.Theme = patch.Theme
 	}
@@ -61,6 +66,9 @@ func (s *Settings) persistAppearance(invalidate func()) {
 		s.mu.Lock()
 		if committed {
 			s.acceptSavedSettingsLocked(saved, nil)
+			if s.pendingAppearance.WindowBackdrop == patch.WindowBackdrop {
+				s.pendingAppearance.WindowBackdrop = ""
+			}
 			if s.pendingAppearance.Theme == patch.Theme {
 				s.pendingAppearance.Theme = ""
 			}

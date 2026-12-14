@@ -32,6 +32,40 @@ jobs:
           $files = gofmt -l (git ls-files '*.go')
           if ($files) { $files; exit 1 }
 
+      - name: Windows backdrop build detection, Settings and simulated composition fallback
+        run: go test . ./uiapp -run '^TestWindowBackdrop' -v -count=1 -timeout=3m
+
+      - name: Smoke-test native MyGo startup (not a compositor visual check)
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'modkeeper-window.exe'
+          go build -tags modkeeper_test_network -ldflags '-H=windowsgui' -o $exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($mode in 'off', 'mica-alt') {
+            $root = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+            $config = New-Item -ItemType Directory -Path (Join-Path $root 'Modkeeper') -Force
+            Set-Content (Join-Path $config.FullName 'config.toml') "[settings]`nwindowBackdrop = '$mode'" -Encoding utf8NoBOM
+            $process = Start-Process -FilePath $exe -WorkingDirectory $root -PassThru -Environment @{
+              APPDATA = $root; LOCALAPPDATA = $root; USERPROFILE = $root; HOME = $root
+            }
+            try {
+              $timeout = [DateTime]::UtcNow.AddSeconds(30)
+              do {
+                Start-Sleep -Milliseconds 200
+                $process.Refresh()
+                if ($process.HasExited) { throw "Unexpected exit ($mode): $($process.ExitCode)" }
+                $shown = $process.MainWindowHandle -ne 0 -and $process.MainWindowTitle -eq 'Modkeeper' -and $process.Responding
+              } until ($shown -or [DateTime]::UtcNow -ge $timeout)
+              if (!$shown) { throw "No visible, responding Modkeeper window ($mode)" }
+              Write-Host "Visible and responsive: $mode HWND=$($process.MainWindowHandle)"
+            } finally {
+              if (!$process.HasExited) {
+                $null = $process.CloseMainWindow()
+                if (!$process.WaitForExit(5000)) { $process.Kill() }
+              }
+            }
+          }
+
       - name: Native Windows link, policy, Sync, and independent consumer proof
         run: go test ./backend -run '^TestWindowsLinkConsumerProof$' -count=1 -timeout=5m
 

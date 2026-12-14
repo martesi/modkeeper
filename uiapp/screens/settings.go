@@ -34,6 +34,7 @@ type Settings struct {
 	err                settingsSaveMessage
 	endpointErr        settingsSaveMessage
 	OnSettingsChanged  func(config.AppSettings)
+	WindowEffects      uiapp.WindowEffects
 	completionHook     func(error)
 	revision           *ui.Signal[uint64]
 	scroll             *ui.ScrollState
@@ -170,6 +171,35 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 						})
 						uiapp.JourneyTraceElement("settings.theme", control)
 					})
+					if effects := s.WindowEffects; effects != nil {
+						available := func() bool { return effects.Available(c) }
+						ui.DynamicOn(available, func(enabled bool) {
+							helper := locales.SettingsBackdropDescription()
+							if !enabled {
+								helper = locales.SettingsBackdropFallback()
+							}
+							row(locales.SettingsBackdropLabel(), helper, func() {
+								modes := [...]config.WindowBackdrop{config.BackdropOff, config.BackdropMica, config.BackdropMicaAlt, config.BackdropAcrylic}
+								selected := 0
+								for i, mode := range modes {
+									if enabled && settings.WindowBackdrop == mode {
+										selected = i
+										break
+									}
+								}
+								labels := []string{locales.SettingsBackdropOff(), locales.SettingsBackdropMica(), locales.SettingsBackdropMicaAlt(), locales.SettingsBackdropAcrylic()}
+								control := uiapp.MKSegmentedWithDisabled(mkTheme, labels, selected, func(index int) bool {
+									return !enabled && index != 0
+								}, func(index int) {
+									// Fallback Off is the effective state, not an edit.
+									if enabled && available() {
+										s.previewAppearance(refresh, config.AppearancePatch{WindowBackdrop: modes[index]})
+									}
+								}).Label(locales.SettingsBackdropLabel()).Description(helper).Style(style.Wrap(true))
+								uiapp.JourneyTraceElement("settings.window-effects", control)
+							})
+						})
+					}
 					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
 						uiapp.MKAccentSwatches(mkTheme, settings.AccentColor, func(value string) {
 							s.previewAppearance(refresh, config.AppearancePatch{AccentColor: value})

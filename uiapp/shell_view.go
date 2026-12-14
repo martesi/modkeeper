@@ -48,12 +48,17 @@ type MKShellOptions struct {
 	OnSubmitSearch      func(string)
 	SearchShortcut      bool
 	searchBlocked       func() bool
+	showBackdrop        func() bool
 	ContentTopAligned   bool
 	ContentFullWidth    bool
 	NavigationCollapsed *bool
 	page                *ui.Signal[MKDestination]
 	pageContent         func(MKDestination, ShellContentOrigin)
 	pageSearch          func(MKDestination, *MKShellOptions)
+}
+
+func (o MKShellOptions) backdropVisible() bool {
+	return o.showBackdrop != nil && o.showBackdrop()
 }
 
 // MKShellView lays out a full-width titlebar above the navigation and screen row.
@@ -82,11 +87,18 @@ func MKShellView(options MKShellOptions) ui.Element {
 	})
 	ui.Watch(narrow, func(_, _ bool) { railWidth.Jump(targetWidth()) })
 	titlebarFill, railFill := color(theme.Surface), color(theme.Background)
-	shell := ui.Column().Style(s.Grow(1), s.Background(color(theme.Background)))
 	if !theme.Dark {
 		titlebarFill, railFill = s.RGBA(255, 255, 255, 0.60), s.RGBA(255, 255, 255, 0.50)
-		shell.Style(ui.GradientFill(ui.LinearGradient{From: color(theme.Background), To: s.Hex("#eff1f5"), Angle: 180}))
 	}
+	shell := ui.Column().Style(s.Grow(1), s.Dynamic(func() s.Attr {
+		if options.backdropVisible() {
+			return s.Background(s.Transparent)
+		}
+		if !theme.Dark {
+			return s.Of(s.Background(color(theme.Background)), ui.GradientFill(ui.LinearGradient{From: color(theme.Background), To: s.Hex("#eff1f5"), Angle: 180}))
+		}
+		return s.Background(color(theme.Background))
+	}))
 	shell.Children(func() {
 		if !theme.Dark {
 			for _, tint := range []struct {
@@ -97,6 +109,9 @@ func MKShellView(options MKShellOptions) ui.Element {
 				{ui.Point{X: 0.85, Y: 0.85}, s.RGBA(243, 232, 255, 0.30)},
 			} {
 				ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0), s.ZIndex(-1), s.Dynamic(func() s.Attr {
+					if options.backdropVisible() {
+						return s.Attr{}
+					}
 					size := windowSize.Get()
 					return ui.GradientFill(ui.RadialGradient{
 						Center: tint.center, Radius: max(size.Width, size.Height) * 0.5,
@@ -119,7 +134,12 @@ func MKShellView(options MKShellOptions) ui.Element {
 		}
 
 		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			rail := ui.Column().Style(s.Width(railWidth.Get), s.NoShrink(true), s.Height(s.Fill), s.Padding(8, 6), s.Justify(s.SpaceBetween), s.Background(railFill), s.BorderColor(color(theme.Border)), s.BorderWidth(0, 1, 0, 0)).
+			rail := ui.Column().Style(s.Width(railWidth.Get), s.NoShrink(true), s.Height(s.Fill), s.Padding(8, 6), s.Justify(s.SpaceBetween), s.Background(func() s.Color {
+				if theme.Dark && options.backdropVisible() {
+					return railFill.Alpha(.55)
+				}
+				return railFill
+			}), s.BorderColor(color(theme.Border)), s.BorderWidth(0, 1, 0, 0)).
 				Role(ui.RoleNavigation).Label(locales.CommonNavPrimaryNavigation())
 			rail.Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -156,6 +176,15 @@ func MKShellView(options MKShellOptions) ui.Element {
 			})
 
 			main := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
+			// Keep all page content opaque; only the title and navigation use DWM.
+			if options.showBackdrop != nil {
+				main.Style(s.Dynamic(func() s.Attr {
+					if options.backdropVisible() {
+						return s.Background(color(theme.Background))
+					}
+					return s.Attr{}
+				}))
+			}
 			main.Children(func() {
 				contentRow := ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.Center))
 				if options.ContentFullWidth {

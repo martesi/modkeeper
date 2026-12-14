@@ -11,6 +11,9 @@ func (m *rootModel) view(window *mygo.Window) {
 	m.mu.RLock()
 	screens := m.screens
 	m.mu.RUnlock()
+	if screens.SetWindowEffects != nil {
+		screens.SetWindowEffects(m.windowEffects)
+	}
 	if screens.SyncSessionState != nil {
 		ui.Effect(func() {
 			_ = m.revision.Get()
@@ -68,7 +71,7 @@ func (m *rootModel) view(window *mygo.Window) {
 		}
 	}
 	MKShellView(MKShellOptions{
-		Theme: m.theme, Window: window,
+		Theme: m.theme, Window: window, showBackdrop: m.showBackdrop,
 		NavigationCollapsed: &m.navigationCollapsed,
 		SearchShortcut:      true,
 		searchBlocked:       m.showManage.Peek,

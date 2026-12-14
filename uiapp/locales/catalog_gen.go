@@ -4161,6 +4161,90 @@ func (msgs Messages) SettingsAppearanceSystem() string {
 	return Catalog.Format(msgs.locale, "settingsAppearanceSystem", nil)
 }
 
+// SettingsBackdropAcrylic says "Acrylic"
+// in the language the app shows.
+func SettingsBackdropAcrylic() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackdropAcrylic() })
+}
+
+// SettingsBackdropAcrylic says "Acrylic"
+// in the language of msgs.
+func (msgs Messages) SettingsBackdropAcrylic() string {
+	return Catalog.Format(msgs.locale, "settingsBackdropAcrylic", nil)
+}
+
+// SettingsBackdropDescription says "Background material for the title bar and navigation"
+// in the language the app shows.
+func SettingsBackdropDescription() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackdropDescription() })
+}
+
+// SettingsBackdropDescription says "Background material for the title bar and navigation"
+// in the language of msgs.
+func (msgs Messages) SettingsBackdropDescription() string {
+	return Catalog.Format(msgs.locale, "settingsBackdropDescription", nil)
+}
+
+// SettingsBackdropFallback says "Solid background in use. Your saved effect returns when available."
+// in the language the app shows.
+func SettingsBackdropFallback() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackdropFallback() })
+}
+
+// SettingsBackdropFallback says "Solid background in use. Your saved effect returns when available."
+// in the language of msgs.
+func (msgs Messages) SettingsBackdropFallback() string {
+	return Catalog.Format(msgs.locale, "settingsBackdropFallback", nil)
+}
+
+// SettingsBackdropLabel says "Window Effects"
+// in the language the app shows.
+func SettingsBackdropLabel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackdropLabel() })
+}
+
+// SettingsBackdropLabel says "Window Effects"
+// in the language of msgs.
+func (msgs Messages) SettingsBackdropLabel() string {
+	return Catalog.Format(msgs.locale, "settingsBackdropLabel", nil)
+}
+
+// SettingsBackdropMica says "Mica"
+// in the language the app shows.
+func SettingsBackdropMica() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackdropMica() })
+}
+
+// SettingsBackdropMica says "Mica"
+// in the language of msgs.
+func (msgs Messages) SettingsBackdropMica() string {
+	return Catalog.Format(msgs.locale, "settingsBackdropMica", nil)
+}
+
+// SettingsBackdropMicaAlt says "Mica Alt"
+// in the language the app shows.
+func SettingsBackdropMicaAlt() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackdropMicaAlt() })
+}
+
+// SettingsBackdropMicaAlt says "Mica Alt"
+// in the language of msgs.
+func (msgs Messages) SettingsBackdropMicaAlt() string {
+	return Catalog.Format(msgs.locale, "settingsBackdropMicaAlt", nil)
+}
+
+// SettingsBackdropOff says "Off"
+// in the language the app shows.
+func SettingsBackdropOff() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBackdropOff() })
+}
+
+// SettingsBackdropOff says "Off"
+// in the language of msgs.
+func (msgs Messages) SettingsBackdropOff() string {
+	return Catalog.Format(msgs.locale, "settingsBackdropOff", nil)
+}
+
 // SettingsErrorApplyAppearance says "Settings saved, but applying appearance failed: {detail}"
 // in the language the app shows.
 func SettingsErrorApplyAppearance(detail string) string {

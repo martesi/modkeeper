@@ -20,7 +20,12 @@ func shellTitleBar(options MKShellOptions, fill s.Color) {
 	windowSize := c.Size()
 	wide := func() bool { return windowSize.Get().Width > 510 }
 	ui.Row().Style(s.Width(s.Fill), s.Height(shellTitleBarHeight), s.NoShrink(true),
-		s.Background(fill), s.BorderColor(color(theme.Border)), s.BorderWidth(0, 0, 1, 0),
+		s.Background(func() s.Color {
+			if theme.Dark && options.backdropVisible() {
+				return fill.Alpha(.60)
+			}
+			return fill
+		}), s.BorderColor(color(theme.Border)), s.BorderWidth(0, 0, 1, 0),
 	).Label(locales.CommonWindowTitleBar()).Children(func() {
 		mark := ui.Row().Style(s.Height(shellTitleBarHeight), s.Padding(0, 12), s.Gap(10), s.Align(s.Center))
 		if options.Window != nil {

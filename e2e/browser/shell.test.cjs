@@ -134,6 +134,22 @@ test("navigation collapse changes geometry after pointer, resize and keyboard in
     await page.waitForTimeout(500);
     await page.keyboard.press("Enter");
     await waitFor(() => navigationMatches(page, true));
+    const settingsNav = await page.evaluate(
+      () => window.__modkeeperJourneyTrace?.["shell.nav.settings"],
+    );
+    assert.ok(settingsNav?.width > 0, "missing Settings navigation target");
+    await page.mouse.click(
+      settingsNav.x + settingsNav.width / 2,
+      settingsNav.y + settingsNav.height / 2,
+    );
+    await waitFor(() => page.evaluate(
+      () => window.__modkeeperJourneyTrace?.["settings.theme"]?.width > 0,
+    ));
+    assert.equal(
+      await page.evaluate(() => window.__modkeeperJourneyTrace["settings.window-effects"]),
+      undefined,
+      "Windows-only window effects were rendered in browser Settings",
+    );
     assert.deepEqual(
       blockedNetworkRequests,
       [],
