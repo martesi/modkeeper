@@ -78,13 +78,13 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 		}
 		waitForRegistryAsync(t, state)
 		tester.Frame()
-		if _, ok := tester.AccessByRole(ui.RoleCheckBox, filter); !ok {
+		if _, ok := tester.AccessByRole(ui.RoleSwitch, filter); !ok {
 			t.Fatalf("version filter missing for %q", mod)
 		}
 	}
 	check := func(want bool) ui.AccessInfo {
 		t.Helper()
-		filterNode, ok := tester.AccessByRole(ui.RoleCheckBox, filter)
+		filterNode, ok := tester.AccessByRole(ui.RoleSwitch, filter)
 		if !ok || filterNode.Checked != want || filterNode.Offscreen {
 			t.Fatalf("version filter: want checked=%v and visible; got %+v", want, filterNode)
 		}
