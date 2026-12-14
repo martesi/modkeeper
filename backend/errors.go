@@ -12,11 +12,7 @@ type Error = models.Error
 
 func failure(code string, data any) *Error { return models.Fail(code, data) }
 
-// MarshalError is the Wails service error marshaler. Wails otherwise serializes
-// the concrete error value, so an uncoded or wrapper error reaches the frontend
-// as "{}" and the bridge reports a transport failure. Coded errors keep their
-// exact payload; anything else becomes an Unexpected code with the same human
-// message.
+// MarshalError preserves coded payloads and maps uncoded errors to Unexpected.
 func MarshalError(err error) []byte {
 	if err == nil {
 		return nil

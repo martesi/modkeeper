@@ -8,11 +8,7 @@ import (
 	"github.com/martes/modkeeper/backend/models"
 )
 
-// RequireWireData asserts the JSON payload Wails sends for a returned error and
-// returns its data field. Wails marshals the concrete error value, so a plain
-// Go error, or a wrapper around a coded error, reaches the frontend as "{}"
-// and the bridge rejects it as a transport failure. Marshaling the error itself
-// keeps this assertion honest: a wrapped *models.Error must still serialize.
+// RequireWireData checks the concrete JSON error payload and returns its data field.
 func RequireWireData(t testing.TB, err error, code string) json.RawMessage {
 	t.Helper()
 	if err == nil {

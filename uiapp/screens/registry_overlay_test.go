@@ -2,6 +2,7 @@ package screens
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,4 +152,183 @@ func TestRegistryResultsResizeWithAndWithoutDetail(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRegistryStickyChooser(t *testing.T) {
+	for _, width := range []float32{440, 1200} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			b := &registryBackend{}
+			s := registryState(b)
+			s.ShellLayout = true
+			item := searchItem(models.ForgeKindMod, 5, "Sticky fixture")
+			s.Results = emptyResponse("")
+			s.Results.Mods.Items = []models.ForgeSearchItem{item}
+			bindRegistryTestResultsScope(s)
+			s.SelectedItem = &item
+			s.Detail = &models.ForgeDetail{Kind: item.Kind, ID: item.ID, Name: item.Name, Description: stringPointer(strings.Repeat("<p>Read the route details before setting out.</p>", 60))}
+			s.Versions = &models.ForgeVersionsPage{Versions: []models.ForgeVersion{{Kind: item.Kind, ItemID: item.ID, ID: 1, Version: "2.0.0"}}}
+			tt := ui.NewTesterWith(func() { RegistryView(s) }, width, 680, ui.TesterOptions{ReduceMotion: width == 440})
+			tt.Advance(300 * time.Millisecond)
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			bounds := func(role ui.AccessRole, name string) ui.Rect {
+				t.Helper()
+				n, ok := tt.AccessByRole(role, name)
+				if !ok || n.Offscreen {
+					t.Fatalf("missing %s: %+v", name, n)
+				}
+				return n.Bounds
+			}
+			choose := locales.RegistryDetailChooseVersion()
+			action := locales.RegistryActionsInstallVersion("2.0.0")
+			trigger := bounds(ui.RoleButton, choose)
+			body := bounds(ui.RoleScroll, locales.RegistryA11yDetailContent())
+			tt.Scroll(body.Center(), 0, 180)
+			tt.Frame()
+			if s.scroll.detail.Y() <= 0 || trigger != bounds(ui.RoleButton, choose) || tt.HasText(action) {
+				t.Fatal("scroll changed chooser position or exposed install")
+			}
+			click(locales.RegistryDetailExpand())
+			if got := bounds(ui.RoleDialog, locales.RegistryA11yDetails()).W; got != width {
+				t.Fatalf("expanded width %g", got)
+			}
+			offset := s.scroll.detail.Y()
+			click(choose)
+			if !tt.Focused(locales.RegistryDetailCloseVersions()) || !tt.HasText(action) {
+				t.Fatal("sheet did not focus close or expose explicit action")
+			}
+			sheet := bounds(ui.RoleScroll, locales.RegistryDetailSelectRelease())
+			if sheet.Y+sheet.H > trigger.Y || sheet.H > 680*.68 {
+				t.Fatalf("unbounded sheet %+v", sheet)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if !tt.Focused(choose) || tt.HasText(action) || s.scroll.detail.Y() != offset {
+				t.Fatal("sheet dismissal lost reading position or focus")
+			}
+			click(locales.RegistryDetailCollapse())
+			if got := bounds(ui.RoleDialog, locales.RegistryA11yDetails()).W; got != min(width, 460) {
+				t.Fatalf("collapsed width %g", got)
+			}
+		})
+	}
+}
+
+func TestRegistryVersionSheetProtectsReadingLinks(t *testing.T) {
+	base := &registryBackend{}
+	s := registryState(base)
+	s.ShellLayout = true
+	base.workspace.WorkspaceRevision = 1
+	item := searchItem(models.ForgeKindMod, 5, "Keyboard fixture")
+	s.Results = emptyResponse("")
+	s.Results.Mods.Items = []models.ForgeSearchItem{item}
+	bindRegistryTestResultsScope(s)
+	const link = "Buried guide"
+	body := strings.Repeat("<p>Long description of the night flight.</p>", 60) + `<p><a href="https://example.org/guide">Buried guide</a></p>`
+	s.Backend = &registryInspectorBackend{
+		registryBackend: base,
+		detail: func(kind string, id uint32) (*models.ForgeDetail, error) {
+			return &models.ForgeDetail{Kind: item.Kind, ID: id, Name: item.Name, Description: &body}, nil
+		},
+		versions: func(kind string, id, page uint32) (*models.ForgeVersionsPage, error) {
+			return &models.ForgeVersionsPage{Kind: item.Kind, ItemID: id, Versions: []models.ForgeVersion{{Kind: item.Kind, ItemID: id, ID: 1, Version: "1.0.0"}, {Kind: item.Kind, ItemID: id, ID: 2, Version: "2.0.0"}}}, nil
+		},
+	}
+	tt := ui.NewTester(func() { RegistryView(s) }, 1200, 680)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	choose := locales.RegistryDetailChooseVersion()
+	closeList := locales.RegistryDetailCloseVersions()
+	click(locales.RegistryActionsInstallNamed(item.Name))
+	waitForRegistryAsync(t, s)
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	if !tt.Focused(closeList) {
+		t.Error("card Install did not focus the release sheet")
+	}
+	dismiss := func() {
+		t.Helper()
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if !tt.Focused(choose) {
+			t.Logf("sheet open: %v", s.scroll.sheet.Peek())
+			for _, n := range tt.AccessAll() {
+				if n.Focused {
+					t.Logf("focused %s", n.Name)
+				}
+			}
+			t.Fatal("Escape did not focus Choose version")
+		}
+	}
+	dismiss()
+	scroll, ok := tt.AccessByRole(ui.RoleScroll, locales.RegistryA11yDetailContent())
+	if !ok {
+		t.Fatal("missing reading surface")
+	}
+	tt.Scroll(scroll.Bounds.Center(), 0, 10000)
+	tt.Frame()
+	offset := s.scroll.detail.Y()
+	anchor, ok := tt.AccessByRole(ui.RoleLink, link)
+	if !ok || anchor.Offscreen || offset <= 0 {
+		t.Fatal("fixture link must be visible near the bottom")
+	}
+	click(choose)
+	sheet, ok := tt.AccessByRole(ui.RoleScroll, locales.RegistryDetailSelectRelease())
+	if !ok || sheet.Bounds.Y >= anchor.Bounds.Y {
+		t.Fatal("link must sit behind the version list")
+	}
+	for _, reverse := range []bool{true, false} {
+		if err := tt.Focus(closeList); err != nil {
+			t.Fatal(err)
+		}
+		visited := false
+		for n := 0; n < 24; n++ {
+			if reverse {
+				tt.Key(ui.Shift, ui.KeyTab)
+			} else {
+				tt.Key(0, ui.KeyTab)
+			}
+			tt.Frame()
+			if node, _ := tt.AccessByRole(ui.RoleLink, link); node.Focused {
+				tt.Key(0, ui.KeyEnter)
+				t.Errorf("reverse=%t covered link took focus, dispatched %v", reverse, tt.OpenedURLs())
+				break
+			}
+			if tt.Focused(locales.RegistryDetailCompatibleOnly()) {
+				visited = true
+			}
+		}
+		if !visited {
+			t.Errorf("reverse=%t: filter not reached", reverse)
+		}
+	}
+	if err := tt.Focus(closeList); err != nil {
+		t.Fatal(err)
+	}
+	dismiss()
+	if s.scroll.detail.Y() != offset {
+		t.Fatal("sheet moved reading position")
+	}
+	for i := 0; i < 24; i++ {
+		tt.Key(ui.Shift, ui.KeyTab)
+		if node, _ := tt.AccessByRole(ui.RoleLink, link); node.Focused {
+			tt.Key(0, ui.KeyEnter)
+			if len(tt.OpenedURLs()) != 1 {
+				t.Fatalf("restored link dispatched %q", tt.OpenedURLs())
+			}
+			return
+		}
+	}
+	node, _ := tt.AccessByRole(ui.RoleLink, link)
+	t.Fatalf("link unavailable after dismissal: %+v", node)
 }

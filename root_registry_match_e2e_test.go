@@ -234,6 +234,7 @@ func registryMatchJourneyChild(t *testing.T, root string) {
 		if err := tester.Click("Local Match Fixture"); err != nil {
 			t.Fatalf("open local Forge detail: %v; UI=%q", err, tester.Texts())
 		}
+		chooseRegistryVersion(t, tester)
 		if !waitForDesktopRootText(t, tester, "Match existing local install") || !waitForDesktopRootText(t, tester, "v2.4.6") {
 			t.Fatalf("Forge detail/version did not load: UI=%q", tester.Texts())
 		}

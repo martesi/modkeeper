@@ -239,6 +239,7 @@ func registryInstallJourneyChild(t *testing.T, root string) {
 	if !waitForDesktopRootText(t, tester, "Local Forge install journey") {
 		t.Fatalf("Forge detail did not appear; UI=%q requests=%v", tester.Texts(), registryInstallRequests(&requestMu, &requests))
 	}
+	chooseRegistryVersion(t, tester)
 	if !waitForDesktopRootText(t, tester, "Install 3.1.4") {
 		t.Fatalf("Forge version action did not appear; UI=%q requests=%v", tester.Texts(), registryInstallRequests(&requestMu, &requests))
 	}
@@ -400,4 +401,15 @@ func containsString(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func chooseRegistryVersion(t *testing.T, tester *ui.Tester) {
+	t.Helper()
+	if !waitForDesktopRootText(t, tester, "Choose version") {
+		t.Fatalf("missing version chooser: %q", tester.Texts())
+	}
+	if err := tester.Click("Choose version"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 }
