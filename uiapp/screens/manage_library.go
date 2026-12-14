@@ -25,10 +25,7 @@ type libraryManager interface {
 }
 type ManageLibraryState struct {
 	GameRoot, Name     string
-	DeleteFiles        bool
-	ConfirmDelete      bool
-	restoreDeleteFocus bool
-	Selected           string
+	deleting           bool
 	Profile            string
 	Adding             bool
 	Busy               bool
@@ -65,10 +62,6 @@ func NewManageLibraryState() *ManageLibraryState { return &ManageLibraryState{} 
 func (s *ManageLibraryState) Open() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.DeleteFiles = false
-	s.ConfirmDelete = false
-	s.restoreDeleteFocus = false
-	s.Selected = ""
 	s.Profile = ""
 	s.Adding = false
 }
@@ -194,7 +187,7 @@ func manageLibraryContent(b libraryManager, theme uiapp.Theme, s *ManageLibraryS
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		i := choice.Peek()
-		s.Adding, s.ConfirmDelete = i == len(entries), false
+		s.Adding = i == len(entries)
 		if !s.Adding {
 			if s.webBrowseOpen {
 				s.closeWebBrowse()
