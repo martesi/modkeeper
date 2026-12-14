@@ -121,7 +121,6 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 			})
 		})
 	})
-	// Leave space for the top-layer alert below the modal footer on short windows.
 }
 
 type policyOption struct {

@@ -90,7 +90,6 @@ func ManageLibraryDialog(b libraryManager, theme uiapp.Theme, open *bool, state 
 }
 
 func manageLibraryDialog(b libraryManager, theme uiapp.Theme, shown *ui.Signal[bool], state *ManageLibraryState) {
-	manageLibraryToastViewport()
 	messages := locales.In(ui.Current().Locale())
 	ui.DialogBase(shown, func(backdrop, panel ui.Element) {
 		uiapp.MKLibraryModalPanel(backdrop, panel, theme, messages.LibraryManageDialogA11y()).Children(func() {
@@ -107,6 +106,7 @@ func manageLibraryDialog(b libraryManager, theme uiapp.Theme, shown *ui.Signal[b
 }
 
 func ManageLibraryViewWithState(b libraryManager, theme uiapp.Theme, s *ManageLibraryState) {
+	manageLibraryToastViewport()
 	c := ui.Current()
 	revision := ui.NewSignal(uint64(0))
 	s.mu.Lock()

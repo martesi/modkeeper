@@ -75,6 +75,7 @@ func TestManageLibraryDeletePopover(t *testing.T) {
 		if box, ok := tt.AccessByRole(ui.RoleCheckBox, files); !ok || box.Checked {
 			t.Fatal("file deletion must reset")
 		}
+		click(files)
 		click(submit)
 		if button, ok := tt.AccessByRole(ui.RoleButton, "Deleting…"); !ok || !button.Disabled || !button.Busy || !tt.HasText("Deleting…") {
 			t.Fatalf("%v: Delete did not enter disabled loading state: %+v", size, button)
@@ -90,7 +91,7 @@ func TestManageLibraryDeletePopover(t *testing.T) {
 		_ = tt.Click("Deleting…")
 		select {
 		case in := <-b.calls:
-			if in.LibraryID != id || in.DeleteFiles {
+			if in.LibraryID != id || !in.DeleteFiles {
 				t.Fatalf("unexpected request %+v", in)
 			}
 		case <-time.After(time.Second):
