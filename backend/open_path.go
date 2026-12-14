@@ -8,8 +8,7 @@ import (
 )
 
 // OpenPath reveals a directory in the OS file manager and opens a file with
-// the OS default handler. Wails v3 has no JavaScript opener, so the frontend
-// calls this bound method for "open folder" actions and tool launches.
+// the OS default handler.
 //
 // The operation is unavailable in the headless server build: there is no user
 // desktop on the server host to open.

@@ -675,7 +675,7 @@ func (s *Service) CreateLibrary(in models.CreateLibraryInput) error {
 			statErr = os.ErrNotExist
 		}
 		if loadErr != nil && in.LibraryRoot != nil {
-			// The Wails setup flow may pass a pre-created empty destination
+			// Library setup may pass a pre-created empty destination
 			// tree. Accept that explicit scaffold, but do not adopt a malformed
 			// default-root library.
 			empty := true

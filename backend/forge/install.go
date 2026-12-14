@@ -16,8 +16,7 @@ import (
 	"github.com/martes/modkeeper/backend/task_progress"
 )
 
-// Forge command inputs are aliases of the shared durable models so Wails
-// bindings expose the ForgeKind enum used by the frontend.
+// Forge command inputs share the durable models and ForgeKind enum.
 type ForgeDownloadVersionInput = models.ForgeDownloadVersionInput
 type ForgeMatchInstalledModInput = models.ForgeMatchInstalledModInput
 type InstallMetadata struct {

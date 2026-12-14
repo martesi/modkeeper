@@ -26,8 +26,7 @@ func (s *Service) SetEventSenders(progress func(models.TaskProgressEvent) error,
 
 // Wait blocks until every admitted background task has completed its deferred
 // cleanup, including task-registry release and operation-specific release
-// hooks. Server shutdown uses it after HTTP intake drains; Wails callers do not
-// wait because operations are fire-and-track like the current commands.
+// hooks. Server shutdown uses it after HTTP intake drains.
 func (s *Service) Wait() { s.tasks.Wait() }
 
 func (s *Service) beginTask() { s.tasks.Add(1) }

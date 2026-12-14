@@ -19,9 +19,7 @@ func forgeResponse[T any](body json.RawMessage) (*T, error) {
 	return &value, nil
 }
 
-// ForgeSearch returns the single response object shaped like
-// Wails packs multiple Go return values into an array, so the stale flag stays
-// inside each response.
+// ForgeSearch returns results and the stale flag together in one response.
 func (a *App) ForgeSearch(query string, modPage, addonPage, perPage uint32) (*models.ForgeSearchResponse, error) {
 	return ForgeSearchContext(context.Background(), a, query, modPage, addonPage, perPage)
 }
