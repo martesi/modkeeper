@@ -104,7 +104,7 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 		}
 	})
 
-	const sectionGap = float32(20) // five shared four-pixel steps
+	const sectionGap = float32(16) // Stitch registry-mod-detail-rich-content: gap-4 between sections, p-5 around the body.
 	for _, size := range []struct {
 		tag  string
 		w, h int
