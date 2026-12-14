@@ -4,38 +4,14 @@
 !include "WinVer.nsh"
 !include "FileFunc.nsh"
 
-!ifndef INFO_PROJECTNAME
-    !define INFO_PROJECTNAME "modkeeper"
-!endif
-!ifndef INFO_COMPANYNAME
-    !define INFO_COMPANYNAME "Martes"
-!endif
-!ifndef INFO_PRODUCTNAME
-    !define INFO_PRODUCTNAME "Modkeeper"
-!endif
-!ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "0.3.2"
-!endif
-!ifndef INFO_COPYRIGHT
-    !define INFO_COPYRIGHT "© 2026 Martes"
-!endif
-!ifndef INFO_DESCRIPTION
-    !define INFO_DESCRIPTION "Game mod management and development"
-!endif
-!ifndef PRODUCT_EXECUTABLE
-    !define PRODUCT_EXECUTABLE "modkeeper.exe"
-!endif
-!ifndef UNINST_KEY_NAME
-    !define UNINST_KEY_NAME "${INFO_COMPANYNAME}${INFO_PRODUCTNAME}"
-!endif
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINST_KEY_NAME}"
 
-!ifndef WAILS_INSTALL_SCOPE
-    !define WAILS_INSTALL_SCOPE "machine"
+!ifndef INSTALL_SCOPE
+    !define INSTALL_SCOPE "machine"
 !endif
 
 !ifndef REQUEST_EXECUTION_LEVEL
-    !if "${WAILS_INSTALL_SCOPE}" == "user"
+    !if "${INSTALL_SCOPE}" == "user"
         !define REQUEST_EXECUTION_LEVEL "user"
     !else
         !define REQUEST_EXECUTION_LEVEL "admin"
@@ -44,11 +20,11 @@
 
 RequestExecutionLevel "${REQUEST_EXECUTION_LEVEL}"
 
-!ifdef ARG_WAILS_AMD64_BINARY
+!ifdef ARG_AMD64_BINARY
     !define SUPPORTS_AMD64
 !endif
 
-!ifdef ARG_WAILS_ARM64_BINARY
+!ifdef ARG_ARM64_BINARY
     !define SUPPORTS_ARM64
 !endif
 
@@ -62,17 +38,17 @@ RequestExecutionLevel "${REQUEST_EXECUTION_LEVEL}"
     !ifdef SUPPORTS_ARM64
         !define ARCH "arm64"
     !else
-        !error "Wails: Undefined ARCH, please provide at least one of ARG_WAILS_AMD64_BINARY or ARG_WAILS_ARM64_BINARY"
+        !error "Modkeeper: Undefined ARCH, please provide at least one of ARG_AMD64_BINARY or ARG_ARM64_BINARY"
     !endif
 !endif
 
-!macro wails.checkArchitecture
-    !ifndef WAILS_WIN10_REQUIRED
-        !define WAILS_WIN10_REQUIRED "This product is only supported on Windows 10 (Server 2016) and later."
+!macro modkeeper.checkArchitecture
+    !ifndef WIN10_REQUIRED
+        !define WIN10_REQUIRED "This product is only supported on Windows 10 (Server 2016) and later."
     !endif
 
-    !ifndef WAILS_ARCHITECTURE_NOT_SUPPORTED
-        !define WAILS_ARCHITECTURE_NOT_SUPPORTED "This product can't be installed on the current Windows architecture. Supports: ${ARCH}"
+    !ifndef ARCHITECTURE_NOT_SUPPORTED
+        !define ARCHITECTURE_NOT_SUPPORTED "This product can't be installed on the current Windows architecture. Supports: ${ARCH}"
     !endif
 
     ${If} ${AtLeastWin10}
@@ -93,7 +69,7 @@ RequestExecutionLevel "${REQUEST_EXECUTION_LEVEL}"
             SetErrorLevel 65
             Abort
         notSilentArch:
-            MessageBox MB_OK "${WAILS_ARCHITECTURE_NOT_SUPPORTED}"
+            MessageBox MB_OK "${ARCHITECTURE_NOT_SUPPORTED}"
             Quit
     ${else}
         IfSilent silentWin notSilentWin
@@ -101,32 +77,32 @@ RequestExecutionLevel "${REQUEST_EXECUTION_LEVEL}"
             SetErrorLevel 64
             Abort
         notSilentWin:
-            MessageBox MB_OK "${WAILS_WIN10_REQUIRED}"
+            MessageBox MB_OK "${WIN10_REQUIRED}"
             Quit
     ${EndIf}
 
     ok:
 !macroend
 
-!macro wails.files
+!macro modkeeper.files
     !ifdef SUPPORTS_AMD64
         ${if} ${IsNativeAMD64}
-            File "/oname=${PRODUCT_EXECUTABLE}" "${ARG_WAILS_AMD64_BINARY}"
+            File "/oname=${PRODUCT_EXECUTABLE}" "${ARG_AMD64_BINARY}"
         ${EndIf}
     !endif
 
     !ifdef SUPPORTS_ARM64
         ${if} ${IsNativeARM64}
-            File "/oname=${PRODUCT_EXECUTABLE}" "${ARG_WAILS_ARM64_BINARY}"
+            File "/oname=${PRODUCT_EXECUTABLE}" "${ARG_ARM64_BINARY}"
         ${EndIf}
     !endif
 !macroend
 
-!macro wails.writeUninstaller
+!macro modkeeper.writeUninstaller
     WriteUninstaller "$INSTDIR\uninstall.exe"
 
     SetRegView 64
-    !if "${WAILS_INSTALL_SCOPE}" == "user"
+    !if "${INSTALL_SCOPE}" == "user"
         WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${INFO_COMPANYNAME}"
         WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${INFO_PRODUCTNAME}"
         WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${INFO_PRODUCTVERSION}"
@@ -151,67 +127,21 @@ RequestExecutionLevel "${REQUEST_EXECUTION_LEVEL}"
     !endif
 !macroend
 
-!macro wails.deleteUninstaller
+!macro modkeeper.deleteUninstaller
     Delete "$INSTDIR\uninstall.exe"
 
     SetRegView 64
-    !if "${WAILS_INSTALL_SCOPE}" == "user"
+    !if "${INSTALL_SCOPE}" == "user"
         DeleteRegKey HKCU "${UNINST_KEY}"
     !else
         DeleteRegKey HKLM "${UNINST_KEY}"
     !endif
 !macroend
 
-!macro wails.setShellContext
+!macro modkeeper.setShellContext
     ${If} ${REQUEST_EXECUTION_LEVEL} == admin
         SetShellVarContext all
     ${else}
         SetShellVarContext current
     ${EndIf}
-!macroend
-
-!macro wails.webview2runtime
-    !ifndef WAILS_SKIP_WEBVIEW2
-    !ifndef WAILS_INSTALL_WEBVIEW_DETAILPRINT
-        !define WAILS_INSTALL_WEBVIEW_DETAILPRINT "Installing: WebView2 Runtime"
-    !endif
-
-    SetRegView 64
-    ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-    ${If} $0 != ""
-        Goto ok
-    ${EndIf}
-
-    ${If} ${REQUEST_EXECUTION_LEVEL} == user
-        ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-        ${If} $0 != ""
-            Goto ok
-        ${EndIf}
-    ${EndIf}
-
-    SetDetailsPrint both
-    DetailPrint "${WAILS_INSTALL_WEBVIEW_DETAILPRINT}"
-    SetDetailsPrint listonly
-
-    InitPluginsDir
-    CreateDirectory "$pluginsdir\webview2bootstrapper"
-    SetOutPath "$pluginsdir\webview2bootstrapper"
-    File "MicrosoftEdgeWebview2Setup.exe"
-    ExecWait '"$pluginsdir\webview2bootstrapper\MicrosoftEdgeWebview2Setup.exe" /silent /install'
-
-    SetDetailsPrint both
-    ok:
-    !endif
-!macroend
-
-!macro wails.associateFiles
-!macroend
-
-!macro wails.unassociateFiles
-!macroend
-
-!macro wails.associateCustomProtocols
-!macroend
-
-!macro wails.unassociateCustomProtocols
 !macroend

@@ -11,8 +11,8 @@ import (
 	"github.com/martes/modkeeper/backend/models"
 )
 
-// requireMarshaledForgeError proves a bound Forge command failure keeps its
-// domain code on the Wails wire contract instead of becoming Unexpected.
+// requireMarshaledForgeError proves a Forge command failure keeps its
+// domain code in the JSON payload instead of becoming Unexpected.
 func requireMarshaledForgeError(t *testing.T, err error, want string) {
 	t.Helper()
 	if err == nil {

@@ -125,8 +125,10 @@ func (s *RegistryState) ConfirmInstall(workspace *models.LibraryWorkspace) {
 }
 
 type registryViewScroll struct {
-	results, detail  *ui.ScrollState
-	detailGeneration uint64
+	results, detail, releases *ui.ScrollState
+	focusSheet                bool
+	sheet, expanded           *ui.Signal[bool]
+	detailGeneration          uint64
 }
 
 func RegistryView(s *RegistryState) { RegistryViewInShell(s, func() ui.Point { return ui.Point{} }) }

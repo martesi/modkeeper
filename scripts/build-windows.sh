@@ -9,4 +9,4 @@ if [ "${MODKEEPER_BUILD_SHELL:-0}" != 1 ] && command -v nix >/dev/null 2>&1; the
   exec nix develop .#windows-release -c env MODKEEPER_BUILD_SHELL=1 sh scripts/build-windows.sh "$@"
 fi
 
-wails3 task windows:package "$@"
+task windows:package "$@"

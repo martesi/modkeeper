@@ -15,26 +15,26 @@ func renderForgeBlocks(blocks []forgeDescriptionBlock, attrs ...style.Attr) {
 	if len(blocks) == 0 {
 		return
 	}
-	base := style.Of(attrs...)
+	base := style.Of(style.FontSize(13), style.LineHeight(20.0/13), style.Of(attrs...))
 	if len(blocks) == 1 && blocks[0].kind == forgeProse {
 		forgeText(blocks[0].runs, base).Selectable()
 		return
 	}
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Selectable().Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Selectable().Children(func() {
 		for _, b := range blocks {
 			switch b.kind {
 			case forgeRule:
 				ui.Divider().Style(style.Width(style.Fill))
 			case forgeQuote:
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(5, 10), style.BorderWidth(0, 0, 0, 3), style.BorderColor(style.Palette.Accent)).Children(func() {
-					forgeText(b.runs, base).Style(style.TextColor(style.Palette.TextMuted))
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 12), style.Background(style.Palette.Text.Alpha(.035)), style.BorderWidth(0, 0, 0, 2), style.BorderColor(style.Palette.Accent)).Children(func() {
+					forgeText(b.runs, base).Style(style.FontSize(12), style.LineHeight(20.0/12), style.TextColor(style.Palette.TextMuted))
 				})
 			case forgeCode:
 				scroll := ui.NewScrollState()
 				ui.Column().Role(ui.RoleScroll).TrackScroll(scroll).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Overflow(style.ScrollX), style.Background(style.RGB(24, 24, 27)), style.Radius(5)).KeepScrollbars(true).Children(func() {
 					ui.Column().Style(style.Padding(8, 10), style.NoShrink(true), style.Align(style.Start)).Children(func() {
 						text := forgeText(b.runs, style.Of(base, style.TextColor(style.RGB(244, 244, 245))),
-							style.TextColor(style.RGB(147, 197, 253))).Style(style.NoWrap(true), style.TabSize(4), style.Font("monospace"))
+							style.TextColor(style.RGB(147, 197, 253))).Style(style.NoWrap(true), style.TabSize(4), style.Font("monospace"), style.FontSize(12), style.LineHeight(20.0/12))
 						for _, r := range b.runs {
 							if r.link != nil {
 								return
@@ -47,7 +47,7 @@ func renderForgeBlocks(blocks []forgeDescriptionBlock, attrs ...style.Attr) {
 				if len(b.runs) > 0 {
 					forgeText(b.runs, base).Style(style.FontWeight(600))
 				}
-				renderForgeTable(b, base)
+				renderForgeTable(b, style.Of(base, style.FontSize(12), style.LineHeight(16.0/12)))
 			default:
 				forgeText(b.runs, base)
 			}
@@ -60,14 +60,17 @@ func (r forgeDescriptionRun) style() style.Attr {
 	if r.bold {
 		a = style.FontWeight(600)
 	}
+	if r.heading {
+		a = style.Of(a, style.FontSize(14))
+	}
 	if r.italic {
 		a = style.Of(a, style.Italic(true))
 	}
 	if r.code {
-		a = style.Of(a, style.Font("monospace"))
+		a = style.Of(a, style.Font("monospace"), style.FontSize(11), style.Background(style.Palette.Text.Alpha(.07)), style.Radius(3), style.Padding(1, 4))
 	}
 	if r.strike {
-		a = style.Of(a, style.Strikethrough(true))
+		a = style.Of(a, style.Strikethrough(true), style.TextColor(style.Palette.TextMuted))
 	}
 	return a
 }
@@ -131,7 +134,7 @@ func renderForgeTable(b forgeDescriptionBlock, base style.Attr) {
 				st = style.Of(st, style.FontWeight(600))
 			}
 			w := c.ShapeRichText(spans, st, 0).Width
-			widths[i] = max(widths[i], min(224, max(96, w+22)))
+			widths[i] = max(widths[i], min(224, max(96, w+28)))
 		}
 	}
 
@@ -154,7 +157,7 @@ func renderForgeTable(b forgeDescriptionBlock, base style.Attr) {
 							}
 						}
 						box := ui.Column().Role(role).Label(forgePlainText(cell.runs)).ColumnIndex(x+1).RowIndex(y+1).
-							Style(style.Width(widths[x]), style.NoShrink(true), style.Padding(6, 9), style.BorderColor(style.Palette.Border),
+							Style(style.Width(widths[x]), style.NoShrink(true), style.Padding(8, 12), style.BorderColor(style.Palette.Border),
 								style.BorderWidth(float32(min(1, y)), 0, 0, float32(min(1, x))))
 						if cell.header {
 							box.Style(style.Background(style.Palette.SurfaceHover))

@@ -9,16 +9,12 @@ import (
 	"github.com/martes/modkeeper/backend/store"
 )
 
-// App is the Wails-bound application object. Construction loads the persisted
-// config and prepares the library service; Start performs the work that must
-// wait for Wails to be ready (recovery, background library load).
+// App serves desktop and HTTP commands. Start runs recovery and loads the active library.
 type App struct {
 	Library    *library.Service
 	Forge      *forge.Service
 	ConfigPath string
-	// Sink receives progress and workspace events once Start runs. It is a
-	// struct field, not a bound method, because Wails cannot serialize function
-	// arguments.
+	// Sink receives progress and workspace events after startup.
 	Sink EventSink
 	// InitErr is reported by every command when construction failed, instead of
 	// panicking on a nil service.
@@ -52,8 +48,7 @@ func NewAppAt(path string) *App {
 	return &App{Library: service, Forge: forgeService, ConfigPath: path}
 }
 
-// Start runs startup recovery and kicks the background active-library load. It
-// never blocks the Wails event loop and is safe to call in tests.
+// Start runs recovery and starts loading the active library in the background.
 func (a *App) Start() error {
 	if a.InitErr != nil {
 		return a.InitErr
@@ -76,8 +71,5 @@ func (a *App) TaskWaiter() func() {
 	return a.Library.Wait
 }
 
-// ApplyWindowEffect is a compatibility no-op. Wails applies the window backdrop
-// and appearance when it creates the window, and has no runtime setter, so
-// main.go seeds both from the saved theme at startup. Returning success keeps
-// the existing frontend call path working when the user changes theme later.
+// ApplyWindowEffect preserves the command contract. The native window owns the backdrop.
 func (a *App) ApplyWindowEffect(isDark *bool) error { return nil }

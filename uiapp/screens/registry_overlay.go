@@ -73,6 +73,10 @@ func (s *RegistryState) dismissInspector(escape bool) {
 			s.cancelRegistryWarning()
 			return
 		}
+		if escape && s.scroll.sheet != nil && s.scroll.sheet.Peek() {
+			s.scroll.sheet.Set(false)
+			return
+		}
 		s.returnFocus = true
 		s.clearInspector()
 	})
@@ -104,11 +108,11 @@ func renderRegistryOverlay(s *RegistryState, origin uiapp.ShellContentOrigin, vi
 	surface := c.Theme().Resolve(style.Palette.Surface)
 	surface.A = 255
 	motion := &ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}}
-	bounds := func(panel bool) style.Attr {
+	bounds := func(expanded *ui.Signal[bool]) style.Attr {
 		return style.Dynamic(func() style.Attr {
 			r := origin()
 			left := r.X
-			if panel {
+			if expanded != nil && !expanded.Get() {
 				left = max(left, c.Size().Get().Width-460)
 			}
 			return style.Of(style.Position(style.Absolute), style.Left(left), style.Top(r.Y), style.Right(0), style.Bottom(0))
@@ -116,9 +120,18 @@ func renderRegistryOverlay(s *RegistryState, origin uiapp.ShellContentOrigin, vi
 	}
 	ui.Overlay(func() {
 		ui.Show(func() bool { return view.Get().detail != nil }, func() {
-			scrim := ui.Box().Style(bounds(false), style.Background(style.RGBA(0, 0, 0, .15)), ui.Animate(motion), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0))).AccessHidden(true).OnClick(func() { s.dismissInspector(true) })
+			s.mu.Lock()
+			scroll := &s.scroll
+			if scroll.detail == nil || scroll.detailGeneration != s.openGeneration {
+				scroll.detail, scroll.releases, scroll.detailGeneration = ui.NewScrollState(), ui.NewScrollState(), s.openGeneration
+				scroll.focusSheet = s.trigger.install && s.Versions != nil && len(s.Versions.Versions) > 0
+				scroll.sheet, scroll.expanded = ui.NewSignal(scroll.focusSheet), ui.NewSignal(false)
+			}
+			expanded := scroll.expanded
+			s.mu.Unlock()
+			scrim := ui.Box().Style(bounds(nil), style.Background(style.RGBA(0, 0, 0, .15)), ui.Animate(motion), style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0))).AccessHidden(true).OnClick(func() { s.dismissInspector(true) })
 			ui.Column().Role(ui.RoleDialog).Label(locales.RegistryA11yDetails()).
-				Style(bounds(true), style.Background(surface), style.BorderWidth(0, 0, 0, 1), style.BorderColor(style.Palette.Border), ui.Animate(motion), style.Enter(style.X(32)), style.Exit(style.X(32), style.Opacity(0))).
+				Style(bounds(expanded), style.Background(surface), style.BorderWidth(0, 0, 0, 1), style.BorderColor(style.Palette.Border), ui.Animate(motion), style.Enter(style.X(32)), style.Exit(style.X(32), style.Opacity(0))).
 				OnPointer(func(ui.PointerEvent) {}). // Blank panel chrome is not the scrim.
 				OverlayShortcut(0, ui.KeyEscape, func() { s.dismissInspector(true) }).
 				Children(func() {
@@ -139,13 +152,9 @@ func renderRegistryDialog(s *RegistryState, v registryPresentation, scrim ui.Ele
 	if v.detail == nil || s.Detail != v.detail {
 		return
 	}
-	scroll := &s.scroll
-	if scroll.detail == nil || scroll.detailGeneration != s.openGeneration {
-		scroll.detail, scroll.detailGeneration = ui.NewScrollState(), s.openGeneration
-	}
 	if s.Error != "" {
 		renderRegistryError(s, s.Theme)
 	}
-	renderRegistryInspector(s, v.workspace, scroll.detail, scrim)
+	renderRegistryInspector(s, v.workspace, s.scroll.detail, scrim)
 	s.returnInstall = 0
 }

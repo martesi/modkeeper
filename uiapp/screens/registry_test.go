@@ -322,6 +322,10 @@ func TestRegistryVersionFilteringAndWarningConfirmation(t *testing.T) {
 	state.Versions = &models.ForgeVersionsPage{Kind: models.ForgeKindMod, ItemID: 5, Versions: []models.ForgeVersion{{Kind: models.ForgeKindMod, ItemID: 5, ID: 7, Version: "1.0.0", SPTVersionConstraint: &goodConstraint}, {Kind: models.ForgeKindMod, ItemID: 5, ID: 8, Version: "2.0.0", SPTVersionConstraint: &badConstraint}}}
 	state.CompatibleOnly = true
 	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	if err := tester.Click(locales.RegistryDetailChooseVersion()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 	if !tester.HasText("Install 1.0.0") || tester.HasText("Install 2.0.0") {
 		t.Fatalf("compatibility filter failed: %q", tester.Texts())
 	}
@@ -416,6 +420,10 @@ func TestRegistryInstallGating(t *testing.T) {
 			calls := 0
 			state.OnInstall = func(string, models.ForgeVersion) { calls++ }
 			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+			if err := tester.Click(locales.RegistryDetailChooseVersion()); err != nil {
+				t.Fatal(err)
+			}
+			tester.Frame()
 			_ = tester.Click("Install 1.0.0")
 			if tc.want {
 				deadline := time.Now().Add(time.Second)

@@ -141,7 +141,7 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 					}
 					row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), func() {
 						value := ui.NewSignal(settings.EnableModsOnInstall)
-						ui.Switch(value, locales.SettingsInstallEnableLabel()).Label(locales.SettingsInstallEnableLabel()).OnChange(func() {
+						ui.Switch(value, "").Label(locales.SettingsInstallEnableLabel()).OnChange(func() {
 							s.queueSwitch(refresh, &s.installSwitch, value.Peek(), func(x *config.AppSettings, next bool) {
 								x.EnableModsOnInstall = next
 							})
@@ -149,7 +149,7 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 					})
 					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
 						value := ui.NewSignal(settings.WarnIncompatibleForgeInstall)
-						ui.Switch(value, locales.SettingsRegistryWarnIncompatibleLabel()).Label(locales.SettingsRegistryWarnIncompatibleLabel()).OnChange(func() {
+						ui.Switch(value, "").Label(locales.SettingsRegistryWarnIncompatibleLabel()).OnChange(func() {
 							s.queueSwitch(refresh, &s.warningSwitch, value.Peek(), func(x *config.AppSettings, next bool) {
 								x.WarnIncompatibleForgeInstall = next
 							})

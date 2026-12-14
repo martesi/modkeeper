@@ -24,7 +24,7 @@ type desktopBackend struct {
 	registryScopeToken registrySearchScopeTokenAuthority
 }
 
-// NewDesktopBackend connects the shared UI contract to the Wails-bound app.
+// NewDesktopBackend connects the shared UI contract to the in-process app.
 func NewDesktopBackend(app *backend.App, bus *EventBus) Backend {
 	if bus != nil {
 		app.Sink = desktopEventSink{bus: bus}

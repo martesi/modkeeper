@@ -298,6 +298,7 @@ func registryWarningCancelJourneyChild(t *testing.T, root string) {
 	if err := tester.Click("Warning Cancel Fixture"); err != nil {
 		t.Fatalf("open local Forge result: %v; UI=%q", err, tester.Texts())
 	}
+	chooseRegistryVersion(t, tester)
 	if !waitForDesktopRootText(t, tester, "Local incompatible-version cancel journey") || !waitForDesktopRootText(t, tester, "Install 4.2.0") || !waitForDesktopRootText(t, tester, "Install 9.1.0") {
 		t.Fatalf("real Registry details and both versions did not load: UI=%q requests=%v", tester.Texts(), registryWarningCancelRequests(&requestMu, &requests))
 	}

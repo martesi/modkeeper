@@ -144,9 +144,16 @@ func TestRegistryAddonInspectorParityDetails(t *testing.T) {
 	state.Results = emptyResponse("4.0.11")
 	bindRegistryTestResultsScope(state)
 	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	if _, ok := tester.AccessByRole(ui.RoleGroup, locales.RegistryDetailVersionsGroup()); !ok {
+		t.Fatal("missing version summary")
+	}
+	if err := tester.Click(locales.RegistryDetailChooseVersion()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
 	for _, label := range []string{
 		locales.RegistryDetailParentRequirements(), locales.RegistryDetailParentStatusLabel(), locales.RegistryDetailParentRequiredLabel(),
-		locales.RegistryDetailVersionsGroup(), locales.RegistryDetailVersionGroup("1.0.0"),
+		locales.RegistryDetailVersionGroup("1.0.0"),
 	} {
 		if _, ok := tester.AccessByRole(ui.RoleGroup, label); !ok {
 			t.Errorf("inspector accessibility group %q missing: %q", label, tester.Texts())

@@ -17,7 +17,7 @@ const description = 'Game mod management and development'
 const copyright = '© 2026 Martes'
 
 const manifest = await readFile(
-  resolve(windowsDir, 'wails.exe.manifest'),
+  resolve(windowsDir, 'modkeeper.exe.manifest'),
   'utf8',
 )
 const manifestVersion = manifest.match(
@@ -25,11 +25,11 @@ const manifestVersion = manifest.match(
 )?.[1]
 if (manifestVersion !== windowsVersion) {
   throw new Error(
-    `build/windows/wails.exe.manifest has version ${manifestVersion ?? '<missing>'}; expected ${windowsVersion}`,
+    `build/windows/modkeeper.exe.manifest has version ${manifestVersion ?? '<missing>'}; expected ${windowsVersion}`,
   )
 }
 
-const info = {
+const versionInfo = {
   fixed: {
     file_version: version,
     product_version: version,
@@ -45,6 +45,12 @@ const info = {
       Comments: description,
     },
   },
+}
+
+const info = {
+  RT_GROUP_ICON: { '#1': { '0000': 'icon.ico' } },
+  RT_MANIFEST: { '#1': { '0409': 'modkeeper.exe.manifest' } },
+  RT_VERSION: { '#1': { '0000': versionInfo } },
 }
 
 const nsisVersion = [
@@ -67,4 +73,4 @@ await writeFile(
 )
 await writeFile(resolve(nsisDir, 'version.nsh'), nsisVersion, 'utf8')
 
-console.log(`Generated Wails Windows metadata for Modkeeper ${version}`)
+console.log(`Generated Windows metadata for Modkeeper ${version}`)

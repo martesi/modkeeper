@@ -20,19 +20,15 @@
             fontconfig
             glib
             gtk4
-            libsoup_3
             openssl
             pango
-            webkitgtk_6_0
           ];
-          webviewLibs = headlessTestLibs ++ [ pkgs.vulkan-loader ];
-          # wails3 bundles its own go-task, but the Taskfile entry points are
-          # also run directly from the shell, which needs the CLI.
-          goPackages = [ pkgs.go pkgs.go-task pkgs.wails3 pkgs.xvfb-run ];
+          desktopLibs = headlessTestLibs ++ [ pkgs.vulkan-loader ];
+          goPackages = [ pkgs.go pkgs.go-task pkgs.xvfb-run ];
           # curl: the Taskfile readiness polls and the CI server smoke test use
           # it, and the dev shell must not depend on a host-provided curl.
           # Vitest's fork workers require Node rather than Bun's Node compatibility.
-          basePackages = [ pkgs.bun pkgs.nodejs pkgs.curl ] ++ webviewLibs ++ goPackages;
+          basePackages = [ pkgs.bun pkgs.nodejs pkgs.curl ] ++ desktopLibs ++ goPackages;
           # Keep the Nix Chromium wrapper's library setup, but allow CI to point
           # CHROME_DEVEL_SANDBOX at a helper on a host mount that permits exec.
           chromiumRuntimeSandbox = pkgs.runCommand "chromium-runtime-sandbox-wrapper" {
@@ -43,15 +39,13 @@
               ${pkgs.chromium}/bin/chromium > "$out/bin/chromium"
             chmod 0755 "$out/bin/chromium"
           '';
-          webviewHook = ''
+          commonHook = ''
             export MYGO_HEADLESS_TEST_LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath headlessTestLibs}"
-            export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath webviewLibs}:$LD_LIBRARY_PATH"
+            export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath desktopLibs}:$LD_LIBRARY_PATH"
             export __EGL_VENDOR_LIBRARY_DIRS="''${__EGL_VENDOR_LIBRARY_DIRS:-${pkgs.mesa}/share/glvnd/egl_vendor.d}"
             export XDG_DATA_DIRS="${pkgs.gtk4}/share/gsettings-schemas/${pkgs.gtk4.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:$XDG_DATA_DIRS"
             export GIO_MODULE_DIR="${pkgs.glib-networking}/lib/gio/modules/"
-            export WEBKIT_DISABLE_COMPOSITING_MODE=1
           '';
-          commonHook = webviewHook;
           e2ePackages = basePackages ++ (with pkgs; [
             acl
             chromium
