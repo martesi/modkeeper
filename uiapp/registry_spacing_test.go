@@ -145,8 +145,12 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 		// instead of inheriting the wider section gap. Below the fold the
 		// tester reports zero-sized rects, so check this only at 1200.
 		if size.tag == "1200" {
-			if got := row.Y - versions.Y; got >= 2*sectionGap+versions.H {
-				t.Errorf("%s versions heading to first row = %g, want less than %g", size.tag, got, 2*sectionGap+versions.H)
+			filter := rect(locales.RegistryDetailCompatibleOnly())
+			if got := filter.Y - versions.Y - versions.H; got != 8 {
+				t.Errorf("%s heading to filter gap = %g, want 8", size.tag, got)
+			}
+			if got := row.Y - filter.Y - filter.H; got != 8 {
+				t.Errorf("%s filter to first row gap = %g, want 8", size.tag, got)
 			}
 		}
 		// Everything remains present and reachable in the scroll area at 560,
