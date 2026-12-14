@@ -37,8 +37,6 @@ type LibraryState struct {
 	Search, Status, Type, Sort, View string
 	Selection                        map[string]bool
 	LibraryID                        string
-	ConfirmDelete                    bool
-	deleteModID                      string
 	ManageOpen                       bool
 	TitlebarSearch                   bool
 	PickModFolder                    func()
@@ -71,14 +69,10 @@ func (s *LibraryState) prune(libraryID string, mods []models.ModSummary) {
 	if s.LibraryID != libraryID {
 		s.Selection = map[string]bool{}
 		s.LibraryID = libraryID
-		s.ConfirmDelete, s.deleteModID = false, ""
 	}
 	alive := map[string]bool{}
 	for _, m := range mods {
 		alive[m.ID] = true
-	}
-	if s.deleteModID != "" && !alive[s.deleteModID] {
-		s.ConfirmDelete, s.deleteModID = false, ""
 	}
 	for id := range s.Selection {
 		if !alive[id] {
@@ -187,7 +181,6 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 	}
 	if w == nil || w.ActiveLibraryID == nil {
 		state.scroll = nil
-		state.ConfirmDelete, state.deleteModID = false, ""
 		state.prepareLocateMod(nil)
 		empty := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(theme.SpaceUnit*3))
 		empty.Children(func() {
@@ -309,6 +302,9 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			hidden++
 		}
 	}
+	requestDelete := libraryDeleteDialog(mods, func(ids []string) {
+		runLibraryBulk(state, backend, lid, models.BulkActionDelete, ids)
+	})
 	compactToolbar := viewportWidth < 700
 	toolbar := uiapp.MKPanel(theme, func() {
 		controls := ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Label(locales.LibraryToolbarControls())
@@ -349,8 +345,7 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 							libraryBulkMenuItem(action).OnClick(func() {
 								expanded.Set(false)
 								if action.value == models.BulkActionDelete {
-									state.ConfirmDelete, state.deleteModID = true, ""
-									state.Refresh()
+									requestDelete(bulk, selected)
 								} else {
 									runLibraryBulk(state, backend, lid, action.value, selected)
 								}
@@ -374,40 +369,6 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 	libraryPairTrace("toolbar", toolbar)
 	if hidden > 0 {
 		ui.Text(locales.LibraryToolbarHiddenSelection(hidden)).Style(style.TextColor(style.Palette.TextMuted))
-	}
-	if state.ConfirmDelete {
-		confirmDelete := ui.NewSignal(true)
-		ui.Watch(confirmDelete.Get, func(open, _ bool) {
-			if !open {
-				state.ConfirmDelete, state.deleteModID = false, ""
-			}
-		})
-		ui.Dialog(confirmDelete, func(panel ui.Element) {
-			panel.Style(style.Width(320))
-			uiapp.MKPanel(theme, func() {
-				question := locales.LibraryBulkDeleteModsQuestion()
-				ids := selected
-				if state.deleteModID != "" {
-					for _, mod := range mods {
-						if mod.ID == state.deleteModID {
-							question = locales.LibraryCardDeleteQuestion(mod.Name)
-							break
-						}
-					}
-					ids = []string{state.deleteModID}
-				}
-				ui.Text(question)
-				ui.Row().Style(style.Gap(8)).Children(func() {
-					ui.Button(locales.LibraryBulkCancelDelete()).OnClick(func() {
-						confirmDelete.Set(false)
-					})
-					ui.Button(locales.LibraryBulkConfirmDelete()).OnClick(func() {
-						runLibraryBulk(state, backend, lid, models.BulkActionDelete, ids)
-						confirmDelete.Set(false)
-					})
-				})
-			}).Style(style.Width(320))
-		})
 	}
 	list := ui.ScrollView().TrackScroll(state.scroll).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locales.LibraryListLabel())
 	list.Children(func() {
@@ -450,9 +411,8 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			}
 			card := libraryCard(theme, m, state.View, state.Selection[m.ID], selectMod, func() {
 				enableMod()
-				libraryModMenu(m, func() {
-					state.ConfirmDelete, state.deleteModID = true, m.ID
-					state.Refresh()
+				libraryModMenu(m, func(trigger ui.Element) {
+					requestDelete(trigger, []string{m.ID})
 				})
 			}).Key(m.ID)
 			if state.LocateModID == m.ID {
