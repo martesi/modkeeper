@@ -1,7 +1,7 @@
 Unicode true
 
 !include "version.nsh"
-!include "wails_tools.nsh"
+!include "installer.nsh"
 
 VIProductVersion "${INFO_PRODUCTVERSION}.0"
 VIFileVersion    "${INFO_PRODUCTVERSION}.0"
@@ -30,8 +30,8 @@ ManifestDPIAware true
 !insertmacro MUI_LANGUAGE "English"
 
 Name "${INFO_PRODUCTNAME}"
-OutFile "..\..\..\build\bin\${INFO_PROJECTNAME}-${ARCH}-${WAILS_INSTALL_SCOPE}-installer.exe"
-!if "${WAILS_INSTALL_SCOPE}" == "user"
+OutFile "..\..\..\build\bin\${INFO_PROJECTNAME}-${ARCH}-${INSTALL_SCOPE}-installer.exe"
+!if "${INSTALL_SCOPE}" == "user"
     InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
 !else
     InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
@@ -39,34 +39,30 @@ OutFile "..\..\..\build\bin\${INFO_PROJECTNAME}-${ARCH}-${WAILS_INSTALL_SCOPE}-i
 ShowInstDetails show
 
 Function .onInit
-   !insertmacro wails.checkArchitecture
+   !insertmacro modkeeper.checkArchitecture
 FunctionEnd
 
 Section
-    !insertmacro wails.setShellContext
+    !insertmacro modkeeper.setShellContext
 
     SetOutPath $INSTDIR
-    !insertmacro wails.files
+    !insertmacro modkeeper.files
     File /oname=LICENSE.txt "../../../LICENSE"
     File /oname=MyGo.txt "../../../third_party_licenses/MyGo.txt"
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 
-    !insertmacro wails.associateFiles
-    !insertmacro wails.associateCustomProtocols
-    !insertmacro wails.writeUninstaller
+    !insertmacro modkeeper.writeUninstaller
 SectionEnd
 
 Section "uninstall"
-    !insertmacro wails.setShellContext
+    !insertmacro modkeeper.setShellContext
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}"
     RMDir /r $INSTDIR
 
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"
     Delete "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
 
-    !insertmacro wails.unassociateFiles
-    !insertmacro wails.unassociateCustomProtocols
-    !insertmacro wails.deleteUninstaller
+    !insertmacro modkeeper.deleteUninstaller
 SectionEnd

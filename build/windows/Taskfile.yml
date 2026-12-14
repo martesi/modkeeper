@@ -35,7 +35,7 @@ tasks:
     cmds:
       - |
         set -eu
-        syso="wails_windows_{{.ARCH}}.syso"
+        syso="modkeeper_windows_{{.ARCH}}.syso"
         trap 'rm -f "$syso"' EXIT
         mkdir -p "{{.BIN_DIR}}"
         go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o "{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.exe" .
@@ -45,7 +45,7 @@ tasks:
       CGO_ENABLED: '0'
 
   generate:info:
-    summary: Generates Wails and NSIS version metadata from package.json
+    summary: Generates Windows resources and NSIS metadata from build/config.yml
     run: once
     cmds:
       - bun scripts/generate-windows-info.ts
@@ -56,12 +56,12 @@ tasks:
     deps:
       - task: generate:info
     cmds:
-      - wails3 generate syso -arch {{.ARCH}} -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_{{.ARCH}}.syso
+      - go run github.com/tc-hib/go-winres@v0.3.3 make --arch {{.ARCH}} --in windows/info.json --out ../modkeeper
     preconditions:
       - sh: test -f windows/icon.ico
         msg: build/windows/icon.ico is missing
-      - sh: test -f windows/wails.exe.manifest
-        msg: build/windows/wails.exe.manifest is missing
+      - sh: test -f windows/modkeeper.exe.manifest
+        msg: build/windows/modkeeper.exe.manifest is missing
 
   package:
     summary: Builds both Windows executables and machine/user NSIS installers
@@ -89,7 +89,7 @@ tasks:
     internal: true
     dir: '{{.NSIS_DIR}}'
     cmds:
-      - makensis -D{{.ARG_DEFINE}}="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.exe" -DWAILS_INSTALL_SCOPE=machine project.nsi
-      - makensis -D{{.ARG_DEFINE}}="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.exe" -DWAILS_INSTALL_SCOPE=user project.nsi
+      - makensis -D{{.ARG_DEFINE}}="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.exe" -DINSTALL_SCOPE=machine project.nsi
+      - makensis -D{{.ARG_DEFINE}}="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.exe" -DINSTALL_SCOPE=user project.nsi
     vars:
-      ARG_DEFINE: '{{if eq .ARCH "amd64"}}ARG_WAILS_AMD64_BINARY{{else}}ARG_WAILS_ARM64_BINARY{{end}}'
+      ARG_DEFINE: '{{if eq .ARCH "amd64"}}ARG_AMD64_BINARY{{else}}ARG_ARM64_BINARY{{end}}'
