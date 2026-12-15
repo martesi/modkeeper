@@ -11,7 +11,7 @@ import (
 
 // Keep reading and release scroll positions independent. Opening the sheet
 // is navigation only; the install handlers belong to individual releases.
-func renderVersionChooser(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element, pad float32) {
+func renderVersionChooser(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element, pad func() float32) {
 	open := s.scroll.sheet
 	versions := s.Versions.Versions
 	spt := activeSPTVersion(workspace)
@@ -27,7 +27,7 @@ func renderVersionChooser(s *RegistryState, workspace *models.LibraryWorkspace, 
 	var choose, closeSheet ui.Element
 	surface := ui.Current().Theme().Resolve(style.Palette.Surface)
 	surface.A = 255
-	ui.Row().Style(style.Height(57), style.Width(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Padding(0, pad), style.Gap(8), style.Background(surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border)).Children(func() {
+	ui.Row().Style(style.Height(57), style.Width(style.Fill), style.NoShrink(true), style.Align(style.Center), style.PaddingX(pad), style.PaddingY(0), style.Gap(8), style.Background(surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(locales.RegistryDetailAvailableReleases(len(versions))).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
 			if known > 0 {

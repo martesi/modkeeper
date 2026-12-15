@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -127,13 +128,8 @@ func validateActivationSelectionSandbox(root, nonce string) error {
 	if err != nil || nonce == "" || string(marker) != nonce {
 		return fmt.Errorf("child nonce does not match parent marker at %q: %v", markerPath, err)
 	}
-	for key, expected := range map[string]string{
-		"HOME": filepath.Join(root, "home"), "USERPROFILE": filepath.Join(root, "home"),
-		"XDG_CONFIG_HOME": filepath.Join(root, "config-home"), "XDG_DATA_HOME": filepath.Join(root, "data"),
-		"XDG_CACHE_HOME": filepath.Join(root, "cache"), "XDG_STATE_HOME": filepath.Join(root, "state"),
-		"XDG_RUNTIME_DIR": filepath.Join(root, "runtime"), "TMPDIR": filepath.Join(root, "tmp"),
-		"TMP": filepath.Join(root, "tmp"), "TEMP": filepath.Join(root, "tmp"),
-	} {
+	for _, entry := range activationSelectionEnvironment(root) {
+		key, expected, _ := strings.Cut(entry, "=")
 		if got := os.Getenv(key); got != expected {
 			return fmt.Errorf("child %s=%q, want isolated path %q", key, got, expected)
 		}

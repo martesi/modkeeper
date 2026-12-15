@@ -302,7 +302,7 @@ func validateHiddenBulkDisableResult(result hiddenBulkDisableResult, expectedNon
 	}
 	seen := make(map[string]string, len(ids))
 	for _, entry := range ids {
-		if !hiddenBulkSafeID(entry.id) {
+		if !activationSelectionSafeID(entry.id) {
 			return fmt.Errorf("%s ID %q is not a safe path component", entry.name, entry.id)
 		}
 		if previous, ok := seen[entry.id]; ok {
@@ -321,10 +321,6 @@ func validateHiddenBulkDisableResult(result hiddenBulkDisableResult, expectedNon
 		return err
 	}
 	return nil
-}
-
-func hiddenBulkSafeID(id string) bool {
-	return id != "" && id != "." && id != ".." && filepath.Clean(id) == id && filepath.Base(id) == id && !strings.ContainsAny(id, `/\\:`)
 }
 
 func validateHiddenBulkDisableArtifacts(t *testing.T, root, nonce string, scenario hiddenBulkDisableScenario) {
