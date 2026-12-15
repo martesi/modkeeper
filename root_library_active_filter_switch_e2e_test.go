@@ -3,14 +3,11 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -58,7 +55,11 @@ func TestHeadlessProductionDesktopLibrarySingleToggleSurvivesActiveStatusFilters
 		if err := createLibraryActiveFilterEnvironment(root); err != nil {
 			t.Fatalf("create isolated child environment: %v", err)
 		}
-		runLibraryActiveFilterToggleChild(t, root, nonce)
+		env := []string{libraryActiveFilterRootEnv + "=" + root, libraryActiveFilterNonceEnv + "=" + nonce}
+		for key, value := range libraryActiveFilterEnvironment(root) {
+			env = append(env, key+"="+value)
+		}
+		runLibraryJourneyChild(t, root, 90*time.Second, os.Environ(), env...)
 		validateLibraryActiveFilterToggleArtifacts(t, root, nonce)
 		return
 	}
@@ -68,45 +69,6 @@ func TestHeadlessProductionDesktopLibrarySingleToggleSurvivesActiveStatusFilters
 		t.Fatal(err)
 	}
 	libraryActiveFilterToggleJourneyChild(t, root, nonce)
-}
-
-func runLibraryActiveFilterToggleChild(t *testing.T, root, nonce string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	binary, err := filepath.Abs(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopLibrarySingleToggleSurvivesActiveStatusFilters$", "-test.count=1")
-	cmd.Dir = root
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		if key == libraryActiveFilterRootEnv || key == libraryActiveFilterNonceEnv || libraryActiveFilterIsolatedEnvKey(key) {
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
-	}
-	for key, value := range libraryActiveFilterEnvironment(root) {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
-	cmd.Env = append(cmd.Env, libraryActiveFilterRootEnv+"="+root, libraryActiveFilterNonceEnv+"="+nonce)
-	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("bounded active-filter toggle child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
-	}
-	if err != nil {
-		t.Fatalf("production-root single-toggle child failed: %v\n%s", err, output)
-	}
-}
-
-func libraryActiveFilterIsolatedEnvKey(key string) bool {
-	switch key {
-	case "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP":
-		return true
-	default:
-		return false
-	}
 }
 
 type libraryActiveFilterToggleBackend struct {
@@ -182,7 +144,7 @@ func libraryActiveFilterToggleJourneyChild(t *testing.T, root, nonce string) {
 		t.Fatalf("workspace after real library creation=%+v; want one empty active library", workspace)
 	}
 	libraryID := *workspace.ActiveLibraryID
-	if !libraryActiveFilterSafeID(libraryID) {
+	if !activationSelectionSafeID(libraryID) {
 		t.Fatalf("real library ID %q is not a safe path component", libraryID)
 	}
 	if err := validateLibraryActiveFilterActualPaths(fixtureRoot, fixture, libraryRoot); err != nil {
@@ -342,7 +304,7 @@ func libraryActiveFilterInstalledIDs(t *testing.T, workspace *models.LibraryWork
 		ids[mod.Name] = mod.ID
 	}
 	alphaID, betaID := ids[libraryActiveFilterAlphaName], ids[libraryActiveFilterBetaName]
-	if !libraryActiveFilterSafeID(alphaID) || !libraryActiveFilterSafeID(betaID) || alphaID == betaID {
+	if !activationSelectionSafeID(alphaID) || !activationSelectionSafeID(betaID) || alphaID == betaID {
 		t.Fatalf("real archive-installed mod IDs are empty, unsafe, or overlapping: Alpha=%q Beta=%q", alphaID, betaID)
 	}
 	return alphaID, betaID

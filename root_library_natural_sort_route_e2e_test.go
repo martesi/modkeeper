@@ -3,12 +3,8 @@
 package main
 
 import (
-	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,11 +29,7 @@ func TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention(t *testing
 	root := os.Getenv(librarySortRootEnv)
 	if root == "" {
 		root = t.TempDir()
-		proof := make([]byte, 16)
-		if _, err := rand.Read(proof); err != nil {
-			t.Fatal(err)
-		}
-		nonce := hex.EncodeToString(proof)
+		nonce := newLibraryChildNonce(t)
 		if err := os.WriteFile(filepath.Join(root, ".library-sort-sandbox"), []byte(nonce), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +44,9 @@ func TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention(t *testing
 				t.Errorf("parent sentinel after bounded Library sort child exit = mode %v, bytes %q, stat %v, read %v; want unchanged regular-file bytes", info, contents, statErr, readErr)
 			}
 		}()
-		runLibrarySortRouteChild(t, root, nonce)
+		runLibraryJourneyChild(t, root, 90*time.Second, os.Environ(), append(
+			libraryChildEnvironment(root, "config"), librarySortRootEnv+"="+root, librarySortNonceEnv+"="+nonce,
+		)...)
 		return
 	}
 	if !filepath.IsAbs(root) {
@@ -72,40 +66,6 @@ func TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention(t *testing
 		t.Fatalf("Library sort child has no matching parent-owned nonce at %q: %v", root, err)
 	}
 	librarySortRouteJourneyChild(t, root)
-}
-
-func runLibrarySortRouteChild(t *testing.T, root, nonce string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	binary, err := filepath.Abs(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention$", "-test.count=1")
-	cmd.Dir = root
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		switch key {
-		case librarySortRootEnv, librarySortNonceEnv, "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "TMPDIR", "TMP", "TEMP":
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
-	}
-	cmd.Env = append(cmd.Env,
-		"HOME="+filepath.Join(root, "home"), "USERPROFILE="+filepath.Join(root, "home"),
-		"XDG_CONFIG_HOME="+filepath.Join(root, "config"), "XDG_DATA_HOME="+filepath.Join(root, "data"),
-		"XDG_CACHE_HOME="+filepath.Join(root, "cache"), "TMPDIR="+filepath.Join(root, "tmp"),
-		"TMP="+filepath.Join(root, "tmp"), "TEMP="+filepath.Join(root, "tmp"),
-		librarySortRootEnv+"="+root, librarySortNonceEnv+"="+nonce,
-	)
-	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("bounded Library sort child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
-	}
-	if err != nil {
-		t.Fatalf("production-root Library sort child failed: %v\n%s", err, output)
-	}
 }
 
 func librarySortRouteJourneyChild(t *testing.T, root string) {
