@@ -32,8 +32,8 @@ func shellTitleBar(options MKShellOptions, fill s.Color) {
 			mark.Style(s.Position(s.Absolute), s.Left(0), s.Right(shellControlsWidth), s.Top(0)).DragWindow()
 		}
 		mark.Children(func() {
-			ui.Box().Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Hex("#18181b"))).Children(func() {
-				ui.Icon(shellMarkIcon).Style(s.Width(15), s.Height(15), s.TextColor(s.Hex("#ffffff")))
+			ui.Box().Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Hex("#ffffff"))).Children(func() {
+				ui.Image(icons.ModKeeper).Style(s.Width(24), s.Height(24))
 			})
 			ui.Show(wide, func() {
 				title := options.Title
