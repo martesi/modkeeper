@@ -2,6 +2,7 @@ package screens
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -133,6 +134,12 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 			}
 			second.Do(func() { close(refresh) })
 			waitForText(t, tester, "New fixture mod")
+			for _, site := range tester.OwnedWrites() {
+				if strings.Contains(site, "/screens/registry.go:") {
+					t.Fatalf("Registry published a signal from render: %s", site)
+				}
+			}
+
 			button, ok := tester.AccessByRole(ui.RoleButton, "New fixture mod")
 			if !ok || button.Disabled || !button.Focusable {
 				t.Fatalf("new result is not actionable: %+v", button)
