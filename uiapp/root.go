@@ -446,33 +446,6 @@ func (m *rootModel) sync() {
 	}()
 }
 
-func (m *rootModel) refreshAsync() {
-	go func() {
-		generation := m.state.BeginRecovery()
-		checkpoint, err := m.backend.GetCheckpoint()
-		if err != nil || !validSessionCheckpoint(checkpoint) {
-			m.state.ResolveRecovery(generation)
-			if err == nil {
-				err = fmt.Errorf("backend returned an invalid library checkpoint")
-			}
-			log.Printf("modkeeper: refresh library workspace: %v", err)
-			return
-		}
-		result := m.state.ApplyWorkspaceSnapshot(generation, checkpoint.VersionedWorkspace)
-		if result != SnapshotApplied && result != SnapshotDuplicate {
-			m.state.ResolveRecovery(generation)
-			log.Printf("modkeeper: refresh library workspace was not accepted: %s", result)
-			return
-		}
-		m.mu.Lock()
-		invalidate := m.invalidate
-		m.mu.Unlock()
-		if invalidate != nil {
-			invalidate()
-		}
-	}()
-}
-
 func (m *rootModel) openManageLibrary() {
 	if !m.showManage.Peek() && m.screens.OnManageOpen != nil {
 		m.screens.OnManageOpen()

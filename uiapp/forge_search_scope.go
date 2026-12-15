@@ -18,7 +18,7 @@ func forgeSearchScopeForWorkspace(workspace *models.LibraryWorkspace) forgeSearc
 	return forgeSearchScope{
 		serverEpoch: workspace.ServerEpoch,
 		libraryID:   libraryID,
-		sptVersion:  strings.TrimSpace(sptVersion),
+		sptVersion:  sptVersion,
 		endpoint:    strings.TrimSpace(workspace.Settings.ForgeEndpoint),
 	}
 }
@@ -34,13 +34,4 @@ func activeForgeSearchScope(workspace *models.LibraryWorkspace) (libraryID, sptV
 		}
 	}
 	return libraryID, ""
-}
-
-func forgeSearchScopeMatches(workspace *models.LibraryWorkspace, libraryID, sptVersion, endpoint string) bool {
-	if workspace == nil || workspace.ActiveLibraryID == nil {
-		return false
-	}
-	actualLibraryID, actualSPTVersion := activeForgeSearchScope(workspace)
-	return actualLibraryID == libraryID && actualSPTVersion == strings.TrimSpace(sptVersion) &&
-		strings.TrimSpace(workspace.Settings.ForgeEndpoint) == strings.TrimSpace(endpoint)
 }
