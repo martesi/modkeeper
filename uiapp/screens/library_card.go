@@ -35,21 +35,22 @@ func cardGridColumns(width float32) int {
 	return 1
 }
 
-func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, viewportWidth float32, selected bool, selectMod, rowActions func()) ui.Element {
-	surface, border := s.Palette.Surface, s.Palette.Border
-	if selected {
-		surface, border = s.Palette.Accent.Alpha(.09), s.Palette.Accent.Alpha(.50)
-	}
+func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, compact bool, selected *ui.Signal[bool], selectMod, rowActions func()) ui.Element {
+	colors := s.Dynamic(func() s.Attr {
+		if selected.Get() {
+			return s.Of(s.Background(s.Palette.Accent.Alpha(.09)), s.BorderColor(s.Palette.Accent.Alpha(.50)))
+		}
+		return s.Of(s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border))
+	})
 	label := locales.LibraryCardGroupName(m.Name)
 	if view == "list" {
 		label = locales.LibraryListRowName(m.Name)
 	}
-	compact := viewportWidth < compactCardBreakpoint
 	rowGap, bodyGap, typePadding := float32(12), float32(8), float32(8)
 	if compact {
 		rowGap, bodyGap, typePadding = 4, 4, 4
 	}
-	card := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(90), s.NoShrink(true), s.Padding(16), s.Gap(6), s.Radius(theme.Radius), s.Background(surface), s.BorderWidth(1), s.BorderColor(border)).Label(label)
+	card := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(90), s.NoShrink(true), s.Padding(16), s.Gap(6), s.Radius(theme.Radius), s.BorderWidth(1), colors).Label(label)
 	card.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(rowGap), s.Align(s.Center)).Children(func() {
 			selectMod()

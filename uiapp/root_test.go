@@ -65,11 +65,8 @@ func installRootScreensWithSettingsChanged(settingsTheme *uiapp.Theme, onSetting
 			ManageActivationStatus: manageState.ViewActivationStatus,
 			ManageLibrary:          func(theme uiapp.Theme) { screens.ManageLibraryViewWithState(b, theme, manageState) },
 			TaskCenter:             installedTaskCenter.View,
-			SetSearchQuery: func(query string) {
-				library.Search = query
-				library.Refresh()
-			},
-			LibrarySearchQuery: func() string { return library.Search },
+			SetSearchQuery:         library.SetSearchQuery,
+			LibrarySearchQuery:     func() string { return library.Search },
 			SyncSessionState: func(*uiapp.SessionState) {
 				library.Refresh()
 				manageState.Refresh()

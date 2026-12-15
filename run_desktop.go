@@ -125,10 +125,7 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 			registry.Theme = theme
 			screens.RegistryViewInShell(registry, origin)
 		},
-		SetSearchQuery: func(query string) {
-			libraryState.Search = query
-			libraryState.Refresh()
-		},
+		SetSearchQuery: libraryState.SetSearchQuery,
 		SetRegistrySearchQuery: func(query string) {
 			registryMu.Lock()
 			registry.SetQuery(query)
