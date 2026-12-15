@@ -68,15 +68,6 @@ func PlanWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod)
 	return planWithMethod(mods, l, method, probeSymlinkConsumer, target)
 }
 
-func PlanWithPolicy(mods []models.Mod, l Layout, policy models.DeploymentPolicy) (DeploymentPlan, error) {
-	if !policy.Valid() {
-		return DeploymentPlan{}, models.Fail(models.ParseError, "invalid deployment policy")
-	}
-	plan, err := planWithMethod(mods, l, policy.DeploymentMethod, probeSymlinkConsumer, policy.TargetRuntime)
-	plan.TargetRuntime = policy.TargetRuntime
-	return plan, err
-}
-
 func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod, probeLink func(Layout) error, targets ...models.TargetRuntime) (DeploymentPlan, error) {
 	var target models.TargetRuntime
 	if len(targets) > 0 {
