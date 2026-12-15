@@ -3,15 +3,10 @@
 package main
 
 import (
-	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -57,11 +52,7 @@ func runHiddenBulkDisableScenario(t *testing.T, scenario hiddenBulkDisableScenar
 		if err := preflightHiddenBulkParent(root, scenario); err != nil {
 			t.Fatalf("parent-owned private fixture preflight before writes: %v", err)
 		}
-		proof := make([]byte, 16)
-		if _, err := rand.Read(proof); err != nil {
-			t.Fatal(err)
-		}
-		nonce := hex.EncodeToString(proof)
+		nonce := newLibraryChildNonce(t)
 		sentinel := hiddenBulkSentinelForNonce(nonce)
 		if err := os.WriteFile(filepath.Join(root, ".library-hidden-bulk-sandbox"), []byte(nonce), 0600); err != nil {
 			t.Fatal(err)
@@ -80,7 +71,10 @@ func runHiddenBulkDisableScenario(t *testing.T, scenario hiddenBulkDisableScenar
 				t.Errorf("parent sentinel after bounded %s child = mode %v bytes %q stat %v read %v; want unchanged regular-file bytes", scenario.id, info, contents, statErr, readErr)
 			}
 		}()
-		runHiddenBulkDisableChild(t, root, nonce, t.Name())
+		runLibraryJourneyChild(t, root, 90*time.Second, os.Environ(), append(
+			libraryChildEnvironment(root, "config"), "XDG_STATE_HOME="+filepath.Join(root, "state"),
+			"XDG_RUNTIME_DIR="+filepath.Join(root, "runtime"), hiddenBulkRootEnv+"="+root, hiddenBulkNonceEnv+"="+nonce,
+		)...)
 		validateHiddenBulkDisableArtifacts(t, root, nonce, scenario)
 		return
 	}
@@ -91,41 +85,6 @@ func runHiddenBulkDisableScenario(t *testing.T, scenario hiddenBulkDisableScenar
 		return
 	}
 	hiddenBulkDisableJourneyChild(t, root, nonce, scenario)
-}
-
-func runHiddenBulkDisableChild(t *testing.T, root, nonce, testName string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	binary, err := filepath.Abs(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^"+testName+"$", "-test.count=1")
-	cmd.Dir = root
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		switch key {
-		case hiddenBulkRootEnv, hiddenBulkNonceEnv, "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP":
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
-	}
-	cmd.Env = append(cmd.Env,
-		"HOME="+filepath.Join(root, "home"), "USERPROFILE="+filepath.Join(root, "home"),
-		"XDG_CONFIG_HOME="+filepath.Join(root, "config"), "XDG_DATA_HOME="+filepath.Join(root, "data"),
-		"XDG_CACHE_HOME="+filepath.Join(root, "cache"), "XDG_STATE_HOME="+filepath.Join(root, "state"),
-		"XDG_RUNTIME_DIR="+filepath.Join(root, "runtime"), "TMPDIR="+filepath.Join(root, "tmp"),
-		"TMP="+filepath.Join(root, "tmp"), "TEMP="+filepath.Join(root, "tmp"),
-		hiddenBulkRootEnv+"="+root, hiddenBulkNonceEnv+"="+nonce,
-	)
-	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("bounded hidden bulk child exceeded 90 seconds: %v\n%s", ctx.Err(), output)
-	}
-	if err != nil {
-		t.Fatalf("production-root hidden bulk child failed: %v\n%s", err, output)
-	}
 }
 
 func validateHiddenBulkDisableChild(t *testing.T, root, nonce string) {

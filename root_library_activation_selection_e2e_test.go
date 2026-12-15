@@ -3,14 +3,11 @@
 package main
 
 import (
-	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,11 +37,7 @@ func TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation(t *testing.
 		if err := preflightActivationSelectionParent(root); err != nil {
 			t.Fatalf("fresh private activation fixture preflight: %v", err)
 		}
-		proof := make([]byte, 16)
-		if _, err := rand.Read(proof); err != nil {
-			t.Fatal(err)
-		}
-		nonce := hex.EncodeToString(proof)
+		nonce := newLibraryChildNonce(t)
 		if err := os.WriteFile(filepath.Join(root, ".library-activation-selection-sandbox"), []byte(nonce), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -55,7 +48,9 @@ func TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation(t *testing.
 		if err := createActivationSelectionEnvironment(root); err != nil {
 			t.Fatalf("create isolated child environment: %v", err)
 		}
-		runActivationSelectionChild(t, root, nonce)
+		runLibraryJourneyChild(t, root, activationSelectionChildLimit, slices.DeleteFunc(os.Environ(), func(entry string) bool {
+			return strings.HasPrefix(entry, "MODKEEPER_E2E_")
+		}), append(activationSelectionEnvironment(root), activationSelectionRootEnv+"="+root, activationSelectionNonceEnv+"="+nonce)...)
 		verifyActivationSelectionArtifacts(t, root, nonce)
 		return
 	}
@@ -65,51 +60,11 @@ func TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation(t *testing.
 	activationSelectionJourneyChild(t, root, os.Getenv(activationSelectionNonceEnv))
 }
 
-func runActivationSelectionChild(t *testing.T, root, nonce string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), activationSelectionChildLimit)
-	defer cancel()
-	binary, err := filepath.Abs(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation$", "-test.count=1")
-	cmd.Dir = root
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(key, "MODKEEPER_E2E_") || activationSelectionIsolatedEnv(key) {
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
-	}
-	cmd.Env = append(cmd.Env, activationSelectionEnvironment(root)...)
-	cmd.Env = append(cmd.Env, activationSelectionRootEnv+"="+root, activationSelectionNonceEnv+"="+nonce)
-	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("bounded production-root activation-selection child exceeded %s: %v\n%s", activationSelectionChildLimit, ctx.Err(), output)
-	}
-	if err != nil {
-		t.Fatalf("production-root activation-selection child failed: %v\n%s", err, output)
-	}
-}
-
-func activationSelectionIsolatedEnv(key string) bool {
-	switch key {
-	case "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP":
-		return true
-	default:
-		return false
-	}
-}
-
 func activationSelectionEnvironment(root string) []string {
-	return []string{
-		"HOME=" + filepath.Join(root, "home"), "USERPROFILE=" + filepath.Join(root, "home"),
-		"XDG_CONFIG_HOME=" + filepath.Join(root, "config-home"), "XDG_DATA_HOME=" + filepath.Join(root, "data"),
-		"XDG_CACHE_HOME=" + filepath.Join(root, "cache"), "XDG_STATE_HOME=" + filepath.Join(root, "state"),
-		"XDG_RUNTIME_DIR=" + filepath.Join(root, "runtime"), "TMPDIR=" + filepath.Join(root, "tmp"),
-		"TMP=" + filepath.Join(root, "tmp"), "TEMP=" + filepath.Join(root, "tmp"),
-	}
+	return append(libraryChildEnvironment(root, "config-home"),
+		"XDG_STATE_HOME="+filepath.Join(root, "state"),
+		"XDG_RUNTIME_DIR="+filepath.Join(root, "runtime"),
+	)
 }
 
 func activationSelectionJourneyChild(t *testing.T, root, nonce string) {

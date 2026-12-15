@@ -3,12 +3,8 @@
 package main
 
 import (
-	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,11 +27,7 @@ func TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesSearchAndNavigat
 	root := os.Getenv(hiddenSelectionRootEnv)
 	if root == "" {
 		root = t.TempDir()
-		proof := make([]byte, 16)
-		if _, err := rand.Read(proof); err != nil {
-			t.Fatal(err)
-		}
-		nonce := hex.EncodeToString(proof)
+		nonce := newLibraryChildNonce(t)
 		marker := filepath.Join(root, ".library-selection-sandbox")
 		if err := os.WriteFile(marker, []byte(nonce), 0600); err != nil {
 			t.Fatal(err)
@@ -45,7 +37,9 @@ func TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesSearchAndNavigat
 		if err := os.WriteFile(sentinel, []byte(sentinelBytes), 0600); err != nil {
 			t.Fatal(err)
 		}
-		runHiddenSelectionChild(t, root, nonce)
+		runLibraryJourneyChild(t, root, 60*time.Second, os.Environ(), append(
+			libraryChildEnvironment(root, "config"), hiddenSelectionRootEnv+"="+root, hiddenSelectionNonceEnv+"="+nonce,
+		)...)
 		if contents, err := os.ReadFile(sentinel); err != nil || string(contents) != sentinelBytes {
 			t.Fatalf("read-only parent sentinel check = %q, %v", contents, err)
 		}
@@ -53,39 +47,6 @@ func TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesSearchAndNavigat
 	}
 	validateHiddenSelectionSandbox(t, root, os.Getenv(hiddenSelectionNonceEnv))
 	hiddenSelectionJourneyChild(t, root)
-}
-
-func runHiddenSelectionChild(t *testing.T, root, nonce string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	binary, err := filepath.Abs(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesSearchAndNavigation$", "-test.count=1")
-	cmd.Dir = root
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		if key == hiddenSelectionRootEnv || key == hiddenSelectionNonceEnv || key == "HOME" || key == "USERPROFILE" || key == "XDG_CONFIG_HOME" || key == "XDG_DATA_HOME" || key == "XDG_CACHE_HOME" || key == "TMPDIR" || key == "TMP" || key == "TEMP" {
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
-	}
-	cmd.Env = append(cmd.Env,
-		"HOME="+filepath.Join(root, "home"), "USERPROFILE="+filepath.Join(root, "home"),
-		"XDG_CONFIG_HOME="+filepath.Join(root, "config"), "XDG_DATA_HOME="+filepath.Join(root, "data"),
-		"XDG_CACHE_HOME="+filepath.Join(root, "cache"), "TMPDIR="+filepath.Join(root, "tmp"),
-		"TMP="+filepath.Join(root, "tmp"), "TEMP="+filepath.Join(root, "tmp"),
-		hiddenSelectionRootEnv+"="+root, hiddenSelectionNonceEnv+"="+nonce,
-	)
-	output, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("bounded Library-selection child exceeded 60 seconds: %v\n%s", ctx.Err(), output)
-	}
-	if err != nil {
-		t.Fatalf("production Library-selection child failed: %v\n%s", err, output)
-	}
 }
 
 func validateHiddenSelectionSandbox(t *testing.T, root, nonce string) {

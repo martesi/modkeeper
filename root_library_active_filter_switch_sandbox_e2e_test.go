@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/martes/modkeeper/uiapp/testkit"
@@ -261,7 +260,7 @@ func validateLibraryActiveFilterActualPaths(fixtureRoot string, fixture *testkit
 		return fmt.Errorf("expected zero or two installed mod IDs, got %d", len(modIDs))
 	}
 	for index, id := range modIDs {
-		if !libraryActiveFilterSafeID(id) {
+		if !activationSelectionSafeID(id) {
 			return fmt.Errorf("installed mod ID %q is not a safe path component", id)
 		}
 		name := libraryActiveFilterAlphaName
@@ -274,10 +273,6 @@ func validateLibraryActiveFilterActualPaths(fixtureRoot string, fixture *testkit
 		return err
 	}
 	return validateLibraryActiveFilterArchivePaths(fixtureRoot)
-}
-
-func libraryActiveFilterSafeID(id string) bool {
-	return id != "" && id != "." && id != ".." && filepath.Clean(id) == id && filepath.Base(id) == id && !strings.ContainsAny(id, `/\\:`)
 }
 
 func assertLibraryActiveFilterSentinel(t testing.TB, root, nonce string) {
