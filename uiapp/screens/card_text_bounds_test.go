@@ -38,7 +38,7 @@ func testCardTextBounds(t *testing.T, view string, width int) {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Label("Registry card bounds").Children(func() {
 					renderRegistryCard(state, item, "")
 				})
-				libraryCard(uiapp.Light(), mod, view, float32(width), false, func() {}, func() {})
+				libraryCard(uiapp.Light(), mod, view, width < compactCardBreakpoint, ui.NewSignal(false), func() {}, func() {})
 			})
 		})
 	}, float32(width), 700)
