@@ -196,7 +196,7 @@ func MKShellView(options MKShellOptions) ui.Element {
 				contentRow.Children(func() {
 					var content ui.Element
 					if options.ContentFullWidth {
-						content = ui.Column().Style(s.Width(s.Fill), s.MaxWidth(1300), s.MinWidth(0), s.MinHeight(0)).Label(locales.CommonWorkspaceContent())
+						content = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Label(locales.CommonWorkspaceContent())
 					} else {
 						content = ui.Column().Style(s.Width(s.Fill), s.MaxWidth(1000), s.MinWidth(0), s.MinHeight(0)).Label(locales.CommonWorkspaceContent())
 					}
