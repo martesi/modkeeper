@@ -2,7 +2,6 @@ package logic
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 )
 
@@ -47,38 +46,6 @@ func TestTaskHistoryAcceptsDateParseCalendarTimestamp(t *testing.T) {
 		t.Fatalf("normalized date-only timestamp = %#v, valid=%v", got, ok)
 	}
 }
-
-func TestApplyTaskProgressEnforcesIdentitySequenceTerminalAndBounds(t *testing.T) {
-	state := NewPendingTaskState()
-	state.Add(PendingTask{TaskID: "a", LibraryID: "lib-a", LastSequence: -1})
-	state.Add(PendingTask{TaskID: "b", LibraryID: "lib-b", LastSequence: -1})
-	if state.Apply(TaskProgressEvent{TaskID: "missing", LibraryID: "lib-a", Sequence: 0}) ||
-		state.Apply(TaskProgressEvent{TaskID: "a", LibraryID: "wrong", Sequence: 0}) ||
-		state.Apply(TaskProgressEvent{TaskID: "a", LibraryID: "lib-a", Sequence: 9007199254740992}) {
-		t.Fatal("misrouted progress accepted")
-	}
-	if !state.Apply(TaskProgressEvent{TaskID: "a", LibraryID: "lib-a", Sequence: 2, Percent: floatPtr(45)}) ||
-		state.Apply(TaskProgressEvent{TaskID: "a", LibraryID: "lib-a", Sequence: 2}) ||
-		state.Apply(TaskProgressEvent{TaskID: "a", LibraryID: "lib-a", Sequence: 1}) {
-		t.Fatal("duplicate or out-of-order progress was accepted")
-	}
-	if !state.Apply(TaskProgressEvent{TaskID: "b", LibraryID: "lib-b", Sequence: 0, Operation: "forge_install"}) {
-		t.Fatal("interleaved task progress was rejected")
-	}
-	for sequence := int64(3); sequence < 28; sequence++ {
-		state.Apply(TaskProgressEvent{TaskID: "a", LibraryID: "lib-a", Sequence: sequence, Percent: floatPtr(101), Log: &TaskProgressLog{Code: strings.Repeat("c", 100), Message: strings.Repeat("x", 700)}})
-	}
-	a, _ := state.Get("a")
-	if a.Percent != nil || len(a.LogTail) != TaskProgressLogTailLimit || len(a.LogTail[0].Code) != 80 || len(a.LogTail[0].Message) != 500 {
-		t.Fatalf("invalid percent or unbounded progress logs: %#v", a)
-	}
-	if !state.Apply(TaskProgressEvent{TaskID: "a", LibraryID: "lib-a", Sequence: 28, Kind: "completed"}) ||
-		state.Apply(TaskProgressEvent{TaskID: "a", LibraryID: "lib-a", Sequence: 29}) {
-		t.Fatal("terminal transition was not enforced")
-	}
-}
-
-func floatPtr(value float64) *float64 { return &value }
 
 func countTask(entries []TaskHistoryEntry, id string) int {
 	n := 0

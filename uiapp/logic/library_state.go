@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
@@ -47,97 +46,6 @@ type LibraryRecoveryState struct {
 	Type        string
 	SelectedIDs []string
 	RevealModID string
-}
-
-const TaskProgressLogTailLimit = 20
-const taskProgressMessageLimit = 500
-const taskProgressCodeLimit = 80
-
-type PendingTask struct {
-	TaskID       string
-	LibraryID    string
-	Operation    string
-	Stage        string
-	Percent      *float64
-	LogTail      []TaskProgressLog
-	LastSequence int64
-	Terminal     bool
-}
-
-type TaskProgressEvent struct {
-	TaskID    string
-	LibraryID string
-	Operation string
-	Sequence  int64
-	Kind      string
-	Stage     string
-	Percent   *float64
-	Log       *TaskProgressLog
-}
-
-// PendingTaskState accepts only ordered events routed to their task and library.
-type PendingTaskState struct{ tasks []PendingTask }
-
-func NewPendingTaskState() *PendingTaskState { return &PendingTaskState{} }
-
-func (s *PendingTaskState) Add(task PendingTask) {
-	task.LogTail = append([]TaskProgressLog(nil), task.LogTail...)
-	s.tasks = append(s.tasks, task)
-}
-
-func (s *PendingTaskState) Apply(event TaskProgressEvent) bool {
-	if event.Sequence < 0 || event.Sequence > 9007199254740991 {
-		return false
-	}
-	for i := range s.tasks {
-		task := &s.tasks[i]
-		if task.TaskID != event.TaskID || task.LibraryID != event.LibraryID || task.Terminal || event.Sequence <= task.LastSequence {
-			continue
-		}
-		task.Operation, task.Stage, task.LastSequence = event.Operation, event.Stage, event.Sequence
-		if event.Percent != nil && *event.Percent >= 0 && *event.Percent <= 100 {
-			task.Percent = floatPtrValue(*event.Percent)
-		} else {
-			task.Percent = nil
-		}
-		if event.Log != nil {
-			log := *event.Log
-			log.Code = truncateUTF16(log.Code, taskProgressCodeLimit)
-			log.Message = truncateUTF16(log.Message, taskProgressMessageLimit)
-			task.LogTail = append(task.LogTail, log)
-			if len(task.LogTail) > TaskProgressLogTailLimit {
-				task.LogTail = append([]TaskProgressLog(nil), task.LogTail[len(task.LogTail)-TaskProgressLogTailLimit:]...)
-			}
-		}
-		task.Terminal = event.Kind == "completed"
-		return true
-	}
-	return false
-}
-
-func (s *PendingTaskState) Get(id string) (PendingTask, bool) {
-	for _, task := range s.tasks {
-		if task.TaskID == id {
-			copied := task
-			copied.LogTail = append([]TaskProgressLog(nil), task.LogTail...)
-			return copied, true
-		}
-	}
-	return PendingTask{}, false
-}
-
-func floatPtrValue(value float64) *float64 { return &value }
-
-func truncateUTF16(value string, maxUnits int) string {
-	units := 0
-	for index, r := range value {
-		width := len(utf16.Encode([]rune{r}))
-		if units+width > maxUnits {
-			return value[:index]
-		}
-		units += width
-	}
-	return value
 }
 
 // VisibleLibraryMods applies status, type, case-insensitive search, then stable sorting.
