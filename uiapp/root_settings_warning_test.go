@@ -131,11 +131,18 @@ func testRootSwitchDuringSave(t *testing.T, label string, field func(*config.App
 			gated.release <- nil
 			pending(want)
 			check(want) // No input since click five; the older Off/On must not flash.
+			focusRootControl(t, tester, label)
+			before := check(want)
+			if !before.Focused {
+				t.Fatal("fixture did not focus switch before save")
+			}
 			gated.release <- nil
 			if err := awaitAppearance(t, done); err != nil {
 				t.Fatal(err)
 			}
-			check(want)
+			if got := check(want); !got.Focused {
+				t.Fatalf("switch remounted or lost focus on save: before %+v after %+v", before, got)
+			}
 			expected := initial
 			*field(&expected) = want
 			verify := func() {

@@ -37,6 +37,7 @@ type Settings struct {
 	WindowEffects      uiapp.WindowEffects
 	completionHook     func(error)
 	revision           *ui.Signal[uint64]
+	switchRevision     *ui.Signal[uint64]
 	scroll             *ui.ScrollState
 	installSwitch      settingsSwitch
 	warningSwitch      settingsSwitch
@@ -45,7 +46,10 @@ type Settings struct {
 }
 
 func NewSettings(backend uiapp.Backend) (*Settings, error) {
-	s := &Settings{backend: backend, localeApp: mygo.App, revision: ui.NewSignal(uint64(0)), scroll: ui.NewScrollState()}
+	s := &Settings{
+		backend: backend, localeApp: mygo.App, scroll: ui.NewScrollState(),
+		revision: ui.NewSignal(uint64(0)), switchRevision: ui.NewSignal(uint64(0)),
+	}
 	settings, err := backend.GetSettings()
 	if err != nil {
 		return nil, err
@@ -82,22 +86,8 @@ func (s *Settings) view(theme uiapp.Theme) {
 func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 	c := ui.Current()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	settings := s.visibleSettingsLocked()
-	// Only the switches preview pending choices. Installation, Registry and
-	// the root settings callback must continue using committed preferences.
-	if s.installSwitch.pending != nil {
-		settings.EnableModsOnInstall = *s.installSwitch.pending
-	}
-	if s.warningSwitch.pending != nil {
-		settings.WarnIncompatibleForgeInstall = *s.warningSwitch.pending
-	}
-	uiapp.JourneyTrace("settings.state", map[string]any{
-		"theme": string(settings.Theme), "accentColor": settings.AccentColor,
-		"enableModsOnInstall":          settings.EnableModsOnInstall,
-		"warnIncompatibleForgeInstall": settings.WarnIncompatibleForgeInstall,
-		"forgeEndpoint":                settings.ForgeEndpoint, "error": s.err.text(), "endpointError": s.endpointErr.text(),
-	})
+	settings := s.visibleSwitchSettingsLocked()
+	s.mu.Unlock()
 	mkTheme := uiapp.MKResolveTheme(string(settings.Theme), theme.Dark, settings.AccentColor)
 	windowSize := c.Size()
 	stacked := func() bool { return windowSize.Get().Width < 700 }
@@ -140,20 +130,12 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 						})).Children(content)
 					}
 					row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), func() {
-						value := ui.NewSignal(settings.EnableModsOnInstall)
-						ui.Switch(value, "").Label(locales.SettingsInstallEnableLabel()).OnChange(func() {
-							s.queueSwitch(refresh, &s.installSwitch, value.Peek(), func(x *config.AppSettings, next bool) {
-								x.EnableModsOnInstall = next
-							})
-						})
+						s.switchControl(locales.SettingsInstallEnableLabel(), &s.installSwitch, settings.EnableModsOnInstall,
+							func(x *config.AppSettings) *bool { return &x.EnableModsOnInstall })
 					})
 					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
-						value := ui.NewSignal(settings.WarnIncompatibleForgeInstall)
-						ui.Switch(value, "").Label(locales.SettingsRegistryWarnIncompatibleLabel()).OnChange(func() {
-							s.queueSwitch(refresh, &s.warningSwitch, value.Peek(), func(x *config.AppSettings, next bool) {
-								x.WarnIncompatibleForgeInstall = next
-							})
-						})
+						s.switchControl(locales.SettingsRegistryWarnIncompatibleLabel(), &s.warningSwitch, settings.WarnIncompatibleForgeInstall,
+							func(x *config.AppSettings) *bool { return &x.WarnIncompatibleForgeInstall })
 					})
 					row(locales.SettingsAppearanceLabel(), locales.SettingsAppearanceDescription(), func() {
 						modes := [...]config.ThemeMode{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
@@ -209,9 +191,22 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 					row(locales.SettingsLanguageLabel(), locales.SettingsLanguageDescription(), func() {
 						s.languagePicker()
 					})
-					if message := s.err.text(); message != "" {
-						ui.Text(message)
-					}
+					ui.Dynamic(func() {
+						_ = s.switchRevision.Get()
+						s.mu.Lock()
+						settings := s.visibleSwitchSettingsLocked()
+						message, endpointError := s.err.text(), s.endpointErr.text()
+						s.mu.Unlock()
+						uiapp.JourneyTrace("settings.state", map[string]any{
+							"theme": string(settings.Theme), "accentColor": settings.AccentColor,
+							"enableModsOnInstall":          settings.EnableModsOnInstall,
+							"warnIncompatibleForgeInstall": settings.WarnIncompatibleForgeInstall,
+							"forgeEndpoint":                settings.ForgeEndpoint, "error": message, "endpointError": endpointError,
+						})
+						if message != "" {
+							ui.Text(message)
+						}
+					})
 				})
 			})
 		})
@@ -278,6 +273,40 @@ func asColor(v uiapp.MKColor) style.Color {
 // supersede a pending change to the other.
 type settingsSwitch struct {
 	pending *bool
+}
+
+func (sw *settingsSwitch) visible(saved bool) bool {
+	if sw.pending != nil {
+		return *sw.pending
+	}
+	return saved
+}
+
+// Installation and Registry use committed values; only Settings displays pending switches.
+func (s *Settings) visibleSwitchSettingsLocked() config.AppSettings {
+	settings := s.visibleSettingsLocked()
+	settings.EnableModsOnInstall = s.installSwitch.visible(settings.EnableModsOnInstall)
+	settings.WarnIncompatibleForgeInstall = s.warningSwitch.visible(settings.WarnIncompatibleForgeInstall)
+	return settings
+}
+
+// A switch save must leave unrelated Settings controls mounted.
+func (s *Settings) switchControl(label string, sw *settingsSwitch, initial bool, field func(*config.AppSettings) *bool) {
+	c := ui.Current()
+	value := ui.NewSignal(initial)
+	ui.Watch(s.switchRevision.Get, func(_, _ uint64) {
+		s.mu.Lock()
+		next := sw.visible(*field(&s.settings))
+		s.mu.Unlock()
+		value.Set(next)
+	})
+	ui.Switch(value, "").Label(label).OnChange(func() {
+		s.queueSwitch(func() {
+			c.Post(func() { s.switchRevision.Set(s.switchRevision.Peek() + 1) })
+		}, sw, value.Peek(), func(x *config.AppSettings, next bool) {
+			*field(x) = next
+		})
+	})
 }
 
 // Capture click order on the UI thread, not by racing goroutines for saveMu.
