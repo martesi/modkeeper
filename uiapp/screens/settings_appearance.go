@@ -64,6 +64,8 @@ func (s *Settings) persistAppearance(invalidate func()) {
 		}
 
 		s.mu.Lock()
+		// A save confirming the preview must not remount Settings and close open controls.
+		refresh := !committed || s.visibleSettingsLocked() != saved || s.err != message
 		if committed {
 			s.acceptSavedSettingsLocked(saved, nil)
 			if s.pendingAppearance.WindowBackdrop == patch.WindowBackdrop {
@@ -85,7 +87,9 @@ func (s *Settings) persistAppearance(invalidate func()) {
 		s.mu.Unlock()
 		s.saveMu.Unlock()
 		if finished {
-			invalidate()
+			if refresh {
+				invalidate()
+			}
 			s.notifyAsyncCompletionForTesting(err)
 			return
 		}

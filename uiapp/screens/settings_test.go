@@ -468,12 +468,23 @@ func (b *heldSettingsCompletionBackend) SaveSettings(settings config.AppSettings
 	return b.settingsCompletionBackend.SaveSettings(settings)
 }
 
+func (b *heldSettingsCompletionBackend) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	settings, err := b.GetSettings()
+	if err != nil {
+		return settings, err
+	}
+	patch.Apply(&settings)
+	return b.SaveSettings(settings)
+}
+
 func TestSettingsSwitchSaveKeepsOpenLanguagePicker(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		err  error
+		name       string
+		appearance bool
+		err        error
 	}{
 		{name: "success"},
+		{name: "appearance", appearance: true},
 		{name: "failure", err: errors.New("fixture save rejected")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -502,7 +513,12 @@ func TestSettingsSwitchSaveKeepsOpenLanguagePicker(t *testing.T) {
 				}
 				tester.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
 			}
-			click(ui.RoleSwitch, "Warn before installing incompatible Forge versions")
+			if tc.appearance {
+				click(ui.RoleRadio, "Dark")
+				tester.Frame()
+			} else {
+				click(ui.RoleSwitch, "Warn before installing incompatible Forge versions")
+			}
 			click(ui.RolePopUpButton, "Interface Language")
 			requireMenu := func() {
 				t.Helper()
@@ -518,7 +534,7 @@ func TestSettingsSwitchSaveKeepsOpenLanguagePicker(t *testing.T) {
 					t.Fatalf("save error = %v, want %v", got, tc.err)
 				}
 			case <-time.After(time.Second):
-				t.Fatal("switch save did not settle")
+				t.Fatal("settings save did not settle")
 			}
 			tester.Frame()
 			requireMenu()
