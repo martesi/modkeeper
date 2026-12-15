@@ -35,8 +35,7 @@ func cardGridColumns(width float32) int {
 	return 1
 }
 
-func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, selected bool, selectMod, rowActions func()) ui.Element {
-	c := ui.Current()
+func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, viewportWidth float32, selected bool, selectMod, rowActions func()) ui.Element {
 	surface, border := s.Palette.Surface, s.Palette.Border
 	if selected {
 		surface, border = s.Palette.Accent.Alpha(.09), s.Palette.Accent.Alpha(.50)
@@ -45,7 +44,6 @@ func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, selected b
 	if view == "list" {
 		label = locales.LibraryListRowName(m.Name)
 	}
-	viewportWidth := c.Size().Get().Width
 	compact := viewportWidth < compactCardBreakpoint
 	rowGap, bodyGap, typePadding := float32(12), float32(8), float32(8)
 	if compact {

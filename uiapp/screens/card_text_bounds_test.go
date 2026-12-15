@@ -38,7 +38,7 @@ func testCardTextBounds(t *testing.T, view string, width int) {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Label("Registry card bounds").Children(func() {
 					renderRegistryCard(state, item, "")
 				})
-				libraryCard(uiapp.Light(), mod, view, false, func() {}, func() {})
+				libraryCard(uiapp.Light(), mod, view, float32(width), false, func() {}, func() {})
 			})
 		})
 	}, float32(width), 700)
@@ -62,4 +62,9 @@ func testCardTextBounds(t *testing.T, view string, width int) {
 	}
 	check("Registry card bounds", teaser, locales.RegistryBadgeExtends(parent))
 	check(libraryLabel, path)
+	for _, site := range tester.Untracked() {
+		if strings.Contains(site, "/screens/library_card.go:") {
+			t.Fatalf("Library card read reactive state outside its width owner: %s", site)
+		}
+	}
 }
