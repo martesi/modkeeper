@@ -24,7 +24,7 @@ func TestRegistrySearchFailureRetryAndToolbarSpacing(t *testing.T) {
 				return responseWithMod("Recovered result"), nil
 			}}
 			state := registryState(backend)
-			tester := ui.NewTester(func() { RegistryView(state) }, float32(width), 800)
+			tester := ui.NewTester(func() { registryPageForTest(state) }, float32(width), 800)
 			waitForText(t, tester, "Forge search failed")
 			if _, ok := tester.AccessNamed("Search error"); !ok {
 				t.Fatal("search error status icon is missing")
@@ -74,7 +74,7 @@ func TestRegistryRetryBoundsInShell(t *testing.T) {
 			tester := ui.NewTester(func() {
 				uiapp.MKShellView(uiapp.MKShellOptions{
 					Theme: uiapp.MKLight(), Selected: uiapp.MKRegistry, ContentFullWidth: true,
-					Content: func() { RegistryView(state) },
+					Content: func() { registryPageForTest(state) },
 				})
 			}, float32(width), 800)
 			button, ok := tester.Find("Retry Search")
@@ -126,7 +126,7 @@ func TestRegistrySharedCatalogReturnsToFirstPage(t *testing.T) {
 		}, nil
 	}}
 	state := registryState(backend)
-	tester := ui.NewTester(func() { RegistryView(state) }, 900, 700)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 900, 700)
 	waitForText(t, tester, "First mod")
 	waitForText(t, tester, "First add-on")
 	if _, found := tester.AccessNamed("Registry result type"); found {
@@ -164,7 +164,7 @@ func TestRegistrySelectedViewUsesSurfaceAndAccent(t *testing.T) {
 		state.View = "list"
 		tester := ui.NewTester(func() {
 			ui.Current().SetTheme(theme)
-			RegistryView(state)
+			registryPageForTest(state)
 		}, 1000, 700)
 		waitForText(t, tester, locales.RegistryEmptyResultsTitle())
 		label := locales.RegistryToolbarListView()

@@ -47,7 +47,7 @@ func TestRegistryMatchVersionPopoverFitsInlineSearchAndFooter(t *testing.T) {
 			state.Results = emptyResponse("")
 			bindRegistryTestResultsScope(state)
 			const height = 560
-			tester := ui.NewTester(func() { RegistryView(state) }, float32(width), height)
+			tester := ui.NewTester(func() { registryPageForTest(state) }, float32(width), height)
 			click := func(label string) {
 				t.Helper()
 				if err := tester.Click(label); err != nil {

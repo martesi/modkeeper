@@ -51,7 +51,7 @@ func TestRegistryPageShrink404ProbesAndClampsToFreshLastPage(t *testing.T) {
 			}, nil
 		}
 	}
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	state.search()
 	waitForRegistryAsync(t, state)
 	tester.Frame()
@@ -91,7 +91,7 @@ func TestRegistry404WithoutConfirmingShrinkRemainsRetryable(t *testing.T) {
 			Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(3), LastPage: uint32Pointer(3)}},
 		}, nil
 	}
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	state.search()
 	waitForRegistryAsync(t, state)
 	tester.Frame()
@@ -140,7 +140,7 @@ func TestRegistryPageShrinkProbePreservesItsForgeError(t *testing.T) {
 				}
 				return nil, models.Fail(models.IOError, tc.code)
 			}
-			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+			tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 
 			state.search()
 			waitForRegistryAsync(t, state)

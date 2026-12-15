@@ -120,7 +120,7 @@ func TestNativeHeadlessRegistryRetriesLocalForgeAndFiltersResults(t *testing.T) 
 	}
 	b := uiapp.NewDesktopBackend(f.App, nil)
 	state := &RegistryState{Backend: b, Theme: uiapp.Light(), ShellLayout: true, Kind: "All", Sort: "Relevance", View: "grid", Page: 1}
-	view := testkit.NewView(t, func() { RegistryView(state) }, 1200, 800)
+	view := testkit.NewView(t, func() { registryShellForTest(state) }, 1200, 800)
 	view.WaitForText(t, "Retry Search")
 	view.RequireText(t, "Forge returned HTTP 503.")
 	view.ClickWhenVisible(t, "Retry Search")

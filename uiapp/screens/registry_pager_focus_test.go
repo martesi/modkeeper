@@ -43,7 +43,7 @@ func TestRegistryPagerKeyboardFocus(t *testing.T) {
 			if action == "compact" {
 				width = 440
 			}
-			tester := ui.NewTester(func() { RegistryView(state) }, width, 620)
+			tester := ui.NewTester(func() { registryShellForTest(state) }, width, 620)
 			waitForText(t, tester, "Fixture 1")
 			focus := func(want string) {
 				t.Helper()

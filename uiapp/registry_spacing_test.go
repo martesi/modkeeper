@@ -72,6 +72,7 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 	var registry *screens.RegistryState
 	uiapp.RegisterRootScreens(func(bb uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 		registry = &screens.RegistryState{
+			ShellLayout: true, TitlebarSearch: true,
 			Backend: bb,
 			Results: &models.ForgeSearchResponse{SPTVersion: spt},
 			Detail: &models.ForgeDetail{

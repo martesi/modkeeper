@@ -63,7 +63,7 @@ func TestRegistryRouteScrollClampsAndResetsOnPageAndProviderChange(t *testing.T)
 	}}
 	state := registryState(backend)
 	shown := ui.NewSignal(true)
-	tester := ui.NewTester(func() { ui.Show(shown.Get, func() { RegistryView(state) }) }, 1000, 650)
+	tester := ui.NewTester(func() { ui.Show(shown.Get, func() { registryPageForTest(state) }) }, 1000, 650)
 	scroll := func() {
 		t.Helper()
 		a, ok := tester.AccessByRole(ui.RoleScroll, locales.RegistryA11yResults())

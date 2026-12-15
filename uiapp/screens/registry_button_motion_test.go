@@ -16,7 +16,7 @@ func TestRegistryManageLibrariesButtonMotion(t *testing.T) {
 	state.OnManageLibraries = func() { calls++ }
 	tt := ui.NewTester(func() {
 		ui.Current().SetTheme(uiapp.MKMyGoTheme(state.Theme))
-		RegistryView(state)
+		registryPageForTest(state)
 	}, 1000, 800)
 	node, ok := tt.AccessByRole(ui.RoleButton, locales.RegistryEmptyManageLibraries())
 	if !ok || node.Offscreen {

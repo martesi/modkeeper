@@ -17,7 +17,6 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 		item   models.ForgeSearchItem
 		filter string
 		want   string
-		compat string
 		absent string
 	}{
 		{
@@ -25,7 +24,6 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 1, Name: "Alpha", Teaser: &teaser},
 			filter: "4.0.11",
 			want:   "Synthetic record",
-			compat: "",
 			absent: "SPT 4.0.11",
 		},
 		{
@@ -33,7 +31,6 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindMod, ID: 4, Name: "Delta", Teaser: &teaser, SPTConstraints: []string{"^3.11.0", "^4.0.0"}},
 			filter: "4.0.11",
 			want:   "Synthetic record",
-			compat: "SPT Compatible",
 			absent: "SPT Incompatible",
 		},
 		{
@@ -48,7 +45,6 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 2, Name: "Beta", ParentModName: ptr("Alpha")},
 			filter: "4.0.11",
 			want:   "Extends Alpha",
-			compat: "",
 			absent: "Cannot verify",
 		},
 		{
@@ -56,13 +52,13 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			item:   models.ForgeSearchItem{Kind: models.ForgeKindAddon, ID: 3, Name: "Gamma", Teaser: &teaser},
 			filter: "4.0.11",
 			want:   "Synthetic record",
-			compat: "",
 			absent: "Extends",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			state := registryState(&registryBackend{})
+			state.ShellLayout = true
 			state.Backend.(*registryBackend).workspace.Libraries[0].Summary.SPTVersion = &tc.filter
 			state.Results = &models.ForgeSearchResponse{SPTVersion: tc.filter}
 			tester := ui.NewTester(func() {
@@ -71,11 +67,10 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 			if !tester.HasText(tc.want) {
 				t.Fatalf("missing %q in %q", tc.want, tester.Texts())
 			}
-			if tc.compat != "" && !tester.HasText(tc.compat) {
-				t.Fatalf("missing compatibility %q in %q", tc.compat, tester.Texts())
-			}
-			if tester.HasText("Compatibility unknown") || tester.HasText(tc.absent) {
-				t.Fatalf("unexpected %q in %q", tc.absent, tester.Texts())
+			for _, label := range []string{"SPT Compatible", "SPT Incompatible", "Compatibility unknown", tc.absent} {
+				if tester.HasText(label) {
+					t.Fatalf("unexpected %q in %q", label, tester.Texts())
+				}
 			}
 		})
 	}
@@ -143,7 +138,7 @@ func TestRegistryAddonInspectorParityDetails(t *testing.T) {
 	}
 	state.Results = emptyResponse("4.0.11")
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	if _, ok := tester.AccessByRole(ui.RoleGroup, locales.RegistryDetailVersionsGroup()); !ok {
 		t.Fatal("missing version summary")
 	}

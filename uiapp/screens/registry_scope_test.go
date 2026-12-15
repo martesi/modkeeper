@@ -98,7 +98,7 @@ func TestRegistryScopeResetClearsInspectorAndIgnoresHeldDetail(t *testing.T) {
 	initialOpenGeneration := state.openGeneration
 	base.workspace.Settings.ForgeEndpoint = "http://127.0.0.1:12345"
 
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	if state.SelectedItem != nil || state.Detail != nil || state.Versions != nil || state.SelectedVersion != nil || state.ConfirmIncompatible || state.PendingLibraryID != "" {
 		t.Fatalf("scope reset retained inspector or install-confirmation state: %+v", state)
 	}
@@ -165,7 +165,7 @@ func TestRegistryIgnoresHeldInspectorAfterServerScopeGenerationChangesWithSameSc
 	state.Query, state.debounceQuery = "same visible scope", "same visible scope"
 	state.Results = responseWithMod("Held scope result")
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	if err := tester.Click("Held scope result"); err != nil {
 		t.Fatalf("open the Registry inspector before the generation change: %v; UI=%q", err, tester.Texts())
 	}

@@ -69,7 +69,7 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	if dark {
 		state.Theme = uiapp.Dark()
 	}
-	tester := ui.NewTesterWith(func() { RegistryView(state) }, 1200, 560, ui.TesterOptions{Dark: dark})
+	tester := ui.NewTesterWith(func() { registryPageForTest(state) }, 1200, 560, ui.TesterOptions{Dark: dark})
 	filter := locales.RegistryDetailCompatibleOnly()
 	open := func(mod string) {
 		t.Helper()

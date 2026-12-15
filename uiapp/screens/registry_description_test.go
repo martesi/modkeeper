@@ -30,7 +30,7 @@ func TestRegistryDescriptionsRenderNatively(t *testing.T) {
 	state.Results = emptyResponse("4.0.11")
 	state.Results.Mods.Items = []models.ForgeSearchItem{searchItem(models.ForgeKindMod, 51, "Night Patrol")}
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 760)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 760)
 	if err := tester.Click("Choose version"); err != nil {
 		t.Fatal(err)
 	}

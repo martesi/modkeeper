@@ -31,7 +31,7 @@ func TestRegistrySPTSelectorSearchesOnChoice(t *testing.T) {
 	state.Backend = backend
 	active := "4.0.11"
 	backend.workspace.Libraries[0].Summary.SPTVersion = &active
-	tester := ui.NewTester(func() { RegistryView(state) }, 1100, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1100, 800)
 	waitForText(t, tester, locales.RegistryEmptyResultsTitle())
 	if filter := <-backend.selections; len(filter) != 0 || backend.catalogueCalls.Load() != 0 {
 		t.Fatalf("default search overrides library or fetches catalogue: filter=%v, catalogue requests=%d", filter, backend.catalogueCalls.Load())
