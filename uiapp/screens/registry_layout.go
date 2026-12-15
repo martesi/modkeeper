@@ -65,31 +65,36 @@ func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *mo
 			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				// A page response must not remount a view control the user
 				// reached with Shift+Tab while waiting for the page.
-				type viewOptions struct{ sort, view string }
-				ui.DynamicOn(func() viewOptions {
+				ui.DynamicOn(func() string {
 					_ = revision.Get()
 					s.mu.Lock()
 					defer s.mu.Unlock()
-					return viewOptions{s.Sort, s.View}
-				}, func(options viewOptions) {
+					return s.Sort
+				}, func(_ string) {
 					s.mu.Lock()
 					defer s.mu.Unlock()
-					sort := registryToolButton(icons.MaterialSort, locales.RegistryToolbarSortLabel(), 32, false)
+					sort := registryToolButton(icons.MaterialSort, locales.RegistryToolbarSortLabel(), 32, nil)
 					libraryOptions(sort, &s.sortOpen, &s.Sort, []libraryOption{
 						{"Relevance", locales.RegistryToolbarSortForgeDefault()},
 						{"Name", locales.RegistryToolbarSortName()},
 					}, s.Refresh)
 					sort.Style(style.Height(32), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface),
 						style.Hover(style.Background(style.Palette.SurfaceHover)))
-					ui.Row().Style(style.Gap(2), style.Padding(1), style.Radius(6), style.Background(style.Palette.SurfaceHover), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-						for _, option := range registryViews {
-							control := registryToolButton(option.icon, option.label(), 28, options.view == option.value)
-							uiapp.JourneyTraceElement("registry.view."+option.value, control)
-							control.OnClick(func() {
-								s.change(func() { s.View = option.value })
-							})
-						}
-					})
+				})
+				view := ui.NewMemo(func() string {
+					_ = revision.Get()
+					s.mu.Lock()
+					defer s.mu.Unlock()
+					return s.View
+				})
+				ui.Row().Style(style.Gap(2), style.Padding(1), style.Radius(6), style.Background(style.Palette.SurfaceHover), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					for _, option := range registryViews {
+						control := registryToolButton(option.icon, option.label(), 28, func() bool { return view.Get() == option.value })
+						uiapp.JourneyTraceElement("registry.view."+option.value, control)
+						control.OnClick(func() {
+							s.change(func() { s.View = option.value })
+						})
+					}
 				})
 				renderRegistryPager(t, s, revision)
 			})
@@ -98,18 +103,27 @@ func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *mo
 	uiapp.JourneyTraceElementReady("registry.toolbar", panel)
 }
 
-func registryToolButton(icon *ui.SVG, label string, width float32, selected bool) ui.Element {
-	button := ui.ButtonBase().Label(label).Tooltip(label).Checked(selected).
+func registryToolButton(icon *ui.SVG, label string, width float32, selected func() bool) ui.Element {
+	button := ui.ButtonBase().Label(label).Tooltip(label).
 		Style(style.Width(width), style.Height(28), style.NoShrink(true), style.Radius(4), style.Align(style.Center), style.Justify(style.Center))
-	ink := style.Palette.TextMuted
-	if selected {
-		button.Style(style.Background(style.Palette.Surface)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border))
-		ink = style.Palette.Accent
-	} else {
-		button.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
+	if selected == nil {
+		selected = func() bool { return false }
 	}
+	button.Checked(selected)
+	button.Style(style.Dynamic(func() style.Attr {
+		if selected() {
+			return style.Of(style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+		}
+		return style.Hover(style.Background(style.Palette.SurfaceHover))
+	}))
 	button.Children(func() {
-		ui.Icon(icon).Style(style.Width(16), style.Height(16), style.TextColor(ink), style.Disabled(style.TextColor(ink.Alpha(.65))))
+		ui.Icon(icon).Style(style.Width(16), style.Height(16), style.Dynamic(func() style.Attr {
+			ink := style.Palette.TextMuted
+			if selected() {
+				ink = style.Palette.Accent
+			}
+			return style.Of(style.TextColor(ink), style.Disabled(style.TextColor(ink.Alpha(.65))))
+		}))
 	})
 	return button
 }
@@ -140,13 +154,13 @@ func renderRegistryPager(t uiapp.Theme, s *RegistryState, revision *ui.Signal[ui
 	ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(4), style.Align(style.Center), style.NoShrink(true), style.Background(style.Palette.
 		Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
 		Border), style.Radius(6)).Children(func() {
-		previous := registryToolButton(icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, false)
+		previous := registryToolButton(icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, nil)
 		uiapp.JourneyTraceElementReady("registry.previous-page", previous)
 		// Both buttons are disabled during a request. Keep keyboard focus
 		// on the page text without adding a stop to the normal Tab order.
 		label := ui.NewSignal("")
 		anchor := ui.Text(label).TabStop(false).Style(style.FontSize(t.FontSmall), style.FontWeight(500), style.SingleLine(true), style.Padding(0, 4))
-		next := registryToolButton(icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, false)
+		next := registryToolButton(icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, nil)
 		uiapp.JourneyTraceElementReady("registry.next-page", next)
 
 		var request uint64
@@ -557,7 +571,7 @@ func renderRegistryInspectorHeader(s *RegistryState, view *ui.Signal[registryPre
 				return
 			}
 			target := *d.DetailURL
-			more := registryToolButton(icons.MaterialMore, locales.LibraryCardMore(d.Name), 28, false)
+			more := registryToolButton(icons.MaterialMore, locales.LibraryCardMore(d.Name), 28, nil)
 			more.PopoverMenuButton(func(menu *ui.Menu) {
 				menu.Item(locales.RegistryActionsOpenInForge()).OnClick(func() { c.OpenURL(target) })
 			}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Side: ui.SideBottom, Align: style.End}})
