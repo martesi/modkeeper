@@ -4,7 +4,6 @@ package main
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
@@ -193,16 +192,9 @@ func registrySwitchStaleAssertWarningAccess(nodes []ui.AccessInfo) error {
 }
 
 func registrySwitchStaleUniqueAccessNode(nodes []ui.AccessInfo, role ui.AccessRole, name string) (ui.AccessInfo, error) {
-	var match ui.AccessInfo
-	count := 0
-	for _, node := range nodes {
-		if node.Role == role && node.Name == name {
-			match = node
-			count++
-		}
-	}
-	if count != 1 {
-		return ui.AccessInfo{}, fmt.Errorf("accessible %v %q count=%d; want exactly one", role, name, count)
+	match, err := uniqueSettingsInstallAccessNode(nodes, role, name)
+	if err != nil {
+		return ui.AccessInfo{}, err
 	}
 	if !registrySwitchStaleRectValid(match.Bounds) {
 		return ui.AccessInfo{}, fmt.Errorf("accessible %v %q has invalid bounds %+v", role, name, match.Bounds)
@@ -211,12 +203,7 @@ func registrySwitchStaleUniqueAccessNode(nodes []ui.AccessInfo, role ui.AccessRo
 }
 
 func registrySwitchStaleRectValid(rect ui.Rect) bool {
-	for _, value := range []float32{rect.X, rect.Y, rect.W, rect.H} {
-		if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
-			return false
-		}
-	}
-	return rect.W > 0 && rect.H > 0 && rect.X >= 0 && rect.Y >= 0
+	return settingsInstallValidAccessRect(rect) && rect.X >= 0 && rect.Y >= 0
 }
 
 func registrySwitchStaleRectContains(parent, child ui.Rect) bool {

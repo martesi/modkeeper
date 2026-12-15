@@ -4,7 +4,6 @@ package main
 
 import (
 	"fmt"
-	"math"
 	"testing"
 	"time"
 
@@ -126,57 +125,57 @@ func validateRegistryMissingParentBackendState(state *screens.RegistryState, dec
 }
 
 func validateRegistryMissingParentResultAccess(nodes []ui.AccessInfo, viewport ui.Rect) error {
-	results, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleScroll, "Registry results")
+	results, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleScroll, "Registry results")
 	if err != nil {
 		return err
 	}
-	result, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleButton, registryMissingParentAddonName)
+	result, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleButton, registryMissingParentAddonName)
 	if err != nil {
 		return err
 	}
-	if !registryMissingParentAccessRectInside(results, results.Bounds, viewport) {
+	if !settingsInstallAccessRectInside(results, results.Bounds, viewport) {
 		return fmt.Errorf("Registry results scroll is clipped or outside the viewport: %+v viewport=%+v", results, viewport)
 	}
-	if !registryMissingParentAccessRectInside(result, result.Bounds, results.Bounds) || !registryMissingParentAccessRectInside(result, result.Bounds, viewport) {
+	if !settingsInstallAccessRectInside(result, result.Bounds, results.Bounds) || !settingsInstallAccessRectInside(result, result.Bounds, viewport) {
 		return fmt.Errorf("exact add-on result is not visible inside Registry results and viewport: result=%+v results=%+v viewport=%+v", result, results.Bounds, viewport)
 	}
 	return nil
 }
 
 func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport ui.Rect, expectedParentStatus string, installDisabled bool) error {
-	details, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleComplementary, "Registry details")
+	details, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleComplementary, "Registry details")
 	if err != nil {
 		return err
 	}
-	content, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleScroll, "Registry detail content")
+	content, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleScroll, "Registry detail content")
 	if err != nil {
 		return err
 	}
-	parentPanel, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentRequirements())
+	parentPanel, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentRequirements())
 	if err != nil {
 		return err
 	}
-	parentStatusRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentStatusLabel())
+	parentStatusRow, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentStatusLabel())
 	if err != nil {
 		return err
 	}
-	parentStatus, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleText, expectedParentStatus)
+	parentStatus, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleText, expectedParentStatus)
 	if err != nil {
 		return err
 	}
-	requireRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentRequiredLabel())
+	requireRow, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailParentRequiredLabel())
 	if err != nil {
 		return err
 	}
-	requireText, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleText, "Requires: "+registryMissingParentParentName+" ("+registryMissingParentConstraint+")")
+	requireText, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleText, "Requires: "+registryMissingParentParentName+" ("+registryMissingParentConstraint+")")
 	if err != nil {
 		return err
 	}
-	versionRow, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailVersionGroup("1.0.0"))
+	versionRow, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleGroup, locales.RegistryDetailVersionGroup("1.0.0"))
 	if err != nil {
 		return err
 	}
-	install, err := uniqueRegistryMissingParentAccessNode(nodes, ui.RoleButton, "Install 1.0.0")
+	install, err := uniqueSettingsInstallAccessNode(nodes, ui.RoleButton, "Install 1.0.0")
 	if err != nil {
 		return err
 	}
@@ -185,15 +184,15 @@ func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport u
 	}
 
 	for label, node := range map[string]ui.AccessInfo{"detail landmark": details, "detail content": content} {
-		if !registryMissingParentAccessRectInside(node, node.Bounds, viewport) {
+		if !settingsInstallAccessRectInside(node, node.Bounds, viewport) {
 			return fmt.Errorf("%s is clipped or outside the viewport: %+v viewport=%+v", label, node, viewport)
 		}
 	}
-	if !registryMissingParentAccessRectInside(content, content.Bounds, details.Bounds) {
+	if !settingsInstallAccessRectInside(content, content.Bounds, details.Bounds) {
 		return fmt.Errorf("detail content is not contained by the Registry details landmark: content=%+v details=%+v", content, details)
 	}
 	for label, node := range map[string]ui.AccessInfo{"parent requirement panel": parentPanel, "version row": versionRow} {
-		if !registryMissingParentAccessRectInside(node, node.Bounds, content.Bounds) || !registryMissingParentAccessRectInside(node, node.Bounds, details.Bounds) || !registryMissingParentAccessRectInside(node, node.Bounds, viewport) {
+		if !settingsInstallAccessRectInside(node, node.Bounds, content.Bounds) || !settingsInstallAccessRectInside(node, node.Bounds, details.Bounds) || !settingsInstallAccessRectInside(node, node.Bounds, viewport) {
 			return fmt.Errorf("%s is not visible inside Registry details content and viewport: node=%+v content=%+v details=%+v viewport=%+v", label, node, content.Bounds, details.Bounds, viewport)
 		}
 	}
@@ -205,44 +204,11 @@ func validateRegistryMissingParentDetailAccess(nodes []ui.AccessInfo, viewport u
 		"exact-version Install button": {install, versionRow},
 	} {
 		child, parent := pair[0], pair[1]
-		if !registryMissingParentAccessRectInside(child, child.Bounds, parent.Bounds) || !registryMissingParentAccessRectInside(child, child.Bounds, content.Bounds) || !registryMissingParentAccessRectInside(child, child.Bounds, details.Bounds) || !registryMissingParentAccessRectInside(child, child.Bounds, viewport) {
+		if !settingsInstallAccessRectInside(child, child.Bounds, parent.Bounds) || !settingsInstallAccessRectInside(child, child.Bounds, content.Bounds) || !settingsInstallAccessRectInside(child, child.Bounds, details.Bounds) || !settingsInstallAccessRectInside(child, child.Bounds, viewport) {
 			return fmt.Errorf("%s is not visibly associated with its named parent and Registry inspector: child=%+v parent=%+v content=%+v details=%+v viewport=%+v", label, child, parent, content.Bounds, details.Bounds, viewport)
 		}
 	}
 	return nil
-}
-
-func uniqueRegistryMissingParentAccessNode(nodes []ui.AccessInfo, role ui.AccessRole, name string) (ui.AccessInfo, error) {
-	var found ui.AccessInfo
-	count := 0
-	for _, node := range nodes {
-		if node.Role == role && node.Name == name {
-			found = node
-			count++
-		}
-	}
-	if count != 1 {
-		return ui.AccessInfo{}, fmt.Errorf("accessibility node %v %q count=%d, want exactly one", role, name, count)
-	}
-	return found, nil
-}
-
-func registryMissingParentAccessRectInside(node ui.AccessInfo, bounds, parent ui.Rect) bool {
-	if node.Offscreen || !registryMissingParentValidAccessRect(bounds) || !registryMissingParentValidAccessRect(parent) {
-		return false
-	}
-	return bounds.X >= parent.X && bounds.Y >= parent.Y &&
-		bounds.X+bounds.W <= parent.X+parent.W && bounds.Y+bounds.H <= parent.Y+parent.H
-}
-
-func registryMissingParentValidAccessRect(rect ui.Rect) bool {
-	values := []float32{rect.X, rect.Y, rect.W, rect.H}
-	for _, value := range values {
-		if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
-			return false
-		}
-	}
-	return rect.W > 0 && rect.H > 0
 }
 
 func TestRegistryMissingParentAccessPredicatesRejectInvalidEvidence(t *testing.T) {

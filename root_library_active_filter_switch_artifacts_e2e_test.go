@@ -102,7 +102,7 @@ func validateLibraryActiveFilterToggleResult(result libraryActiveFilterToggleRes
 	}
 	seen := make(map[string]string, len(ids))
 	for _, item := range ids {
-		if !libraryActiveFilterSafeID(item.value) {
+		if !activationSelectionSafeID(item.value) {
 			return fmt.Errorf("%s ID %q is not a safe path component", item.label, item.value)
 		}
 		if previous, duplicate := seen[item.value]; duplicate {
