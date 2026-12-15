@@ -3,6 +3,7 @@
 package screens
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -454,5 +455,78 @@ func TestSettingsNarrowRowsGroupLabelAndControl(t *testing.T) {
 	if system.Bounds.X < panel.X || system.Bounds.X+system.Bounds.W > panel.X+panel.W ||
 		accent.Y <= theme.Y {
 		t.Fatalf("narrow settings groups must stay ordered and inside the panel: theme=%+v system=%+v accent=%+v", theme, system.Bounds, accent)
+	}
+}
+
+type heldSettingsCompletionBackend struct {
+	*settingsCompletionBackend
+	release chan struct{}
+}
+
+func (b *heldSettingsCompletionBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
+	<-b.release
+	return b.settingsCompletionBackend.SaveSettings(settings)
+}
+
+func TestSettingsSwitchSaveKeepsOpenLanguagePicker(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{name: "success"},
+		{name: "failure", err: errors.New("fixture save rejected")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			release := make(chan struct{})
+			var releaseOnce sync.Once
+			unblock := func() { releaseOnce.Do(func() { close(release) }) }
+			defer unblock()
+			b := &heldSettingsCompletionBackend{
+				settingsCompletionBackend: &settingsCompletionBackend{settings: config.DefaultSettings(), saveErr: tc.err},
+				release:                   release,
+			}
+			screen, err := NewSettings(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			locale := &settingsLocaleFixture{}
+			screen.localeApp = locale
+			done := make(chan error, 1)
+			screen.SetAsyncCompletionHookForTesting(func(err error) { done <- err })
+			tester := ui.NewTester(screen.View, 1200, 700)
+			click := func(role ui.AccessRole, label string) {
+				t.Helper()
+				node, ok := tester.AccessByRole(role, label)
+				if !ok || node.Offscreen {
+					t.Fatalf("missing visible control %q: %+v", label, node)
+				}
+				tester.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
+			}
+			click(ui.RoleSwitch, "Warn before installing incompatible Forge versions")
+			click(ui.RolePopUpButton, "Interface Language")
+			requireMenu := func() {
+				t.Helper()
+				if option, ok := tester.AccessByRole(ui.RoleListItem, "English"); !ok || option.Offscreen {
+					t.Fatal("language picker did not stay open")
+				}
+			}
+			requireMenu()
+			unblock()
+			select {
+			case got := <-done:
+				if !errors.Is(got, tc.err) {
+					t.Fatalf("save error = %v, want %v", got, tc.err)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("switch save did not settle")
+			}
+			tester.Frame()
+			requireMenu()
+			tester.Key(0, ui.KeyEnd)
+			tester.Key(0, ui.KeyEnter)
+			if locale.chosen != "en" {
+				t.Fatal("open menu lost working keyboard navigation")
+			}
+		})
 	}
 }
