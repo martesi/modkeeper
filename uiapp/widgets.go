@@ -1,6 +1,8 @@
 package uiapp
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/uiapp/locales"
@@ -102,6 +104,16 @@ type MKButtonOptions struct {
 	Busy     bool
 }
 
+// MKButtonColorMotion applies the shared hover/press timing without moving the control.
+func MKButtonColorMotion() s.Attr {
+	c := ui.Current()
+	return s.When(func() bool { return !c.Preferences().ReduceMotion }, ui.Animate(&mkButtonColorTransition))
+}
+
+var mkButtonColorTransition = ui.Transition{
+	Colors: true, Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
+}
+
 // MKPrimaryButton builds a prominent action button.
 func MKPrimaryButton(theme MKTheme, label string, options MKButtonOptions) ui.Element {
 	var e ui.Element
@@ -114,6 +126,16 @@ func MKPrimaryButton(theme MKTheme, label string, options MKButtonOptions) ui.El
 		s.TextColor(color(theme.PrimaryText))).
 		Disabled(options.Disabled || options.Busy).
 		Busy(options.Busy)
+	if !options.Disabled && !options.Busy {
+		accent, text := color(theme.Primary), color(theme.PrimaryText)
+		// Move the accent away from its text color to preserve contrast.
+		shade := s.RGB(0, 0, 0)
+		if text.R < 128 {
+			shade = s.RGB(255, 255, 255)
+		}
+		e.Style(s.Hover(s.Background(accent.Mix(shade, .08))),
+			s.Pressed(s.Background(accent.Mix(shade, .15))), MKButtonColorMotion())
+	}
 	if options.Busy {
 		e.Children(func() {
 			ui.Text(locales.CommonActionPending(label)).Style(s.SingleLine(true))
@@ -136,6 +158,9 @@ func MKSecondaryButton(theme MKTheme, label string, options MKButtonOptions) ui.
 		s.TextColor(color(theme.SecondaryText)), s.BorderWidth(1), s.BorderColor(color(theme.Border))).
 		Disabled(options.Disabled || options.Busy).
 		Busy(options.Busy)
+	if !options.Disabled && !options.Busy {
+		e.Style(MKButtonColorMotion())
+	}
 	if options.Busy {
 		e.Children(func() {
 			ui.Text(locales.CommonActionPending(label)).Style(s.SingleLine(true))
@@ -154,6 +179,9 @@ func MKIconButton(theme MKTheme, accessibleName, tooltip string, options MKButto
 		Style(s.Padding(theme.SpaceUnit*2), s.Radius(theme.Radius), s.Background(color(theme.Secondary)), s.TextColor(color(theme.SecondaryText)), s.BorderWidth(1), s.BorderColor(color(theme.Border))).
 		Disabled(options.Disabled || options.Busy).
 		Busy(options.Busy)
+	if !options.Disabled && !options.Busy {
+		e.Style(MKButtonColorMotion())
+	}
 	if options.Busy || children != nil {
 		e.Children(func() {
 			if options.Busy {
