@@ -2,7 +2,6 @@ package backend
 
 import (
 	"github.com/martes/modkeeper/backend/config"
-	"github.com/martes/modkeeper/backend/library"
 	"github.com/martes/modkeeper/backend/models"
 )
 
@@ -134,8 +133,6 @@ func (a *App) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, 
 	}
 	return a.Library.SaveAppearance(patch)
 }
-
-func NewLibraryService(path string) (*library.Service, error) { return library.New(path) }
 
 func (a *App) initFailure() error {
 	if a.InitErr != nil {
