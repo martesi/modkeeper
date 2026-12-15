@@ -173,7 +173,15 @@ func RegistryViewInShell(s *RegistryState, origin uiapp.ShellContentOrigin) {
 		content := ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(t.SpaceUnit*2))
 		content.Children(func() {
 			ui.Dynamic(func() {
-				renderRegistryContent(s, revision.Get(), t, view)
+				current := revision.Get()
+				next := renderRegistryContent(s, current, t, view.Peek().grid.revision)
+				// Publish from a Watch apply, not from the component body.
+				// The old scope must not publish after the revision changes.
+				ui.Watch(revision.Get, func(active, _ uint64) {
+					if active == current {
+						view.Set(next)
+					}
+				})
 			})
 			ui.DynamicOn(func() registryGrid { return view.Get().grid }, func(grid registryGrid) {
 				s.mu.Lock()
@@ -227,7 +235,7 @@ func (s *RegistryState) change(fn func()) {
 	s.Refresh()
 }
 
-func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, view *ui.Signal[registryPresentation]) {
+func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, previousGridRevision uint64) registryPresentation {
 	c := ui.Current()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -237,7 +245,6 @@ func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, vie
 	next := registryPresentation{}
 	retryRendered := false
 	defer func() {
-		view.Set(next)
 		if !retryRendered {
 			uiapp.JourneyTraceClear("registry.retry-search")
 		}
@@ -273,7 +280,7 @@ func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, vie
 			uiapp.MKPrimaryButton(t, locales.RegistryEmptyManageLibraries(), uiapp.MKButtonOptions{}).
 				Style(style.Padding(6, 4), style.FontSize(t.FontSmall)).OnClick(s.OnManageLibraries)
 		})
-		return
+		return next
 	}
 	searched := false
 	if !s.debounceDeadline.IsZero() {
@@ -346,7 +353,7 @@ func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, vie
 		// Do not rebuild the covered grid for inspector-only updates. On
 		// dismissal refresh badges/actions against the latest workspace.
 		if next.detail != nil || next.pending {
-			next.grid.revision = view.Peek().grid.revision
+			next.grid.revision = previousGridRevision
 		}
 	}
 	selectedName := ""
@@ -358,6 +365,7 @@ func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, vie
 		"loading": s.Loading, "error": s.Error,
 		"selected": selectedName, "detail": s.Detail != nil,
 	})
+	return next
 }
 
 func (s *RegistryState) refreshBusyLibraryIDs() {
