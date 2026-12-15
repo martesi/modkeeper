@@ -205,7 +205,8 @@ func newRootView(b Backend, bus *EventBus, systemDark func() bool, window func()
 			model.invalidate = nil
 			model.mu.Unlock()
 		})
-		darkPreference := ui.NewSignal(c.Theme().Dark)
+		// Seed only; the desktop app follows subsequent theme updates below.
+		darkPreference := ui.NewSignal(ui.Untrack(func() bool { return c.Theme().Dark }))
 		switch {
 		case systemDark != nil:
 			darkPreference = ui.NewSignal(systemDark())
