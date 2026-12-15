@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
@@ -22,12 +23,6 @@ var (
 
 func libraryIcon(body string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + body + `</svg>`))
-}
-
-// The Stitch button timing applies to color only; reduced motion keeps instant state feedback.
-var libraryNeutralActionMotion = ui.Transition{
-	Colors:    true,
-	Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
 }
 
 func libraryHeaderAction(label string, icon *ui.SVG, primary, disabled bool) ui.Element {
@@ -59,7 +54,7 @@ func libraryHeaderAction(label string, icon *ui.SVG, primary, disabled bool) ui.
 		button.Style(
 			s.Hover(s.Background(s.Palette.SurfaceHover)),
 			s.Pressed(s.Background(s.Palette.SurfacePressed)),
-			s.When(func() bool { return !c.Preferences().ReduceMotion }, ui.Animate(&libraryNeutralActionMotion)),
+			uiapp.MKButtonColorMotion(),
 		)
 	}
 	button.Children(func() {
