@@ -177,6 +177,9 @@ func TestRegistryStickyChooser(t *testing.T) {
 			s.SelectedItem = &item
 			s.Detail = &models.ForgeDetail{Kind: item.Kind, ID: item.ID, Name: item.Name, Description: stringPointer(strings.Repeat("<p>Read the route details before setting out.</p>", 60))}
 			s.Versions = &models.ForgeVersionsPage{Versions: []models.ForgeVersion{{Kind: item.Kind, ItemID: item.ID, ID: 1, Version: "2.0.0"}}}
+			for i := 2; i <= 20; i++ {
+				s.Versions.Versions = append(s.Versions.Versions, models.ForgeVersion{Kind: item.Kind, ItemID: item.ID, ID: uint32(i), Version: fmt.Sprintf("1.0.%d", i)})
+			}
 			tt := ui.NewTesterWith(func() { registryPageForTest(s) }, width, 680, ui.TesterOptions{ReduceMotion: width == 440})
 			tt.Advance(300 * time.Millisecond)
 			click := func(label string) {
@@ -215,6 +218,34 @@ func TestRegistryStickyChooser(t *testing.T) {
 			sheet := bounds(ui.RoleScroll, locales.RegistryDetailSelectRelease())
 			if sheet.Y+sheet.H > trigger.Y || sheet.H > 680*.68 {
 				t.Fatalf("unbounded sheet %+v", sheet)
+			}
+			reading := ui.Point{X: sheet.X + 36, Y: body.Y + 30}
+			release := sheet.Center()
+			wheel := func(p ui.Point, delta float32) {
+				tt.Scroll(p, 0, delta)
+				tt.Frame()
+			}
+			wheel(reading, 80)
+			moved := s.scroll.detail.Y()
+			if moved <= offset || s.scroll.releases.Y() != 0 {
+				t.Fatalf("wheel over exposed detail: detail=%g (was %g), releases=%g", moved, offset, s.scroll.releases.Y())
+			}
+			wheel(release, 10000)
+			if max := s.scroll.releases.MaxY(); max <= 0 || s.scroll.releases.Y() != max || s.scroll.detail.Y() != moved {
+				t.Fatalf("release wheel did not reach independent bottom: %g/%g", s.scroll.releases.Y(), max)
+			}
+			wheel(release, 60)
+			if s.scroll.detail.Y() != moved {
+				t.Fatal("wheel at bottom went to detail")
+			}
+			wheel(release, -10000)
+			wheel(release, -60)
+			if s.scroll.releases.Y() != 0 || s.scroll.detail.Y() != moved {
+				t.Fatal("release wheel up went to detail")
+			}
+			wheel(reading, -80)
+			if !s.scroll.sheet.Peek() || s.scroll.detail.Y() != offset || s.scroll.releases.Y() != 0 {
+				t.Fatal("detail wheel up did not preserve sheet and return to original offset")
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()

@@ -413,12 +413,12 @@ func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspac
 		}
 		return theme.Space(5)
 	}
-	// Keep the reading surface mounted but inert behind the version sheet.
-	ui.ScrollView().TrackScroll(scroll).Disabled(s.scroll.sheet).DimDisabled(false).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.PaddingX(pad), style.PaddingY(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(4))).Children(func() { renderDetail(s, workspace) })
+	// The sheet occludes only its own painted bounds; exposed detail still scrolls.
+	ui.ScrollView().TrackScroll(scroll).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.PaddingX(pad), style.PaddingY(pad)).Label(locales.RegistryA11yDetailContent()).Children(func() {
+		ui.Column().Disabled(s.scroll.sheet).DimDisabled(false).Style(style.Width(style.Fill), style.Gap(theme.Space(4))).Children(func() { renderDetail(s, workspace) })
 	})
 	if s.Versions != nil && len(s.Versions.Versions) > 0 {
-		renderVersionChooser(s, workspace, scrim, pad)
+		renderVersionChooser(s, workspace, scrim)
 	}
 	renderRegistryWarning(s, workspace)
 }
