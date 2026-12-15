@@ -1,6 +1,7 @@
 package logic
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/martes/modkeeper/backend/models"
@@ -147,7 +148,7 @@ func TestFilterForgeVersionsPreservesBackendRecords(t *testing.T) {
 func stringPtr(value string) *string { return &value }
 
 func TestSupportedArchiveExtensionsAreSharedAndDotfilesStayRejected(t *testing.T) {
-	if !equalStrings(SupportedArchiveExtensions, []string{"zip", "7z"}) {
+	if !slices.Equal(SupportedArchiveExtensions, []string{"zip", "7z"}) {
 		t.Fatalf("supported extensions = %v", SupportedArchiveExtensions)
 	}
 	for _, tc := range []struct {
@@ -175,7 +176,7 @@ func TestAllPageItemsHandlesUnequalPages(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := AllPageItems(tc.page, tc.mods, tc.addons); !equalStrings(got, tc.want) {
+			if got := AllPageItems(tc.page, tc.mods, tc.addons); !slices.Equal(got, tc.want) {
 				t.Fatalf("page items = %v, want %v", got, tc.want)
 			}
 		})
