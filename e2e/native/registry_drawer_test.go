@@ -134,6 +134,20 @@ func TestNativeRegistryDrawer(t *testing.T) {
 	tree = waitManageRouteTree(t, cli, root, "return to results", func(tree string) bool { return !strings.Contains(tree, dialog) && semanticFocused(tree, trigger) })
 	click(trigger)
 	tree = waitPanel(semanticRect{740, 44, 460, 756})
+	const (
+		detailScroll = `[scroll] "Registry detail content"`
+		sheetScroll  = `[scroll] "Select a release"`
+	)
+	detailInset := func(tree string) float64 {
+		return semanticBounds(t, tree, `[text] "Follow the marked route`).x - semanticBounds(t, tree, detailScroll).x
+	}
+	assertInset := func(label string, got, want float64) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s: inset = %v, want %v", label, got, want)
+		}
+	}
+	assertInset("wide detail", detailInset(tree), 20)
 	if got := semanticBounds(t, tree, results); got != grid {
 		t.Fatalf("opening resized the grid: %+v -> %+v", grid, got)
 	}
@@ -141,6 +155,37 @@ func TestNativeRegistryDrawer(t *testing.T) {
 	assertWindowSize(t, window, 440, 800)
 	narrow := semanticRect{48, 44, 392, 756}
 	tree = waitPanel(narrow)
+	assertInset("narrow detail after resize", detailInset(tree), 12)
+	click(choose)
+	const releaseTitle = `[text] "Select a release"`
+	waitSheet := func(want semanticRect) string {
+		t.Helper()
+		return waitManageRouteTree(t, cli, root, "resized Registry release sheet", func(tree string) bool {
+			return strings.Contains(tree, sheetScroll) && strings.Contains(tree, releaseTitle) && strings.Contains(tree, install) &&
+				semanticBounds(t, tree, dialog) == want
+		})
+	}
+	assertSheetInset := func(label, tree string, pad float64) {
+		t.Helper()
+		assertInset(label, semanticBounds(t, tree, releaseTitle).x-semanticBounds(t, tree, sheetScroll).x, pad)
+	}
+	tree = waitSheet(narrow)
+	assertSheetInset("release sheet at 440", tree, 12)
+	xdotoolInput(t, xserver, app.Process.Pid, window, "windowsize", window, "1200", "800")
+	assertWindowSize(t, window, 1200, 800)
+	wide := semanticRect{740, 44, 460, 756}
+	tree = waitSheet(wide)
+	assertSheetInset("same release sheet at 1200", tree, 20)
+	xdotoolInput(t, xserver, app.Process.Pid, window, "windowsize", window, "440", "800")
+	assertWindowSize(t, window, 440, 800)
+	tree = waitSheet(narrow)
+	assertSheetInset("same release sheet back at 440", tree, 12)
+	xdotoolInput(t, xserver, app.Process.Pid, window, "key", "Escape")
+	tree = waitManageRouteTree(t, cli, root, "close sheet after resize", func(tree string) bool {
+		return semanticFocused(tree, choose) && !strings.Contains(tree, install)
+	})
+	assertInset("detail after closing resized sheet", detailInset(tree), 12)
+
 	xdotoolInput(t, xserver, app.Process.Pid, window, "key", "Escape")
 	restored := func(tree string) bool { return !strings.Contains(tree, dialog) && semanticFocused(tree, trigger) }
 	tree = waitManageRouteTree(t, cli, root, "Escape restores trigger", restored)

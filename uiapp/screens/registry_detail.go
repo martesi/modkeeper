@@ -103,7 +103,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	}
 }
 
-func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element, pad float32, closeSheet *ui.Element, open *ui.Signal[bool]) {
+func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element, pad func() float32, closeSheet *ui.Element, open *ui.Signal[bool]) {
 	theme := ui.Current().Theme()
 	t := s.Theme
 	matchable := make([]models.ModSummary, 0)
@@ -125,7 +125,7 @@ func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim 
 				compatibleCount--
 			}
 		}
-		ui.Row().Style(style.Padding(4, pad), style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Children(func() {
+		ui.Row().Style(style.PaddingX(pad), style.PaddingY(4), style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Text(locales.RegistryDetailSelectRelease()).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
 				ui.Text(func() string {
@@ -142,7 +142,7 @@ func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim 
 			})
 			*closeSheet = libraryControl(locales.RegistryDetailCloseVersions(), registryCloseIcon, false, false, false).OnShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
 		})
-		ui.ScrollView().TrackScroll(s.scroll.releases).Label(locales.RegistryDetailSelectRelease()).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(8, pad, 12)).Children(func() {
+		ui.ScrollView().TrackScroll(s.scroll.releases).Label(locales.RegistryDetailSelectRelease()).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.PaddingX(pad), style.PaddingTop(8), style.PaddingBottom(12)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
 				for i, version := range versions {
 					incompatible := incompatibleVersions[i]
