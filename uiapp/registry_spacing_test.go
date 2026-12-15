@@ -146,13 +146,13 @@ func TestRegistryInspectorSectionSpacing(t *testing.T) {
 		}
 		tester.Frame()
 		row := rect(locales.RegistryDetailVersionGroup("1.0.0"))
-		// First release starts eight DIP inside the independent scroller.
+		// The approved Sticky release list uses p-4 (16 DIP) on all sides.
 		scroller, ok := tester.AccessByRole(ui.RoleScroll, locales.RegistryDetailSelectRelease())
 		if !ok {
 			t.Fatal("missing release scroller")
 		}
-		if got := row.Y - scroller.Bounds.Y; got != 8 {
-			t.Errorf("%s first release inset=%g, want 8", size.tag, got)
+		if got := row.Y - scroller.Bounds.Y; got != 16 {
+			t.Errorf("%s first release inset=%g, want 16", size.tag, got)
 		}
 		// Everything remains present and reachable in the scroll area at 560,
 		// where the versions section starts below the fold.
