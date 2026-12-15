@@ -21,7 +21,6 @@ func TestRegistryDescriptionsRenderNatively(t *testing.T) {
 		Libraries: []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: lib, Name: "Demo Library", SPTVersion: stringPointer("4.0.11")})},
 	}
 	state := registryState(&registryBackend{workspace: workspace})
-	state.ShellLayout = true
 	state.Detail = &models.ForgeDetail{Kind: models.ForgeKindMod, ID: 51, Name: "Night Patrol", Description: stringPointer(description)}
 	state.Versions = &models.ForgeVersionsPage{
 		Kind: models.ForgeKindMod, ItemID: 51,
@@ -30,7 +29,7 @@ func TestRegistryDescriptionsRenderNatively(t *testing.T) {
 	state.Results = emptyResponse("4.0.11")
 	state.Results.Mods.Items = []models.ForgeSearchItem{searchItem(models.ForgeKindMod, 51, "Night Patrol")}
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 760)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 760)
 	if err := tester.Click("Choose version"); err != nil {
 		t.Fatal(err)
 	}

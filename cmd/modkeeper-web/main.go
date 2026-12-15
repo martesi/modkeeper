@@ -23,7 +23,7 @@ var RootView = uiapp.NewRootView
 
 func webRootScreens(b uiapp.Backend, bus *uiapp.EventBus, manage func()) uiapp.RootScreens {
 	tasks := screens.NewTaskCenter(bus, b)
-	registry := &screens.RegistryState{Backend: b, ShellLayout: true, TitlebarSearch: true}
+	registry := &screens.RegistryState{Backend: b}
 	registry.OnManageLibraries = manage
 	var registryMu sync.Mutex
 	libraryState := screens.NewLibraryState()

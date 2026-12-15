@@ -39,8 +39,7 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 				return result, nil
 			}}
 			state := registryState(backend)
-			state.ShellLayout = true
-			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 720)
+			tester := ui.NewTester(func() { registryShellForTest(state) }, 1000, 720)
 			waitForRequest := func(want request) {
 				t.Helper()
 				select {
@@ -176,7 +175,7 @@ func TestRegistryLoadingKeepsVisibleScrollPosition(t *testing.T) {
 	}}
 	state := registryState(backend)
 	state.View = "list"
-	tester := ui.NewTester(func() { RegistryView(state) }, 1024, 600)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1024, 600)
 	waitForText(t, tester, "Fixture mod 00")
 	scroller, ok := tester.AccessByRole(ui.RoleScroll, locales.RegistryA11yResults())
 	if !ok {

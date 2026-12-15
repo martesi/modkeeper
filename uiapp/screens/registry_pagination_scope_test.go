@@ -56,7 +56,7 @@ func TestRegistryDiscardsSearchAndInspectorAfterObservedScopeGenerationChanges(t
 			Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{CurrentPage: uint32Pointer(addonPage), LastPage: uint32Pointer(1)}},
 		}, nil
 	}
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	state.search()
 	select {
 	case <-started:
@@ -139,7 +139,7 @@ func TestRegistryStaleTokenRefreshesBoundsAndCorrectsPage(t *testing.T) {
 
 	backend := &registryStaleTokenBackend{registryBackend: base}
 	state.Backend = backend
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	state.search()
 	waitForRegistryAsync(t, state)
 	tester.Frame()
@@ -222,7 +222,7 @@ func TestRegistryFailedPageSwitchHidesPreviousResultsAndRetainsRetry(t *testing.
 		response.Addons.Pagination = models.ForgePageInfo{CurrentPage: uint32Pointer(2), LastPage: uint32Pointer(2)}
 		return response, nil
 	}
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	if err := tester.Click("Next page"); err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestRegistryHeldSearchCannotCrossScopeChanges(t *testing.T) {
 				startedNew <- call
 				return responseWithMod("New scope response"), nil
 			}
-			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+			tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 			tester.Frame()
 			state.search()
 			select {

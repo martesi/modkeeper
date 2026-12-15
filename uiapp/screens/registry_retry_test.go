@@ -47,7 +47,7 @@ func TestRegistryRetryUsesMostRecentFailedOperation(t *testing.T) {
 	bindRegistryTestResultsScope(state)
 	state.resultsPage, state.resultsModPage, state.resultsAddonPage = 1, 1, 1
 	state.resultsPageKnown = true
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 
 	if err := tester.Click("Retry target"); err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestRegistryFailedQueryWithPreviousResultsRetriesRequestedQuery(t *testing.
 		}
 	}}
 	state := registryState(backend)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1200, 800)
+	tester := ui.NewTester(func() { registryShellForTest(state) }, 1200, 800)
 	waitForText(t, tester, oldItem)
 	if err := tester.Click(locales.RegistrySearchLabel()); err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestRegistryRateLimitExpiresWithoutFurtherInput(t *testing.T) {
 	state.Error = "Forge returned HTTP 429"
 	state.retryOperation = registryRetrySearch
 	state.RateLimitedUntil = time.Now().Add(time.Minute)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 700)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 700)
 	button, ok := tester.AccessByRole(ui.RoleButton, locales.RegistryStatusRetrySearch())
 	filter, found := tester.AccessByRole(ui.RolePopUpButton, locales.RegistryToolbarSptFilterLabel())
 	if !ok || !found || !button.Disabled || !filter.Disabled {

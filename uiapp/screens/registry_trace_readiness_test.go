@@ -23,7 +23,7 @@ func TestRegistryInspectorCloseBoundsAfterOpening(t *testing.T) {
 			return &models.ForgeVersionsPage{Kind: models.ForgeKind(kind), ItemID: id}, nil
 		},
 	}
-	tester := ui.NewTester(func() { RegistryView(state) }, 800, 600)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 800, 600)
 	waitForText(t, tester, name)
 	closeLabel := locales.RegistryDetailClose()
 	for cycle := range 2 {

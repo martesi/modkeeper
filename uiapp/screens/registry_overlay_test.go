@@ -24,7 +24,7 @@ func TestRegistryOverlayMotionAndKeyboard(t *testing.T) {
 			s.Results = emptyResponse("")
 			s.Results.Mods.Items = []models.ForgeSearchItem{item}
 			bindRegistryTestResultsScope(s)
-			tester := ui.NewTesterWith(func() { RegistryView(s) }, 1000, 650, ui.TesterOptions{ReduceMotion: reduce})
+			tester := ui.NewTesterWith(func() { registryShellForTest(s) }, 1000, 650, ui.TesterOptions{ReduceMotion: reduce})
 			open := func() {
 				t.Helper()
 				s.change(func() {
@@ -38,8 +38,19 @@ func TestRegistryOverlayMotionAndKeyboard(t *testing.T) {
 				}
 			}
 			pane := func() bool { _, ok := tester.AccessByRole(ui.RoleDialog, locales.RegistryA11yDetails()); return ok }
-			// Just inside the final leading edge, away from text and controls.
-			pixel := func() uint8 { return tester.Image().RGBAAt(548, 20).R }
+			// Sample a strip inside the final leading edge, below the titlebar.
+			// A single channel at one pixel can match both surfaces.
+			pixel := func() int {
+				frame := tester.Image()
+				sum := 0
+				for y := 48; y < 124; y += 4 {
+					for x := 542; x < 564; x += 2 {
+						c := frame.RGBAAt(x, y)
+						sum += int(c.R) + int(c.G) + int(c.B)
+					}
+				}
+				return sum
+			}
 			open()
 			start := pixel()
 			stats := tester.Stats()
@@ -48,7 +59,7 @@ func TestRegistryOverlayMotionAndKeyboard(t *testing.T) {
 			tester.Advance(180 * time.Millisecond)
 			end := pixel()
 			after := tester.Stats()
-			t.Logf("entry red channel %d -> %d -> %d, measured=%d arranged=%d made=%d", start, mid, end, after.Measured-stats.Measured, after.Arranged-stats.Arranged, after.Made-stats.Made)
+			t.Logf("entry strip %d -> %d -> %d, measured=%d arranged=%d made=%d", start, mid, end, after.Measured-stats.Measured, after.Arranged-stats.Arranged, after.Made-stats.Made)
 			if after.Measured != stats.Measured || after.Arranged != stats.Arranged || after.Made != stats.Made {
 				t.Fatal("overlay animated layout")
 			}
@@ -82,7 +93,7 @@ func TestRegistryResultsResizeWithAndWithoutDetail(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			base := &registryBackend{}
 			s := registryState(base)
-			s.ShellLayout, s.View = true, mode
+			s.View = mode
 			s.Results = emptyResponse("")
 			for i := 1; i <= 16; i++ {
 				s.Results.Mods.Items = append(s.Results.Mods.Items, searchItem(models.ForgeKindMod, uint32(i), fmt.Sprintf("Resize fixture %02d", i)))
@@ -97,7 +108,7 @@ func TestRegistryResultsResizeWithAndWithoutDetail(t *testing.T) {
 					return &models.ForgeVersionsPage{Kind: models.ForgeKind(kind), ItemID: id}, nil
 				},
 			}
-			tester := ui.NewTester(func() { RegistryView(s) }, 1200, 680)
+			tester := ui.NewTester(func() { registryPageForTest(s) }, 1200, 680)
 			const first, second = "Resize fixture 01", "Resize fixture 02"
 			scroller, ok := tester.AccessByRole(ui.RoleScroll, locales.RegistryA11yResults())
 			if !ok {
@@ -159,7 +170,6 @@ func TestRegistryStickyChooser(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			b := &registryBackend{}
 			s := registryState(b)
-			s.ShellLayout = true
 			item := searchItem(models.ForgeKindMod, 5, "Sticky fixture")
 			s.Results = emptyResponse("")
 			s.Results.Mods.Items = []models.ForgeSearchItem{item}
@@ -167,7 +177,7 @@ func TestRegistryStickyChooser(t *testing.T) {
 			s.SelectedItem = &item
 			s.Detail = &models.ForgeDetail{Kind: item.Kind, ID: item.ID, Name: item.Name, Description: stringPointer(strings.Repeat("<p>Read the route details before setting out.</p>", 60))}
 			s.Versions = &models.ForgeVersionsPage{Versions: []models.ForgeVersion{{Kind: item.Kind, ItemID: item.ID, ID: 1, Version: "2.0.0"}}}
-			tt := ui.NewTesterWith(func() { RegistryView(s) }, width, 680, ui.TesterOptions{ReduceMotion: width == 440})
+			tt := ui.NewTesterWith(func() { registryPageForTest(s) }, width, 680, ui.TesterOptions{ReduceMotion: width == 440})
 			tt.Advance(300 * time.Millisecond)
 			click := func(label string) {
 				t.Helper()
@@ -222,7 +232,6 @@ func TestRegistryStickyChooser(t *testing.T) {
 func TestRegistryVersionSheetProtectsReadingLinks(t *testing.T) {
 	base := &registryBackend{}
 	s := registryState(base)
-	s.ShellLayout = true
 	base.workspace.WorkspaceRevision = 1
 	item := searchItem(models.ForgeKindMod, 5, "Keyboard fixture")
 	s.Results = emptyResponse("")
@@ -239,7 +248,7 @@ func TestRegistryVersionSheetProtectsReadingLinks(t *testing.T) {
 			return &models.ForgeVersionsPage{Kind: item.Kind, ItemID: id, Versions: []models.ForgeVersion{{Kind: item.Kind, ItemID: id, ID: 1, Version: "1.0.0"}, {Kind: item.Kind, ItemID: id, ID: 2, Version: "2.0.0"}}}, nil
 		},
 	}
-	tt := ui.NewTester(func() { RegistryView(s) }, 1200, 680)
+	tt := ui.NewTester(func() { registryPageForTest(s) }, 1200, 680)
 	click := func(label string) {
 		t.Helper()
 		if err := tt.Click(label); err != nil {

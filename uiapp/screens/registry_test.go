@@ -3,7 +3,6 @@ package screens
 import (
 	"errors"
 	"os"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -53,7 +52,7 @@ func TestRegistryNoLibraryStateAndSearch(t *testing.T) {
 	state := &RegistryState{Backend: &registryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}}}, Theme: uiapp.Light()}
 	managed := false
 	state.OnManageLibraries = func() { managed = true }
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	if !tester.HasText("No Active SPT Library") || !tester.HasText("Select or create an SPT library to browse compatible mods.") || !tester.HasText(locales.RegistryEmptyManageLibraries()) {
 		t.Fatalf("expected no-library action, got %q", tester.Texts())
 	}
@@ -86,7 +85,7 @@ func TestRegistryActiveLibraryGatesEmptyState(t *testing.T) {
 	state.Backend.(*registryBackend).workspace = &models.LibraryWorkspace{ActiveLibraryID: stringPointer("active"), Libraries: nil}
 	state.Results = emptyResponse("3.8.3")
 	bindRegistryTestResultsScope(state)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	if tester.HasText("No Active SPT Library") || !tester.HasText("No Registry results") {
 		t.Fatalf("active library should show Registry even when library list is empty, got %q", tester.Texts())
 	}
@@ -95,7 +94,7 @@ func TestRegistryActiveLibraryGatesEmptyState(t *testing.T) {
 func TestRegistryStartsBrowseWithEmptyQuery(t *testing.T) {
 	backend := &registryBackend{}
 	state := registryState(backend)
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	// The empty-query browse runs in the background. Wait for the rendered
 	// response before checking how many requests it made.
 	waitForText(t, tester, "No Registry results")
@@ -109,20 +108,21 @@ func TestRegistryDetailOverlaysResults(t *testing.T) {
 	item := searchItem(models.ForgeKindMod, 7, "Result item")
 	state.Results = &models.ForgeSearchResponse{Mods: models.ForgeSearchPage{Items: []models.ForgeSearchItem{item}, Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}, Addons: models.ForgeSearchPage{Pagination: models.ForgePageInfo{LastPage: uint32Pointer(1)}}}
 	bindRegistryTestResultsScope(state)
-	state.SelectedItem = &item
-	state.Detail = &models.ForgeDetail{Name: "Inspector detail", Kind: models.ForgeKindMod, ID: 7}
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
-	var result ui.AccessInfo
-	resultOK := false
-	for _, node := range tester.AccessAll() {
-		if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Result item") {
-			result, resultOK = node, true
-			break
-		}
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
+	before, beforeOK := tester.AccessByRole(ui.RoleButton, "Result item")
+	if !beforeOK || before.Disabled {
+		t.Fatalf("result absent or disabled before opening details: %+v", before)
 	}
+	state.change(func() {
+		state.SelectedItem = &item
+		state.Detail = &models.ForgeDetail{Name: "Inspector detail", Kind: models.ForgeKindMod, ID: 7}
+	})
+	tester.Advance(200 * time.Millisecond)
+	result, resultOK := tester.AccessByRole(ui.RoleButton, "Result item")
 	dialog, ok := tester.AccessByRole(ui.RoleDialog, "Registry details")
-	if !resultOK || !result.Disabled || !ok || dialog.Bounds != (ui.Rect{X: 540, W: 460, H: 800}) || !tester.HasText("Inspector detail") || result.Bounds.X+result.Bounds.W < dialog.Bounds.X+dialog.Bounds.W-1 {
-		t.Fatalf("expected dialog over a disabled full-width result: result=%+v dialog=%+v", result, dialog)
+	if !resultOK || !result.Disabled || !ok || dialog.Bounds != (ui.Rect{X: 540, W: 460, H: 800}) ||
+		!tester.HasText("Inspector detail") || result.Bounds != before.Bounds || result.Bounds.X+result.Bounds.W <= dialog.Bounds.X {
+		t.Fatalf("expected dialog over an unchanged, disabled result: before=%+v result=%+v dialog=%+v", before, result, dialog)
 	}
 }
 
@@ -131,7 +131,7 @@ func TestRegistryToolbarAndInspectorParity(t *testing.T) {
 	state.Results = responseWithMod("Demo result")
 	bindRegistryTestResultsScope(state)
 	state.Detail = &models.ForgeDetail{Name: "Demo details"}
-	tester := ui.NewTester(func() { RegistryView(state) }, 600, 650)
+	tester := ui.NewTester(func() { registryShellForTest(state) }, 600, 650)
 	for _, label := range []string{"Search Forge", "Sort Registry results", "Grid view", "List view", "Previous page", "Next page", "Close details"} {
 		node, ok := tester.AccessNamed(label)
 		if !ok || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > 600 {
@@ -148,8 +148,11 @@ func TestRegistryToolbarAndInspectorParity(t *testing.T) {
 		t.Fatal(err)
 	}
 	item, ok := tester.AccessByRole(ui.RoleButton, "Demo result")
-	if !ok || item.Bounds.W <= 0 || item.Bounds.H != 70 {
-		t.Fatalf("grid result has the wrong bounds: %+v (present=%v)", item.Bounds, ok)
+	install, installOK := tester.AccessByRole(ui.RoleButton, "Install Demo result")
+	if !ok || !installOK || item.Bounds.W <= 0 || item.Bounds.H <= 0 ||
+		item.Bounds.X+item.Bounds.W > install.Bounds.X || item.Bounds.Center().Y != install.Bounds.Center().Y ||
+		install.Bounds.X+install.Bounds.W > 600 {
+		t.Fatalf("grid card header does not fit: title=%+v install=%+v", item.Bounds, install.Bounds)
 	}
 }
 
@@ -220,7 +223,7 @@ func TestRegistrySetQueryDuringHeldProductionRootSearch(t *testing.T) {
 	}}
 	state := registryState(backend)
 	state.SetQuery("held")
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	// Initial browse is immediate, so schedule a held query through the setter.
 	state.SetQuery("held")
 	time.Sleep(301 * time.Millisecond)
@@ -255,7 +258,7 @@ func TestRegistryTesterDebouncesSearch(t *testing.T) {
 	backend := &registryBackend{}
 	state := registryState(backend)
 	state.Query = "query"
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	if calls := backend.searchCalls.Load(); calls != 0 {
 		t.Fatalf("search ran before debounce: %d", calls)
 	}
@@ -301,7 +304,7 @@ func TestRegistryTesterFlows(t *testing.T) {
 				state.Results = tc.response
 				bindRegistryTestResultsScope(state)
 			}
-			tester := ui.NewTester(func() { RegistryView(state) }, 1100, 800)
+			tester := ui.NewTester(func() { registryPageForTest(state) }, 1100, 800)
 			if tc.err != nil {
 				waitForText(t, tester, tc.want)
 			}
@@ -323,7 +326,7 @@ func TestRegistryVersionFilteringAndWarningConfirmation(t *testing.T) {
 	goodConstraint, badConstraint := "^3.0.0", ">=9.0.0"
 	state.Versions = &models.ForgeVersionsPage{Kind: models.ForgeKindMod, ItemID: 5, Versions: []models.ForgeVersion{{Kind: models.ForgeKindMod, ItemID: 5, ID: 7, Version: "1.0.0", SPTVersionConstraint: &goodConstraint}, {Kind: models.ForgeKindMod, ItemID: 5, ID: 8, Version: "2.0.0", SPTVersionConstraint: &badConstraint}}}
 	state.CompatibleOnly = true
-	tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+	tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 	if err := tester.Click(locales.RegistryDetailChooseVersion()); err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +424,7 @@ func TestRegistryInstallGating(t *testing.T) {
 			}
 			calls := 0
 			state.OnInstall = func(string, models.ForgeVersion) { calls++ }
-			tester := ui.NewTester(func() { RegistryView(state) }, 1000, 800)
+			tester := ui.NewTester(func() { registryPageForTest(state) }, 1000, 800)
 			if err := tester.Click(locales.RegistryDetailChooseVersion()); err != nil {
 				t.Fatal(err)
 			}

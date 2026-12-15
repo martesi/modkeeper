@@ -36,7 +36,6 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	items := []models.ForgeSearchItem{searchItem(models.ForgeKindMod, 1, first), searchItem(models.ForgeKindMod, 2, second)}
 	base := &registryBackend{}
 	state := registryState(base)
-	state.ShellLayout = true
 	base.workspace.Libraries[0].Summary.SPTVersion = stringPointer("4.0.11")
 	state.Backend = &registryInspectorBackend{
 		registryBackend: base,
@@ -69,7 +68,7 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	if dark {
 		state.Theme = uiapp.Dark()
 	}
-	tester := ui.NewTesterWith(func() { RegistryView(state) }, 1200, 560, ui.TesterOptions{Dark: dark})
+	tester := ui.NewTesterWith(func() { registryPageForTest(state) }, 1200, 560, ui.TesterOptions{Dark: dark})
 	filter := locales.RegistryDetailCompatibleOnly()
 	open := func(mod string) {
 		t.Helper()
