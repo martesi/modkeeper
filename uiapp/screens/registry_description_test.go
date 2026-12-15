@@ -21,7 +21,6 @@ func TestRegistryDescriptionsRenderNatively(t *testing.T) {
 		Libraries: []models.LibraryEntry{models.SummaryEntry(models.LibrarySummary{ID: lib, Name: "Demo Library", SPTVersion: stringPointer("4.0.11")})},
 	}
 	state := registryState(&registryBackend{workspace: workspace})
-	state.ShellLayout = true
 	state.Detail = &models.ForgeDetail{Kind: models.ForgeKindMod, ID: 51, Name: "Night Patrol", Description: stringPointer(description)}
 	state.Versions = &models.ForgeVersionsPage{
 		Kind: models.ForgeKindMod, ItemID: 51,

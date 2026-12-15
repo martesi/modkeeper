@@ -19,7 +19,6 @@ func TestRegistryShellKeepsResultSpacingAcrossViewSwitches(t *testing.T) {
 			state := registryState(&registryBackend{search: func(string, uint32, uint32, uint32) (*models.ForgeSearchResponse, error) {
 				return response, nil
 			}})
-			state.ShellLayout = true
 			state.View = "grid"
 			view := ui.NewTester(func() { registryPageForTest(state) }, float32(width), 940)
 			waitForText(t, view, "Spacing mod 1")

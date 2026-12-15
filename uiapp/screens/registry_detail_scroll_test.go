@@ -36,7 +36,6 @@ func testRegistryDetailCompatibilityScroll(t *testing.T, compatible int, wantCla
 	items := []models.ForgeSearchItem{searchItem(models.ForgeKindMod, 1, first), searchItem(models.ForgeKindMod, 2, second)}
 	base := &registryBackend{}
 	state := registryState(base)
-	state.ShellLayout = true
 	base.workspace.Libraries[0].Summary.SPTVersion = stringPointer("4.0.11")
 	state.Backend = &registryInspectorBackend{
 		registryBackend: base,

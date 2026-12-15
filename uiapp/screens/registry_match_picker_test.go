@@ -38,7 +38,7 @@ func TestRegistryMatchVersionPopoverFitsInlineSearchAndFooter(t *testing.T) {
 				ID: "rematch", LibraryID: lib, Name: "Existing link", Source: ptr(models.ModSourceForge), Version: ptr("7.2.3"),
 			})
 			item := searchItem(kind, 51, "Fixture mod")
-			state.ShellLayout, state.SelectedItem = true, &item
+			state.SelectedItem = &item
 			state.Detail = &models.ForgeDetail{Kind: kind, ID: item.ID, Name: item.Name}
 			state.Versions = &models.ForgeVersionsPage{Kind: kind, ItemID: item.ID, Versions: []models.ForgeVersion{
 				{Kind: kind, ItemID: item.ID, ID: 514, Version: "2.4.6"},

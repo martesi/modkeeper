@@ -69,7 +69,6 @@ func TestRegistryRetryBoundsInShell(t *testing.T) {
 	for _, width := range []int{600, 1200} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			state := registryState(&registryBackend{})
-			state.ShellLayout = true
 			state.Error = "Forge returned HTTP 503"
 			tester := ui.NewTester(func() {
 				uiapp.MKShellView(uiapp.MKShellOptions{

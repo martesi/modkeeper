@@ -93,7 +93,7 @@ func TestRegistryResultsResizeWithAndWithoutDetail(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			base := &registryBackend{}
 			s := registryState(base)
-			s.ShellLayout, s.View = true, mode
+			s.View = mode
 			s.Results = emptyResponse("")
 			for i := 1; i <= 16; i++ {
 				s.Results.Mods.Items = append(s.Results.Mods.Items, searchItem(models.ForgeKindMod, uint32(i), fmt.Sprintf("Resize fixture %02d", i)))
@@ -170,7 +170,6 @@ func TestRegistryStickyChooser(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			b := &registryBackend{}
 			s := registryState(b)
-			s.ShellLayout = true
 			item := searchItem(models.ForgeKindMod, 5, "Sticky fixture")
 			s.Results = emptyResponse("")
 			s.Results.Mods.Items = []models.ForgeSearchItem{item}
@@ -233,7 +232,6 @@ func TestRegistryStickyChooser(t *testing.T) {
 func TestRegistryVersionSheetProtectsReadingLinks(t *testing.T) {
 	base := &registryBackend{}
 	s := registryState(base)
-	s.ShellLayout = true
 	base.workspace.WorkspaceRevision = 1
 	item := searchItem(models.ForgeKindMod, 5, "Keyboard fixture")
 	s.Results = emptyResponse("")

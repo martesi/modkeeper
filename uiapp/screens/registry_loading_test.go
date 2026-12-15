@@ -39,7 +39,6 @@ func TestRegistryLoadingKeepsVisibleResultsAndSearchFocus(t *testing.T) {
 				return result, nil
 			}}
 			state := registryState(backend)
-			state.ShellLayout = true
 			tester := ui.NewTester(func() { registryShellForTest(state) }, 1000, 720)
 			waitForRequest := func(want request) {
 				t.Helper()

@@ -58,7 +58,6 @@ func TestRegistryResultLabelsUseItemInputs(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			state := registryState(&registryBackend{})
-			state.ShellLayout = true
 			state.Backend.(*registryBackend).workspace.Libraries[0].Summary.SPTVersion = &tc.filter
 			state.Results = &models.ForgeSearchResponse{SPTVersion: tc.filter}
 			tester := ui.NewTester(func() {

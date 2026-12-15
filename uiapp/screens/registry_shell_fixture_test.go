@@ -8,13 +8,11 @@ import (
 
 // Registry page fixture uses the same cards and toolbar as both app entrypoints.
 func registryPageForTest(state *RegistryState) {
-	state.ShellLayout, state.TitlebarSearch = true, true
 	RegistryViewInShell(state, func() ui.Point { return ui.Point{} })
 }
 
 // Workflows that interact with search also mount the real shell titlebar.
 func registryShellForTest(state *RegistryState) {
-	state.ShellLayout, state.TitlebarSearch = true, true
 	theme := state.Theme
 	if theme.FontBody == 0 {
 		theme = uiapp.Light()

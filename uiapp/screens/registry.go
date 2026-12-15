@@ -69,8 +69,6 @@ type RegistryState struct {
 	debounceQuery                                         string
 	sortOpen                                              bool
 	sptFilter                                             registrySPTFilter
-	ShellLayout                                           bool
-	TitlebarSearch                                        bool
 	OnInstall                                             func(string, models.ForgeVersion)
 	OnManageLibraries                                     func()
 	matchDurabilityWarning                                *uint64
@@ -131,8 +129,6 @@ type registryViewScroll struct {
 	detailGeneration          uint64
 }
 
-func RegistryView(s *RegistryState) { RegistryViewInShell(s, func() ui.Point { return ui.Point{} }) }
-
 func RegistryViewInShell(s *RegistryState, origin uiapp.ShellContentOrigin) {
 	c := ui.Current()
 	revision := ui.NewSignal(uint64(0))
@@ -154,10 +150,7 @@ func RegistryViewInShell(s *RegistryState, origin uiapp.ShellContentOrigin) {
 	if t.FontBody == 0 {
 		t = uiapp.Light()
 	}
-	gap := t.SpaceUnit * 2
-	if s.ShellLayout {
-		gap = t.SpaceUnit * 4
-	}
+	gap := t.SpaceUnit * 4
 	workspace := ui.NewMemo(func() *models.LibraryWorkspace {
 		_ = revision.Get()
 		w, _ := s.currentWorkspace()
@@ -197,12 +190,10 @@ func RegistryViewInShell(s *RegistryState, origin uiapp.ShellContentOrigin) {
 		})
 		header.Children(func() {
 			ui.Show(active, func() {
-				if s.ShellLayout {
-					ui.Row().Style(style.Width(style.Fill), style.Height(28), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-						ui.Text(locales.RegistryHeaderTitle()).Style(style.FontSize(t.FontHeading), style.FontWeight(600))
-						ui.Text(locales.RegistryHeaderSubtitle()).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
-					})
-				}
+				ui.Row().Style(style.Width(style.Fill), style.Height(28), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
+					ui.Text(locales.RegistryHeaderTitle()).Style(style.FontSize(t.FontHeading), style.FontWeight(600))
+					ui.Text(locales.RegistryHeaderSubtitle()).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+				})
 				ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 					renderRegistryToolbar(t, s, workspace.Get, revision)
 					ui.Dynamic(func() {
@@ -239,7 +230,7 @@ func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, pre
 	c := ui.Current()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.View != "list" && (s.ShellLayout || s.View != "") {
+	if s.View != "list" {
 		s.View = "grid"
 	}
 	next := registryPresentation{}

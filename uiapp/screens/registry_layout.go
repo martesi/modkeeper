@@ -15,7 +15,6 @@ import (
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
-	"github.com/martes/modkeeper/uiapp/logic"
 )
 
 var (
@@ -32,22 +31,8 @@ var (
 
 func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *models.LibraryWorkspace, revision *ui.Signal[uint64]) {
 	size := ui.Current().Size()
-	searchWidth := func() float32 {
-		if size.Get().Width < 700 {
-			return 338
-		}
-		return 302
-	}
 	panel := uiapp.MKPanel(t, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			if !s.TitlebarSearch {
-				query := ui.NewSignal(s.searchQuery())
-				ui.Watch(revision.Get, func(_, _ uint64) { query.Set(s.searchQuery()) })
-				search := ui.SearchField(query).OnSubmit(func() { s.SubmitSearch(query.Peek()) }).Placeholder(locales.RegistrySearchPlaceholder()).Style(style.MinWidth(192),
-					style.Width(searchWidth), style.MaxWidth(searchWidth), style.Height(32), style.Grow(1)).
-					Label(locales.RegistrySearchLabel()).OnChange(func() { s.SetQuery(query.Peek()) })
-				uiapp.JourneyTraceElementReady("registry.search", search)
-			}
 			type filterScope struct{ activeVersion, endpoint string }
 			ui.DynamicOn(func() filterScope {
 				w := workspace()
@@ -59,7 +44,7 @@ func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *mo
 				s.renderSPTFilter(t, scope.activeVersion, scope.endpoint, revision)
 			})
 
-			ui.Show(func() bool { return s.ShellLayout && size.Get().Width >= cardGridBreakpoint }, func() {
+			ui.Show(func() bool { return size.Get().Width >= cardGridBreakpoint }, func() {
 				ui.Box().Style(style.Grow(1), style.MinWidth(0))
 			})
 			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
@@ -221,116 +206,20 @@ func renderRegistryPager(t uiapp.Theme, s *RegistryState, revision *ui.Signal[ui
 }
 
 func renderRegistryItems(s *RegistryState, items []models.ForgeSearchItem) {
-	busy := s.Loading || !s.debounceDeadline.IsZero()
 	size := ui.Current().Size()
-	t := s.Theme
-	endpoint, sptVersion := "", ""
+	endpoint := ""
 	if workspace, err := s.currentWorkspace(); err == nil && workspace != nil {
 		endpoint = workspace.Settings.ForgeEndpoint
-		sptVersion = activeSPTVersion(workspace)
 	}
-	if s.ShellLayout {
-		// Change only the grid tracks at the breakpoint. The result cards
-		// and their scroller stay mounted, even beneath an open inspector.
-		columns := ui.NewMemo(func() int { return cardGridColumns(size.Get().Width) })
-		tracks := style.Columns(func() style.TrackList { return style.Repeat(columns.Get(), style.Fr(1)) })
-		cardLayoutWithColumns(s.View, tracks).Children(func() {
-			for _, item := range items {
-				renderRegistryCard(s, item, endpoint)
-			}
-		})
-		return
-	}
-	row := func(item models.ForgeSearchItem) {
-		selected := s.SelectedItem != nil && s.SelectedItem.Kind == item.Kind && s.SelectedItem.ID == item.ID
-		e := ui.ButtonBase().Label(item.Name).Disabled(busy).DimDisabled(false).Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0))
-		uiapp.JourneyTraceElement("registry.item."+item.Name, e)
-		s.bindRegistryTrigger(e, item, false)
-		switch s.View {
-		case "grid":
-			e.Style(style.Height(70), style.Radius(8), style.Padding(8, 10))
-		default:
-			e.Style(style.Height(36)).Style(style.Padding(4, 8))
+	// Change only the grid tracks at the breakpoint. The result cards
+	// and their scroller stay mounted, even beneath an open inspector.
+	columns := ui.NewMemo(func() int { return cardGridColumns(size.Get().Width) })
+	tracks := style.Columns(func() style.TrackList { return style.Repeat(columns.Get(), style.Fr(1)) })
+	cardLayoutWithColumns(s.View, tracks).Children(func() {
+		for _, item := range items {
+			renderRegistryCard(s, item, endpoint)
 		}
-		if selected {
-			e.Style(style.Background(style.Palette.SurfaceHover)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Accent.Alpha(.55)))
-		} else if s.View != "list" {
-			e.Style(style.Background(style.Palette.Surface)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border))
-		}
-		if !selected {
-			e.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
-		}
-		teaser := ""
-		if item.Teaser != nil {
-			teaser = *item.Teaser
-			e.Tooltip(locales.RegistryItemTooltip(item.Name, teaser))
-		}
-		subtitle := teaser
-		if item.Kind == models.ForgeKindAddon && item.ParentModName != nil && *item.ParentModName != "" {
-			subtitle = locales.RegistryBadgeExtends(*item.ParentModName)
-		}
-		kind := locales.RegistryBadgeMod()
-		if item.Kind == models.ForgeKindAddon {
-			kind = locales.RegistryBadgeAddon()
-			if item.IsDetached != nil && *item.IsDetached {
-				kind = locales.RegistryBadgeStandalone()
-			}
-		}
-		label := func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-				ui.Text(item.Name).Style(style.FontSize(t.FontBody), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Ellipsis("…"))
-				ui.Badge(kind).Style(style.NoShrink(true), style.FontSize(10), style.Padding(1, 4))
-			})
-		}
-		e.Children(func() {
-			size := float32(24)
-			if s.View == "grid" {
-				size = 32
-			}
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
-				registryAvatar(item.Name, item.Kind, item.Thumbnail, endpoint, size)
-				ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-					label()
-					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
-						if subtitle != "" {
-							ui.Text(subtitle).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Ellipsis("…"))
-						}
-						compatibility := s.registryResultCompatibility(item, sptVersion)
-						if compatibility == registryCompatibilityUnknown {
-							return
-						}
-						color := style.Palette.TextMuted
-						if compatibility == registryCompatible {
-							color = style.Palette.Accent
-						} else if compatibility == registryIncompatible {
-							color = style.Palette.Danger
-						}
-						ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(color), style.NoShrink(true))
-						ui.Text(compatibility.label()).Style(style.FontSize(11), style.TextColor(color), style.SingleLine(true), style.NoShrink(true))
-					})
-				})
-			})
-		})
-	}
-	switch s.View {
-	case "grid":
-		columns := ui.NewMemo(func() int { return max(1, int((size.Get().Width+8)/228)) })
-		tracks := style.Columns(func() style.TrackList { return style.Repeat(columns.Get(), style.Fr(1)) })
-		ui.Box().Style(tracks, style.Width(style.Fill), style.Gap(8)).Children(func() {
-			for _, item := range items {
-				row(item)
-			}
-		})
-	default:
-		ui.Column().Style(style.Width(style.Fill), style.Gap(1), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(6), style.Background(style.Palette.Surface)).Children(func() {
-			for i, item := range items {
-				if i > 0 {
-					ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border))
-				}
-				row(item)
-			}
-		})
-	}
+	})
 }
 
 func renderRegistryCard(s *RegistryState, item models.ForgeSearchItem, endpoint string) {
@@ -382,74 +271,6 @@ func renderRegistryCard(s *RegistryState, item models.ForgeSearchItem, endpoint 
 			}
 		})
 	})
-}
-
-type registryCompatibility uint8
-
-const (
-	registryCompatibilityUnknown registryCompatibility = iota
-	registryCompatible
-	registryIncompatible
-)
-
-func (v registryCompatibility) label() string {
-	switch v {
-	case registryCompatible:
-		return locales.RegistryStatusSptCompatibleBadge()
-	case registryIncompatible:
-		return locales.RegistryStatusSptIncompatibleBadge()
-	default:
-		return locales.RegistryStatusSptUnknown()
-	}
-}
-
-// A matching list constraint proves that a compatible release exists. The
-// relationship is partial, so a missing match says nothing about older releases.
-func (s *RegistryState) registryResultCompatibility(item models.ForgeSearchItem, activeSPTVersion string) registryCompatibility {
-	if s.Results != nil {
-		stale := s.Results.Mods.Stale
-		if item.Kind == models.ForgeKindAddon {
-			stale = s.Results.Addons.Stale
-		}
-		if !stale {
-			for _, constraint := range item.SPTConstraints {
-				if matches, _ := logic.MatchForgeVersionConstraint(constraint, activeSPTVersion); matches {
-					return registryCompatible
-				}
-			}
-		}
-	}
-	return registryItemCompatibility(item, s.Versions, activeSPTVersion)
-}
-
-func registryItemCompatibility(item models.ForgeSearchItem, page *models.ForgeVersionsPage, activeSPTVersion string) registryCompatibility {
-	if page == nil || page.Stale || page.Kind != item.Kind || page.ItemID != item.ID || strings.TrimSpace(activeSPTVersion) == "" || len(page.Versions) == 0 {
-		return registryCompatibilityUnknown
-	}
-	incompatible := 0
-	unknown := false
-	for _, version := range page.Versions {
-		if version.SPTVersionConstraint == nil {
-			unknown = true
-			continue
-		}
-		compatible, known := logic.MatchForgeVersionConstraint(*version.SPTVersionConstraint, activeSPTVersion)
-		if !known {
-			unknown = true
-			continue
-		}
-		if compatible {
-			return registryCompatible
-		}
-		incompatible++
-	}
-	completeUnfilteredPage := page.SPTVersionFiltered != nil && !*page.SPTVersionFiltered &&
-		page.Pagination.CurrentPage != nil && page.Pagination.LastPage != nil &&
-		*page.Pagination.CurrentPage == 1 && *page.Pagination.LastPage == 1
-	if completeUnfilteredPage && !unknown && incompatible == len(page.Versions) {
-		return registryIncompatible
-	}
-	return registryCompatibilityUnknown
 }
 
 func init() {
@@ -538,12 +359,7 @@ func renderRegistryInspectorHeader(s *RegistryState, view *ui.Signal[registryPre
 		ui.Text(func() string {
 			detail := view.Get().detail
 			if detail != nil {
-				if s.ShellLayout {
-					return locales.RegistryActionsInstallNamed(detail.Name)
-				}
-				if detail.Kind == models.ForgeKindAddon {
-					return locales.RegistryDetailAddonHeading()
-				}
+				return locales.RegistryActionsInstallNamed(detail.Name)
 			}
 			return locales.RegistryDetailModHeading()
 		}).Style(style.MinWidth(0), style.Grow(1), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(13), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))

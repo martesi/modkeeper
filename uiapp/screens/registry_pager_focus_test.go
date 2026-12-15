@@ -38,7 +38,6 @@ func TestRegistryPagerKeyboardFocus(t *testing.T) {
 				return result, nil
 			}}
 			state := registryState(backend)
-			state.ShellLayout = true
 			width := float32(1200)
 			if action == "compact" {
 				width = 440

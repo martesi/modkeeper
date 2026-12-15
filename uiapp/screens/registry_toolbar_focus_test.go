@@ -19,7 +19,6 @@ func TestRegistryToolbarStaysMountedAcrossViewSwitches(t *testing.T) {
 				return responseWithMod("Fixture"), nil
 			}}
 			state := registryState(backend)
-			state.ShellLayout = true
 			state.View = "grid"
 			tester := ui.NewTester(func() { registryPageForTest(state) }, width, 620)
 			defer tester.Close()
