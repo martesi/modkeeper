@@ -103,8 +103,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 	}
 }
 
-func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element, pad func() float32, closeSheet *ui.Element, open *ui.Signal[bool]) {
-	theme := registryThemeSnapshot()
+func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element, closeSheet *ui.Element, open *ui.Signal[bool]) {
 	t := s.Theme
 	matchable := make([]models.ModSummary, 0)
 	if workspace != nil && workspace.ActiveLibraryID != nil {
@@ -125,25 +124,31 @@ func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim 
 				compatibleCount--
 			}
 		}
-		ui.Row().Style(style.PaddingX(pad), style.PaddingY(4), style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Children(func() {
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-				ui.Text(locales.RegistryDetailSelectRelease()).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
+		ui.Row().Style(style.PaddingX(20), style.PaddingY(12), style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border), style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Children(func() {
+			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.Text(locales.RegistryDetailSelectRelease()).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 				ui.Text(func() string {
 					if compatibleOnly.Get() {
 						return locales.RegistryDetailVersionCount(compatibleCount)
 					}
 					return locales.RegistryDetailVersionCount(len(versions))
-				}).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted))
+				}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 			})
-			ui.Switch(compatibleOnly, locales.RegistryDetailCompatibleOnly()).Style(style.Reverse(true), style.FontSize(12)).OnChange(func() {
+			ui.Switch(compatibleOnly, locales.RegistryDetailCompatibleOnly()).Style(style.Reverse(true), style.FontSize(11), style.FontWeight(500)).OnChange(func() {
 				s.mu.Lock()
 				s.CompatibleOnly = compatibleOnly.Peek()
 				s.mu.Unlock()
 			})
-			*closeSheet = libraryControl(locales.RegistryDetailCloseVersions(), registryCloseIcon, false, false, false).OnShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
+			closeLabel := locales.RegistryDetailCloseVersions()
+			*closeSheet = ui.ButtonBase().Label(closeLabel).Tooltip(closeLabel).
+				Style(style.Width(24), style.Height(24), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+					style.Radius(4), style.Hover(style.Background(style.Palette.SurfaceHover))).
+				Children(func() {
+					ui.Icon(registryCloseIcon).Style(style.Width(15), style.Height(15), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+				}).OnShortcut(0, ui.KeyEscape, func() { open.Set(false) }).OnClick(func() { open.Set(false) })
 		})
-		ui.ScrollView().TrackScroll(s.scroll.releases).Label(locales.RegistryDetailSelectRelease()).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.PaddingX(pad), style.PaddingTop(8), style.PaddingBottom(12)).Children(func() {
-			ui.Column().Style(style.Width(style.Fill), style.Gap(theme.Space(2))).Children(func() {
+		ui.ScrollView().TrackScroll(s.scroll.releases).Label(locales.RegistryDetailSelectRelease()).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(16)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 				for i, version := range versions {
 					incompatible := incompatibleVersions[i]
 					disabled := !s.canInstall(version, workspace)

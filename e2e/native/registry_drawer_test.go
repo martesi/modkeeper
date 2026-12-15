@@ -170,7 +170,7 @@ func TestNativeRegistryDrawer(t *testing.T) {
 		assertInset(label, semanticBounds(t, tree, releaseTitle).x-semanticBounds(t, tree, sheetScroll).x, pad)
 	}
 	tree = waitSheet(narrow)
-	assertSheetInset("release sheet at 440", tree, 12)
+	assertSheetInset("release sheet at 440", tree, 20)
 	xdotoolInput(t, xserver, app.Process.Pid, window, "windowsize", window, "1200", "800")
 	assertWindowSize(t, window, 1200, 800)
 	wide := semanticRect{740, 44, 460, 756}
@@ -179,7 +179,7 @@ func TestNativeRegistryDrawer(t *testing.T) {
 	xdotoolInput(t, xserver, app.Process.Pid, window, "windowsize", window, "440", "800")
 	assertWindowSize(t, window, 440, 800)
 	tree = waitSheet(narrow)
-	assertSheetInset("same release sheet back at 440", tree, 12)
+	assertSheetInset("same release sheet back at 440", tree, 20)
 	xdotoolInput(t, xserver, app.Process.Pid, window, "key", "Escape")
 	tree = waitManageRouteTree(t, cli, root, "close sheet after resize", func(tree string) bool {
 		return semanticFocused(tree, choose) && !strings.Contains(tree, install)
