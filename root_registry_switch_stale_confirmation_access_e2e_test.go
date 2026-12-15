@@ -16,72 +16,23 @@ func TestRegistrySwitchStaleAddonInspectorAccessEvidence(t *testing.T) {
 		t.Fatalf("valid exact add-on inspector evidence rejected: %v", err)
 	}
 
-	cases := []struct {
-		name   string
-		mutate func(*testing.T, []ui.AccessInfo) []ui.AccessInfo
-	}{
-		{name: "duplicate exact add-on name", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			return append(nodes, *registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, registrySwitchStaleAddonName))
-		}},
-		{name: "duplicate exact add-on result", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			return append(nodes, *registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, registrySwitchStaleAddonName))
-		}},
-		{name: "duplicate exact version label", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			return append(nodes, *registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, "v"+registrySwitchStaleVersion))
-		}},
-		{name: "duplicate exact version action", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			return append(nodes, *registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install "+registrySwitchStaleVersion))
-		}},
-		{name: "disabled exact version action", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install "+registrySwitchStaleVersion).Disabled = true
-			return nodes
-		}},
-		{name: "offscreen exact version action", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install "+registrySwitchStaleVersion).Offscreen = true
-			return nodes
-		}},
-		{name: "version row clipped by detail scroll", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleScroll, "Registry detail content").Bounds.H = 130
-			return nodes
-		}},
-		{name: "invalid zero-width version label", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, "v"+registrySwitchStaleVersion).Bounds.W = 0
-			return nodes
-		}},
-		{name: "invalid non-finite inspector bounds", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleComplementary, "Registry details").Bounds.X = float32(math.NaN())
-			return nodes
-		}},
-		{name: "exact add-on name outside inspector", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, registrySwitchStaleAddonName).Bounds = ui.Rect{X: 30, Y: 150, W: 320, H: 24}
-			return nodes
-		}},
-		{name: "exact add-on detail outside inspector", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, registrySwitchStaleAddonDetail).Bounds = ui.Rect{X: 30, Y: 190, W: 360, H: 24}
-			return nodes
-		}},
-		{name: "exact version label outside its row", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, "v"+registrySwitchStaleVersion).Bounds.Y = 350
-			return nodes
-		}},
-		{name: "exact version action outside its row", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install "+registrySwitchStaleVersion).Bounds.Y = 350
-			return nodes
-		}},
-		{name: "exact result outside Registry results", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, registrySwitchStaleAddonName).Bounds = ui.Rect{X: 500, Y: 100, W: 300, H: 36}
-			return nodes
-		}},
+	cases := []registrySwitchStaleAccessCase{
+		{"duplicate exact add-on name", ui.RoleText, registrySwitchStaleAddonName, nil},
+		{"duplicate exact add-on result", ui.RoleButton, registrySwitchStaleAddonName, nil},
+		{"duplicate exact version label", ui.RoleText, "v" + registrySwitchStaleVersion, nil},
+		{"duplicate exact version action", ui.RoleButton, "Install " + registrySwitchStaleVersion, nil},
+		{"disabled exact version action", ui.RoleButton, "Install " + registrySwitchStaleVersion, func(node *ui.AccessInfo) { node.Disabled = true }},
+		{"offscreen exact version action", ui.RoleButton, "Install " + registrySwitchStaleVersion, func(node *ui.AccessInfo) { node.Offscreen = true }},
+		{"version row clipped by detail scroll", ui.RoleScroll, "Registry detail content", func(node *ui.AccessInfo) { node.Bounds.H = 130 }},
+		{"invalid zero-width version label", ui.RoleText, "v" + registrySwitchStaleVersion, func(node *ui.AccessInfo) { node.Bounds.W = 0 }},
+		{"invalid non-finite inspector bounds", ui.RoleComplementary, "Registry details", func(node *ui.AccessInfo) { node.Bounds.X = float32(math.NaN()) }},
+		{"exact add-on name outside inspector", ui.RoleText, registrySwitchStaleAddonName, func(node *ui.AccessInfo) { node.Bounds = ui.Rect{X: 30, Y: 150, W: 320, H: 24} }},
+		{"exact add-on detail outside inspector", ui.RoleText, registrySwitchStaleAddonDetail, func(node *ui.AccessInfo) { node.Bounds = ui.Rect{X: 30, Y: 190, W: 360, H: 24} }},
+		{"exact version label outside its row", ui.RoleText, "v" + registrySwitchStaleVersion, func(node *ui.AccessInfo) { node.Bounds.Y = 350 }},
+		{"exact version action outside its row", ui.RoleButton, "Install " + registrySwitchStaleVersion, func(node *ui.AccessInfo) { node.Bounds.Y = 350 }},
+		{"exact result outside Registry results", ui.RoleButton, registrySwitchStaleAddonName, func(node *ui.AccessInfo) { node.Bounds = ui.Rect{X: 500, Y: 100, W: 300, H: 36} }},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			nodes := append([]ui.AccessInfo(nil), base...)
-			nodes = tc.mutate(t, nodes)
-			if err := registrySwitchStaleAssertAddonInspector(nodes); err == nil {
-				t.Fatalf("invalid inspector evidence passed validation: %+v", nodes)
-			}
-		})
-	}
+	testRegistrySwitchStaleAccessCases(t, base, registrySwitchStaleAssertAddonInspector, cases)
 }
 
 func TestRegistrySwitchStaleWarningAccessEvidence(t *testing.T) {
@@ -90,59 +41,42 @@ func TestRegistrySwitchStaleWarningAccessEvidence(t *testing.T) {
 		t.Fatalf("valid warning and confirmation evidence rejected: %v", err)
 	}
 
-	cases := []struct {
-		name   string
-		mutate func(*testing.T, []ui.AccessInfo) []ui.AccessInfo
-	}{
-		{name: "duplicate warning text", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			return append(nodes, *registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, registrySwitchStaleWarning))
-		}},
-		{name: "duplicate Install anyway control", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			return append(nodes, *registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install anyway"))
-		}},
-		{name: "disabled Install anyway control", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install anyway").Disabled = true
-			return nodes
-		}},
-		{name: "offscreen warning", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, registrySwitchStaleWarning).Offscreen = true
-			return nodes
-		}},
-		{name: "offscreen Install anyway control", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install anyway").Offscreen = true
-			return nodes
-		}},
-		{name: "warning overlaps detail scroll", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleScroll, "Registry detail content").Bounds.H = 520
-			return nodes
-		}},
-		{name: "confirmation clipped by footer", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleGroup, "Compatibility warning").Bounds.H = 50
-			return nodes
-		}},
-		{name: "invalid zero-height warning", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, registrySwitchStaleWarning).Bounds.H = 0
-			return nodes
-		}},
-		{name: "invalid infinite confirmation bounds", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install anyway").Bounds.Y = float32(math.Inf(1))
-			return nodes
-		}},
-		{name: "warning outside inspector", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleText, registrySwitchStaleWarning).Bounds = ui.Rect{X: 30, Y: 500, W: 400, H: 32}
-			return nodes
-		}},
-		{name: "confirmation control above warning", mutate: func(t *testing.T, nodes []ui.AccessInfo) []ui.AccessInfo {
-			registrySwitchStaleTestAccessNode(t, nodes, ui.RoleButton, "Install anyway").Bounds.Y = 450
-			return nodes
-		}},
+	cases := []registrySwitchStaleAccessCase{
+		{"duplicate warning text", ui.RoleText, registrySwitchStaleWarning, nil},
+		{"duplicate Install anyway control", ui.RoleButton, "Install anyway", nil},
+		{"disabled Install anyway control", ui.RoleButton, "Install anyway", func(node *ui.AccessInfo) { node.Disabled = true }},
+		{"offscreen warning", ui.RoleText, registrySwitchStaleWarning, func(node *ui.AccessInfo) { node.Offscreen = true }},
+		{"offscreen Install anyway control", ui.RoleButton, "Install anyway", func(node *ui.AccessInfo) { node.Offscreen = true }},
+		{"warning overlaps detail scroll", ui.RoleScroll, "Registry detail content", func(node *ui.AccessInfo) { node.Bounds.H = 520 }},
+		{"confirmation clipped by footer", ui.RoleGroup, "Compatibility warning", func(node *ui.AccessInfo) { node.Bounds.H = 50 }},
+		{"invalid zero-height warning", ui.RoleText, registrySwitchStaleWarning, func(node *ui.AccessInfo) { node.Bounds.H = 0 }},
+		{"invalid infinite confirmation bounds", ui.RoleButton, "Install anyway", func(node *ui.AccessInfo) { node.Bounds.Y = float32(math.Inf(1)) }},
+		{"warning outside inspector", ui.RoleText, registrySwitchStaleWarning, func(node *ui.AccessInfo) { node.Bounds = ui.Rect{X: 30, Y: 500, W: 400, H: 32} }},
+		{"confirmation control above warning", ui.RoleButton, "Install anyway", func(node *ui.AccessInfo) { node.Bounds.Y = 450 }},
 	}
+	testRegistrySwitchStaleAccessCases(t, base, registrySwitchStaleAssertWarningAccess, cases)
+}
+
+type registrySwitchStaleAccessCase struct {
+	name   string
+	role   ui.AccessRole
+	label  string
+	mutate func(*ui.AccessInfo) // nil duplicates the matching node.
+}
+
+func testRegistrySwitchStaleAccessCases(t *testing.T, base []ui.AccessInfo, validate func([]ui.AccessInfo) error, cases []registrySwitchStaleAccessCase) {
+	t.Helper()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			nodes := append([]ui.AccessInfo(nil), base...)
-			nodes = tc.mutate(t, nodes)
-			if err := registrySwitchStaleAssertWarningAccess(nodes); err == nil {
-				t.Fatalf("invalid warning evidence passed validation: %+v", nodes)
+			node := registrySwitchStaleTestAccessNode(t, nodes, tc.role, tc.label)
+			if tc.mutate == nil {
+				nodes = append(nodes, *node)
+			} else {
+				tc.mutate(node)
+			}
+			if err := validate(nodes); err == nil {
+				t.Fatalf("invalid evidence passed validation: %+v", nodes)
 			}
 		})
 	}

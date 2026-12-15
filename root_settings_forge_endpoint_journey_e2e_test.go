@@ -438,22 +438,6 @@ func waitForForgeEndpointRegistrySearchField(t *testing.T, tester *ui.Tester) {
 	}
 }
 
-func waitForSettingsEndpointValue(t *testing.T, tester *ui.Tester, endpoint string) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		tester.Frame()
-		field, ok := tester.AccessByRole(ui.RoleTextField, "Forge endpoint")
-		if ok && field.Value == endpoint {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("Settings Forge endpoint field did not settle at %q: %+v found=%t", endpoint, field, ok)
-		}
-		runtime.Gosched()
-	}
-}
-
 func waitForRegistryWork(t *testing.T, registry *screens.RegistryState) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
