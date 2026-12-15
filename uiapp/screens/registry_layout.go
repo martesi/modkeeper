@@ -588,7 +588,7 @@ func renderRegistryInspectorHeader(s *RegistryState, view *ui.Signal[registryPre
 
 func renderRegistryInspector(s *RegistryState, workspace *models.LibraryWorkspace, scroll *ui.ScrollState, scrim ui.Element) {
 	c := ui.Current()
-	theme := c.Theme()
+	theme := registryThemeSnapshot()
 
 	size := c.Size()
 	pad := func() float32 {

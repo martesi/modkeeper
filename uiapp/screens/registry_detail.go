@@ -104,7 +104,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 }
 
 func renderReleases(s *RegistryState, workspace *models.LibraryWorkspace, scrim ui.Element, pad func() float32, closeSheet *ui.Element, open *ui.Signal[bool]) {
-	theme := ui.Current().Theme()
+	theme := registryThemeSnapshot()
 	t := s.Theme
 	matchable := make([]models.ModSummary, 0)
 	if workspace != nil && workspace.ActiveLibraryID != nil {

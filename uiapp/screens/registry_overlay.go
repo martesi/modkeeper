@@ -101,11 +101,17 @@ func renderRegistryError(s *RegistryState, t uiapp.Theme) {
 	retry.OnClick(func() { s.change(s.retry) })
 }
 
+// RootView remounts Registry after installing a new application theme.
+// Keep the opaque surfaces and fixed spacing scoped to that mount.
+func registryThemeSnapshot() *ui.Theme {
+	return ui.Untrack(ui.Current().Theme)
+}
+
 // Only Registry is modal. A window-wide DialogBase would also block the
 // title bar and rail, including navigation to manage the active library.
 func renderRegistryOverlay(s *RegistryState, origin uiapp.ShellContentOrigin, view *ui.Signal[registryPresentation]) {
 	c := ui.Current()
-	surface := c.Theme().Resolve(style.Palette.Surface)
+	surface := registryThemeSnapshot().Resolve(style.Palette.Surface)
 	surface.A = 255
 	motion := &ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}}
 	bounds := func(expanded *ui.Signal[bool]) style.Attr {

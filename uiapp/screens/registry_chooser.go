@@ -25,7 +25,7 @@ func renderVersionChooser(s *RegistryState, workspace *models.LibraryWorkspace, 
 		}
 	}
 	var choose, closeSheet ui.Element
-	surface := ui.Current().Theme().Resolve(style.Palette.Surface)
+	surface := registryThemeSnapshot().Resolve(style.Palette.Surface)
 	surface.A = 255
 	ui.Row().Style(style.Height(57), style.Width(style.Fill), style.NoShrink(true), style.Align(style.Center), style.PaddingX(pad), style.PaddingY(0), style.Gap(8), style.Background(surface), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
