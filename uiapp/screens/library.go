@@ -409,7 +409,7 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 					})
 				})
 			}
-			card := libraryCard(theme, m, state.View, state.Selection[m.ID], selectMod, func() {
+			card := libraryCard(theme, m, state.View, viewportWidth, state.Selection[m.ID], selectMod, func() {
 				enableMod()
 				libraryModMenu(m, func(trigger ui.Element) {
 					requestDelete(trigger, []string{m.ID})
