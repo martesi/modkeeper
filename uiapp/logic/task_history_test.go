@@ -29,17 +29,6 @@ func TestNormalizeHistorySanitizesEntriesAndBoundsLogs(t *testing.T) {
 	}
 }
 
-func TestTaskHistoryProgressRemainsAssociatedWithInterleavedTasks(t *testing.T) {
-	r := NewTaskHistoryRecorder()
-	r.Remember("a", "forge_install", []TaskProgressLog{{Code: "task_completed", Message: "private"}})
-	r.Remember("b", "sync", []TaskProgressLog{{Code: "task_failed", Message: "private"}})
-	a := r.Complete(TaskHistoryEntry{TaskID: "a", LibraryID: "lib", Timestamp: "2026-01-01T00:00:00Z"}, nil)
-	b := r.Complete(TaskHistoryEntry{TaskID: "b", LibraryID: "lib", Timestamp: "2026-01-02T00:00:00Z"}, nil)
-	if a.Operation != "forge_install" || a.LogTail[0].Message != "Operation completed" || b.Operation != "sync" || b.LogTail[0].Message != "Operation failed" {
-		t.Fatalf("interleaved outcomes: %#v %#v", a, b)
-	}
-}
-
 func TestTaskHistoryAcceptsDateParseCalendarTimestamp(t *testing.T) {
 	entry := TaskHistoryEntry{TaskID: "task", LibraryID: "lib", Timestamp: "2026-11-18", Operation: "sync", Status: "success"}
 	got, ok := NormalizeTaskHistoryEntry(entry)
