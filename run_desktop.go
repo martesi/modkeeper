@@ -3,10 +3,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"image/png"
 	"log"
 	"sync"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/screens"
 )
@@ -279,6 +282,14 @@ func runDesktop(appBackend *backend.App) {
 			HideWindowButtons: true,
 			Content:           ui.View(uiapp.NewDesktopRootView(uiBackend, bus, func() *mygo.Window { return window })),
 		})
+		if needsWindowIcon() {
+			var buf bytes.Buffer
+			if err := png.Encode(&buf, icons.ModKeeper.Image(128, 128, nil)); err != nil {
+				log.Printf("modkeeper: encode window icon: %v", err)
+			} else if err := window.SetIcon(buf.Bytes()); err != nil {
+				log.Printf("modkeeper: set window icon: %v", err)
+			}
+		}
 		if material != mygo.VibrancyNone {
 			window.OnReadyToShow(window.Show)
 		}

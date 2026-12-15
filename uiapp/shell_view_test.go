@@ -384,3 +384,28 @@ func TestShellExposesNamedControlsAndExactlyOneCurrentPage(t *testing.T) {
 	click("Library")
 	assertPage("Expand navigation")
 }
+
+func TestShellTitleBarPreservesBrandColors(t *testing.T) {
+	for _, theme := range []MKTheme{MKLight(), MKDark()} {
+		for _, width := range []float32{440, 1200} {
+			tt := ui.NewTester(func() {
+				ui.Current().SetTheme(MKMyGoTheme(theme))
+				shellTitleBar(MKShellOptions{Theme: theme}, color(theme.Surface))
+			}, width, 80)
+			// The title may be hidden on compact windows. The mark must retain
+			// both original fills, not inherit the monochrome icon tint.
+			img := tt.Image()
+			var black, coral bool
+			for y := 10; y < 34; y++ {
+				for x := 12; x < 36; x++ {
+					p := img.RGBAAt(x, y)
+					black = black || p.R < 50 && p.G < 50 && p.B < 50 && p.A == 255
+					coral = coral || p.R > 240 && p.G >= 125 && p.G < 170 && p.B < 150 && p.A == 255
+				}
+			}
+			if !black || !coral {
+				t.Fatalf("width %v dark %t: black M=%t, coral K=%t", width, theme.Dark, black, coral)
+			}
+		}
+	}
+}
