@@ -47,7 +47,7 @@ func renderDetail(s *RegistryState, workspace *models.LibraryWorkspace) {
 		if d.ModVersionConstraint != nil && strings.TrimSpace(*d.ModVersionConstraint) != "" {
 			constraint = *d.ModVersionConstraint
 		}
-		ui.Column().Style(style.Width(style.Fill), style.Gap(ui.Current().Theme().Space(2)), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.
+		ui.Column().Style(style.Width(style.Fill), style.Gap(registryThemeSnapshot().Space(2)), style.Padding(10), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.
 			Accent.Alpha(.24)), style.Background(style.Palette.
 			Accent.Alpha(.08))).
 			Role(ui.RoleGroup).Label(locales.RegistryDetailParentRequirements()).Children(func() {
@@ -287,11 +287,10 @@ func renderRegistryMatch(s *RegistryState, workspace *models.LibraryWorkspace, v
 }
 
 func renderRegistryWarning(s *RegistryState, workspace *models.LibraryWorkspace) {
-	c := ui.Current()
 	if !s.ConfirmIncompatible || s.SelectedVersion == nil {
 		return
 	}
-	theme := c.Theme()
+	theme := registryThemeSnapshot()
 	ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(theme.Space(3)), style.Gap(theme.Space(2)), style.Background(style.Palette.
 		SurfaceHover), style.BorderWidth(1), style.BorderColor(style.Palette.
 		Border)).Role(ui.RoleGroup).Label(locales.RegistryInstallIncompatibleTitle()).Children(func() {
