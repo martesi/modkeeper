@@ -35,14 +35,6 @@ func Create(source, target string, kind ArtifactKind) error {
 	return create(source, target, kind, "", nil)
 }
 
-// CreateWithPublication publishes into an absent target. Copy capture pins the
-// open stage object, not a later lookup of its pathname. Linux and Darwin still
-// require the documented no-external-game-tree-mutation assumption between
-// the final path identity check and the no-replace rename.
-func CreateWithPublication(source, target string, kind ArtifactKind, stage string, capture Capture) error {
-	return CreateWithPublicationBoundary(source, target, kind, stage, capture, nil)
-}
-
 // CreateWithPublicationBoundary provides a deterministic pause point after a
 // copy stage is created. Production callers pass nil; E2E-tagged server builds
 // use it only to stop the real process at the staging boundary.

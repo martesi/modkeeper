@@ -166,17 +166,8 @@ func MKMyGoTheme(t MKTheme) *ui.Theme {
 	return base
 }
 
-// PageColor returns the page background token.
-func (t MKTheme) PageColor() uint32 { return uint32(t.Background) }
-
-// TextColor returns the primary foreground token.
-func (t MKTheme) TextColor() uint32 { return uint32(t.Foreground) }
-
 // SurfaceColor returns the panel and control surface token.
 func (t MKTheme) SurfaceColor() uint32 { return uint32(t.Surface) }
-
-// AccentColor returns the current accent token.
-func (t MKTheme) AccentColor() uint32 { return uint32(t.Primary) }
 
 func color(value MKColor) s.Color {
 	return s.RGBA(uint8(value>>24), uint8(value>>16), uint8(value>>8), float32(uint8(value))/255)

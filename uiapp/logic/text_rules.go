@@ -66,15 +66,6 @@ func SupportedArchiveExtension(path string) (string, bool) {
 // IsSupportedArchivePath reports whether a path ends with a supported extension.
 func IsSupportedArchivePath(path string) bool { _, ok := SupportedArchiveExtension(path); return ok }
 
-// StripSupportedArchiveExtension removes only a supported final extension.
-func StripSupportedArchiveExtension(path string) string {
-	ext, ok := SupportedArchiveExtension(path)
-	if !ok {
-		return path
-	}
-	return path[:len(path)-len(ext)-1]
-}
-
 // SplitArchivePaths preserves order while separating supported paths from rejected paths.
 func SplitArchivePaths(paths []string) ParsedPathInput {
 	out := ParsedPathInput{Values: []string{}, Rejected: []string{}}

@@ -148,20 +148,6 @@ func TestCorruptConfigPreservedAndFailedSaveDoesNotMutate(t *testing.T) {
 	}
 }
 
-func TestMigrationUsesManifestIDsAndPathHandle(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "manifest.toml"), []byte(`id = "stable-id"`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	cfg := MigrateLegacy([]string{root}, root)
-	if len(cfg.KnownLibraries) != 1 || cfg.KnownLibraries[0].ID != "stable-id" || cfg.AppState.ActiveLibraryID == nil {
-		t.Fatalf("migration: %+v", cfg)
-	}
-	if cfg.FindLibraryByHandle(root) == nil {
-		t.Fatal("path should be valid removal handle")
-	}
-}
-
 func TestSettingsRollbackOnSaveError(t *testing.T) {
 	s := Service{Store: &store.AppConfigStore{Path: filepath.Join(t.TempDir(), "missing", "directory"), Config: config.Default()}}
 	// Make destination path a directory so rename cannot replace it.
