@@ -3,7 +3,6 @@ package screens
 import (
 	"net/http"
 	"net/url"
-	"runtime"
 	"strings"
 	"time"
 
@@ -31,7 +30,7 @@ var (
 
 func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *models.LibraryWorkspace, revision *ui.Signal[uint64]) {
 	size := ui.Current().Size()
-	panel := uiapp.MKPanel(t, func() {
+	uiapp.MKPanel(t, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
 			type filterScope struct{ activeVersion, endpoint string }
 			ui.DynamicOn(func() filterScope {
@@ -75,7 +74,6 @@ func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *mo
 				ui.Row().Style(style.Gap(2), style.Padding(1), style.Radius(6), style.Background(style.Palette.SurfaceHover), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 					for _, option := range registryViews {
 						control := registryToolButton(option.icon, option.label(), 28, func() bool { return view.Get() == option.value })
-						uiapp.JourneyTraceElement("registry.view."+option.value, control)
 						control.OnClick(func() {
 							s.change(func() { s.View = option.value })
 						})
@@ -85,7 +83,6 @@ func renderRegistryToolbar(t uiapp.Theme, s *RegistryState, workspace func() *mo
 			})
 		})
 	}).Style(style.Padding(8)).Role(ui.RoleGroup).Label(locales.RegistryA11yControls())
-	uiapp.JourneyTraceElementReady("registry.toolbar", panel)
 }
 
 func registryToolButton(icon *ui.SVG, label string, width float32, selected func() bool) ui.Element {
@@ -140,13 +137,11 @@ func renderRegistryPager(t uiapp.Theme, s *RegistryState, revision *ui.Signal[ui
 		Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
 		Border), style.Radius(6)).Children(func() {
 		previous := registryToolButton(icons.MaterialPrevious, locales.RegistryToolbarPrevPage(), 16, nil)
-		uiapp.JourneyTraceElementReady("registry.previous-page", previous)
 		// Both buttons are disabled during a request. Keep keyboard focus
 		// on the page text without adding a stop to the normal Tab order.
 		label := ui.NewSignal("")
 		anchor := ui.Text(label).TabStop(false).Style(style.FontSize(t.FontSmall), style.FontWeight(500), style.SingleLine(true), style.Padding(0, 4))
 		next := registryToolButton(icons.MaterialNext, locales.RegistryToolbarNextPage(), 16, nil)
-		uiapp.JourneyTraceElementReady("registry.next-page", next)
 
 		var request uint64
 		var direction int
@@ -250,7 +245,6 @@ func renderRegistryCard(s *RegistryState, item models.ForgeSearchItem, endpoint 
 				label, actionName = locales.RegistryActionsReinstall(), locales.RegistryActionsReinstallNamed(item.Name)
 			}
 			install := libraryHeaderAction(label, icons.MaterialDownload, !installed, false).Label(actionName).Disabled(busy).DimDisabled(false)
-			uiapp.JourneyTraceElement("registry.item."+item.Name, install)
 			s.bindRegistryTrigger(activate, item, false)
 			s.bindRegistryTrigger(install, item, true)
 		})
@@ -295,11 +289,6 @@ func registryImageClient() *http.Client {
 type registryImageTransport struct{}
 
 func (registryImageTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if runtime.GOOS == "js" {
-		// Fetch follows redirects itself, before Go can run CheckRedirect.
-		req = req.Clone(req.Context())
-		req.Header.Set("js.fetch:redirect", "error")
-	}
 	transport := http.DefaultTransport
 	if testnetwork.Enabled() {
 		transport = testnetwork.LoopbackOnlyTransport(transport)
@@ -313,12 +302,11 @@ func registryAvatar(name string, kind models.ForgeKind, thumbnail *string, endpo
 		if kind == models.ForgeKindAddon {
 			background, foreground = style.Palette.Accent.Alpha(.12), style.Palette.Accent
 		}
-		avatar := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(4),
+		ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(4),
 			style.Background(background), style.Align(style.Center), style.Justify(style.Center)).
 			Label("registry.thumbnail.fallback").AccessHidden(true).Children(func() {
 			ui.Icon(icons.MaterialExtension).Style(style.Width(size/2), style.Height(size/2), style.TextColor(foreground))
 		})
-		uiapp.JourneyTraceElementReady("registry.thumbnail."+name, avatar)
 	}
 	if thumbnail == nil || !allowedRegistryThumbnail(*thumbnail, endpoint) {
 		fallback()
@@ -326,9 +314,8 @@ func registryAvatar(name string, kind models.ForgeKind, thumbnail *string, endpo
 	}
 	source := netimage.Load(*thumbnail, netimage.Options{MaxSide: int(size * 3)})
 	ui.Show(func() bool { return source.Get() != nil }, func() {
-		image := ui.Image(source.Get).Fit(ui.Cover).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(4)).
+		ui.Image(source.Get).Fit(ui.Cover).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(4)).
 			Label(locales.RegistryA11yThumbnail(name))
-		uiapp.JourneyTraceElementReady("registry.thumbnail."+name, image)
 	}, fallback)
 }
 
@@ -393,7 +380,6 @@ func renderRegistryInspectorHeader(s *RegistryState, view *ui.Signal[registryPre
 			}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Side: ui.SideBottom, Align: style.End}})
 		})
 		close := libraryControl(locales.RegistryDetailClose(), registryCloseIcon, false, false, false)
-		uiapp.JourneyTraceElementReady("registry.detail-close", close)
 		// A shown tooltip otherwise consumes the first Escape at the layer level.
 		close.AutoFocus(ui.FocusOptions{PreventScroll: true}).
 			OnShortcut(0, ui.KeyEscape, func() { s.dismissInspector(true) }).

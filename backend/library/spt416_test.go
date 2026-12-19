@@ -23,7 +23,6 @@ func TestSPTPackageLayoutsInstallSyncAndRemove(t *testing.T) {
 		{"5.0 combined runtime ZIP", "SPT_Runtime", "5.0.0", "SPT_Runtime", "zip", true},
 		{"5.0 server-only runtime ZIP", "SPT_Runtime", "5.0.0", "SPT_Runtime", "zip", false},
 		{"5.0 server-only runtime folder", "SPT_Runtime", "5.0.0", "SPT_Runtime", "folder", false},
-		{"5.0 server-only runtime host folder", "SPT_Runtime", "5.0.0", "SPT_Runtime", "host", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := testenv.New(t)
@@ -70,12 +69,7 @@ func TestSPTPackageLayoutsInstallSyncAndRemove(t *testing.T) {
 				testenv.WriteTree(t, source, files)
 			}
 			input := models.InstallModArchivesInput{TaskID: "install", LibraryID: id, ArchivePaths: []string{source}}
-			if tc.input == "host" {
-				input.ArchivePaths = []string{filepath.Base(source)}
-				_, err = svc.InstallHostModPaths(input, env.Root)
-			} else {
-				_, err = svc.InstallModArchives(input, nil)
-			}
+			_, err = svc.InstallModArchives(input, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

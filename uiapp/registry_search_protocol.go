@@ -2,26 +2,7 @@ package uiapp
 
 import "github.com/martes/modkeeper/backend/models"
 
-const (
-	registrySearchScopeChangedErrorCode = "RegistrySearchScopeChanged"
-	commandRefreshForgeSearch           = "RefreshForgeSearch"
-)
-
-// registrySearchScopeCommand is an optional extension to ForgeSearch. Clients
-// that omit it keep the legacy, unscoped command behavior.
-type registrySearchScopeCommand struct {
-	LibraryID  string  `json:"libraryId"`
-	SPTVersion string  `json:"sptVersion"`
-	Endpoint   string  `json:"endpoint"`
-	Token      string  `json:"token,omitempty"`
-	BrowseSPT  *string `json:"browseSpt,omitempty"`
-}
-
-type registryRefreshSearchCommand struct {
-	Query   string                     `json:"query"`
-	PerPage uint32                     `json:"perPage"`
-	Scope   registrySearchScopeCommand `json:"scope"`
-}
+const registrySearchScopeChangedErrorCode = "RegistrySearchScopeChanged"
 
 // RegistryScopeRefresher revalidates page-one category metadata in the given scope.
 type RegistryScopeRefresher interface {
@@ -33,11 +14,4 @@ func firstBrowseSPT(selection []string) *string {
 		return nil
 	}
 	return &selection[0]
-}
-
-func (s registrySearchScopeCommand) browseVersion() []string {
-	if s.BrowseSPT == nil {
-		return nil
-	}
-	return []string{*s.BrowseSPT}
 }

@@ -57,9 +57,6 @@ apm_modules/
 !/build/windows/nsis/project.nsi
 !/build/windows/nsis/installer.nsh
 
-# Generated MyGo browser assets (built by task build:web).
-/web/modkeeper.wasm
-/web/wasm_exec.js
 
 # Temporary Windows resource objects.
 /modkeeper_windows_*.syso

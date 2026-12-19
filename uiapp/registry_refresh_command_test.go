@@ -3,7 +3,6 @@
 package uiapp
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -27,26 +26,27 @@ func TestRegistryRefreshCommandRequiresMatchingPaginationProof(t *testing.T) {
 		t.Fatalf("prime scoped pagination: response=%+v bound=%t err=%v", first, bound, err)
 	}
 	initial := len(fixture.snapshot())
-	command := registryRefreshSearchCommand{
-		Query: "original query", PerPage: 20,
-		Scope: registrySearchScopeCommand{LibraryID: libraryID, SPTVersion: sptVersion, Endpoint: server.URL, Token: first.ScopeToken},
+	type search struct {
+		query           string
+		perPage         uint32
+		endpoint, token string
 	}
-	dispatch := func(input registryRefreshSearchCommand) (json.RawMessage, error) {
-		t.Helper()
-		raw, err := json.Marshal(input)
-		if err != nil {
-			t.Fatal(err)
+	command := search{"original query", 20, server.URL, first.ScopeToken}
+	dispatch := func(input search) (*models.ForgeSearchResponse, error) {
+		response, bound, err := backend.RefreshForgeSearchForScope(input.query, input.perPage, libraryID, sptVersion, input.endpoint, input.token)
+		if err == nil && !bound {
+			t.Fatal("scoped refresh was not enforced")
 		}
-		return dispatchCommand(t.Context(), backend, commandRefreshForgeSearch, raw)
+		return response, err
 	}
 	for _, tc := range []struct {
 		name string
-		edit func(*registryRefreshSearchCommand)
+		edit func(*search)
 	}{
-		{"unscoped endpoint", func(input *registryRefreshSearchCommand) { input.Scope.Endpoint = "http://127.0.0.1:1" }},
-		{"different query", func(input *registryRefreshSearchCommand) { input.Query = "different query" }},
-		{"different page size", func(input *registryRefreshSearchCommand) { input.PerPage = 30 }},
-		{"admission-only proof", func(input *registryRefreshSearchCommand) { input.Scope.Token = admission }},
+		{"unscoped endpoint", func(input *search) { input.endpoint = "http://127.0.0.1:1" }},
+		{"different query", func(input *search) { input.query = "different query" }},
+		{"different page size", func(input *search) { input.perPage = 30 }},
+		{"admission-only proof", func(input *search) { input.token = admission }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := command
@@ -62,13 +62,9 @@ func TestRegistryRefreshCommandRequiresMatchingPaginationProof(t *testing.T) {
 		})
 	}
 
-	raw, err := dispatch(command)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var response models.ForgeSearchResponse
-	if err := json.Unmarshal(raw, &response); err != nil {
-		t.Fatal(err)
+	response, err := dispatch(command)
+	if err != nil || response == nil {
+		t.Fatalf("refresh failed: %v", err)
 	}
 	if response.ScopeToken == "" || response.ScopeTokenStale {
 		t.Fatal("fresh page one did not return a usable pagination token")

@@ -9,7 +9,7 @@ import (
 	"testing/fstest"
 )
 
-func TestResolveHostFolderUsesArchiveLayoutAndLeavesSourceUntouched(t *testing.T) {
+func TestResolveFolderUsesArchiveLayoutAndLeavesSourceUntouched(t *testing.T) {
 	importRoot := t.TempDir()
 	staging := t.TempDir()
 	source := filepath.Join(importRoot, "fixture")
@@ -21,7 +21,7 @@ func TestResolveHostFolderUsesArchiveLayoutAndLeavesSourceUntouched(t *testing.T
 	if err := os.WriteFile(sourceFile, []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	staged, err := ResolveHostPath(context.Background(), importRoot, "fixture", staging, "SPT/user/mods", "BepInEx/plugins")
+	staged, err := ResolveContext(context.Background(), []string{source}, staging, "SPT/user/mods", "BepInEx/plugins", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,9 +33,6 @@ func TestResolveHostFolderUsesArchiveLayoutAndLeavesSourceUntouched(t *testing.T
 	}
 	if got, err := os.ReadFile(sourceFile); err != nil || string(got) != "fixture" {
 		t.Fatalf("source changed: %q, %v", got, err)
-	}
-	if _, err := ResolveHostPath(context.Background(), importRoot, "../fixture", staging, "SPT/user/mods", "BepInEx/plugins"); err == nil {
-		t.Fatal("relative path escaped the import root")
 	}
 }
 
@@ -49,7 +46,7 @@ func TestFolderPreflightRejectsUnknownLayoutBeforeCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	destination := filepath.Join(t.TempDir(), "stage")
-	if err := stagePath(context.Background(), nil, source, destination, "SPT/user/mods", "BepInEx/plugins"); err == nil {
+	if err := stagePath(context.Background(), source, destination, "SPT/user/mods", "BepInEx/plugins"); err == nil {
 		t.Fatal("unsupported folder was accepted")
 	}
 	if _, err := os.Stat(destination); !os.IsNotExist(err) {

@@ -87,10 +87,6 @@ func shellTitleBar(options MKShellOptions, fill s.Color) {
 							options.OnSearchChange(*options.SearchValue)
 						}
 					})
-				JourneyTraceElement("shell.search", input)
-				if options.Selected == MKRegistry {
-					JourneyTraceElementReady("registry.search", input)
-				}
 				if options.SearchShortcut {
 					ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 						if !c.FocusTakesText() && (options.searchBlocked == nil || !options.searchBlocked()) {

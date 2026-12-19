@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"path/filepath"
 	"runtime"
@@ -26,7 +25,6 @@ import (
 // does not import its screens subpackage (which itself uses uiapp contracts).
 type RootScreens struct {
 	Library                func(Theme)
-	ImportArchives         func()
 	Registry               func(Theme, ShellContentOrigin)
 	Settings               func(Theme)
 	ManageLibrary          func(Theme)
@@ -48,38 +46,8 @@ type RootScreens struct {
 
 type RootScreensFactory func(Backend, *EventBus, func()) RootScreens
 
-// ArchiveUploader is implemented by browser-capable backends. Screen adapters
-// receive the root wrapper, so it forwards this capability to the backend.
-type ArchiveUploader interface {
-	UploadArchive(context.Context, string, io.Reader) (string, error)
-}
-
-func (b *rootScreenBackend) UploadArchive(ctx context.Context, filename string, archive io.Reader) (string, error) {
-	uploader, ok := b.Backend.(ArchiveUploader)
-	if !ok {
-		return "", errors.New("archive upload is not available in this entrypoint")
-	}
-	return uploader.UploadArchive(ctx, filename, archive)
-}
-
 // LibraryIdle reports only session-authoritative task state. Unknown outcomes
 // remain busy until a recovery or terminal event resolves them.
-func (b *rootScreenBackend) ListHostImportDirectory(ctx context.Context, path string) (HostImportDirectory, error) {
-	importer, ok := b.Backend.(HostImportBackend)
-	if !ok {
-		return HostImportDirectory{}, nil
-	}
-	return importer.ListHostImportDirectory(ctx, path)
-}
-
-func (b *rootScreenBackend) InstallHostModPaths(input models.InstallModArchivesInput) (*models.OperationAccepted, error) {
-	importer, ok := b.Backend.(HostImportBackend)
-	if !ok {
-		return nil, models.Fail(models.ParseError, "host import is not configured")
-	}
-	return importer.InstallHostModPaths(input)
-}
-
 func (b *rootScreenBackend) LibraryIdle(libraryID string) bool {
 	for _, attempt := range b.state.TaskAttempts() {
 		if attempt.LibraryID == libraryID && !attempt.Completed {
@@ -417,14 +385,6 @@ func (m *rootModel) finishInitialization(settings config.AppSettings, err error)
 	}
 }
 
-func (m *rootModel) importArchives() {
-	if m.screens.ImportArchives != nil {
-		m.screens.ImportArchives()
-		return
-	}
-	log.Printf("modkeeper: archive selection is not available in this entrypoint")
-}
-
 func (m *rootModel) sync() {
 	go func() {
 		workspace := m.state.Workspace()
@@ -466,7 +426,6 @@ func (m *rootModel) manageDialog() {
 				m.screens.ManageLibrary(m.theme)
 			}
 			close := MKLibraryModalClose(locales.LibraryManageCloseDialog(), false)
-			JourneyTraceElement("manage.close", close)
 			close.OnClick(func() {
 				m.showManage.Set(false)
 			})

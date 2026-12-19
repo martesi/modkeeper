@@ -88,11 +88,6 @@ jobs:
       - name: Vet
         run: nix develop .#default -c go vet ./...
 
-      - name: Vet WASM packages
-        run: >-
-          nix develop .#default -c env GOOS=js GOARCH=wasm CGO_ENABLED=0
-          go vet ./cmd/modkeeper-web ./uiapp ./uiapp/screens ./uiapp/wasmcontract
-
       - name: Check localization catalog
         run: nix develop .#e2e -c task i18n:check
 
@@ -125,56 +120,12 @@ jobs:
         run: nix develop .#e2e -c task test:headless-settings-forge-endpoint-e2e
       - name: Headless production-root Registry missing-parent journey (Linux)
         run: nix develop .#e2e -c task test:headless-registry-missing-parent-e2e
-      - name: Server-tagged backend tests
-        run: nix develop .#default -c env CGO_ENABLED=0 go test -tags server ./backend/...
 
       - name: Tagged test-network policy tests
         run: nix develop .#default -c go test -tags modkeeper_test_network -count=1 ./internal/testnetwork
 
-      - name: Browser E2E network guard tests
-        run: |
-          nix develop .#e2e -c bun install --cwd e2e/browser --frozen-lockfile --ignore-scripts
-          nix develop .#e2e -c bash scripts/with-ci-chromium-sandbox.sh \
-            bun run --cwd e2e/browser test:network-guard
-
-      - name: Real Linux deployment policy save and reopen
-        # ubuntu-24.04 is a real non-WSL Linux host. The test uses a disposable
-        # game and real server process; host capability checks remain unchanged.
-        run: nix develop .#default -c go test ./e2e/go -run '^TestRealServerPolicyAndPathBrowsingUseTemporaryTree$' -count=1
-
-      - name: Build web, desktop, server, server E2E, and WASM artifacts
-        run: |
-          nix develop .#default -c bash -c '
-            set -euo pipefail
-            task build:web
-            mkdir -p build/ci
-            go build -trimpath -o build/ci/modkeeper .
-            CGO_ENABLED=0 go build -trimpath -tags server -o build/ci/modkeeper-server .
-            GOOS=js GOARCH=wasm go build -trimpath -o build/ci/modkeeper.wasm ./cmd/modkeeper-web
-            task build:web:journey
-            CGO_ENABLED=0 go build -trimpath -tags server,e2e,modkeeper_test_network -o build/ci/modkeeper-server-e2e .
-          '
-
-      - name: Built browser shell journey (Linux)
-        run: |
-          nix develop .#e2e -c bash -s <<'BASH'
-            set -euo pipefail
-            short_tmp="$(mktemp -d /tmp/mks.XXXXXX)"
-            trap 'rm -rf -- "$short_tmp"' EXIT
-            export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
-            export MODKEEPER_E2E_ARTIFACTS="$PWD/build/e2e-artifacts/browser"
-            export PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v chromium)"
-            export MODKEEPER_E2E_BINARY="$PWD/build/ci/modkeeper-server-e2e"
-            bash scripts/with-ci-chromium-sandbox.sh bun run --cwd e2e/browser test:shell
-          BASH
-
-      - name: Upload browser failure screenshot
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-e2e-diagnostics
-          path: build/e2e-artifacts/browser/
-          if-no-files-found: ignore
+      - name: Build native desktop
+        run: nix develop .#default -c task build
 
       - name: Native-window shell journey (Linux/Xvfb)
         run: |
@@ -189,24 +140,3 @@ jobs:
           name: native-e2e-diagnostics
           path: build/e2e-artifacts/native/
           if-no-files-found: warn
-      - name: Smoke-test HTTP server and static site
-        run: |
-          nix develop .#default -c bash -c '
-            set -euo pipefail
-            # Constrain the smoke-test process without adding test tags to the production binary.
-            MODKEEPER_TEST_NETWORK_POLICY=loopback \
-              MODKEEPER_SERVER_PORT=18080 XDG_CONFIG_HOME="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" \
-              build/ci/modkeeper-server > /tmp/server.log 2>&1 &
-            pid=$!
-            trap "kill $pid 2>/dev/null || true" EXIT
-            ready=0
-            for _ in $(seq 1 100); do
-              if curl -fsS http://127.0.0.1:18080/health >/dev/null 2>&1; then ready=1; break; fi
-              sleep 0.1
-            done
-            test "$ready" = 1
-            grep -q "Server mode enabled" /tmp/server.log
-            curl -fsS http://127.0.0.1:18080/ | grep -q "Loading Modkeeper"
-            curl -fsSI http://127.0.0.1:18080/modkeeper.wasm | grep -qi "Content-Type: application/wasm"
-            cat /tmp/server.log
-          '

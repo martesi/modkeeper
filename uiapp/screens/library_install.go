@@ -22,7 +22,7 @@ func InstallArchivesWithAdmission(state *uiapp.SessionState, backend archiveInst
 	return InstallPathsWithAdmission(state, backend.InstallModArchives, input)
 }
 
-// InstallPathsWithAdmission applies the same task rules to the native and host pickers.
+// InstallPathsWithAdmission applies task admission rules to a local archive install.
 func InstallPathsWithAdmission(state *uiapp.SessionState, install func(models.InstallModArchivesInput) (*models.OperationAccepted, error), input models.InstallModArchivesInput) error {
 	attempt, err := state.BeginTask(input.TaskID, input.LibraryID, models.TaskOperationInstall)
 	if err != nil {

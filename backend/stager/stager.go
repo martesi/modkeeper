@@ -31,25 +31,11 @@ func Resolve(inputs []string, stagingRoot, serverMods, clientPlugins string, ins
 }
 
 func ResolveContext(ctx context.Context, inputs []string, stagingRoot, serverMods, clientPlugins string, inspector ProcessInspector) ([]StagedMod, error) {
-	return resolve(ctx, inputs, stagingRoot, serverMods, clientPlugins, inspector, nil)
-}
-
-// ResolveHostPath treats the selected path as relative to the configured import root.
-func ResolveHostPath(ctx context.Context, hostRoot, input, stagingRoot, serverMods, clientPlugins string) ([]StagedMod, error) {
-	root, err := os.OpenRoot(hostRoot)
-	if err != nil {
-		return nil, models.Fail(models.IOError, "host import root is unavailable")
-	}
-	defer root.Close()
-	return resolve(ctx, []string{input}, stagingRoot, serverMods, clientPlugins, nil, root)
-}
-
-func resolve(ctx context.Context, inputs []string, stagingRoot, serverMods, clientPlugins string, inspector ProcessInspector, root *os.Root) ([]StagedMod, error) {
 	var out []StagedMod
 	for _, input := range inputs {
 		path := filepath.Join(stagingRoot, filepath.Base(input)+"-stage")
 		_ = os.RemoveAll(path)
-		if err := stagePath(ctx, root, input, path, serverMods, clientPlugins); err != nil {
+		if err := stagePath(ctx, input, path, serverMods, clientPlugins); err != nil {
 			_ = os.RemoveAll(path)
 			return nil, err
 		}
@@ -86,19 +72,16 @@ func SupportedArchive(name string) bool {
 	return false
 }
 
-func stagePath(ctx context.Context, root *os.Root, input, destination, serverMods, clientPlugins string) error {
+func stagePath(ctx context.Context, input, destination, serverMods, clientPlugins string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	var err error
-	if root == nil {
-		root, err = os.OpenRoot(filepath.Dir(input))
-		if err != nil {
-			return models.Fail(models.IOError, "import directory is unavailable")
-		}
-		defer root.Close()
-		input = filepath.Base(input)
+	root, err := os.OpenRoot(filepath.Dir(input))
+	if err != nil {
+		return models.Fail(models.IOError, "import directory is unavailable")
 	}
+	defer root.Close()
+	input = filepath.Base(input)
 	if input == "." || !fs.ValidPath(filepath.ToSlash(input)) {
 		return models.Fail(models.ParseError, "invalid mod path")
 	}

@@ -3,7 +3,6 @@
 package uiapp
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -40,31 +39,18 @@ func TestRegistryBrowseFilterKeepsLibraryScopeAndRebindsPageBounds(t *testing.T)
 
 	search := func(page uint32, token string, browse *string) models.ForgeSearchResponse {
 		t.Helper()
-		args := struct {
-			Query   string                     `json:"query"`
-			ModPage uint32                     `json:"modPage"`
-			AddPage uint32                     `json:"addonPage"`
-			PerPage uint32                     `json:"perPage"`
-			Scope   registrySearchScopeCommand `json:"scope"`
-		}{"", page, 1, 20, registrySearchScopeCommand{
-			LibraryID: libraryID, SPTVersion: activeSPT, Endpoint: server.URL, Token: token, BrowseSPT: browse,
-		}}
-		raw, err := json.Marshal(args)
-		if err != nil {
-			t.Fatal(err)
+		var selection []string
+		if browse != nil {
+			selection = []string{*browse}
 		}
-		body, err := dispatchCommand(t.Context(), backend, CommandForgeSearch, raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var result models.ForgeSearchResponse
-		if err := json.Unmarshal(body, &result); err != nil {
-			t.Fatal(err)
+		result, bound, err := backend.ForgeSearchForScope("", page, 1, 20, libraryID, activeSPT, server.URL, token, selection...)
+		if err != nil || !bound || result == nil {
+			t.Fatalf("scoped search failed: bound=%t, err=%v", bound, err)
 		}
 		if result.SPTVersion != activeSPT {
 			t.Fatalf("active library version = %q, want %q", result.SPTVersion, activeSPT)
 		}
-		return result
+		return *result
 	}
 	nextRequest := func() url.Values {
 		t.Helper()

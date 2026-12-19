@@ -25,20 +25,7 @@
           ];
           desktopLibs = headlessTestLibs ++ [ pkgs.vulkan-loader ];
           goPackages = [ pkgs.go pkgs.go-task pkgs.xvfb-run ];
-          # curl: the Taskfile readiness polls and the CI server smoke test use
-          # it, and the dev shell must not depend on a host-provided curl.
-          # Vitest's fork workers require Node rather than Bun's Node compatibility.
-          basePackages = [ pkgs.bun pkgs.nodejs pkgs.curl ] ++ desktopLibs ++ goPackages;
-          # Keep the Nix Chromium wrapper's library setup, but allow CI to point
-          # CHROME_DEVEL_SANDBOX at a helper on a host mount that permits exec.
-          chromiumRuntimeSandbox = pkgs.runCommand "chromium-runtime-sandbox-wrapper" {
-            nativeBuildInputs = [ pkgs.gnused ];
-          } ''
-            mkdir -p "$out/bin"
-            sed 's|/run/wrappers/bin/__chromium-suid-sandbox|''${CHROMIUM_SUID_SANDBOX_RUNTIME:-/run/wrappers/bin/__chromium-suid-sandbox}|g' \
-              ${pkgs.chromium}/bin/chromium > "$out/bin/chromium"
-            chmod 0755 "$out/bin/chromium"
-          '';
+          basePackages = [ pkgs.bun ] ++ desktopLibs ++ goPackages;
           commonHook = ''
             export MYGO_HEADLESS_TEST_LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath headlessTestLibs}"
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath desktopLibs}:$LD_LIBRARY_PATH"
@@ -47,31 +34,21 @@
             export GIO_MODULE_DIR="${pkgs.glib-networking}/lib/gio/modules/"
           '';
           e2ePackages = basePackages ++ (with pkgs; [
-            acl
-            chromium
             imagemagick
             xclip
             xdpyinfo
             xdotool
             xprop
             xvfb
-          ]) ++ [ chromiumRuntimeSandbox ];
+          ]);
           e2eHook = commonHook + ''
             export LD_LIBRARY_PATH="${pkgs.libx11}/lib:$LD_LIBRARY_PATH"
-            export PATH="${chromiumRuntimeSandbox}/bin:$PATH"
-            export PLAYWRIGHT_FIREFOX_EXECUTABLE="''${PLAYWRIGHT_FIREFOX_EXECUTABLE:-${pkgs.firefox}/bin/firefox}"
-            export PLAYWRIGHT_CHROMIUM_EXECUTABLE="''${PLAYWRIGHT_CHROMIUM_EXECUTABLE:-${chromiumRuntimeSandbox}/bin/chromium}"
-            export CHROMIUM_SUID_SANDBOX="${pkgs.chromium.sandbox}/bin/${pkgs.chromium.sandboxExecutableName}"
-            export CHROMIUM_SUID_SETACL="${pkgs.acl}/bin/setfacl"
             export DISPLAY="''${DISPLAY:-:99}"
             export FONTCONFIG_FILE="''${FONTCONFIG_FILE:-${
               pkgs.makeFontsConf {
                 fontDirectories = with pkgs; [ dejavu_fonts liberation_ttf ];
               }
             }}"
-          '';
-          wslGpuChromium = pkgs.writeShellScript "chromium-wsl-gpu" ''
-            exec ${pkgs.chromium}/bin/chromium --ozone-platform=x11 --use-gl=angle --use-angle=gl "$@"
           '';
         in
         {
@@ -97,17 +74,6 @@
           e2e = pkgs.mkShell {
             packages = e2ePackages;
             shellHook = e2eHook;
-          };
-
-          e2e-wsl-gpu = pkgs.mkShell {
-            packages = e2ePackages;
-            shellHook = e2eHook + ''
-              export GALLIUM_DRIVER=d3d12
-              export LD_LIBRARY_PATH="/run/opengl-driver/lib:/usr/lib/wsl/lib:$LD_LIBRARY_PATH"
-              export __EGL_VENDOR_LIBRARY_DIRS=/run/opengl-driver/share/glvnd/egl_vendor.d
-              unset WAYLAND_DISPLAY
-              export PLAYWRIGHT_CHROMIUM_EXECUTABLE=${wslGpuChromium}
-            '';
           };
 
         };

@@ -1,4 +1,4 @@
-//go:build !server && windows
+//go:build windows
 
 package backend
 

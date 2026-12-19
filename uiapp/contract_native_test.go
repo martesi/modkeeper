@@ -4,7 +4,6 @@ package uiapp
 
 import (
 	"encoding/json"
-	"net/http"
 	"path/filepath"
 	"testing"
 
@@ -41,9 +40,14 @@ func TestRealBackendCheckpointUsesReplayCursorAcrossTaskCapture(t *testing.T) {
 		}
 		return nil
 	}, bus.PublishWorkspace)
-	api := http.NewServeMux()
-	apiBackend := &checkpointCursorTestBackend{Backend: NewDesktopBackend(app, bus), app: app}
-	RegisterHandlers(api, apiBackend, bus)
+	checkpointBackend := &checkpointCursorTestBackend{Backend: NewDesktopBackend(app, bus), app: app}
+	checkpointAtCursor := func() *models.LibraryCheckpoint {
+		checkpoint, err := checkpointBackend.GetCheckpointAtCursor(bus.Cursor())
+		if err != nil {
+			t.Error(err)
+		}
+		return checkpoint
+	}
 
 	completed, err := app.RebuildLibraryCache(models.RebuildLibraryCacheInput{TaskID: "complete", LibraryID: libraryID})
 	if err != nil {
@@ -53,7 +57,7 @@ func TestRealBackendCheckpointUsesReplayCursorAcrossTaskCapture(t *testing.T) {
 	if completed.AdmissionCursor == 0 || bus.Cursor() <= completed.AdmissionCursor {
 		t.Fatalf("expected multiple journal events beyond admission cursor: receipt=%+v journal=%d", completed, bus.Cursor())
 	}
-	checkpoint := getAPICheckpoint(t, api)
+	checkpoint := checkpointAtCursor()
 	if checkpoint.AfterCursor != bus.Cursor() {
 		t.Fatalf("completed checkpoint cursor=%d, want replay journal cursor %d", checkpoint.AfterCursor, bus.Cursor())
 	}
@@ -66,9 +70,9 @@ func TestRealBackendCheckpointUsesReplayCursorAcrossTaskCapture(t *testing.T) {
 	}()
 	<-startedNormalize
 	sampled, resumeCapture := make(chan struct{}), make(chan struct{})
-	apiBackend.sampled, apiBackend.resume = sampled, resumeCapture
+	checkpointBackend.sampled, checkpointBackend.resume = sampled, resumeCapture
 	checkpointResult := make(chan *models.LibraryCheckpoint, 1)
-	go func() { checkpointResult <- getAPICheckpoint(t, api) }()
+	go func() { checkpointResult <- checkpointAtCursor() }()
 	<-sampled
 	sampledCursor := bus.Cursor()
 	admissionCursor, err := app.Library.Registry.AdmitTask("between-cursors", libraryID, func() {}, false)

@@ -1,4 +1,4 @@
-//go:build !e2e || !modkeeper_test_network || server || js || wasm
+//go:build !e2e || !modkeeper_test_network
 
 package main
 

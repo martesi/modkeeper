@@ -3,11 +3,7 @@
 package uiapp_test
 
 import (
-	"bytes"
-	"context"
-	"errors"
 	"fmt"
-	"io"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -76,95 +72,5 @@ func TestDesktopArchiveDropUsesSessionAdmission(t *testing.T) {
 	}
 	if backend.installs != 0 {
 		t.Fatalf("drop dispatched while prior outcome was unknown: installs=%d", backend.installs)
-	}
-}
-
-type browserImportBackend struct {
-	uiapp.Backend
-	installs int
-}
-
-func (b *browserImportBackend) UploadArchive(_ context.Context, filename string, archive io.Reader) (string, error) {
-	data, err := io.ReadAll(archive)
-	if err != nil {
-		return "", err
-	}
-	if filename != "selected.zip" || string(data) != "archive bytes" {
-		return "", errors.New("unexpected browser archive upload")
-	}
-	return "/server/selected.zip", nil
-}
-
-func (b *browserImportBackend) InstallModArchives(input models.InstallModArchivesInput) (*models.OperationAccepted, error) {
-	b.installs++
-	if len(input.ArchivePaths) != 1 || input.ArchivePaths[0] != "/server/selected.zip" || input.ClientAttemptID == "" {
-		return nil, errors.New("browser archive was not admitted through the session")
-	}
-	if b.installs == 1 {
-		return nil, errors.New("simulated install failure")
-	}
-	return &models.OperationAccepted{Accepted: true, ServerEpoch: "test-epoch", ClientAttemptID: input.ClientAttemptID}, nil
-}
-
-func TestBrowserRootArchiveImportCanReselectAfterFailedInstall(t *testing.T) {
-	fixture := testkit.NewFixture(t)
-	bus := uiapp.NewEventBus()
-	backend := &browserImportBackend{Backend: uiapp.NewDesktopBackend(fixture.App, bus)}
-	var selectedBackend uiapp.Backend
-	var selectionCount int
-	uiapp.RegisterRootScreens(func(b uiapp.Backend, bus *uiapp.EventBus, _ func()) uiapp.RootScreens {
-		center := screens.NewTaskCenter(bus, b)
-		selectedBackend = b
-		return uiapp.RootScreens{Library: func(theme uiapp.Theme) {
-			screens.LibraryViewWithActions(b, theme, screens.NewLibraryState(), nil, func() {
-				selectionCount++
-				uploader, ok := b.(uiapp.ArchiveUploader)
-				if !ok {
-					t.Error("root screen backend does not expose archive upload")
-					return
-				}
-				path, err := uploader.UploadArchive(context.Background(), "selected.zip", bytes.NewBufferString("archive bytes"))
-				if err != nil {
-					t.Errorf("upload archive: %v", err)
-					return
-				}
-				workspace, err := b.GetLibraryWorkspace()
-				if err != nil || workspace.ActiveLibraryID == nil {
-					t.Errorf("active library not available: workspace=%+v err=%v", workspace, err)
-					return
-				}
-				taskID := fmt.Sprintf("browser-import-%d", selectionCount)
-				attempt, err := b.(interface{ SessionState() *uiapp.SessionState }).SessionState().BeginTask(taskID, *workspace.ActiveLibraryID, models.TaskOperationInstall)
-				if err != nil {
-					t.Errorf("admit browser archive install: %v", err)
-					return
-				}
-				_, err = b.InstallModArchives(models.InstallModArchivesInput{TaskID: taskID, LibraryID: *workspace.ActiveLibraryID, ClientAttemptID: attempt.ClientAttemptID, ArchivePaths: []string{path}})
-				_ = err // Unknown outcomes are retained by the session wrapper.
-			}, nil)
-		}, TaskCenter: center.View}
-	})
-	tester := ui.NewTester(uiapp.NewRootView(backend, bus), 1200, 800)
-	waitForRoot(t, tester)
-	if _, ok := selectedBackend.(uiapp.ArchiveUploader); !ok {
-		t.Fatal("root passed a backend without browser upload capability to screen factory")
-	}
-	if err := tester.Click("Add Mod"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tester.Click("Tasks"); err != nil {
-		t.Fatal(err)
-	}
-	if !tester.HasText("Import · Library: game") || !tester.HasText("Outcome unknown") {
-		t.Fatalf("ambiguous browser install was not immediately visible as unknown: %q", tester.Texts())
-	}
-	if err := tester.Click("Library"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tester.Click("Add Mod"); err != nil {
-		t.Fatal(err)
-	}
-	if selectionCount != 2 || backend.installs != 1 {
-		t.Fatalf("archive import duplicate was not blocked: selections=%d installs=%d", selectionCount, backend.installs)
 	}
 }

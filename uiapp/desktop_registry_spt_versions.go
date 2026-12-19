@@ -17,7 +17,3 @@ func (b *desktopBackend) forgeSPTVersions(ctx context.Context) ([]string, error)
 	}
 	return b.app.Forge.SPTVersions(ctx)
 }
-
-func (b desktopRequestBackend) ForgeSPTVersions() ([]string, error) {
-	return b.forgeSPTVersions(b.ctx)
-}

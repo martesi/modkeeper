@@ -1,59 +1,15 @@
 package uiapp
 
 import (
+	"crypto/rand"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"sync"
-	"time"
 
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
 )
 
-func backendError(message, code string, data json.RawMessage) error {
-	if code == "" {
-		return errors.New(message)
-	}
-	var value any
-	if len(data) > 0 {
-		_ = json.Unmarshal(data, &value)
-	}
-	return codedBackendError{message: message, coded: &models.Error{Code: code, Data: value}}
-}
-
-type codedBackendError struct {
-	message string
-	coded   *models.Error
-}
-
-func (e codedBackendError) Error() string {
-	if e.message != "" {
-		return e.message
-	}
-	return e.coded.Error()
-}
-func (e codedBackendError) Unwrap() error { return e.coded }
-
-func decodeAPIResponse(reader io.Reader) (json.RawMessage, error) {
-	var wire struct {
-		Result    json.RawMessage `json:"result"`
-		Error     string          `json:"error"`
-		ErrorCode string          `json:"errorCode"`
-		ErrorData json.RawMessage `json:"errorData"`
-	}
-	if err := json.NewDecoder(reader).Decode(&wire); err != nil {
-		return nil, err
-	}
-	if wire.Error != "" {
-		return nil, backendError(wire.Error, wire.ErrorCode, wire.ErrorData)
-	}
-	return wire.Result, nil
-}
-
-// Backend is the UI boundary shared by the desktop and browser frontends.
-// Keep this contract free of native window types so it also compiles to WebAssembly.
+// Backend is the native UI boundary to application services.
 type Backend interface {
 	ApplyWindowEffect(isDark *bool) error
 	ForgeSearch(query string, modPage, addonPage, perPage uint32) (*models.ForgeSearchResponse, error)
@@ -90,35 +46,6 @@ type DirectoryEntry struct {
 }
 
 const (
-	CommandApplyWindowEffect      = "ApplyWindowEffect"
-	CommandForgeSearch            = "ForgeSearch"
-	CommandForgeModDetail         = "ForgeModDetail"
-	CommandForgeModVersions       = "ForgeModVersions"
-	CommandForgeAddonVersions     = "ForgeAddonVersions"
-	CommandForgeDownloadVersion   = "ForgeDownloadVersion"
-	CommandForgeMatchInstalledMod = "ForgeMatchInstalledMod"
-	CommandGetLibraryWorkspace    = "GetLibraryWorkspace"
-	CommandGetCheckpoint          = "GetCheckpoint"
-	CommandCreateLibrary          = "CreateLibrary"
-	CommandActivateLibrary        = "ActivateLibrary"
-	CommandRenameLibrary          = "RenameLibrary"
-	CommandDeleteLibrary          = "DeleteLibrary"
-	CommandBulkUpdateMods         = "BulkUpdateMods"
-	CommandSyncMods               = "SyncMods"
-	CommandSetDeploymentPolicy    = "SetDeploymentPolicy"
-	CommandInstallModArchives     = "InstallModArchives"
-	CommandCancelTask             = "CancelTask"
-	CommandRebuildLibraryCache    = "RebuildLibraryCache"
-	CommandGetSettings            = "GetSettings"
-	CommandSaveSettings           = "SaveSettings"
-	CommandSaveAppearance         = "SaveAppearance"
-	CommandListDirectory          = "ListDirectory"
-	CommandHomeDirectory          = "HomeDirectory"
-	CommandLog                    = "Log"
-	CommandOpenPath               = "OpenPath"
-)
-
-const (
 	EventProgress  = "progress"
 	EventWorkspace = "workspace"
 	EventReset     = "reset"
@@ -126,8 +53,7 @@ const (
 
 const maxReplayEvents = 4096
 
-// Event is one ordered event-bus message. Sequence is local metadata and is
-// not included in the HTTP event payload, where the cursor is the sequence.
+// Event is one ordered event-bus message.
 type Event struct {
 	Kind     string
 	Data     json.RawMessage
@@ -163,15 +89,7 @@ type EventBus struct {
 }
 
 func NewEventBus() *EventBus {
-	return &EventBus{subscribers: make(map[uint64]chan Event), observers: make(map[uint64]func(Event)), epoch: newEventEpoch(), session: NewSessionState()}
-}
-
-func newEventEpoch() string {
-	value, err := randomToken()
-	if err != nil {
-		return fmt.Sprintf("%d", time.Now().UnixNano())
-	}
-	return value
+	return &EventBus{subscribers: make(map[uint64]chan Event), observers: make(map[uint64]func(Event)), epoch: rand.Text(), session: NewSessionState()}
 }
 
 // SessionState returns the state created with this bus, before any event can
@@ -279,28 +197,6 @@ func (b *EventBus) publishRaw(kind string, data json.RawMessage, notifySubscribe
 	b.mu.Unlock()
 	for _, observer := range observers {
 		observer(event)
-	}
-	return nil
-}
-
-// publishReplay publishes replayed events before its authoritative reset. The
-// reset is therefore the newest journal entry and survives bounded replay for
-// consumers that start reading after the replay has completed.
-func publishReplay(bus *EventBus, events []apiEvent, authoritativeReset json.RawMessage) error {
-	retained := make([]Event, 0, len(events))
-	for _, event := range events {
-		if event.Kind == EventReset {
-			continue
-		}
-		published := Event{Kind: event.Kind, Data: event.Data, Cursor: event.Cursor}
-		retained = append(retained, published)
-		if err := bus.publishRaw(event.Kind, event.Data, true, maxReplayEvents+1, event.Cursor); err != nil {
-			return err
-		}
-	}
-	if len(authoritativeReset) != 0 {
-		bus.session.ApplyRetainedCompletions(retained, true)
-		return bus.publishRaw(EventReset, authoritativeReset, true, maxReplayEvents+1, 0)
 	}
 	return nil
 }
