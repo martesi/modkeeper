@@ -33,4 +33,10 @@ func TestTargetRuntimeDeploymentMethodAppWorkspaceContract(t *testing.T) {
 	if err != nil || updated == nil || updated.Libraries[0].Summary.TargetRuntime != models.TargetLinux || updated.Libraries[0].Summary.DeploymentMethod != models.DeploymentMethodCopy || !updated.Libraries[0].Summary.DeployStale {
 		t.Fatalf("verified policy update workspace=%+v err=%v", updated, err)
 	}
+	input.TargetRuntime = models.TargetWindows
+	input.DeploymentMethod = models.DeploymentMethodLink
+	updated, err = app.SetDeploymentPolicy(input)
+	if err != nil || updated == nil || updated.Libraries[0].Summary.TargetRuntime != models.TargetWindows || updated.Libraries[0].Summary.DeploymentMethod != models.DeploymentMethodLink {
+		t.Fatalf("cross-method policy update workspace=%+v err=%v", updated, err)
+	}
 }

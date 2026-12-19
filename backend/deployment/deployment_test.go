@@ -689,3 +689,35 @@ func TestRuntimeTargetResolution(t *testing.T) {
 	content(t, filepath.Join(l.GameRoot, "SPT_Runtime/user/mods/A/file"), "a")
 	absent(t, filepath.Join(l.GameRoot, "SPT/user/mods/A/file"))
 }
+
+func TestRuntimeSourceClaimsDoNotOwnSharedServerRoot(t *testing.T) {
+	l := fixture(t)
+	l.Rules.ServerExe = "SPT_Runtime/SPT.Server.exe"
+	l.Rules.ServerMods = spt.RuntimeServerMods
+	legacy := mod(t, l, "legacy", map[string]string{"SPT/user/mods/A/old.dll": "old"})
+	current := mod(t, l, "current", map[string]string{"SPT_Runtime/user/mods/B/new.dll": "new"})
+	syncMods(t, l, legacy, current)
+	content(t, filepath.Join(l.GameRoot, spt.RuntimeServerMods, "A", "old.dll"), "old")
+	content(t, filepath.Join(l.GameRoot, spt.RuntimeServerMods, "B", "new.dll"), "new")
+	absent(t, filepath.Join(l.GameRoot, spt.LegacyServerMods))
+}
+
+func TestRuntimePackageCannotReplaceServerExecutable(t *testing.T) {
+	l := fixture(t)
+	l.Rules.ServerExe = "SPT_Runtime/SPT.Server.exe"
+	l.Rules.ServerMods = spt.RuntimeServerMods
+	exe := filepath.Join(l.GameRoot, l.Rules.ServerExe)
+	must(t, os.MkdirAll(filepath.Dir(exe), 0755))
+	must(t, os.WriteFile(exe, []byte("game"), 0644))
+	m := mod(t, l, "runtime", map[string]string{
+		"SPT_Runtime/SPT.Server.exe":      "package",
+		"SPT_Runtime/user/mods/A/mod.dll": "mod",
+	})
+	_, err := SyncWithMethod(t.Context(), l, []models.Mod{m}, models.DeploymentMethodCopy, nil)
+	var coded *models.Error
+	if !errors.As(err, &coded) || coded.Code != models.FileCollision {
+		t.Fatalf("runtime package outside user/mods: got %v", err)
+	}
+	content(t, exe, "game")
+	absent(t, filepath.Join(l.GameRoot, spt.RuntimeServerMods, "A", "mod.dll"))
+}

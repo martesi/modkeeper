@@ -16,6 +16,9 @@ import (
 var manifestFields = []string{"id", "name", "gameRoot", "repoRoot", "sptVersion", "mods", "isDirty"}
 var modFields = []string{"id", "isActive", "type", "name"}
 
+// Lock order for every coherent workspace capture is libraryMu -> modWrites ->
+// configMu -> revisionMu. Callers that already hold the first two locks use
+// workspaceLocked; they must not recursively call Workspace.
 // Workspace assembles the frontend-facing state from the registered libraries'
 // files. It mirrors current implementation's assemble_workspace: manifests are read only, version
 // validation never runs, and an unreadable manifest becomes a path-only stub
@@ -24,7 +27,32 @@ var modFields = []string{"id", "isActive", "type", "name"}
 func (s *Service) Workspace() *models.LibraryWorkspace {
 	s.libraryMu.RLock()
 	defer s.libraryMu.RUnlock()
+	s.modWrites.Lock()
+	defer s.modWrites.Unlock()
+	return s.workspaceLocked()
+}
+
+// TryWorkspace captures a coherent workspace unless a library transition or
+// mod operation already owns the locks. Callers that must preserve the
+// nonblocking transition path can treat nil as an unknown earlier state.
+func (s *Service) TryWorkspace() *models.LibraryWorkspace {
+	if !s.libraryMu.TryRLock() {
+		return nil
+	}
+	defer s.libraryMu.RUnlock()
+	if !s.modWrites.TryLock() {
+		return nil
+	}
+	defer s.modWrites.Unlock()
+	return s.workspaceLocked()
+}
+
+// workspaceLocked captures state while libraryMu and modWrites are already held.
+func (s *Service) workspaceLocked() *models.LibraryWorkspace {
 	s.configMu.RLock()
+	s.revisionMu.Lock()
+	defer s.revisionMu.Unlock()
+	defer s.configMu.RUnlock()
 	knownLibraries := append([]config.KnownLibrary(nil), s.Store.Config.KnownLibraries...)
 	activeLibraryID := s.Store.Config.AppState.ActiveLibraryID
 	if activeLibraryID != nil {
@@ -32,7 +60,6 @@ func (s *Service) Workspace() *models.LibraryWorkspace {
 		activeLibraryID = &activeID
 	}
 	settings := s.Store.Config.Settings
-	s.configMu.RUnlock()
 	w := &models.LibraryWorkspace{
 		ActiveLibraryID:  activeLibraryID,
 		Libraries:        []models.LibraryEntry{},
@@ -40,6 +67,11 @@ func (s *Service) Workspace() *models.LibraryWorkspace {
 		ToolsByLibraryID: map[string][]models.ToolSummary{},
 		Settings:         settings,
 	}
+	if s.Registry != nil {
+		w.ServerEpoch = s.Registry.ServerEpoch()
+	}
+	s.workspaceRevision++
+	w.WorkspaceRevision = s.workspaceRevision
 	for _, known := range knownLibraries {
 		m, ok := s.workspaceManifest(known)
 		if !ok {
@@ -47,7 +79,7 @@ func (s *Service) Workspace() *models.LibraryWorkspace {
 			continue
 		}
 		game := resolveGameRoot(known.LibraryRoot, m.GameRoot)
-		policyUncertain := s.policyUncertain(known.ID)
+		policyUncertain := s.workspacePolicyUncertain(known)
 		if policyUncertain {
 			m.TargetRuntime = ""
 			m.DeploymentMethod = ""
@@ -76,6 +108,39 @@ func (s *Service) Workspace() *models.LibraryWorkspace {
 		w.ToolsByLibraryID[known.ID] = []models.ToolSummary{}
 	}
 	return w
+}
+
+// GetCheckpoint returns an unsequenced snapshot. Callers that own the replay
+// journal must use GetCheckpointAtCursor so the cursor and snapshot share the
+// journal's sequence domain.
+func (s *Service) GetCheckpoint() *models.LibraryCheckpoint {
+	return s.GetCheckpointAtCursor(0)
+}
+
+// GetCheckpointAtCursor captures workspace state after the caller samples its
+// replay-journal cursor. The snapshot may include newer state; replaying events
+// after the sampled cursor is safe, while sampling after capture could skip it.
+func (s *Service) GetCheckpointAtCursor(cursor uint64) *models.LibraryCheckpoint {
+	var epoch string
+	if s.Registry != nil {
+		epoch = s.Registry.ServerEpoch()
+	}
+	if s.checkpointSampled != nil {
+		s.checkpointSampled()
+	}
+	workspace := s.Workspace()
+	if epoch == "" {
+		epoch = workspace.ServerEpoch
+	}
+	return &models.LibraryCheckpoint{Epoch: epoch, AfterCursor: cursor, VersionedWorkspace: *workspace}
+}
+
+func (s *Service) workspacePolicyUncertain(known config.KnownLibrary) bool {
+	if s.active != nil && s.active.manifest.ID == known.ID {
+		return s.active.PolicyUncertain
+	}
+	_, err := os.Stat(filepath.Join(known.LibraryRoot, policyUncertainMarker))
+	return err == nil || !os.IsNotExist(err)
 }
 
 func hostRuntime() string {

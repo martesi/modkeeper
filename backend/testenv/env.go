@@ -18,7 +18,16 @@ type Env struct {
 
 func New(t testing.TB) *Env {
 	t.Helper()
-	root := t.TempDir()
+	return NewAt(t, t.TempDir())
+}
+
+// NewAt creates the standard game fixture under a caller-owned root. It lets
+// subprocess tests keep fixture data alive until a later process reopens it.
+func NewAt(t testing.TB, root string) *Env {
+	t.Helper()
+	if err := os.MkdirAll(root, 0755); err != nil {
+		t.Fatal(err)
+	}
 	e := &Env{Root: root, GameRoot: filepath.Join(root, "game"), t: t}
 	e.LibraryRoot = filepath.Join(e.GameRoot, ".mod_keeper")
 	e.ModsDir = filepath.Join(e.LibraryRoot, "mods")

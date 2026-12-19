@@ -69,6 +69,33 @@ func TestAdmissionOrderingAndSinkFailure(t *testing.T) {
 	}
 }
 
+func TestAcceptedCapabilityPropagatesThroughProgressEvents(t *testing.T) {
+	for _, cancellable := range []bool{false, true} {
+		capability := cancellable
+		var events []models.TaskProgressEvent
+		e := NewWithReceipt("task", "library", models.TaskOperationInstall, func(event models.TaskProgressEvent) error {
+			events = append(events, event)
+			return nil
+		}, models.OperationAccepted{Accepted: true, Cancellable: &capability})
+		e.StartAfterAdmission(nil)
+		e.Progress(models.TaskStageInstallArchives, nil)
+		e.Completed(Success)
+		for _, event := range events {
+			if event.Cancellable == nil || *event.Cancellable != cancellable {
+				t.Fatalf("progress capability = %v, want %v", event.Cancellable, cancellable)
+			}
+		}
+	}
+	var legacy []models.TaskProgressEvent
+	New("legacy", "library", models.TaskOperationSync, func(event models.TaskProgressEvent) error {
+		legacy = append(legacy, event)
+		return nil
+	}).StartAfterAdmission(nil)
+	if len(legacy) != 1 || legacy[0].Cancellable != nil {
+		t.Fatalf("legacy emitter capability = %+v, want unknown", legacy)
+	}
+}
+
 type assertErr struct{}
 
 func (assertErr) Error() string { return "denied" }

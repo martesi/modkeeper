@@ -23,12 +23,13 @@ type AppState struct {
 }
 
 type AppSettings struct {
-	Theme                        ThemeMode `toml:"theme" json:"theme"`
-	AccentColor                  string    `toml:"accentColor" json:"accentColor"`
-	Language                     string    `toml:"language" json:"language"`
-	EnableModsOnInstall          bool      `toml:"enableModsOnInstall" json:"enableModsOnInstall"`
-	WarnIncompatibleForgeInstall bool      `toml:"warnIncompatibleForgeInstall" json:"warnIncompatibleForgeInstall"`
-	ForgeEndpoint                string    `toml:"forgeEndpoint" json:"forgeEndpoint"`
+	Theme                        ThemeMode      `toml:"theme" json:"theme"`
+	AccentColor                  string         `toml:"accentColor" json:"accentColor"`
+	WindowBackdrop               WindowBackdrop `toml:"windowBackdrop,omitempty" json:"windowBackdrop,omitempty"`
+	Language                     string         `toml:"language" json:"language"`
+	EnableModsOnInstall          bool           `toml:"enableModsOnInstall" json:"enableModsOnInstall"`
+	WarnIncompatibleForgeInstall bool           `toml:"warnIncompatibleForgeInstall" json:"warnIncompatibleForgeInstall"`
+	ForgeEndpoint                string         `toml:"forgeEndpoint" json:"forgeEndpoint"`
 }
 
 type ThemeMode string
@@ -38,6 +39,36 @@ const (
 	ThemeLight  ThemeMode = "light"
 	ThemeDark   ThemeMode = "dark"
 )
+
+// WindowBackdrop is a user preference, not a report of current OS support.
+// Older settings without this field and unknown values display as solid.
+type WindowBackdrop string
+
+const (
+	BackdropOff     WindowBackdrop = "off"
+	BackdropMica    WindowBackdrop = "mica"
+	BackdropMicaAlt WindowBackdrop = "mica-alt"
+	BackdropAcrylic WindowBackdrop = "acrylic"
+)
+
+// AppearancePatch changes only nonempty fields.
+type AppearancePatch struct {
+	WindowBackdrop WindowBackdrop `json:"windowBackdrop,omitempty"`
+	Theme          ThemeMode      `json:"theme,omitempty"`
+	AccentColor    string         `json:"accentColor,omitempty"`
+}
+
+func (p AppearancePatch) Apply(settings *AppSettings) {
+	if p.WindowBackdrop != "" {
+		settings.WindowBackdrop = p.WindowBackdrop
+	}
+	if p.Theme != "" {
+		settings.Theme = p.Theme
+	}
+	if p.AccentColor != "" {
+		settings.AccentColor = p.AccentColor
+	}
+}
 
 func DefaultSettings() AppSettings {
 	return AppSettings{Theme: ThemeSystem, AccentColor: "default", Language: "en-US", EnableModsOnInstall: true, WarnIncompatibleForgeInstall: true}

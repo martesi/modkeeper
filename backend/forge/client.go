@@ -3,6 +3,7 @@
 package forge
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/martes/modkeeper/internal/testnetwork"
 )
 
 const APIBase = "https://sp-mod.com/api/v0"
@@ -39,37 +42,76 @@ func NewClient() *Client {
 	}}, cache: map[string]CachedResponse{}}
 }
 
+// requestClient keeps Forge HTTP requests on loopback in tests without
+// mutating the reusable client or trusting its transport hooks.
+func (c *Client) requestClient() *http.Client {
+	if !testnetwork.Enabled() {
+		return c.HTTP
+	}
+	client := *c.HTTP
+	transport := client.Transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	client.Transport = testnetwork.LoopbackOnlyTransport(transport)
+	return &client
+}
+
 func (c *Client) CachedJSON(rawURL string) (json.RawMessage, bool, error) {
+	return c.cachedJSON(context.Background(), rawURL)
+}
+
+func (c *Client) cachedJSON(ctx context.Context, rawURL string) (json.RawMessage, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
 	c.mu.Lock()
 	cached, found := c.cache[rawURL]
 	c.mu.Unlock()
 	if found && time.Since(cached.StoredAt) < cacheTTL {
 		return cached.Body, false, nil
 	}
-	body, err := c.Get(rawURL)
+	body, err := c.refreshJSON(ctx, rawURL)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, ctxErr
+	}
+	if err != nil && found {
+		return cached.Body, true, nil
+	}
+	return body, false, err
+}
+
+// Refreshing pagination must observe the server or fail. A prior cached
+// response remains available for ordinary reads but cannot prove new bounds.
+func (c *Client) refreshJSON(ctx context.Context, rawURL string) (json.RawMessage, error) {
+	body, err := c.get(ctx, rawURL)
 	if err != nil {
-		if found {
-			return cached.Body, true, nil
-		}
-		return nil, false, err
+		return nil, err
 	}
 	c.mu.Lock()
 	c.cache[rawURL] = CachedResponse{time.Now(), body}
 	c.mu.Unlock()
-	return body, false, nil
+	return body, nil
 }
 
 func (c *Client) Get(rawURL string) (json.RawMessage, error) {
-	if err := c.acquire(); err != nil {
+	return c.get(context.Background(), rawURL)
+}
+
+func (c *Client) get(ctx context.Context, rawURL string) (json.RawMessage, error) {
+	if err := c.acquire(ctx); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Modkeeper")
-	res, err := c.HTTP.Do(req)
+	res, err := c.requestClient().Do(req)
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		return nil, fail("IOError", "Forge request failed: "+err.Error())
 	}
 	defer res.Body.Close()
@@ -93,8 +135,11 @@ func (c *Client) Get(rawURL string) (json.RawMessage, error) {
 	return b, nil
 }
 
-func (c *Client) acquire() error {
+func (c *Client) acquire(ctx context.Context) error {
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		now := time.Now()
 		c.mu.Lock()
 		if c.blockedUntil.After(now) {
@@ -129,7 +174,11 @@ func (c *Client) acquire() error {
 				}
 			}
 			c.mu.Unlock()
-			time.Sleep(delay)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay):
+			}
 			continue
 		}
 		c.requests = append(c.requests, now)

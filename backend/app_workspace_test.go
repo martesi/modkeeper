@@ -73,6 +73,9 @@ func TestPendingConfigWarningSurvivesPlainWorkspaceCommands(t *testing.T) {
 	if workspace.ConfigWarning == nil || !strings.Contains(*workspace.ConfigWarning, "Preserve the library and backups") {
 		t.Fatalf("workspace warning = %v; want the pending recovery warning", workspace.ConfigWarning)
 	}
+	if workspace.ServerEpoch == "" || workspace.WorkspaceRevision == 0 {
+		t.Fatalf("command workspace has no server version: %+v", workspace)
+	}
 	encoded, err := json.Marshal(workspace)
 	if err != nil {
 		t.Fatal(err)

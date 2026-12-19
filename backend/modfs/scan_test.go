@@ -26,11 +26,15 @@ func writeFixture(t *testing.T, root, rel string) {
 	}
 }
 func TestResolveIdServerOnly(t *testing.T) {
-	root := t.TempDir()
-	writeFixture(t, root, "SPT/user/mods/WeatherMod/mod.dll")
-	got, err := Scan(root, "SPT/user/mods", "SPT/BepInEx/plugins")
-	if err != nil || got.ID != expectedID("weathermod") || got.ModType != "server" {
-		t.Fatalf("%+v %v", got, err)
+	for _, server := range []string{"SPT", "SPT_Runtime"} {
+		t.Run(server, func(t *testing.T) {
+			root := t.TempDir()
+			writeFixture(t, root, server+"/user/mods/WeatherMod/mod.dll")
+			got, err := Scan(root, "SPT/user/mods", "SPT/BepInEx/plugins")
+			if err != nil || got.ID != expectedID("weathermod") || got.ModType != "server" {
+				t.Fatalf("%+v %v", got, err)
+			}
+		})
 	}
 }
 func TestResolveIdClientOnly(t *testing.T) {

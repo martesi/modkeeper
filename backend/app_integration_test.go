@@ -896,7 +896,9 @@ func TestPurgeProcessCrashHelper(t *testing.T) {
 	}
 	if err := deployment.PurgeWithProgress(layout, nil, func() {
 		fmt.Println("KILL_POINT_PURGE_QUARANTINED")
-		select {}
+		for {
+			time.Sleep(time.Second)
+		}
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1269,7 +1271,7 @@ func (s *captureSink) Workspace(event models.WorkspaceEvent) error {
 	return nil
 }
 
-// TestAppSurfaceEndToEnd exercises the exact methods Wails binds, against a
+// TestAppSurfaceEndToEnd exercises the application commands against a
 // temp config path and a synthetic game tree, including the event sink.
 func TestAppSurfaceEndToEnd(t *testing.T) {
 	env := testenv.New(t)

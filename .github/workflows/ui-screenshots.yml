@@ -1,0 +1,154 @@
+name: UI screenshots
+
+on:
+  pull_request:
+    branches: [main, draft/issue30-migration-main-0ba1d96]
+
+permissions:
+  contents: read
+
+env:
+  MODKEEPER_TEST_NETWORK_POLICY: loopback
+
+concurrency:
+  group: ui-screenshots-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out PR base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Check out PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+
+      - name: Verify reporter behavior
+        working-directory: candidate
+        run: node --test .github/scripts/ui-screenshot-comment.test.cjs
+
+      - name: Check renderer compatibility
+        id: compatible
+        run: |
+          if [ -f base/uiapp/root_test.go ] && [ -f candidate/uiapp/root_test.go ]; then
+            echo "mygo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Screenshot comparison requires MyGo in both revisions." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install Nix
+        if: steps.compatible.outputs.mygo == 'true'
+        uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32
+        with:
+          extra_nix_config: experimental-features = nix-command flakes
+
+      - name: Capture and compare the native UI
+        id: compare
+        if: steps.compatible.outputs.mygo == 'true'
+        working-directory: candidate
+        env:
+          REVIEW_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          # Use the same fixture, Go toolchain, fonts, and test network guard.
+          # The base revision predates the guard, so copy its source before
+          # compiling the copied screenshot test in that checkout.
+          mkdir -p ../base/internal/testnetwork
+          cp internal/testnetwork/loopback.go internal/testnetwork/force_default.go ../base/internal/testnetwork/
+          cp uiapp/review_screenshots_test.go ../base/uiapp/review_screenshots_test.go
+          nix develop .#ui-review -c bash -euo pipefail <<'CAPTURE'
+          root="$RUNNER_TEMP/modkeeper-ui-review"
+          mkdir -p "$root/upload"
+          export MODKEEPER_UI_REVIEW_HOME="$root/games"
+          export LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC
+          unset DISPLAY WAYLAND_DISPLAY
+          (
+            cd ../base
+            MODKEEPER_UI_REVIEW_OUTPUT="$root/before" go test ./uiapp -run '^TestCaptureUIReviewScreenshots$' -count=1 -timeout 30s
+          )
+          MODKEEPER_UI_REVIEW_OUTPUT="$root/after" go test ./uiapp -run '^TestCaptureUIReviewScreenshots$' -count=1 -timeout 30s
+          go test ./scripts/ui-review-diff -count=1
+          go run ./scripts/ui-review-diff "$root/before" "$root/after" "$root/diff" >> "$GITHUB_OUTPUT"
+
+          prefix="$root/upload/modkeeper-ui-review-$REVIEW_ATTEMPT"
+          for scene in library manage-library-picker; do
+            if [ -f "$root/diff/$scene.png" ]; then
+              for kind in before after diff; do
+                cp "$root/$kind/$scene.png" "$prefix-$scene-$kind.png"
+              done
+            fi
+          done
+          cp "$root/diff/complete.txt" "$prefix-complete.txt"
+          CAPTURE
+
+      - name: Upload library before
+        if: steps.compare.outputs.library == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-before.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload library after
+        if: steps.compare.outputs.library == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-after.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload library diff
+        if: steps.compare.outputs.library == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-diff.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload manage-library-picker before
+        if: steps.compare.outputs.manage_library_picker == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-manage-library-picker-before.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload manage-library-picker after
+        if: steps.compare.outputs.manage_library_picker == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-manage-library-picker-after.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload manage-library-picker diff
+        if: steps.compare.outputs.manage_library_picker == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-manage-library-picker-diff.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Record completed comparison
+        if: steps.compatible.outputs.mygo == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-complete.txt
+          archive: false
+          retention-days: 14
+          if-no-files-found: error

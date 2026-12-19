@@ -13,43 +13,36 @@
           pkgs = import nixpkgs {
             inherit system;
           };
-          # Webview stack. nixpkgs' wails3 already brings the GTK4 graphics
-          # half and WebKitGTK 6.0 into the build environment, plus pkg-config,
-          # so none of those are declared here. This list is the load-time
-          # closure for the shell hook's library path.
-          webviewLibs = with pkgs; [
+          # MyGo 1.0 uses Pango to shape text in both Tester and native windows.
+          headlessTestLibs = with pkgs; [
+            cairo
             dbus
-            gtk3
-            libsoup_3
+            fontconfig
+            glib
+            gtk4
             openssl
-            webkitgtk_4_1
-            webkitgtk_6_0
+            pango
           ];
-          # wails3 bundles its own go-task, but the Taskfile entry points are
-          # also run directly from the shell, which needs the CLI.
-          goPackages = [ pkgs.go pkgs.go-task pkgs.wails3 pkgs.xvfb-run ];
-          # curl: the Taskfile readiness polls and the CI server smoke test use
-          # it, and the dev shell must not depend on a host-provided curl.
-          # Vitest's fork workers require Node rather than Bun's Node compatibility.
-          basePackages = [ pkgs.bun pkgs.nodejs pkgs.curl ] ++ webviewLibs ++ goPackages;
-          webviewHook = ''
-            export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath webviewLibs}:$LD_LIBRARY_PATH"
+          desktopLibs = headlessTestLibs ++ [ pkgs.vulkan-loader ];
+          goPackages = [ pkgs.go pkgs.go-task pkgs.xvfb-run ];
+          basePackages = [ pkgs.bun ] ++ desktopLibs ++ goPackages;
+          commonHook = ''
+            export MYGO_HEADLESS_TEST_LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath headlessTestLibs}"
+            export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath desktopLibs}:$LD_LIBRARY_PATH"
             export __EGL_VENDOR_LIBRARY_DIRS="''${__EGL_VENDOR_LIBRARY_DIRS:-${pkgs.mesa}/share/glvnd/egl_vendor.d}"
-            export XDG_DATA_DIRS="${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:$XDG_DATA_DIRS"
+            export XDG_DATA_DIRS="${pkgs.gtk4}/share/gsettings-schemas/${pkgs.gtk4.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:$XDG_DATA_DIRS"
             export GIO_MODULE_DIR="${pkgs.glib-networking}/lib/gio/modules/"
-            export WEBKIT_DISABLE_COMPOSITING_MODE=1
           '';
-          commonHook = webviewHook;
           e2ePackages = basePackages ++ (with pkgs; [
-            chromium
             imagemagick
+            xclip
             xdpyinfo
             xdotool
+            xprop
             xvfb
           ]);
           e2eHook = commonHook + ''
-            export PLAYWRIGHT_FIREFOX_EXECUTABLE="''${PLAYWRIGHT_FIREFOX_EXECUTABLE:-${pkgs.firefox}/bin/firefox}"
-            export PLAYWRIGHT_CHROMIUM_EXECUTABLE="''${PLAYWRIGHT_CHROMIUM_EXECUTABLE:-${pkgs.chromium}/bin/chromium}"
+            export LD_LIBRARY_PATH="${pkgs.libx11}/lib:$LD_LIBRARY_PATH"
             export DISPLAY="''${DISPLAY:-:99}"
             export FONTCONFIG_FILE="''${FONTCONFIG_FILE:-${
               pkgs.makeFontsConf {
@@ -57,14 +50,20 @@
               }
             }}"
           '';
-          wslGpuChromium = pkgs.writeShellScript "chromium-wsl-gpu" ''
-            exec ${pkgs.chromium}/bin/chromium --ozone-platform=x11 --use-gl=angle --use-angle=gl "$@"
-          '';
         in
         {
           default = pkgs.mkShell {
             packages = basePackages;
             shellHook = commonHook;
+          };
+
+          ui-review = pkgs.mkShell {
+            packages = [ pkgs.go ];
+            shellHook = ''
+              export CGO_ENABLED=0
+              export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath (with pkgs; [ glib pango cairo fontconfig ])}"
+              export FONTCONFIG_FILE="${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}"
+            '';
           };
 
           windows-release = pkgs.mkShell {
@@ -75,17 +74,6 @@
           e2e = pkgs.mkShell {
             packages = e2ePackages;
             shellHook = e2eHook;
-          };
-
-          e2e-wsl-gpu = pkgs.mkShell {
-            packages = e2ePackages;
-            shellHook = e2eHook + ''
-              export GALLIUM_DRIVER=d3d12
-              export LD_LIBRARY_PATH="/run/opengl-driver/lib:/usr/lib/wsl/lib:$LD_LIBRARY_PATH"
-              export __EGL_VENDOR_LIBRARY_DIRS=/run/opengl-driver/share/glvnd/egl_vendor.d
-              unset WAYLAND_DISPLAY
-              export PLAYWRIGHT_CHROMIUM_EXECUTABLE=${wslGpuChromium}
-            '';
           };
 
         };

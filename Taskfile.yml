@@ -1,115 +1,124 @@
 version: '3'
 
 includes:
-  windows: ./build/windows/Taskfile.yml
-
-vars:
-  SERVER_PORT: '{{.MODKEEPER_SERVER_PORT | default "8080"}}'
-  VITE_PORT: '{{.WAILS_VITE_PORT | default "34116"}}'
+  windows: build/windows/Taskfile.yml
 
 tasks:
-  build:
+  i18n:generate:
+    desc: Regenerates the Go messages with the MyGo version pinned in go.mod
     cmds:
-      - bun run build:wails
-      - mkdir -p build/bin
-      - go build -o build/bin/modkeeper .
-  frontend:build:
-    internal: true
-    sources:
-      - src/**/*
-      - public/**/*
-      - locales/**/*
-      - frontend/bindings/**/*
-      - e2e/**/*
-      - index.html
-      - vite.config.ts
-      - tsconfig*.json
-      - package.json
-      - bun.lock
-    generates:
-      - dist/.wails-build
-      - dist/index.html
-    cmds:
-      - bun run build:wails
-      - printf '%s\n' 'Wails frontend bundle' > dist/.wails-build
-
-  dist:placeholder:
-    internal: true
-    summary: Creates a placeholder dist/ so go:embed compiles when no frontend is built
-    status:
-      - test -f dist/index.html
-    cmds:
-      - mkdir -p dist
       - |
-        cat > dist/index.html <<'HTML'
-        <!doctype html>
-        <title>Modkeeper</title>
-        <p>Development backend. Open the Vite URL.</p>
-        HTML
+        set -eu
+        version=$(go list -m github.com/egoist/mygo | cut -d ' ' -f2)
+        go run "github.com/egoist/mygo/cmd/mygo@$version" generate .
 
-  server:build:
-    internal: true
+  i18n:check:
+    desc: Validates the catalog and checks that committed Go messages are current
+    cmds:
+      - |
+        set -eu
+        version=$(go list -m github.com/egoist/mygo | cut -d ' ' -f2)
+        go run "github.com/egoist/mygo/cmd/mygo@$version" i18n check .
+        task i18n:generate
+        git ls-files --error-unmatch uiapp/locales/catalog_gen.go >/dev/null
+        git diff --exit-code -- uiapp/locales/catalog_gen.go
+
+  build:
+    desc: Builds the desktop application
     cmds:
       - mkdir -p build/bin
-      # Wails' Linux CGO support files otherwise link GTK/WebKit even with the server tag.
-      - CGO_ENABLED=0 go build -tags server -buildvcs=false -o build/bin/modkeeper-server .
+      - go build -trimpath -o build/bin/modkeeper .
 
-  build:server:
-    summary: Builds the application in Wails server mode
+  build:native-e2e:
+    desc: Builds the MyGo automation CLI; the native app is built from source by the E2E harness
     cmds:
-      - task: frontend:build
-      - task: server:build
+      - mkdir -p build/bin
+      - go build -trimpath -o build/bin/mygo-automation github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
 
-  dev:server:
-    summary: Runs a server-tagged backend with Vite HMR and real Wails IPC
-    desc: |
-      Runs the Go server on MODKEEPER_SERVER_PORT (default 8080) and Vite on
-      WAILS_VITE_PORT (default 34116). Open the Vite URL to use the app.
+  test:native-e2e:
+    desc: Runs the built desktop shell journey on a private Xvfb display
     deps:
-      - task: dev:backend
-      - task: dev:vite
-
-  dev:backend:
-    internal: true
+      - build:native-e2e
     env:
-      MODKEEPER_SERVER_HOST: 127.0.0.1
-      MODKEEPER_SERVER_PORT: '{{.SERVER_PORT}}'
+      MODKEEPER_NATIVE_E2E_SOURCE_BUILD: '1'
+      MYGO_AUTOMATION_BINARY: '{{.ROOT_DIR}}/build/bin/mygo-automation'
     cmds:
-      - task: dist:placeholder
-      - task: server:build
-      - ./build/bin/modkeeper-server
+      - |
+        set -eu
+        short_tmp="$(mktemp -d /tmp/mkn.XXXXXX)"
+        trap 'rm -rf -- "$short_tmp"' EXIT
+        export TMPDIR="$short_tmp" TMP="$short_tmp" TEMP="$short_tmp"
+        xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp -noreset' env -u WAYLAND_DISPLAY GDK_BACKEND=x11 MODKEEPER_NATIVE_E2E_ISOLATED_XVFB=1 go test -count=1 -v ./e2e/native
 
-  dev:vite:
-    internal: true
-    env:
-      MODKEEPER_SERVER_DEV: '1'
-      MODKEEPER_SERVER_URL: 'http://127.0.0.1:{{.SERVER_PORT}}'
-      WAILS_APP: 'true'
-      WAILS_VITE_PORT: '{{.VITE_PORT}}'
+  test:
     cmds:
-      - bun run dev -- --host 127.0.0.1 --port {{.VITE_PORT}} --strictPort
+      - go test ./...
 
-  run:server:
-    summary: Builds and runs the application in Wails server mode
-    deps:
-      - build:server
+  test:headless-sync-e2e:
+    desc: Runs headless real-service Settings/install, Sync, archive-drop, Registry pagination with a synthetic Forge fixture, retry, and navigation journeys
     cmds:
-      - ./build/bin/modkeeper-server
+       - go test -tags e2e -count=1 . ./uiapp ./uiapp/testkit -run '^(TestHeadless(ProductionDesktopRootArchiveDropInstallsRealArchive|ProductionDesktopSettingsDisableModsAfterInstall|ProductionDesktopRootRegistry(InstallsForgeVersion|MatchesLocalInstall|MatchRejectsProviderSwitchDuringDispatch|RendersForgeDescriptions|RichBlocks|RetriesTransientForgeFailure|UnevenPaginationAndNameSort|TwoPageCategoryClamping|StalePaginationTokenRecovers|RefreshesWarmCacheAfterPageShrink)|ProductionDesktopRootNavigationToggleKeepsFocusAcrossResize|ProductionDesktopRootSyncRecoversAfterProcessKill|RootSyncRunsRealServiceAndPersistsDeployedData|TaskCenterCancelsRealSyncAtDeploymentBoundary|TaskCenterCancelsAndRetriesRealForgeDownload|TaskCenterRepeatedForgeCancelIgnoresSecondClick)|TestTaskHistoryAccessibilityAssociationPredicates|TestProductionDesktopTaskHistoryOnlyLivesInSession|TestProductionRootSync(PathWithin|JournalFixtures)|TestRegistryPagination(ForgeFixtureRejectsOutOfRangePages|ForgeFixtureSyntheticOutOfRangePagesAreEmpty|ForgeFixtureRejectsMalformedRequests|FixturePreflightRejectsExistingAndSymlinkRoots|SandboxRejectsInvalidProofBoundaries)|TestFixtureEventObserverRetainsConcurrentEventsAndLifecycle|TestSettingsInstall(PathSafety|ReadOnlyParentValidation|RenderedModAccessAssociation|CompletionFailureShape))$'
 
-  build:windows:
-    summary: Builds both production Windows Wails executables
+  test:headless-archive-drop-e2e:
+    desc: Runs mixed-success desktop archive-drop and sandbox/result/history safety regressions
     cmds:
-      - bun run build:wails
-      - task: windows:build
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootArchiveDropMixedSuccessRealArchives|TestDesktopArchiveDrop(PreflightRejectsExistingAndSymlinkPaths|ParentValidationRejectsChangedProofFiles|ParentResultRejectsMalformedOrUnsafeFiles|FailedChildPreservesSentinelAndLeavesFixtureAbsent))$'
 
-  package:windows:
-    summary: Builds both Windows executables and machine/user NSIS installers
+  test:headless-library-selection-e2e:
+    desc: Runs focused fixture-safety checks and the production-root hidden-selection journey
     cmds:
-      - sh scripts/build-windows.sh
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryHiddenSelectionSurvivesSearchAndNavigation|TestHiddenSelection(CardAccessAssociation|PreflightRejectsSymlinkDescendants))$'
+
+  test:headless-library-hidden-bulk-disable-e2e:
+    desc: Runs production-root hidden-selection bulk actions and disable/enable roundtrip journeys, sandbox contract checks, and ID-associated regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibrary(DisablesHiddenSelectedMods|SelectAllVisiblePreservesHiddenSelection|BulkDisableThenEnable)|TestHiddenBulk(EnvironmentSetupContract|EnabledSwitchAccessAssociation|SelectAllAccessAssociation|RoundTripCallSequenceRejectsInvalidEvidence)|TestHiddenSelectionCardAccessAssociation)$'
+
+  test:headless-library-active-filter-single-toggle-e2e:
+    desc: Runs the production-root Enabled-only single-toggle journey and focused ID-associated access regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibrarySingleToggleSurvivesActiveStatusFilters|TestLibraryActiveFilterSingleToggle(Access|Warning)Evidence)$'
+  test:headless-library-activation-selection-e2e:
+    desc: Runs activation preflight regressions and the production-root selection-reset journey, including real busy-Sync activation
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestActivationSelection(BusySyncPreflightRejectsUnsafeAndUnexpectedState|RootPreflightRejectsUnsafeRoots|IntermediateSymlinkRootRejectedByParentAndChild|CompleteParentAndChildPreflight)|TestHeadlessProductionDesktopLibrarySelectionClearsOnActivation)$'
+
+  test:headless-library-sort-route-e2e:
+    desc: Runs production-root Library geometry, natural sort and Library/Registry route retention
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopLibraryNaturalSortAndRouteRetention|TestHeadlessProductionDesktopRootRouteScroll(Wide|Narrow)|TestLibraryResponsiveGeometryPredicates|TestResponsiveGeometryStabilityRequiresConsecutiveMatchingFrames)$'
+
+  test:headless-registry-warning-cancel-e2e:
+    desc: Runs Registry warning journeys and their sandbox/preflight regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootRegistry(CancelsIncompatibleVersionWarning|SettingsWarningPreferenceInstallsLocalArchive)|TestRegistryWarningPreference(ChildPreflightRejectsInvalidNonceAndRoots|IsolationPreflightRejectsUnsafePaths|SentinelRejectsMissingOrChangedFiles|CleanupFailsClosedWhenSecondRootInitializationIsPending|CleanupWaitsForBackendTasksBeforeClosingForgeServer|CleanupLeavesForgeOpenWhenRegistryDrainFails|CleanupBeforeRootInitializationAllowsFixtureCleanup|CleanupWhileRootInitializationIsPendingDoesNotAdvance|CleanupControlledChildDrainBoundary)|TestHiddenSelectionPreflightRejectsSymlinkDescendants|TestRegistrySwitchStaleRootPreflightRejectsUnsafeRoots|TestRegistrySwitchStaleCompleteParentAndChildPreflight)$'
+
+  test:headless-registry-switch-stale-confirmation-e2e:
+    desc: Runs production-root Registry scope invalidation after real Manage library activation
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootRegistryConfirmStaleIncompatibleVersionAfterLibrarySwitch|TestRegistrySwitchStaleRootPreflightRejectsUnsafeRoots|TestRegistrySwitchStaleCompleteParentAndChildPreflight|TestRegistrySwitchStaleAddonInspectorAccessEvidence|TestRegistrySwitchStaleWarningAccessEvidence)$'
+
+  test:headless-registry-initial-failure-e2e:
+    desc: Runs the production-root Registry initial add-on failure and retry journey
+    cmds:
+      - go test -tags e2e -count=1 . -run '^TestHeadlessProductionDesktopRootRegistryRetriesInitialAddonEndpointFailure$'
+
+  test:headless-settings-forge-endpoint-e2e:
+    desc: Runs the production-root saved Forge endpoint handoff and sandbox preflight regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopSettingsForgeEndpointChangesNextRegistrySearch|TestForgeEndpointHandoffCleanupFailsClosedWhenRootReadinessIsUnobserved|TestForgeEndpointHandoffPreflightRejectsExistingTargetsAndSymlinkDescendants)$'
+
+  test:headless-registry-missing-parent-e2e:
+    desc: Runs the production-root Registry missing-parent journey and access-predicate regressions
+    cmds:
+      - go test -tags e2e -count=1 . -run '^(TestHeadlessProductionDesktopRootRegistryBlocksAddonWithoutParent|TestRegistryMissingParentAccessPredicatesRejectInvalidEvidence|TestRegistryMissingParentSandboxRootValidation)$'
+
+  vet:
+    cmds:
+      - go vet ./...
 
   run:
+    deps:
+      - build
     cmds:
-      - go run .
-  dev:
-    cmds:
-      - wails3 dev -config ./build/config.yml -port 34115
+      - ./build/bin/modkeeper

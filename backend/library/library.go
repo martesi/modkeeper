@@ -326,6 +326,14 @@ func (l *Library) persist(includeCache bool) error {
 }
 
 func (l *Library) persistWithFileSync(includeCache bool, syncFile func(*os.File) error) error {
+	_, err := l.persistWithPublication(includeCache, syncFile, syncLibraryDir)
+	return err
+}
+
+// persistWithPublication reports whether this call replaced the manifest.
+// A cache rename is not publication, and manifest publication alone does
+// not imply that the containing directory was successfully synced.
+func (l *Library) persistWithPublication(includeCache bool, syncFile func(*os.File) error, syncDir func(string) error) (manifestPublished bool, err error) {
 	base := l.Root
 	m := l.manifest
 	m.RepoRoot = l.Root
@@ -351,7 +359,7 @@ func (l *Library) persistWithFileSync(includeCache bool, syncFile func(*os.File)
 		file, v := entry.file, entry.value
 		f, e := os.CreateTemp(base, ".tmp-*")
 		if e != nil {
-			return fmt.Errorf("save %s: %w", file, e)
+			return manifestPublished, fmt.Errorf("save %s: %w", file, e)
 		}
 		tmp := f.Name()
 		e = toml.NewEncoder(f).Encode(v)
@@ -364,16 +372,19 @@ func (l *Library) persistWithFileSync(includeCache bool, syncFile func(*os.File)
 		}
 		if e == nil {
 			e = os.Rename(tmp, filepath.Join(base, file))
+			if e == nil && file == "manifest.toml" {
+				manifestPublished = true
+			}
 		}
 		if e == nil {
-			e = syncLibraryDir(base)
+			e = syncDir(base)
 		}
 		if e != nil {
 			_ = os.Remove(tmp)
-			return fmt.Errorf("save %s (replacement may already be visible): %w", file, e)
+			return manifestPublished, fmt.Errorf("save %s (replacement may already be visible): %w", file, e)
 		}
 	}
-	return nil
+	return manifestPublished, nil
 }
 func (l *Library) DTO() models.LibraryDTO {
 	return models.LibraryDTO{ID: l.manifest.ID, Name: l.manifest.Name, GameRoot: l.GameRoot, RepoRoot: l.Root, SPTVersion: l.manifest.SPTVersion, Mods: l.manifest.Mods, IsDirty: l.manifest.IsDirty}
@@ -403,6 +414,9 @@ type Service struct {
 	policySyncDir          func(string) error
 	modWrites              sync.Mutex
 	configMu               sync.RWMutex
+	revisionMu             sync.Mutex
+	workspaceRevision      uint64
+	checkpointSampled      func()
 }
 
 // DeriveLibraryRoot returns the default library location for a game install.
@@ -601,6 +615,10 @@ func (s *Service) assertGameOrServerStopped() error {
 		filepath.Join(s.active.GameRoot, rules.ClientExe),
 		filepath.Join(s.active.GameRoot, rules.ServerExe),
 	}
+	// The official package can contain both Windows and Linux server binaries.
+	if runtime.GOOS == "linux" && filepath.Base(rules.ServerExe) != spt.LinuxServerExe {
+		paths = append(paths, filepath.Join(s.active.GameRoot, filepath.Dir(rules.ServerExe), spt.LinuxServerExe))
+	}
 	return registry.ProcessGuard{Inspector: s.Inspector}.AssertStopped(paths, models.GameOrServerRunning)
 }
 
@@ -657,7 +675,7 @@ func (s *Service) CreateLibrary(in models.CreateLibraryInput) error {
 			statErr = os.ErrNotExist
 		}
 		if loadErr != nil && in.LibraryRoot != nil {
-			// The Wails setup flow may pass a pre-created empty destination
+			// Library setup may pass a pre-created empty destination
 			// tree. Accept that explicit scaffold, but do not adopt a malformed
 			// default-root library.
 			empty := true
@@ -886,6 +904,18 @@ func (s *Service) GetSettings() config.AppSettings {
 func (s *Service) SaveSettings(v config.AppSettings) (config.AppSettings, error) {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
+	return s.saveSettingsLocked(v)
+}
+
+func (s *Service) SaveAppearance(patch config.AppearancePatch) (config.AppSettings, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	settings := s.Store.Config.Settings
+	patch.Apply(&settings)
+	return s.saveSettingsLocked(settings)
+}
+
+func (s *Service) saveSettingsLocked(v config.AppSettings) (config.AppSettings, error) {
 	old := s.Store.Config.Settings
 	s.Store.Config.Settings = v
 	if e := s.Store.Save(); e != nil {

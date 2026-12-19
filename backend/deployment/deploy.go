@@ -451,7 +451,7 @@ func SyncWithMethod(ctx context.Context, l Layout, mods []models.Mod, method mod
 }
 
 func SyncWithPolicy(ctx context.Context, l Layout, mods []models.Mod, policy models.DeploymentPolicy, progress Reporter) (Report, error) {
-	return syncWithPolicyAndHooks(ctx, l, mods, policy, progress, probeSymlinkConsumer, nil, e2eSyncBoundary(), writeDeploymentState)
+	return syncWithPolicyAndHooks(ctx, l, mods, policy, progress, probeSymlinkConsumer, nil, e2eSyncBoundary(ctx), writeDeploymentState)
 }
 
 func syncWithPolicy(ctx context.Context, l Layout, mods []models.Mod, policy models.DeploymentPolicy, progress Reporter, probeLink func(Layout) error) (Report, error) {

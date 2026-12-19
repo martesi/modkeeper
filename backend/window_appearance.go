@@ -2,36 +2,46 @@ package backend
 
 import (
 	"github.com/martes/modkeeper/backend/config"
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// WindowAppearance is the native window appearance derived from the saved
-// theme. Wails applies the backdrop and appearance when it creates the window
-// and exposes no runtime setter, so the desktop entrypoint reads this once at
-// startup instead of reacting to later theme changes.
+// WindowAppearance is the framework-neutral native appearance derived from
+// the saved theme. The desktop entrypoint reads this at startup.
 type WindowAppearance struct {
-	Theme         application.Theme
-	MacAppearance application.MacAppearanceType
+	Theme         string
+	MacAppearance string
 }
 
-// WindowAppearanceFor maps a persisted theme to Wails window options. System
-// keeps following the OS theme; light and dark pin the appearance.
+// ThemeName returns the neutral theme name: system, light, or dark. These names
+// map directly to the corresponding appearance options in the selected UI framework.
+func (appearance WindowAppearance) ThemeName() string {
+	return appearance.Theme
+}
+
+// MacAppearanceName returns an Apple appearance name, such as
+// NSAppearanceNameAqua or NSAppearanceNameDarkAqua. The empty name means the
+// platform default, which preserves system appearance.
+func (appearance WindowAppearance) MacAppearanceName() string {
+	return appearance.MacAppearance
+}
+
+// WindowAppearanceFor maps a persisted theme to framework-neutral appearance values.
+// System follows the OS theme; light and dark pin the appearance.
 func WindowAppearanceFor(theme config.ThemeMode) WindowAppearance {
 	switch theme {
 	case config.ThemeDark:
 		return WindowAppearance{
-			Theme:         application.Dark,
-			MacAppearance: application.NSAppearanceNameDarkAqua,
+			Theme:         "dark",
+			MacAppearance: "NSAppearanceNameDarkAqua",
 		}
 	case config.ThemeLight:
 		return WindowAppearance{
-			Theme:         application.Light,
-			MacAppearance: application.NSAppearanceNameAqua,
+			Theme:         "light",
+			MacAppearance: "NSAppearanceNameAqua",
 		}
 	default:
 		return WindowAppearance{
-			Theme:         application.SystemDefault,
-			MacAppearance: application.DefaultAppearance,
+			Theme:         "system",
+			MacAppearance: "",
 		}
 	}
 }
