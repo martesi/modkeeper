@@ -221,10 +221,6 @@ func (f *Fixture) Workspace() *models.LibraryWorkspace {
 	return workspace
 }
 
-func (f *Fixture) WaitForWorkspaceEvent(eventType string) models.WorkspaceEvent {
-	return f.WaitForWorkspaceEventAfter(f.eventCursor, eventType, "", "")
-}
-
 func (f *Fixture) WaitForWorkspaceEventAfter(cursor int, eventType, taskID, libraryID string) models.WorkspaceEvent {
 	t := f.t
 	t.Helper()

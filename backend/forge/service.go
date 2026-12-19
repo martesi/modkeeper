@@ -107,16 +107,6 @@ func (s *Service) SearchContext(ctx context.Context, query string, modPage, addo
 	return s.search(ctx, query, modPage, addonPage, perPage, nil, false)
 }
 
-// RefreshSearchFirstPage revalidates both category bounds without a cache fallback.
-func (s *Service) RefreshSearchFirstPage(query string, perPage int) (json.RawMessage, error) {
-	return s.RefreshSearchFirstPageContext(context.Background(), query, perPage)
-}
-
-// RefreshSearchFirstPageContext revalidates page one under ctx without cached fallback.
-func (s *Service) RefreshSearchFirstPageContext(ctx context.Context, query string, perPage int) (json.RawMessage, error) {
-	return s.search(ctx, query, 1, 1, perPage, nil, true)
-}
-
 // SearchAtVersionContext uses browseVersion for the mod filter, not for installation.
 func (s *Service) SearchAtVersionContext(ctx context.Context, query string, modPage, addonPage, perPage int, browseVersion string, refresh bool) (json.RawMessage, error) {
 	return s.search(ctx, query, modPage, addonPage, perPage, &browseVersion, refresh)

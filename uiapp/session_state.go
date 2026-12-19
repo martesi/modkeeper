@@ -137,12 +137,6 @@ func (s *SessionState) SetCursors(serverEpoch string, serverCursor, localCursor 
 	s.mu.Unlock()
 }
 
-func (s *SessionState) Cursors() (epoch string, server, local uint64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.serverEpoch, s.serverCursor, s.localCursor
-}
-
 func (s *SessionState) applyLiveEvent(event Event) {
 	serverEpoch := ""
 	if event.Kind == EventWorkspace {

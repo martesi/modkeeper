@@ -150,17 +150,6 @@ func ValidateVersion(_ Rules, version string) error {
 	return fail("UnsupportedSPTVersion", canonical)
 }
 
-// MetadataDirs returns server roots that contain metadata, rejecting ambiguous roots.
-func MetadataDirs(gameRoot string) []string {
-	var dirs []string
-	for _, name := range []string{"SPT", "SPT_Runtime"} {
-		if serverExecutable(filepath.Join(gameRoot, name)) != "" {
-			dirs = append(dirs, filepath.Join(gameRoot, name))
-		}
-	}
-	return dirs
-}
-
 const (
 	LegacyServerMods  = "SPT/user/mods"
 	RuntimeServerMods = "SPT_Runtime/user/mods"

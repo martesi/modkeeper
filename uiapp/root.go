@@ -46,17 +46,6 @@ type RootScreens struct {
 
 type RootScreensFactory func(Backend, *EventBus, func()) RootScreens
 
-// LibraryIdle reports only session-authoritative task state. Unknown outcomes
-// remain busy until a recovery or terminal event resolves them.
-func (b *rootScreenBackend) LibraryIdle(libraryID string) bool {
-	for _, attempt := range b.state.TaskAttempts() {
-		if attempt.LibraryID == libraryID && !attempt.Completed {
-			return false
-		}
-	}
-	return true
-}
-
 var rootScreensFactory RootScreensFactory
 
 type fileDropHandler struct {
