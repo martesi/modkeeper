@@ -4,9 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,24 +14,6 @@ import (
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
-
-type lifecycleBackend struct {
-	uiapp.Backend
-}
-
-func (*lifecycleBackend) GetCheckpoint() (*models.LibraryCheckpoint, error) {
-	workspace := models.LibraryWorkspace{ServerEpoch: "epoch", WorkspaceRevision: 1}
-	return &models.LibraryCheckpoint{Epoch: "epoch", VersionedWorkspace: workspace}, nil
-}
-func (*lifecycleBackend) SyncMods(models.SyncModsInput) (*models.OperationAccepted, error) {
-	return &models.OperationAccepted{Accepted: true, ExecutionID: "sync-execution"}, nil
-}
-func (*lifecycleBackend) RebuildLibraryCache(models.RebuildLibraryCacheInput) (*models.OperationAccepted, error) {
-	return &models.OperationAccepted{Accepted: true, ExecutionID: "cache-execution"}, nil
-}
-func (*lifecycleBackend) ForgeDownloadVersion(models.ForgeDownloadVersionInput) (*models.OperationAccepted, error) {
-	return &models.OperationAccepted{Accepted: true, ExecutionID: "forge-execution"}, nil
-}
 
 type libraryBackend struct {
 	mu                         sync.Mutex
@@ -290,7 +269,7 @@ func TestLibraryListScrollsToLaterMods(t *testing.T) {
 		t.Fatal("scrolled row was not selected")
 	}
 }
-func TestLibraryImportActionInvokesBrowserImportCallback(t *testing.T) {
+func TestLibraryImportActionInvokesCallback(t *testing.T) {
 	id := "lib"
 	b := &libraryBackend{workspace: &models.LibraryWorkspace{ActiveLibraryID: &id, ModsByLibraryID: map[string][]models.ModSummary{id: {}}}}
 	uploads, installs, syncs := 0, 0, 0
@@ -373,51 +352,6 @@ func TestDroppedArchiveDefiniteCodedRejectionRemovesAttempt(t *testing.T) {
 	}
 	if attempts := state.TaskAttempts(); len(attempts) != 0 {
 		t.Fatalf("definite coded rejection retained an attempt: %+v", attempts)
-	}
-}
-
-func TestLifecycleShutdownWaitsForSyncCacheAndForgeExecutions(t *testing.T) {
-	bus := uiapp.NewEventBus()
-	mux := http.NewServeMux()
-	lifecycle := uiapp.RegisterHandlers(mux, &lifecycleBackend{}, bus)
-	t.Cleanup(lifecycle.Stop)
-	post := func(name string, input any) {
-		t.Helper()
-		body, err := json.Marshal(map[string]any{"name": name, "input": input})
-		if err != nil {
-			t.Fatal(err)
-		}
-		req := httptest.NewRequest(http.MethodPost, "/api/command", strings.NewReader(string(body)))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Modkeeper-Request", "1")
-		req.Header.Set("Origin", "http://example.com")
-		response := httptest.NewRecorder()
-		mux.ServeHTTP(response, req)
-		if response.Code != http.StatusOK {
-			t.Fatalf("%s status=%d body=%s", name, response.Code, response.Body)
-		}
-	}
-	post(uiapp.CommandSyncMods, models.SyncModsInput{TaskID: "sync", LibraryID: "lib"})
-	post(uiapp.CommandRebuildLibraryCache, models.RebuildLibraryCacheInput{TaskID: "cache", LibraryID: "lib"})
-	post(uiapp.CommandForgeDownloadVersion, models.ForgeDownloadVersionInput{})
-	stopped := make(chan struct{})
-	go func() { lifecycle.Stop(); close(stopped) }()
-	select {
-	case <-stopped:
-		t.Fatal("Stop returned while accepted sync, cache, and Forge work remained active")
-	case <-time.After(25 * time.Millisecond):
-	}
-	for _, execution := range []struct {
-		task, id string
-	}{{"sync", "sync-execution"}, {"cache", "cache-execution"}, {"", "forge-execution"}} {
-		if err := bus.PublishProgress(models.TaskProgressEvent{TaskID: execution.task, ExecutionID: execution.id, Stage: models.TaskStageTaskCompleted}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	select {
-	case <-stopped:
-	case <-time.After(time.Second):
-		t.Fatal("Stop did not return after all accepted work completed")
 	}
 }
 

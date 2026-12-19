@@ -147,11 +147,10 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 							}
 						}
 						labels := []string{locales.SettingsAppearanceSystem(), locales.SettingsAppearanceLight(), locales.SettingsAppearanceDark()}
-						control := uiapp.MKSegmented(mkTheme, labels, selected, func(index int) {
+						uiapp.MKSegmented(mkTheme, labels, selected, func(index int) {
 							mode := modes[index]
 							s.previewAppearance(refresh, config.AppearancePatch{Theme: mode})
 						})
-						uiapp.JourneyTraceElement("settings.theme", control)
 					})
 					if effects := s.WindowEffects; effects != nil {
 						available := func() bool { return effects.Available(c) }
@@ -170,7 +169,7 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 									}
 								}
 								labels := []string{locales.SettingsBackdropOff(), locales.SettingsBackdropMica(), locales.SettingsBackdropMicaAlt(), locales.SettingsBackdropAcrylic()}
-								control := uiapp.MKSegmentedWithDisabled(mkTheme, labels, selected, func(index int) bool {
+								uiapp.MKSegmentedWithDisabled(mkTheme, labels, selected, func(index int) bool {
 									return !enabled && index != 0
 								}, func(index int) {
 									// Fallback Off is the effective state, not an edit.
@@ -178,7 +177,6 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 										s.previewAppearance(refresh, config.AppearancePatch{WindowBackdrop: modes[index]})
 									}
 								}).Label(locales.SettingsBackdropLabel()).Description(helper).Style(style.Wrap(true))
-								uiapp.JourneyTraceElement("settings.window-effects", control)
 							})
 						})
 					}
@@ -194,15 +192,8 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 					ui.Dynamic(func() {
 						_ = s.switchRevision.Get()
 						s.mu.Lock()
-						settings := s.visibleSwitchSettingsLocked()
-						message, endpointError := s.err.text(), s.endpointErr.text()
+						message := s.err.text()
 						s.mu.Unlock()
-						uiapp.JourneyTrace("settings.state", map[string]any{
-							"theme": string(settings.Theme), "accentColor": settings.AccentColor,
-							"enableModsOnInstall":          settings.EnableModsOnInstall,
-							"warnIncompatibleForgeInstall": settings.WarnIncompatibleForgeInstall,
-							"forgeEndpoint":                settings.ForgeEndpoint, "error": message, "endpointError": endpointError,
-						})
 						if message != "" {
 							ui.Text(message)
 						}

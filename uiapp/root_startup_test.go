@@ -43,7 +43,7 @@ func TestRootFirstFrameDoesNotBlockOnBackend(t *testing.T) {
 	close(backend.release)
 }
 
-func TestRootBoundsBrowserStartupThroughSettings(t *testing.T) {
+func TestRootBoundsDesktopStartupThroughSettings(t *testing.T) {
 	backend := &blockingBackend{entered: make(chan struct{}), release: make(chan struct{})}
 	uiapp.RegisterRootScreens(nil)
 	tester := ui.NewTester(uiapp.NewRootView(backend, nil), 800, 600)
@@ -53,12 +53,12 @@ func TestRootBoundsBrowserStartupThroughSettings(t *testing.T) {
 		t.Fatal("settings request did not start")
 	}
 	deadline := time.Now().Add(17 * time.Second)
-	for !tester.HasText("Could not connect: browser startup timed out") && time.Now().Before(deadline) {
+	for !tester.HasText("Could not connect: desktop startup timed out") && time.Now().Before(deadline) {
 		tester.Frame()
 		runtime.Gosched()
 	}
 	close(backend.release)
-	if !tester.HasText("Could not connect: browser startup timed out") {
+	if !tester.HasText("Could not connect: desktop startup timed out") {
 		t.Fatalf("stalled settings request did not time out startup: %q", tester.Texts())
 	}
 }

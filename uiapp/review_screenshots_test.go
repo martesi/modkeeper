@@ -3,6 +3,7 @@
 package uiapp_test
 
 import (
+	"context"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -26,10 +27,9 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 	if !filepath.IsAbs(home) {
 		t.Fatal("MODKEEPER_UI_REVIEW_HOME must be an absolute fixture path")
 	}
-	for _, name := range []string{"Profile backups", "SPT 4.0", "Workshop downloads"} {
-		if err := os.MkdirAll(filepath.Join(home, name), 0700); err != nil {
-			t.Fatal(err)
-		}
+	game := filepath.Join(home, "SPT 4.0")
+	if err := os.MkdirAll(game, 0700); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.MkdirAll(out, 0700); err != nil {
 		t.Fatal(err)
@@ -49,9 +49,6 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The real directory endpoint reads HOME. Both revisions browse the same
-	// disposable tree, so the path and list render identically for equal UI.
-	t.Setenv("HOME", home)
 	bus := uiapp.NewEventBus()
 	installRootScreens(new(uiapp.Theme))
 	view := uiapp.NewRootViewWithSystemPreference(uiapp.NewDesktopBackend(fixture.App, bus), bus, false)
@@ -61,6 +58,11 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 	requirePaintedReviewText(t, tt, "Quest Tracker")
 	saveReviewScreenshot(t, tt, out, "library")
 
+	// Supply the native picker's result without opening an OS dialog in Tester.
+	// The same selected path and form are captured on both revisions.
+	installedManageState.SelectDirectory = func(_ context.Context, complete func(string, error)) {
+		complete(game, nil)
+	}
 	for _, label := range []string{"Manage Library", "Add library", "Browse game path"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
@@ -68,11 +70,11 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		if _, ok := tt.Find("Open directory SPT 4.0"); ok {
+		if field, ok := tt.AccessByRole(ui.RoleTextField, "Game path"); ok && field.Value == game {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("folder picker has no seeded folders: %q", tt.Texts())
+			t.Fatalf("selected directory %q was not rendered: %q", game, tt.Texts())
 		}
 		tt.Frame()
 		runtime.Gosched()

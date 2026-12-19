@@ -2,8 +2,6 @@ package uiapp
 
 import "errors"
 
-const commandForgeSPTVersions = "ForgeSPTVersions"
-
 type RegistrySPTVersionsProvider interface {
 	ForgeSPTVersions() ([]string, error)
 }

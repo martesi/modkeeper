@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
-	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
@@ -80,46 +79,9 @@ func TestManageAsyncCompletionHookCanBeReplacedConcurrently(t *testing.T) {
 	}
 }
 
-type completionBrowseStub struct{ err error }
-
 type completionObservation struct {
 	operation string
 	err       error
-}
-
-func (b completionBrowseStub) ListDirectory(string) ([]uiapp.DirectoryEntry, error) {
-	return nil, b.err
-}
-
-func TestManageBrowseCompletionReportsErrorAfterResultState(t *testing.T) {
-	wantErr := errors.New("directory unavailable")
-	state := NewManageLibraryState()
-	completed := make(chan completionObservation, 1)
-	state.SetAsyncCompletionHookForTesting(func(operation string, err error) {
-		completed <- completionObservation{operation: operation, err: err}
-	})
-	tester := ui.NewTester(func() {
-		ui.Button("Browse").OnClick(func() {
-			asyncBrowseDirectory(state, completionBrowseStub{err: wantErr}, "/fixture")
-		})
-	}, 320, 160)
-	if err := tester.Click("Browse"); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case result := <-completed:
-		if result.operation != "browse" || !errors.Is(result.err, wantErr) {
-			t.Fatalf("browse completion = %+v, want browse with %v", result, wantErr)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("browse wrapper did not signal completion")
-	}
-	state.mu.Lock()
-	gotPath, gotLoading, gotError := state.BrowsePath, state.BrowseLoading, state.BrowseError
-	state.mu.Unlock()
-	if gotPath != "/fixture" || gotLoading || gotError != locales.PickerReadFailed(wantErr.Error()) {
-		t.Fatalf("browse state at completion: path=%q loading=%v error=%q", gotPath, gotLoading, gotError)
-	}
 }
 
 func TestLibraryMutationCompletionHookReportsErrorAfterStateUpdate(t *testing.T) {

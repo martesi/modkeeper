@@ -23,9 +23,9 @@ import (
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
 
-func TestRootManageCreatesFreshLibraryFromRealPicker(t *testing.T) {
+func TestRootManageCreatesFreshLibraryFromNativePickerCallback(t *testing.T) {
 	if os.Getenv("MODKEEPER_NATIVE_MANAGE_CHILD") != "1" {
-		runIsolatedManageTest(t, "^TestRootManageCreatesFreshLibraryFromRealPicker$")
+		runIsolatedManageTest(t, "^TestRootManageCreatesFreshLibraryFromNativePickerCallback$")
 		return
 	}
 	validateManageSandbox(t)
@@ -201,7 +201,7 @@ func verifyManualEntryLibraryAfterChild(t *testing.T, fixtureRoot string) {
 func TestManageChildMarkerRequiresDisposableParentSandbox(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRootManageCreatesFreshLibraryFromRealPicker$", "-test.count=1")
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRootManageCreatesFreshLibraryFromNativePickerCallback$", "-test.count=1")
 	cmd.Dir = t.TempDir()
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -353,48 +353,26 @@ func createFreshLibraryFromManage(t *testing.T) {
 	if err := tester.Click("Add library"); err != nil {
 		t.Fatal(err)
 	}
+	pickerCalls := 0
+	installedManageState.SelectDirectory = func(ctx context.Context, complete func(string, error)) {
+		pickerCalls++
+		if err := ctx.Err(); err != nil {
+			complete("", err)
+			return
+		}
+		complete(gameRoot, nil)
+	}
+	installedManageState.Refresh()
+	tester.Frame()
 	if err := tester.Click("Browse game path"); err != nil {
 		t.Fatal(err)
 	}
-	if err := waitManageAsyncCompletion(t, completions, "home-browse"); err != nil {
-		t.Fatalf("home browse wrapper failed: %v", err)
+	if pickerCalls != 1 {
+		t.Fatalf("native picker calls = %d", pickerCalls)
 	}
-	waitForManagePickerDirectory(t, tester, home)
-	if err := tester.Click("Game path"); err != nil {
-		t.Fatal(err)
-	}
-	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Type(home)
-	tester.Key(0, ui.KeyEnter)
-	if err := waitManageAsyncCompletion(t, completions, "browse"); err != nil {
-		t.Fatalf("path browse wrapper failed: %v", err)
-	}
-	waitForRootText(t, tester, "Open directory fresh-game")
-	for _, step := range []struct{ button, path string }{
-		{"Open directory fresh-game", gameRoot},
-		{"Open directory SPT", filepath.Join(gameRoot, "SPT")},
-		{"Parent folder", gameRoot},
-		{"Parent folder", home},
-	} {
-		if err := tester.Click(step.button); err != nil {
-			t.Fatal(err)
-		}
-		if err := waitManageAsyncCompletion(t, completions, "browse"); err != nil {
-			t.Fatalf("directory navigation to %q failed: %v", step.path, err)
-		}
-		waitForManagePickerDirectory(t, tester, step.path)
-	}
-	if err := tester.Click("Game path"); err != nil {
-		t.Fatal(err)
-	}
-	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Type(gameRoot) // Confirm the typed path without pressing Enter or opening the folder.
-
-	if err := tester.Click("Select this directory"); err != nil {
-		t.Fatal(err)
-	}
-	if err := waitManageAsyncCompletion(t, completions, "select-directory"); err != nil {
-		t.Fatalf("typed directory confirmation failed: %v", err)
+	tester.Frame()
+	if field, ok := tester.AccessByRole(ui.RoleTextField, "Game path"); !ok || field.Value != gameRoot {
+		t.Fatalf("directory picker field = %q, want %q", field.Value, gameRoot)
 	}
 
 	if err := tester.Click("Name"); err != nil {

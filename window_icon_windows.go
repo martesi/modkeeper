@@ -1,5 +1,3 @@
-//go:build !server
-
 package main
 
 import "golang.org/x/sys/windows"

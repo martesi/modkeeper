@@ -1,5 +1,3 @@
-//go:build !server
-
 package main
 
 import (
@@ -22,8 +20,6 @@ import (
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/screens"
 )
-
-func runPlatform(appBackend *backend.App) { runDesktop(appBackend) }
 
 func init() { uiapp.RegisterRootScreens(desktopRootScreens) }
 

@@ -62,14 +62,5 @@ func (a *App) Start() error {
 	return a.Library.Start()
 }
 
-// TaskWaiter returns a task-drain callback when the library service exists.
-// Apps that failed construction have no task registry to wait on.
-func (a *App) TaskWaiter() func() {
-	if a == nil || a.Library == nil {
-		return nil
-	}
-	return a.Library.Wait
-}
-
 // ApplyWindowEffect preserves the command contract. The native window owns the backdrop.
 func (a *App) ApplyWindowEffect(isDark *bool) error { return nil }

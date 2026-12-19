@@ -2,7 +2,6 @@ package screens
 
 import (
 	"encoding/json"
-	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -17,39 +16,6 @@ type asyncLibraryBackend struct {
 	mu   sync.Mutex
 	done chan struct{}
 	once sync.Once
-}
-
-type directoryLibraryBackend struct {
-	*libraryBackend
-	mu      sync.Mutex
-	paths   []string
-	started chan struct{}
-	release chan struct{}
-	entries []uiapp.DirectoryEntry
-	listErr error
-	homeErr error
-}
-
-func (b *directoryLibraryBackend) HomeDirectory() (string, error) {
-	if b.homeErr != nil {
-		return "", b.homeErr
-	}
-	return "/home/test", nil
-}
-func (b *directoryLibraryBackend) ListDirectory(path string) ([]uiapp.DirectoryEntry, error) {
-	b.mu.Lock()
-	b.paths = append(b.paths, path)
-	b.mu.Unlock()
-	if b.started != nil {
-		select {
-		case b.started <- struct{}{}:
-		default:
-		}
-	}
-	if b.release != nil {
-		<-b.release
-	}
-	return b.entries, b.listErr
 }
 
 type sessionLibraryBackend struct {
@@ -295,118 +261,6 @@ func TestManageLibraryPolicyUsesAuthoritativeSessionIdleState(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestManageLibraryBrowseDoesNotBlockFrameAndSurfacesErrors(t *testing.T) {
-	b := &directoryLibraryBackend{
-		libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}}},
-		started:        make(chan struct{}, 1),
-		release:        make(chan struct{}),
-		listErr:        errors.New("directory unavailable"),
-	}
-	s := NewManageLibraryState()
-	s.Adding = true
-	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
-	clicked := make(chan error, 1)
-	go func() { clicked <- tester.Click("Browse game path") }()
-	select {
-	case err := <-clicked:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("directory read blocked the UI frame")
-	}
-	select {
-	case <-b.started:
-	case <-time.After(time.Second):
-		t.Fatal("directory read did not start")
-	}
-	if !tester.HasText("Loading directory…") {
-		t.Fatal("loading state was not rendered while the read was held")
-	}
-	close(b.release)
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		tester.Frame()
-		if tester.HasText("directory unavailable") {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if !tester.HasText("directory unavailable") {
-		t.Fatal("directory error was not surfaced")
-	}
-}
-
-func TestManageLibraryBrowseSupportsEnteredAndParentPaths(t *testing.T) {
-	b := &directoryLibraryBackend{
-		libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}}},
-		entries:        []uiapp.DirectoryEntry{{Name: "child", IsDir: true}},
-	}
-	s := NewManageLibraryState()
-	s.Adding, s.webBrowseOpen = true, true
-	s.BrowsePath, s.browsePathDraft = "/absolute", "/absolute/entered"
-	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
-	if err := tester.Click("Game path"); err != nil {
-		t.Fatal(err)
-	}
-	tester.Key(0, ui.KeyEnter)
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		tester.Frame()
-		s.mu.Lock()
-		loading := s.BrowseLoading
-		s.mu.Unlock()
-		field, current := tester.AccessByRole(ui.RoleTextField, "Game path")
-		if current && field.Value == "/absolute/entered" && !loading {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if err := tester.Click("Parent folder"); err != nil {
-		t.Fatal(err)
-	}
-	deadline = time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		tester.Frame()
-		s.mu.Lock()
-		loading := s.BrowseLoading
-		s.mu.Unlock()
-		field, current := tester.AccessByRole(ui.RoleTextField, "Game path")
-		if current && field.Value == "/absolute" && !loading {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	b.mu.Lock()
-	paths := append([]string(nil), b.paths...)
-	b.mu.Unlock()
-	if len(paths) < 2 || paths[0] != "/absolute/entered" || paths[1] != "/absolute" {
-		t.Fatalf("directory paths=%v", paths)
-	}
-}
-
-func TestManageLibraryBrowseSurfacesHomeDirectoryError(t *testing.T) {
-	b := &directoryLibraryBackend{
-		libraryBackend: &libraryBackend{workspace: &models.LibraryWorkspace{Libraries: []models.LibraryEntry{}}},
-		homeErr:        errors.New("home unavailable"),
-	}
-	s := NewManageLibraryState()
-	s.Adding = true
-	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), s) }, 900, 700)
-	if err := tester.Click("Browse game path"); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		tester.Frame()
-		if tester.HasText("home unavailable") {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("home directory error was not surfaced")
 }
 
 func TestManageLibraryCopiesPath(t *testing.T) {

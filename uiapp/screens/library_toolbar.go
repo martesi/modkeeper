@@ -45,7 +45,6 @@ func libraryRightControls(state *LibraryState, sortMode *ui.Signal[string]) {
 					if active {
 						button.Style(s.Background(s.Palette.Surface)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 					}
-					libraryPairTrace("view."+view.value, button)
 					button.OnClick(func() {
 						state.View = view.value
 						state.Refresh()

@@ -24,31 +24,26 @@ type libraryManager interface {
 	OpenPath(string) error
 }
 type ManageLibraryState struct {
-	GameRoot, Name     string
-	deleting           bool
-	Profile            string
-	Adding             bool
-	Busy               bool
-	saving             bool
-	activating         bool
-	activationError    string
-	Idle               bool // Set by the host only after it confirms that no task is running.
-	SupportsOpenPath   bool // Set by desktop hosts; browser/server hosts leave this false.
-	NameDrafts         map[string]*string
-	RuntimeDrafts      map[string]string
-	MethodDrafts       map[string]string
-	savedSettings      map[string]librarySettingsSnapshot
-	SelectDirectory    func(context.Context, func(string, error))
-	BrowsePath         string
-	browsePathDraft    string
-	browseSelection    *[2]int
-	webPathDraft       *string
-	webBrowseOpen      bool
-	BrowseEntries      []uiapp.DirectoryEntry
-	BrowseError        string
-	BrowseLoading      bool
-	browseRequest      uint64
-	cancelWebRead      context.CancelFunc
+	GameRoot, Name   string
+	deleting         bool
+	Profile          string
+	Adding           bool
+	Busy             bool
+	saving           bool
+	activating       bool
+	activationError  string
+	Idle             bool // Set by the host only after it confirms that no task is running.
+	SupportsOpenPath bool // Whether the host can open paths.
+	NameDrafts       map[string]*string
+	RuntimeDrafts    map[string]string
+	MethodDrafts     map[string]string
+	savedSettings    map[string]librarySettingsSnapshot
+	SelectDirectory  func(context.Context, func(string, error))
+
+	BrowseError   string
+	BrowseLoading bool
+	browseRequest uint64
+
 	cancelNativeBrowse context.CancelFunc
 	Error              string
 	completionHook     func(string, error)
@@ -69,9 +64,6 @@ func (s *ManageLibraryState) Open() {
 // Close cancels directory reads. A switch that has started continues.
 func (s *ManageLibraryState) Close() {
 	s.CancelNativeBrowse()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.closeWebBrowse()
 }
 
 // ManageLibraryView exposes durable library controls only. Tool configuration is intentionally absent.
@@ -190,9 +182,6 @@ func manageLibraryContent(b libraryManager, theme uiapp.Theme, s *ManageLibraryS
 		i := choice.Peek()
 		s.Adding = i == len(entries)
 		if !s.Adding {
-			if s.webBrowseOpen {
-				s.closeWebBrowse()
-			}
 			s.Profile = libraryProfileKey(entries[i])
 		}
 	}).Children(func() {
@@ -203,25 +192,13 @@ func manageLibraryContent(b libraryManager, theme uiapp.Theme, s *ManageLibraryS
 			}
 			manageLibraryTab(tabs.Tab(), name, func() bool { return choice.Get() == i }, entry.Summary != nil && entry.Summary.ID == activeID)
 		}
-		add := manageLibraryTab(tabs.Tab(), messages.LibraryManageNewTab(), func() bool { return choice.Get() == len(entries) }, false).
+		manageLibraryTab(tabs.Tab(), messages.LibraryManageNewTab(), func() bool { return choice.Get() == len(entries) }, false).
 			Label(messages.LibraryManageAddLibraryTab())
-		uiapp.JourneyTraceElement("manage.add", add)
 	})
 	ui.DynamicOn(choice.Get, func(i int) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		adding := i == len(entries)
-		browseEntries := make([]map[string]any, 0, len(s.BrowseEntries))
-		for _, entry := range s.BrowseEntries {
-			browseEntries = append(browseEntries, map[string]any{"name": entry.Name, "isDir": entry.IsDir})
-		}
-		uiapp.JourneyTrace("manage.state", map[string]any{
-			"adding": adding, "activeLibraryId": activeID,
-			"browsePath": s.BrowsePath, "gameRoot": s.GameRoot,
-			"name": s.Name, "browseLoading": s.BrowseLoading,
-			"error": s.Error, "browseError": s.BrowseError,
-			"browseEntries": browseEntries, "browseLayoutKey": s.browseLayoutKey(),
-		})
 		if adding {
 			manageLibraryCreate(b, theme, s)
 			return

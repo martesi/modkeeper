@@ -229,46 +229,6 @@ func TestSessionStateRegistryQuerySetter(t *testing.T) {
 	}
 }
 
-func TestFutureCursorReplayAppliesRetainedCompletionBeforeReset(t *testing.T) {
-	bus := NewEventBus()
-	state := bus.SessionState()
-	generation := state.BeginRecovery()
-	if got := state.ApplyWorkspaceSnapshot(generation, versionedWorkspace("epoch", 1)); got != SnapshotApplied {
-		t.Fatalf("initial snapshot = %q", got)
-	}
-	attempt, err := state.BeginTask("completed-before-checkpoint", "library", models.TaskOperationSync)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !state.AdoptReceipt(attempt.ClientAttemptID, models.OperationAccepted{Accepted: true, ExecutionID: "execution"}) {
-		t.Fatal("could not adopt task receipt")
-	}
-	progress, err := json.Marshal(models.TaskProgressEvent{
-		TaskID: "completed-before-checkpoint", ClientAttemptID: attempt.ClientAttemptID,
-		ExecutionID: "execution", Stage: models.TaskStageTaskCompleted,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkpointWorkspace := versionedWorkspace("epoch", 2)
-	reset, err := json.Marshal(map[string]any{"reason": "future_cursor", "epoch": "epoch", "workspace": checkpointWorkspace})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := publishReplay(bus, []apiEvent{{Kind: EventProgress, Data: progress, Cursor: 1}}, reset); err != nil {
-		t.Fatal(err)
-	}
-	for _, got := range state.TaskAttempts() {
-		if got.ClientAttemptID == attempt.ClientAttemptID {
-			if !got.Completed || got.Unknown {
-				t.Fatalf("retained completion was lost at future-cursor reset: %+v", got)
-			}
-			return
-		}
-	}
-	t.Fatal("replayed completion attempt disappeared")
-}
-
 func TestSessionStateRecoveryGatesAdmissionAndUsesCapturedBoundary(t *testing.T) {
 	state := NewSessionState()
 	before, err := state.BeginTask("before", "library", models.TaskOperationSync)

@@ -234,18 +234,6 @@ func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, pre
 		s.View = "grid"
 	}
 	next := registryPresentation{}
-	retryRendered := false
-	defer func() {
-		if !retryRendered {
-			uiapp.JourneyTraceClear("registry.retry-search")
-		}
-		if next.grid.scroll == nil {
-			uiapp.JourneyTraceClear("registry.results")
-		}
-		if next.detail == nil {
-			uiapp.JourneyTraceClear("registry.detail-close")
-		}
-	}()
 	s.refreshBusyLibraryIDs()
 	if s.Query != s.debounceQuery {
 		s.ScheduleSearch(s.Query, time.Now())
@@ -319,8 +307,6 @@ func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, pre
 				ui.Text(locales.RegistryStatusSearchFailedTitle()).Style(style.FontWeight(600))
 				ui.Text(registrySearchErrorDescription(s.Error)).Style(style.FontSize(t.FontSmall), style.TextColor(style.Palette.TextMuted)).Tooltip(registryErrorDetail(s.Error))
 				retry := ui.Button(locales.RegistryStatusRetrySearch()).Disabled(!s.RateLimitedUntil.IsZero() && time.Now().Before(s.RateLimitedUntil))
-				retryRendered = true
-				uiapp.JourneyTraceElementReady("registry.retry-search", retry)
 				retry.OnClick(func() { s.change(s.search) })
 			})
 		} else if s.Loading || !s.debounceDeadline.IsZero() {
@@ -347,15 +333,6 @@ func renderRegistryContent(s *RegistryState, revision uint64, t uiapp.Theme, pre
 			next.grid.revision = previousGridRevision
 		}
 	}
-	selectedName := ""
-	if s.SelectedItem != nil {
-		selectedName = s.SelectedItem.Name
-	}
-	uiapp.JourneyTrace("registry.state", map[string]any{
-		"query": s.Query, "kind": s.Kind, "view": s.View,
-		"loading": s.Loading, "error": s.Error,
-		"selected": selectedName, "detail": s.Detail != nil,
-	})
 	return next
 }
 

@@ -120,7 +120,6 @@ func (s *RegistryState) renderSPTFilter(t uiapp.Theme, activeVersion, endpoint s
 			})
 		})
 	})
-	uiapp.JourneyTraceElementReady("registry.spt-filter", trigger)
 }
 
 func (s *RegistryState) loadSPTVersions() {

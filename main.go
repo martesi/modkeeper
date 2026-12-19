@@ -19,10 +19,6 @@ func main() {
 		return
 	}
 	appBackend := backend.NewApp()
-	if serverBuild {
-		runPlatform(appBackend)
-		return
-	}
 	logger, closeLog := logging.New(appBackend.ConfigPath, os.Stderr)
 	defer closeLog()
 	if logger != nil {
@@ -31,5 +27,5 @@ func main() {
 	if appBackend.InitErr != nil {
 		log.Printf("modkeeper: config/library initialization failed: %v", appBackend.InitErr)
 	}
-	runPlatform(appBackend)
+	runDesktop(appBackend)
 }

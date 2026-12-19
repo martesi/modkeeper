@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"path/filepath"
 	"runtime"
@@ -26,7 +25,6 @@ import (
 // does not import its screens subpackage (which itself uses uiapp contracts).
 type RootScreens struct {
 	Library                func(Theme)
-	ImportArchives         func()
 	Registry               func(Theme, ShellContentOrigin)
 	Settings               func(Theme)
 	ManageLibrary          func(Theme)
@@ -48,38 +46,8 @@ type RootScreens struct {
 
 type RootScreensFactory func(Backend, *EventBus, func()) RootScreens
 
-// ArchiveUploader is implemented by browser-capable backends. Screen adapters
-// receive the root wrapper, so it forwards this capability to the backend.
-type ArchiveUploader interface {
-	UploadArchive(context.Context, string, io.Reader) (string, error)
-}
-
-func (b *rootScreenBackend) UploadArchive(ctx context.Context, filename string, archive io.Reader) (string, error) {
-	uploader, ok := b.Backend.(ArchiveUploader)
-	if !ok {
-		return "", errors.New("archive upload is not available in this entrypoint")
-	}
-	return uploader.UploadArchive(ctx, filename, archive)
-}
-
 // LibraryIdle reports only session-authoritative task state. Unknown outcomes
 // remain busy until a recovery or terminal event resolves them.
-func (b *rootScreenBackend) ListHostImportDirectory(ctx context.Context, path string) (HostImportDirectory, error) {
-	importer, ok := b.Backend.(HostImportBackend)
-	if !ok {
-		return HostImportDirectory{}, nil
-	}
-	return importer.ListHostImportDirectory(ctx, path)
-}
-
-func (b *rootScreenBackend) InstallHostModPaths(input models.InstallModArchivesInput) (*models.OperationAccepted, error) {
-	importer, ok := b.Backend.(HostImportBackend)
-	if !ok {
-		return nil, models.Fail(models.ParseError, "host import is not configured")
-	}
-	return importer.InstallHostModPaths(input)
-}
-
 func (b *rootScreenBackend) LibraryIdle(libraryID string) bool {
 	for _, attempt := range b.state.TaskAttempts() {
 		if attempt.LibraryID == libraryID && !attempt.Completed {
@@ -156,7 +124,7 @@ type rootModel struct {
 	dropError           string
 }
 
-// NewRootView creates the persistent root view shared by desktop and web.
+// NewRootView creates the persistent root view for the desktop UI.
 func NewRootView(b Backend, bus *EventBus) func() {
 	return newRootView(b, bus, nil, nil)
 }
@@ -190,8 +158,7 @@ func newRootView(b Backend, bus *EventBus, systemDark func() bool, window func()
 	} else {
 		model.state = NewSessionState()
 	}
-	// Backend initialization runs off the UI goroutine. MyGo's WASM HTTP
-	// transport needs the frame loop to keep running while fetch completes.
+	// Keep the desktop responsive while loading its initial workspace.
 	go model.initialize(rootScreensFactory)
 	return func() {
 		c := ui.Current()
@@ -278,38 +245,36 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 	case result := <-settingsCh:
 		settings, settingsErr = result.settings, result.err
 	case <-ctx.Done():
-		m.finishInitialization(settings, fmt.Errorf("browser startup timed out: %w", ctx.Err()))
+		m.finishInitialization(settings, fmt.Errorf("desktop startup timed out: %w", ctx.Err()))
 		return
 	}
-	var workspaceErr error
-	if startup, ok := m.backend.(interface{ WaitForStartupCheckpoint() error }); ok {
-		// The browser poller owns the initial checkpoint generation. Waiting here
-		// avoids racing a second BeginRecovery against its in-flight response.
-		finished := make(chan error, 1)
-		go func() { finished <- startup.WaitForStartupCheckpoint() }()
-		select {
-		case workspaceErr = <-finished:
-		case <-ctx.Done():
-			workspaceErr = fmt.Errorf("browser startup timed out: %w", ctx.Err())
-		}
-	} else {
-		generation := m.state.BeginRecovery()
+	generation := m.state.BeginRecovery()
+	type checkpointResult struct {
+		value *models.LibraryCheckpoint
+		err   error
+	}
+	checkpointCh := make(chan checkpointResult, 1)
+	go func() {
 		checkpoint, err := m.backend.GetCheckpoint()
-		workspaceErr = err
+		checkpointCh <- checkpointResult{checkpoint, err}
+	}()
+	var workspaceErr error
+	select {
+	case result := <-checkpointCh:
+		checkpoint := result.value
+		workspaceErr = result.err
 		if workspaceErr == nil {
 			if checkpoint == nil || checkpoint.Epoch == "" || checkpoint.VersionedWorkspace.ServerEpoch != checkpoint.Epoch || checkpoint.VersionedWorkspace.WorkspaceRevision == 0 {
 				workspaceErr = fmt.Errorf("backend returned an invalid library checkpoint")
-			} else {
-				result := m.state.ApplyWorkspaceSnapshot(generation, checkpoint.VersionedWorkspace)
-				if result != SnapshotApplied && result != SnapshotDuplicate && m.state.Workspace() == nil {
-					workspaceErr = fmt.Errorf("library checkpoint was not current: %s", result)
-				}
+			} else if result := m.state.ApplyWorkspaceSnapshot(generation, checkpoint.VersionedWorkspace); result != SnapshotApplied && result != SnapshotDuplicate && m.state.Workspace() == nil {
+				workspaceErr = fmt.Errorf("library checkpoint was not current: %s", result)
 			}
 		}
+	case <-ctx.Done():
+		workspaceErr = fmt.Errorf("desktop startup timed out: %w", ctx.Err())
 	}
 	if workspaceErr == nil {
-		// This command delivers the startup warning through the server's
-		// per-browser-session one-shot channel. The checkpoint endpoint does not.
+		// The desktop workspace exposes its one-shot configuration warning.
 		workspaceResult := make(chan struct {
 			workspace *models.LibraryWorkspace
 			err       error
@@ -327,7 +292,7 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 		case result := <-workspaceResult:
 			workspace, err = result.workspace, result.err
 		case <-ctx.Done():
-			workspaceErr = fmt.Errorf("browser startup timed out: %w", ctx.Err())
+			workspaceErr = fmt.Errorf("desktop startup timed out: %w", ctx.Err())
 		}
 		if workspaceErr != nil {
 			m.finishInitialization(settings, workspaceErr)
@@ -353,7 +318,7 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 		select {
 		case <-appearanceDone:
 		case <-ctx.Done():
-			m.finishInitialization(settings, fmt.Errorf("browser startup timed out: %w", ctx.Err()))
+			m.finishInitialization(settings, fmt.Errorf("desktop startup timed out: %w", ctx.Err()))
 			return
 		}
 	}
@@ -417,14 +382,6 @@ func (m *rootModel) finishInitialization(settings config.AppSettings, err error)
 	}
 }
 
-func (m *rootModel) importArchives() {
-	if m.screens.ImportArchives != nil {
-		m.screens.ImportArchives()
-		return
-	}
-	log.Printf("modkeeper: archive selection is not available in this entrypoint")
-}
-
 func (m *rootModel) sync() {
 	go func() {
 		workspace := m.state.Workspace()
@@ -466,7 +423,6 @@ func (m *rootModel) manageDialog() {
 				m.screens.ManageLibrary(m.theme)
 			}
 			close := MKLibraryModalClose(locales.LibraryManageCloseDialog(), false)
-			JourneyTraceElement("manage.close", close)
 			close.OnClick(func() {
 				m.showManage.Set(false)
 			})

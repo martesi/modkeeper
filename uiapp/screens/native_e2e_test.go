@@ -18,48 +18,6 @@ import (
 
 // These tests run the real MyGo widgets against a disposable desktop backend.
 // They do not create a native window or require a display server.
-func TestNativeHeadlessManagePickerSelectsRealFixtureDirectory(t *testing.T) {
-	f := testkit.NewFixture(t)
-	b := uiapp.NewDesktopBackend(f.App, nil)
-	state := NewManageLibraryState()
-	state.Adding = true
-	state.GameRoot = f.Env.Root
-	tester := ui.NewTester(func() { ManageLibraryViewWithState(b, uiapp.Light(), state) }, 900, 700)
-	if !tester.HasText("Create library") {
-		t.Fatalf("create dialog missing; rendered text: %q", tester.Texts())
-	}
-	click := func(label string) {
-		t.Helper()
-		if err := tester.Click(label); err != nil {
-			t.Fatalf("click %q: %v", label, err)
-		}
-	}
-	waitForDirectory := func(path string) {
-		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for {
-			tester.Frame()
-			directory, hasDirectory := tester.AccessByRole(ui.RoleTextField, "Game path")
-			confirm, hasConfirm := tester.AccessByRole(ui.RoleButton, "Select this directory")
-			if hasDirectory && directory.Value == path && directory.Bounds.W > 0 && hasConfirm && !confirm.Disabled {
-				return
-			}
-			if !time.Now().Before(deadline) {
-				t.Fatalf("picker not ready for %q: rendered path %q, confirm=%+v, UI=%q", path, directory.Value, confirm, tester.Texts())
-			}
-			time.Sleep(time.Millisecond)
-		}
-	}
-	click("Browse game path")
-	waitForDirectory(f.Env.Root)
-	click("Open directory game")
-	waitForDirectory(f.Env.GameRoot)
-	click("Select this directory")
-	waitForBrowseState(t, tester, state, func(s *ManageLibraryState) bool {
-		return s.GameRoot == f.Env.GameRoot && !s.webBrowseOpen
-	})
-}
-
 func TestNativeHeadlessRegistryRetriesLocalForgeAndFiltersResults(t *testing.T) {
 	var mu sync.Mutex
 	failedFirstSearch := false

@@ -169,7 +169,6 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 	if state.View != "list" {
 		state.View = "grid"
 	}
-	libraryPairTraceFrame(state.View)
 	openManage := func() {
 		if onManage != nil {
 			onManage()
@@ -199,7 +198,6 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			ui.Text(locales.LibraryEmptyActivateTitle()).Style(style.FontSize(fontSize), style.TextColor(textColor))
 			ui.Text(locales.LibraryEmptyActivateBody()).Style(style.FontSize(theme.FontBody), style.TextColor(asColor(theme.MutedForeground)))
 			button := ui.PrimaryButton(locales.LibraryActionsManageLibraries()).Style(style.Padding(8, 12))
-			uiapp.JourneyTraceElement("library.manage", button)
 			button.OnClick(func() {
 				openManage()
 			})
@@ -213,10 +211,6 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 	}
 	lid := *w.ActiveLibraryID
 	mods := w.ModsByLibraryID[lid]
-	uiapp.JourneyTrace("library.state", map[string]any{
-		"activeLibraryId": lid, "libraryName": activeLibraryName(w, lid),
-		"modCount": len(mods), "hostRuntime": activeHostRuntime(w, lid),
-	})
 	if state.LibraryID != lid || len(mods) == 0 {
 		state.scroll = nil
 	}
@@ -233,12 +227,10 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 		})
 		ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 			manage := libraryHeaderAction(locales.LibraryManageDialogTitle(), libraryManageIcon, false, false)
-			uiapp.JourneyTraceElement("library.manage", manage)
 			manage.OnClick(func() {
 				openManage()
 			})
 			sync := libraryHeaderAction(locales.LibraryActionsSync(), librarySyncIcon, false, false)
-			uiapp.JourneyTraceElement("library.sync", sync)
 			sync.OnClick(func() {
 				if onSync != nil {
 					onSync()
@@ -329,7 +321,7 @@ func libraryResults(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 	requestDelete := libraryDeleteDialog(mods, func(ids []string) {
 		runLibraryBulk(state, backend, lid, models.BulkActionDelete, ids)
 	})
-	toolbar := uiapp.MKPanel(theme, func() {
+	uiapp.MKPanel(theme, func() {
 		controls := ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Label(locales.LibraryToolbarControls())
 		if !compactToolbar {
 			controls.Style(style.Wrap(true), style.Gap(8))
@@ -394,7 +386,6 @@ func libraryResults(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			libraryRightControls(state, sortMode)
 		})
 	}).Style(style.Padding(8)).Style(style.Margin(0, 0, 16)).Style(style.Shrink(0)).Label(locales.LibraryToolbarPanel())
-	libraryPairTrace("toolbar", toolbar)
 	if hidden > 0 {
 		ui.Text(locales.LibraryToolbarHiddenSelection(hidden)).Style(style.TextColor(style.Palette.TextMuted))
 	}
@@ -404,7 +395,6 @@ func libraryResults(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			chosen := chosenByID[m.ID]
 			selectMod := func() {
 				check := ui.Checkbox(chosen, "").Label(locales.LibraryCardSelectMod(m.Name)).Style(style.NoShrink(true))
-				libraryPairTrace("check."+m.Name, check)
 				check.OnFocus(func(on bool) {
 					if on {
 						state.selectionFocus = librarySelectionFocus{m.ID, lid, check}
@@ -431,7 +421,6 @@ func libraryResults(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			enableMod := func() {
 				enabled := ui.NewSignal(m.IsEnabled)
 				control := ui.Switch(enabled, "").Label(locales.LibraryCardEnabledMod(m.Name)).Style(style.NoShrink(true))
-				libraryPairTrace("status."+m.Name, control)
 				control.OnChange(func() {
 					action := models.BulkActionDisable
 					if enabled.Peek() {

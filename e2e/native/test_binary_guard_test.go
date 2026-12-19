@@ -185,6 +185,7 @@ func validateNativeE2EBuildInfo(info *debug.BuildInfo) error {
 			return fmt.Errorf("binary lacks required Go build tag %q", tag)
 		}
 	}
+	// Reject older prebuilt HTTP server artifacts before launching them.
 	if hasBuildTag(info, "server") {
 		return fmt.Errorf("binary has the server build tag, not a desktop build")
 	}

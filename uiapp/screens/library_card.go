@@ -58,10 +58,8 @@ func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, compact bo
 				Accent.Alpha(.08)), s.BorderWidth(1), s.BorderColor(s.Palette.
 				Accent.Alpha(.18))).AccessHidden(true)
 			avatar.Children(func() { ui.Icon(modPackageIcon).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent)) })
-			libraryPairTrace("avatar."+m.Name, avatar)
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(bodyGap), s.Align(s.Center)).Children(func() {
-				name := ui.Text(m.Name).Style(s.FontSize(theme.FontBody), s.FontWeight(600), s.MinWidth(24), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(m.Name)
-				libraryPairTrace("name."+m.Name, name)
+				ui.Text(m.Name).Style(s.FontSize(theme.FontBody), s.FontWeight(600), s.MinWidth(24), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(m.Name)
 				kindLabel := libraryModTypeLabel(m.Type)
 				kindText := kindLabel
 				if m.Type == models.ModTypeBoth && compact {
@@ -76,7 +74,6 @@ func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, compact bo
 				kind.Children(func() {
 					ui.Text(kindText).Label(kindLabel).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.TextMuted), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(kindLabel)
 				})
-				libraryPairTrace("type."+m.Name, kind)
 				if m.Version != nil && *m.Version != "" {
 					version := *m.Version
 					ui.Row().Style(s.MinWidth(40), s.MaxWidth(92), s.Padding(0, 6), s.Shrink(1), s.Radius(999), s.Background(s.Palette.Text.Alpha(.1))).Children(func() {
@@ -94,7 +91,6 @@ func libraryCard(theme uiapp.Theme, m models.ModSummary, view string, compact bo
 			})
 		}
 	})
-	libraryPairTrace("row."+m.Name, card)
 	return card
 }
 

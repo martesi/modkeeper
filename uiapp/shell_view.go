@@ -1,7 +1,6 @@
 package uiapp
 
 import (
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -231,7 +230,6 @@ func shellNavItem(theme MKTheme, destination MKDestination, label string, icon *
 		}
 		element.Current(current)
 	})
-	journeyTraceNav("shell.nav."+strings.ToLower(string(destination)), element)
 }
 
 func shellRailItem(theme MKTheme, destination, label string, icon *ui.SVG, selected func() bool, onClick func()) ui.Element {

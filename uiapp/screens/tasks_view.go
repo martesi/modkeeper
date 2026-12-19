@@ -103,7 +103,6 @@ func (t *TaskCenter) viewContent(refresh func()) {
 	}
 	t.mu.Lock()
 	history := append([]logic.TaskHistoryEntry(nil), t.history...)
-	latest := t.latest
 	latestSucceeded := len(history) > 0 && history[0].Status == "success"
 	failure := t.actionFailure
 	forgeCancelPending := maps.Clone(t.forgeCancelPending)
@@ -114,16 +113,6 @@ func (t *TaskCenter) viewContent(refresh func()) {
 		retryable[historyKey(entry)] = t.canRetryLocked(entry)
 	}
 	t.mu.Unlock()
-	traceHistory := make([]map[string]any, 0, len(history))
-	for _, entry := range history {
-		traceHistory = append(traceHistory, map[string]any{
-			"taskId": entry.TaskID, "libraryId": entry.LibraryID,
-			"operation": string(entry.Operation), "status": entry.Status,
-		})
-	}
-	uiapp.JourneyTrace("tasks.state", map[string]any{
-		"active": traceTasks, "history": traceHistory, "latest": latest,
-	})
 	type historyTitle struct{ operation, library, title string }
 	titles := make([]historyTitle, len(history))
 	titleCounts := make(map[string]int, len(history))
@@ -175,7 +164,6 @@ func (t *TaskCenter) viewContent(refresh func()) {
 							forge := task.Operation == models.TaskOperationForgeInstall
 							cancel := ui.Button(messages.CommonActionCancel()).Label(messages.TaskCenterCancelTask(operation)).
 								Disabled(forge && forgeCancelPending[task.ClientAttemptID]).Style(s.Height(28), s.FontSize(12), s.NoShrink(true))
-							uiapp.JourneyTraceElement("tasks.cancel."+task.TaskID, cancel)
 							cancel.OnClick(func() {
 								if forge {
 									if t.backend == nil || !t.beginForgeCancel(task) {

@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 )
@@ -107,23 +106,13 @@ func newLoopbackTransport(base *http.Transport, dial func(context.Context, strin
 	transport.DialTLS = nil
 	transport.DialTLSContext = nil
 	transport.TLSNextProto = nil
-	if runtime.GOOS != "js" {
-		transport.DialContext = loopbackDialer(dial)
-	}
+	transport.DialContext = loopbackDialer(dial)
 	return &loopbackTransport{transport: transport}
 }
 
 func (t *loopbackTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	if !loopbackURL(request.URL) {
 		return nil, errPolicyURL
-	}
-	if runtime.GOOS == "js" {
-		// Browser fetch follows redirects before Go can validate the next URL.
-		request = request.Clone(request.Context())
-		if request.Header == nil {
-			request.Header = make(http.Header)
-		}
-		request.Header.Set("js.fetch:redirect", "error")
 	}
 	return t.transport.RoundTrip(request)
 }

@@ -104,7 +104,6 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 				return s.saving || s.activating || confirmingDelete.Get() || name == "" ||
 					(policyDirty && !policyChanged) || (name == l.Name && !policyChanged)
 			})
-			uiapp.JourneyTraceElement("manage.save-settings", save)
 			save.OnClick(func() {
 				var rename *models.RenameLibraryInput
 				if name := strings.TrimSpace(draftName.Peek()); name != l.Name {
@@ -141,7 +140,7 @@ func manageLibraryPolicy(s *ManageLibraryState, l *models.LibrarySummary, active
 	if !ok {
 		runtime = s.savedSettings[l.ID].runtime
 	}
-	policyField := func(trace, label, accessLabel, value string, options []policyOption, update func(string)) {
+	policyField := func(label, accessLabel, value string, options []policyOption, update func(string)) {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 			ui.Text(label).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 			choice := ui.NewSignal(value)
@@ -178,10 +177,9 @@ func manageLibraryPolicy(s *ManageLibraryState, l *models.LibrarySummary, active
 						}
 					})
 			})
-			uiapp.JourneyTraceElement(trace, control)
 		})
 	}
-	policyField("manage.policy.target-runtime", messages.LibraryManageGameRuntime(), messages.LibraryManageTargetRuntime(), runtime, []policyOption{
+	policyField(messages.LibraryManageGameRuntime(), messages.LibraryManageTargetRuntime(), runtime, []policyOption{
 		{string(models.TargetWindows), messages.LibraryManageWindowsRuntime()},
 		{string(models.TargetLinux), messages.LibraryManageLinuxRuntime()},
 	}, func(value string) { s.RuntimeDrafts[l.ID] = value })
@@ -200,17 +198,11 @@ func manageLibraryPolicy(s *ManageLibraryState, l *models.LibrarySummary, active
 	if l.DeploymentMethod == models.DeploymentMethodCopyFirst {
 		methods = append(methods, policyOption{string(models.DeploymentMethodCopyFirst), messages.LibraryManageLegacyCopyFirst()})
 	}
-	policyField("manage.policy.deployment-method", messages.LibraryManageDeploymentMethodLabel(), messages.LibraryManageDeploymentMethodLabel(), method, methods, func(value string) { s.MethodDrafts[l.ID] = value })
+	policyField(messages.LibraryManageDeploymentMethodLabel(), messages.LibraryManageDeploymentMethodLabel(), method, methods, func(value string) { s.MethodDrafts[l.ID] = value })
 	s.MethodDrafts[l.ID] = method
 	if !policyEnabled {
 		ui.Text(messages.LibraryManagePolicyUnavailable())
 	}
-	uiapp.JourneyTrace("manage.policy-state", map[string]any{
-		"hostRuntime": string(l.HostRuntime), "targetRuntime": string(l.TargetRuntime),
-		"deploymentMethod": string(l.DeploymentMethod), "policyUncertain": l.PolicyUncertain,
-		"active": active, "idle": idle, "enabled": policyEnabled,
-		"draftTargetRuntime": runtime, "draftDeploymentMethod": method,
-	})
 }
 
 type librarySettingsSnapshot struct {

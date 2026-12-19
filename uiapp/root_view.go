@@ -22,9 +22,6 @@ func (m *rootModel) view(window *mygo.Window) {
 	}
 	applyMyGoTheme(m.theme)
 	content := func(destination MKDestination, origin ShellContentOrigin) {
-		if destination != MKRegistry {
-			JourneyTraceClear("registry.detail-close")
-		}
 		ui.DynamicOn(func() string {
 			_ = m.revision.Get()
 			m.mu.RLock()
@@ -98,14 +95,6 @@ func (m *rootModel) view(window *mygo.Window) {
 		},
 	})
 	m.manageDialog()
-	ui.Effect(func() {
-		destination := m.destination.Get()
-		JourneyTrace("root", map[string]any{
-			"destination": string(destination),
-			"manageOpen":  m.showManage.Get(),
-			"tasksOpen":   destination == MKTasks,
-		})
-	})
 }
 
 func applyMyGoTheme(theme Theme) {

@@ -463,7 +463,6 @@ func renderResults(s *RegistryState) {
 	current := s.hasCurrentResultsPage()
 	query := s.Query
 	if !current {
-		uiapp.JourneyTraceClear("registry.results")
 		if s.Results == nil || !s.resultsPageKnown || !busy {
 			return
 		}
@@ -502,7 +501,6 @@ func renderResults(s *RegistryState) {
 		sort.Slice(items, func(i, j int) bool { return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name) })
 	}
 	if current {
-		uiapp.JourneyTrace("registry.results", map[string]any{"kind": s.Kind, "page": page, "count": len(items)})
 	}
 	if len(items) == 0 {
 		version := ""
