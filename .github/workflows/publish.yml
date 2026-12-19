@@ -36,19 +36,17 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Build Windows NSIS installers
-        run: sh scripts/build-windows.sh
+      - name: Build Windows executables
+        run: nix develop .#default -c task windows:build
 
-      - name: Upload Windows installers
+      - name: Upload Windows executables
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
-            build/bin/modkeeper-amd64-machine-installer.exe \
-            build/bin/modkeeper-amd64-user-installer.exe \
-            build/bin/modkeeper-arm64-machine-installer.exe \
-            build/bin/modkeeper-arm64-user-installer.exe
+            build/bin/modkeeper-amd64.exe \
+            build/bin/modkeeper-arm64.exe
 
   publish-linux:
     needs: create-release

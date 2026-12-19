@@ -51,6 +51,10 @@ const info = {
   RT_GROUP_ICON: { '#1': { '0000': 'icon.ico' } },
   RT_MANIFEST: { '#1': { '0409': 'modkeeper.exe.manifest' } },
   RT_VERSION: { '#1': { '0000': versionInfo } },
+  RT_RCDATA: {
+    LICENSE: { '0000': '../../LICENSE' },
+    MYGO_LICENSE: { '0000': '../../third_party_licenses/MyGo.txt' },
+  },
 }
 
 const nsisVersion = [

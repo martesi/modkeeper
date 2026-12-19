@@ -24,7 +24,8 @@ Download the file for your system from [Releases](https://github.com/martesi/mod
 
 ### Windows
 
-Windows x64 and ARM64 are supported. Run the setup file for your processor.
+Run `modkeeper-amd64.exe` (x64) or `modkeeper-arm64.exe` (ARM64) directly.
+Version 0.4.0 used setup files instead.
 
 ### Linux
 
