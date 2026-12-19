@@ -22,8 +22,6 @@ func (m *rootModel) view(window *mygo.Window) {
 	}
 	applyMyGoTheme(m.theme)
 	content := func(destination MKDestination, origin ShellContentOrigin) {
-		if destination != MKRegistry {
-		}
 		ui.DynamicOn(func() string {
 			_ = m.revision.Get()
 			m.mu.RLock()

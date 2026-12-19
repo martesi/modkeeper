@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -24,12 +25,12 @@ type startupFailureBackend struct {
 	started chan struct{}
 }
 
-func (b *startupFailureBackend) WaitForStartupCheckpoint() error {
+func (b *startupFailureBackend) GetCheckpoint() (*models.LibraryCheckpoint, error) {
 	close(b.started)
-	return errors.New("checkpoint unavailable")
+	return nil, errors.New("checkpoint unavailable")
 }
 
-func TestRootSurfacesBrowserInitializationFailure(t *testing.T) {
+func TestRootSurfacesDesktopInitializationFailure(t *testing.T) {
 	fixture := testkit.NewFixture(t)
 	uiapp.RegisterRootScreens(nil)
 	backend := &startupFailureBackend{Backend: uiapp.NewDesktopBackend(fixture.App, nil), started: make(chan struct{})}
@@ -37,7 +38,7 @@ func TestRootSurfacesBrowserInitializationFailure(t *testing.T) {
 	select {
 	case <-backend.started:
 	case <-time.After(time.Second):
-		t.Fatal("browser startup checkpoint was not requested")
+		t.Fatal("desktop startup checkpoint was not requested")
 	}
 	deadline := time.Now().Add(time.Second)
 	for !tester.HasText("Could not connect: checkpoint unavailable") && time.Now().Before(deadline) {
@@ -49,13 +50,13 @@ func TestRootSurfacesBrowserInitializationFailure(t *testing.T) {
 	}
 }
 
-func (b *startupWaitBackend) WaitForStartupCheckpoint() error {
+func (b *startupWaitBackend) GetCheckpoint() (*models.LibraryCheckpoint, error) {
 	close(b.started)
 	<-b.release
-	return nil
+	return b.Backend.GetCheckpoint()
 }
 
-func TestRootWaitsForBrowserStartupCheckpointWithoutLeavingConnecting(t *testing.T) {
+func TestRootWaitsForDesktopStartupCheckpointWithoutLeavingConnecting(t *testing.T) {
 	fixture := testkit.NewFixture(t)
 	uiapp.RegisterRootScreens(nil)
 	backend := &startupWaitBackend{Backend: uiapp.NewDesktopBackend(fixture.App, uiapp.NewEventBus()), started: make(chan struct{}), release: make(chan struct{})}
@@ -88,7 +89,7 @@ func (b *stalledAppearanceBackend) ApplyWindowEffect(*bool) error {
 	return nil
 }
 
-func TestRootBoundsBrowserStartupThroughAppearance(t *testing.T) {
+func TestRootBoundsDesktopStartupThroughAppearance(t *testing.T) {
 	fixture := testkit.NewFixture(t)
 	uiapp.RegisterRootScreens(nil)
 	backend := &stalledAppearanceBackend{
@@ -102,12 +103,12 @@ func TestRootBoundsBrowserStartupThroughAppearance(t *testing.T) {
 		t.Fatal("startup appearance request did not start")
 	}
 	deadline := time.Now().Add(17 * time.Second)
-	for !tester.HasText("Could not connect: browser startup timed out") && time.Now().Before(deadline) {
+	for !tester.HasText("Could not connect: desktop startup timed out") && time.Now().Before(deadline) {
 		tester.Frame()
 		runtime.Gosched()
 	}
 	close(backend.release)
-	if !tester.HasText("Could not connect: browser startup timed out") {
+	if !tester.HasText("Could not connect: desktop startup timed out") {
 		t.Fatalf("stalled appearance did not time out the whole startup: %q", tester.Texts())
 	}
 }

@@ -39,7 +39,7 @@ type Backend interface {
 	OpenPath(path string) error
 }
 
-// DirectoryEntry is UI-owned so its JSON representation is portable to WASM.
+// DirectoryEntry is a directory listing item used by the UI backend.
 type DirectoryEntry struct {
 	Name  string `json:"Name"`
 	IsDir bool   `json:"IsDir"`
@@ -74,7 +74,7 @@ type MissingRange struct {
 func (s *EventSubscription) Events() <-chan Event { return s.events }
 func (s *EventSubscription) Close()               { s.close() }
 
-// EventBus stores events for cursor-based polling and notifies live desktop
+// EventBus stores a bounded event history and notifies live desktop
 // subscribers. Slow subscribers cannot block background backend operations.
 type EventBus struct {
 	mu           sync.Mutex
@@ -93,7 +93,7 @@ func NewEventBus() *EventBus {
 }
 
 // SessionState returns the state created with this bus, before any event can
-// be published. Each event bus belongs to one window or browser session.
+// be published. Each event bus belongs to one window.
 func (b *EventBus) SessionState() *SessionState { return b.session }
 
 // Observe receives every published event directly, independent of journal replay

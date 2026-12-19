@@ -124,7 +124,7 @@ type rootModel struct {
 	dropError           string
 }
 
-// NewRootView creates the persistent root view shared by desktop and web.
+// NewRootView creates the persistent root view for the desktop UI.
 func NewRootView(b Backend, bus *EventBus) func() {
 	return newRootView(b, bus, nil, nil)
 }
@@ -158,8 +158,7 @@ func newRootView(b Backend, bus *EventBus, systemDark func() bool, window func()
 	} else {
 		model.state = NewSessionState()
 	}
-	// Backend initialization runs off the UI goroutine. MyGo's WASM HTTP
-	// transport needs the frame loop to keep running while fetch completes.
+	// Keep the desktop responsive while loading its initial workspace.
 	go model.initialize(rootScreensFactory)
 	return func() {
 		c := ui.Current()
@@ -246,38 +245,36 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 	case result := <-settingsCh:
 		settings, settingsErr = result.settings, result.err
 	case <-ctx.Done():
-		m.finishInitialization(settings, fmt.Errorf("browser startup timed out: %w", ctx.Err()))
+		m.finishInitialization(settings, fmt.Errorf("desktop startup timed out: %w", ctx.Err()))
 		return
 	}
-	var workspaceErr error
-	if startup, ok := m.backend.(interface{ WaitForStartupCheckpoint() error }); ok {
-		// The browser poller owns the initial checkpoint generation. Waiting here
-		// avoids racing a second BeginRecovery against its in-flight response.
-		finished := make(chan error, 1)
-		go func() { finished <- startup.WaitForStartupCheckpoint() }()
-		select {
-		case workspaceErr = <-finished:
-		case <-ctx.Done():
-			workspaceErr = fmt.Errorf("browser startup timed out: %w", ctx.Err())
-		}
-	} else {
-		generation := m.state.BeginRecovery()
+	generation := m.state.BeginRecovery()
+	type checkpointResult struct {
+		value *models.LibraryCheckpoint
+		err   error
+	}
+	checkpointCh := make(chan checkpointResult, 1)
+	go func() {
 		checkpoint, err := m.backend.GetCheckpoint()
-		workspaceErr = err
+		checkpointCh <- checkpointResult{checkpoint, err}
+	}()
+	var workspaceErr error
+	select {
+	case result := <-checkpointCh:
+		checkpoint := result.value
+		workspaceErr = result.err
 		if workspaceErr == nil {
 			if checkpoint == nil || checkpoint.Epoch == "" || checkpoint.VersionedWorkspace.ServerEpoch != checkpoint.Epoch || checkpoint.VersionedWorkspace.WorkspaceRevision == 0 {
 				workspaceErr = fmt.Errorf("backend returned an invalid library checkpoint")
-			} else {
-				result := m.state.ApplyWorkspaceSnapshot(generation, checkpoint.VersionedWorkspace)
-				if result != SnapshotApplied && result != SnapshotDuplicate && m.state.Workspace() == nil {
-					workspaceErr = fmt.Errorf("library checkpoint was not current: %s", result)
-				}
+			} else if result := m.state.ApplyWorkspaceSnapshot(generation, checkpoint.VersionedWorkspace); result != SnapshotApplied && result != SnapshotDuplicate && m.state.Workspace() == nil {
+				workspaceErr = fmt.Errorf("library checkpoint was not current: %s", result)
 			}
 		}
+	case <-ctx.Done():
+		workspaceErr = fmt.Errorf("desktop startup timed out: %w", ctx.Err())
 	}
 	if workspaceErr == nil {
-		// This command delivers the startup warning through the server's
-		// per-browser-session one-shot channel. The checkpoint endpoint does not.
+		// The desktop workspace exposes its one-shot configuration warning.
 		workspaceResult := make(chan struct {
 			workspace *models.LibraryWorkspace
 			err       error
@@ -295,7 +292,7 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 		case result := <-workspaceResult:
 			workspace, err = result.workspace, result.err
 		case <-ctx.Done():
-			workspaceErr = fmt.Errorf("browser startup timed out: %w", ctx.Err())
+			workspaceErr = fmt.Errorf("desktop startup timed out: %w", ctx.Err())
 		}
 		if workspaceErr != nil {
 			m.finishInitialization(settings, workspaceErr)
@@ -321,7 +318,7 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 		select {
 		case <-appearanceDone:
 		case <-ctx.Done():
-			m.finishInitialization(settings, fmt.Errorf("browser startup timed out: %w", ctx.Err()))
+			m.finishInitialization(settings, fmt.Errorf("desktop startup timed out: %w", ctx.Err()))
 			return
 		}
 	}
