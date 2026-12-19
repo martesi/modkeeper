@@ -22,10 +22,6 @@ func (b *blockingBackend) GetSettings() (config.AppSettings, error) {
 	<-b.release
 	return config.DefaultSettings(), nil
 }
-func (b *blockingBackend) GetCheckpoint() (*models.LibraryCheckpoint, error) {
-	return nil, nil
-}
-
 func (b *blockingBackend) GetLibraryWorkspace() (*models.LibraryWorkspace, error) {
 	return &models.LibraryWorkspace{}, nil
 }
