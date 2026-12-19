@@ -39,6 +39,7 @@ type Settings struct {
 	revision           *ui.Signal[uint64]
 	switchRevision     *ui.Signal[uint64]
 	scroll             *ui.ScrollState
+	section            *ui.Signal[int]
 	installSwitch      settingsSwitch
 	warningSwitch      settingsSwitch
 	pendingAppearance  config.AppearancePatch
@@ -48,7 +49,7 @@ type Settings struct {
 func NewSettings(backend uiapp.Backend) (*Settings, error) {
 	s := &Settings{
 		backend: backend, localeApp: mygo.App, scroll: ui.NewScrollState(),
-		revision: ui.NewSignal(uint64(0)), switchRevision: ui.NewSignal(uint64(0)),
+		revision: ui.NewSignal(uint64(0)), switchRevision: ui.NewSignal(uint64(0)), section: ui.NewSignal(0),
 	}
 	settings, err := backend.GetSettings()
 	if err != nil {
@@ -95,111 +96,116 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 			content := ui.Column().Style(style.Width(768), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(16))
 			content.Children(func() {
-				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Baseline)).Children(func() {
-					ui.Text(locales.SettingsHeaderTitle()).Style(style.FontSize(mkTheme.FontHeading), style.LineHeight(28/mkTheme.FontHeading), style.FontWeight(600), style.TextColor(asColor(mkTheme.Foreground)))
-					ui.Text(locales.SettingsHeaderSubtitle()).Style(style.FontSize(mkTheme.FontSmall), style.TextColor(asColor(mkTheme.MutedForeground)))
-				})
-				panel := ui.Column().Style(style.Width(style.Fill), style.Radius(mkTheme.Radius), style.Background(asColor(mkTheme.Surface)), style.BorderWidth(1), style.BorderColor(asColor(mkTheme.Border))).Label(locales.SettingsA11yPanel())
-				panel.Children(func() {
-					hasPreviousRow := false
-					row := func(label, helper string, control func()) {
-						if hasPreviousRow {
-							ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(asColor(mkTheme.Border)))
-						}
-						hasPreviousRow = true
-						content := func() {
-							text := ui.Column().Style(style.MinWidth(0), style.Gap(2))
-							text.Style(style.Dynamic(func() style.Attr {
-								if !stacked() {
-									return style.Grow(1)
-								}
-								return style.Grow(0)
-							}))
-							text.Children(func() {
-								ui.Text(label).Style(style.FontSize(mkTheme.FontBody), style.LineHeight(18/mkTheme.FontBody), style.FontWeight(600), style.TextColor(asColor(mkTheme.Foreground)))
-								ui.Text(helper).Style(style.FontSize(mkTheme.FontSmall), style.LineHeight(18/mkTheme.FontSmall), style.TextColor(asColor(mkTheme.MutedForeground)))
-							})
-							control()
-						}
-						ui.Box().Style(style.Width(style.Fill), style.Dynamic(func() style.Attr {
-							if stacked() {
-								return style.Of(style.Direction(style.Vertical), style.Gap(8), style.Padding(12, 16))
-							}
-							return style.Of(style.Direction(style.Horizontal), style.Gap(16), style.Align(style.Center),
-								style.Justify(style.SpaceBetween), style.Padding(16))
-						})).Children(content)
-					}
-					row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), func() {
-						s.switchControl(locales.SettingsInstallEnableLabel(), &s.installSwitch, settings.EnableModsOnInstall,
-							func(x *config.AppSettings) *bool { return &x.EnableModsOnInstall })
-					})
-					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
-						s.switchControl(locales.SettingsRegistryWarnIncompatibleLabel(), &s.warningSwitch, settings.WarnIncompatibleForgeInstall,
-							func(x *config.AppSettings) *bool { return &x.WarnIncompatibleForgeInstall })
-					})
-					row(locales.SettingsAppearanceLabel(), locales.SettingsAppearanceDescription(), func() {
-						modes := [...]config.ThemeMode{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
-						selected := 0
-						for i, mode := range modes {
-							if settings.Theme == mode {
-								selected = i
-								break
-							}
-						}
-						labels := []string{locales.SettingsAppearanceSystem(), locales.SettingsAppearanceLight(), locales.SettingsAppearanceDark()}
-						uiapp.MKSegmented(mkTheme, labels, selected, func(index int) {
-							mode := modes[index]
-							s.previewAppearance(refresh, config.AppearancePatch{Theme: mode})
-						})
-					})
-					if effects := s.WindowEffects; effects != nil {
-						available := func() bool { return effects.Available(c) }
-						ui.DynamicOn(available, func(enabled bool) {
-							helper := locales.SettingsBackdropDescription()
-							if !enabled {
-								helper = locales.SettingsBackdropFallback()
-							}
-							row(locales.SettingsBackdropLabel(), helper, func() {
-								modes := [...]config.WindowBackdrop{config.BackdropOff, config.BackdropMica, config.BackdropMicaAlt, config.BackdropAcrylic}
-								selected := 0
-								for i, mode := range modes {
-									if enabled && settings.WindowBackdrop == mode {
-										selected = i
-										break
-									}
-								}
-								labels := []string{locales.SettingsBackdropOff(), locales.SettingsBackdropMica(), locales.SettingsBackdropMicaAlt(), locales.SettingsBackdropAcrylic()}
-								uiapp.MKSegmentedWithDisabled(mkTheme, labels, selected, func(index int) bool {
-									return !enabled && index != 0
-								}, func(index int) {
-									// Fallback Off is the effective state, not an edit.
-									if enabled && available() {
-										s.previewAppearance(refresh, config.AppearancePatch{WindowBackdrop: modes[index]})
-									}
-								}).Label(locales.SettingsBackdropLabel()).Description(helper).Style(style.Wrap(true))
-							})
-						})
-					}
-					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
-						uiapp.MKAccentSwatches(mkTheme, settings.AccentColor, func(value string) {
-							s.previewAppearance(refresh, config.AppearancePatch{AccentColor: value})
-						})
-					})
+				settingsHeader(mkTheme, s.section, func() { s.scroll.ScrollTo(0, 0) })
+				ui.TabPanels(s.section,
+					func() { s.generalView(mkTheme, refresh, settings, stacked) },
+					func() { renderSettingsAbout(mkTheme) },
+				)
+			})
+		})
+	})
+}
 
-					row(locales.SettingsLanguageLabel(), locales.SettingsLanguageDescription(), func() {
-						s.languagePicker()
-					})
-					ui.Dynamic(func() {
-						_ = s.switchRevision.Get()
-						s.mu.Lock()
-						message := s.err.text()
-						s.mu.Unlock()
-						if message != "" {
-							ui.Text(message)
+func (s *Settings) generalView(mkTheme uiapp.Theme, refresh func(), settings config.AppSettings, stacked func() bool) {
+	c := ui.Current()
+	panel := ui.Column().Style(style.Width(style.Fill), style.Radius(mkTheme.Radius), style.Background(asColor(mkTheme.Surface)), style.BorderWidth(1), style.BorderColor(asColor(mkTheme.Border))).Label(locales.SettingsA11yPanel())
+	panel.Children(func() {
+		hasPreviousRow := false
+		row := func(label, helper string, control func()) {
+			if hasPreviousRow {
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(asColor(mkTheme.Border)))
+			}
+			hasPreviousRow = true
+			content := func() {
+				text := ui.Column().Style(style.MinWidth(0), style.Gap(2))
+				text.Style(style.Dynamic(func() style.Attr {
+					if !stacked() {
+						return style.Grow(1)
+					}
+					return style.Grow(0)
+				}))
+				text.Children(func() {
+					ui.Text(label).Style(style.FontSize(mkTheme.FontBody), style.LineHeight(18/mkTheme.FontBody), style.FontWeight(600), style.TextColor(asColor(mkTheme.Foreground)))
+					ui.Text(helper).Style(style.FontSize(mkTheme.FontSmall), style.LineHeight(18/mkTheme.FontSmall), style.TextColor(asColor(mkTheme.MutedForeground)))
+				})
+				control()
+			}
+			ui.Box().Style(style.Width(style.Fill), style.Dynamic(func() style.Attr {
+				if stacked() {
+					return style.Of(style.Direction(style.Vertical), style.Gap(8), style.Padding(12, 16))
+				}
+				return style.Of(style.Direction(style.Horizontal), style.Gap(16), style.Align(style.Center),
+					style.Justify(style.SpaceBetween), style.Padding(16))
+			})).Children(content)
+		}
+		row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), func() {
+			s.switchControl(locales.SettingsInstallEnableLabel(), &s.installSwitch, settings.EnableModsOnInstall,
+				func(x *config.AppSettings) *bool { return &x.EnableModsOnInstall })
+		})
+		row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
+			s.switchControl(locales.SettingsRegistryWarnIncompatibleLabel(), &s.warningSwitch, settings.WarnIncompatibleForgeInstall,
+				func(x *config.AppSettings) *bool { return &x.WarnIncompatibleForgeInstall })
+		})
+		row(locales.SettingsAppearanceLabel(), locales.SettingsAppearanceDescription(), func() {
+			modes := [...]config.ThemeMode{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
+			selected := 0
+			for i, mode := range modes {
+				if settings.Theme == mode {
+					selected = i
+					break
+				}
+			}
+			labels := []string{locales.SettingsAppearanceSystem(), locales.SettingsAppearanceLight(), locales.SettingsAppearanceDark()}
+			uiapp.MKSegmented(mkTheme, labels, selected, func(index int) {
+				mode := modes[index]
+				s.previewAppearance(refresh, config.AppearancePatch{Theme: mode})
+			})
+		})
+		if effects := s.WindowEffects; effects != nil {
+			available := func() bool { return effects.Available(c) }
+			ui.DynamicOn(available, func(enabled bool) {
+				helper := locales.SettingsBackdropDescription()
+				if !enabled {
+					helper = locales.SettingsBackdropFallback()
+				}
+				row(locales.SettingsBackdropLabel(), helper, func() {
+					modes := [...]config.WindowBackdrop{config.BackdropOff, config.BackdropMica, config.BackdropMicaAlt, config.BackdropAcrylic}
+					selected := 0
+					for i, mode := range modes {
+						if enabled && settings.WindowBackdrop == mode {
+							selected = i
+							break
 						}
-					})
+					}
+					labels := []string{locales.SettingsBackdropOff(), locales.SettingsBackdropMica(), locales.SettingsBackdropMicaAlt(), locales.SettingsBackdropAcrylic()}
+					uiapp.MKSegmentedWithDisabled(mkTheme, labels, selected, func(index int) bool {
+						return !enabled && index != 0
+					}, func(index int) {
+						// Fallback Off is the effective state, not an edit.
+						if enabled && available() {
+							s.previewAppearance(refresh, config.AppearancePatch{WindowBackdrop: modes[index]})
+						}
+					}).Label(locales.SettingsBackdropLabel()).Description(helper).Style(style.Wrap(true))
 				})
 			})
+		}
+		row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
+			uiapp.MKAccentSwatches(mkTheme, settings.AccentColor, func(value string) {
+				s.previewAppearance(refresh, config.AppearancePatch{AccentColor: value})
+			})
+		})
+
+		row(locales.SettingsLanguageLabel(), locales.SettingsLanguageDescription(), func() {
+			s.languagePicker()
+		})
+		ui.Dynamic(func() {
+			_ = s.switchRevision.Get()
+			s.mu.Lock()
+			message := s.err.text()
+			s.mu.Unlock()
+			if message != "" {
+				ui.Text(message)
+			}
 		})
 	})
 }

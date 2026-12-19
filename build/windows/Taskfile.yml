@@ -38,7 +38,7 @@ tasks:
         syso="modkeeper_windows_{{.ARCH}}.syso"
         trap 'rm -f "$syso"' EXIT
         mkdir -p "{{.BIN_DIR}}"
-        go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o "{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.exe" .
+        go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X github.com/martes/modkeeper/uiapp.BuildVersion=${MODKEEPER_BUILD_VERSION:-dev}" -o "{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.exe" .
     env:
       GOOS: windows
       GOARCH: '{{.ARCH}}'

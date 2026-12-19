@@ -27,7 +27,7 @@ tasks:
     desc: Builds the desktop application
     cmds:
       - mkdir -p build/bin
-      - go build -trimpath -o build/bin/modkeeper .
+      - go build -trimpath -ldflags="-X github.com/martes/modkeeper/uiapp.BuildVersion=${MODKEEPER_BUILD_VERSION:-dev}" -o build/bin/modkeeper .
 
   build:native-e2e:
     desc: Builds the MyGo automation CLI; the native app is built from source by the E2E harness

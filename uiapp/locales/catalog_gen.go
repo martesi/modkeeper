@@ -4149,6 +4149,138 @@ func (msgs Messages) RegistryVersionSizeUnknown() string {
 	return Catalog.Format(msgs.locale, "registryVersionSizeUnknown", nil)
 }
 
+// SettingsAbout says "About"
+// in the language the app shows.
+func SettingsAbout() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAbout() })
+}
+
+// SettingsAbout says "About"
+// in the language of msgs.
+func (msgs Messages) SettingsAbout() string {
+	return Catalog.Format(msgs.locale, "settingsAbout", nil)
+}
+
+// SettingsAboutLibrary says "Library"
+// in the language the app shows.
+func SettingsAboutLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutLibrary() })
+}
+
+// SettingsAboutLibrary says "Library"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutLibrary() string {
+	return Catalog.Format(msgs.locale, "settingsAboutLibrary", nil)
+}
+
+// SettingsAboutLicenseClose says "Close license dialog"
+// in the language the app shows.
+func SettingsAboutLicenseClose() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutLicenseClose() })
+}
+
+// SettingsAboutLicenseClose says "Close license dialog"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutLicenseClose() string {
+	return Catalog.Format(msgs.locale, "settingsAboutLicenseClose", nil)
+}
+
+// SettingsAboutLicenseDescription says "View bundled notices for included libraries"
+// in the language the app shows.
+func SettingsAboutLicenseDescription() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutLicenseDescription() })
+}
+
+// SettingsAboutLicenseDescription says "View bundled notices for included libraries"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutLicenseDescription() string {
+	return Catalog.Format(msgs.locale, "settingsAboutLicenseDescription", nil)
+}
+
+// SettingsAboutLicenseEmpty says "No bundled notices are available."
+// in the language the app shows.
+func SettingsAboutLicenseEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutLicenseEmpty() })
+}
+
+// SettingsAboutLicenseEmpty says "No bundled notices are available."
+// in the language of msgs.
+func (msgs Messages) SettingsAboutLicenseEmpty() string {
+	return Catalog.Format(msgs.locale, "settingsAboutLicenseEmpty", nil)
+}
+
+// SettingsAboutLicenseTitle says "Open-source licenses"
+// in the language the app shows.
+func SettingsAboutLicenseTitle() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutLicenseTitle() })
+}
+
+// SettingsAboutLicenseTitle says "Open-source licenses"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutLicenseTitle() string {
+	return Catalog.Format(msgs.locale, "settingsAboutLicenseTitle", nil)
+}
+
+// SettingsAboutLicenseView says "View licenses"
+// in the language the app shows.
+func SettingsAboutLicenseView() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutLicenseView() })
+}
+
+// SettingsAboutLicenseView says "View licenses"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutLicenseView() string {
+	return Catalog.Format(msgs.locale, "settingsAboutLicenseView", nil)
+}
+
+// SettingsAboutPanel says "About ModKeeper"
+// in the language the app shows.
+func SettingsAboutPanel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutPanel() })
+}
+
+// SettingsAboutPanel says "About ModKeeper"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutPanel() string {
+	return Catalog.Format(msgs.locale, "settingsAboutPanel", nil)
+}
+
+// SettingsAboutRepository says "Repository"
+// in the language the app shows.
+func SettingsAboutRepository() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutRepository() })
+}
+
+// SettingsAboutRepository says "Repository"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutRepository() string {
+	return Catalog.Format(msgs.locale, "settingsAboutRepository", nil)
+}
+
+// SettingsAboutSubtitle says "Application version, repository, and open-source licenses"
+// in the language the app shows.
+func SettingsAboutSubtitle() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutSubtitle() })
+}
+
+// SettingsAboutSubtitle says "Application version, repository, and open-source licenses"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutSubtitle() string {
+	return Catalog.Format(msgs.locale, "settingsAboutSubtitle", nil)
+}
+
+// SettingsAboutVersion says "Version"
+// in the language the app shows.
+func SettingsAboutVersion() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAboutVersion() })
+}
+
+// SettingsAboutVersion says "Version"
+// in the language of msgs.
+func (msgs Messages) SettingsAboutVersion() string {
+	return Catalog.Format(msgs.locale, "settingsAboutVersion", nil)
+}
+
 // SettingsA11yPanel says "Settings panel"
 // in the language the app shows.
 func SettingsA11yPanel() string {
@@ -4461,6 +4593,18 @@ func (msgs Messages) SettingsErrorSaveForgeEndpoint(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsErrorSaveForgeEndpoint", map[string]any{"detail": detail})
 }
 
+// SettingsGeneral says "General"
+// in the language the app shows.
+func SettingsGeneral() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsGeneral() })
+}
+
+// SettingsGeneral says "General"
+// in the language of msgs.
+func (msgs Messages) SettingsGeneral() string {
+	return Catalog.Format(msgs.locale, "settingsGeneral", nil)
+}
+
 // SettingsHeaderSubtitle says "Configure application preferences"
 // in the language the app shows.
 func SettingsHeaderSubtitle() string {
@@ -4579,6 +4723,18 @@ func SettingsRegistryWarnIncompatibleLabel() string {
 // in the language of msgs.
 func (msgs Messages) SettingsRegistryWarnIncompatibleLabel() string {
 	return Catalog.Format(msgs.locale, "settingsRegistryWarnIncompatibleLabel", nil)
+}
+
+// SettingsSections says "Settings sections"
+// in the language the app shows.
+func SettingsSections() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSections() })
+}
+
+// SettingsSections says "Settings sections"
+// in the language of msgs.
+func (msgs Messages) SettingsSections() string {
+	return Catalog.Format(msgs.locale, "settingsSections", nil)
 }
 
 // SettingsUnavailable says "Settings unavailable"

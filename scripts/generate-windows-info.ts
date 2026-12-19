@@ -53,7 +53,6 @@ const info = {
   RT_VERSION: { '#1': { '0000': versionInfo } },
   RT_RCDATA: {
     LICENSE: { '0000': '../../LICENSE' },
-    MYGO_LICENSE: { '0000': '../../third_party_licenses/MyGo.txt' },
   },
 }
 

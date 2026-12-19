@@ -11,8 +11,24 @@ permissions:
 
 jobs:
   create-release:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify release version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(awk '$1 == "version:" { print $2 }' build/config.yml)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$TAG" == "v$version" ]] ||
+             ! grep -Fq "name=\"com.martes.modkeeper\" version=\"$version.0\"" build/windows/modkeeper.exe.manifest; then
+            echo "Release tag $TAG must match build/config.yml and the Windows manifest." >&2
+            exit 1
+          fi
+
       - name: Ensure release exists
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -37,7 +53,13 @@ jobs:
             experimental-features = nix-command flakes
 
       - name: Build Windows executables
-        run: nix develop .#default -c task windows:build
+        env:
+          MODKEEPER_BUILD_VERSION: ${{ github.ref_name }}
+        run: |
+          nix develop .#default -c bash -ec '
+            task windows:build
+            sh scripts/check-release-notices.sh build/bin/modkeeper-amd64.exe build/bin/modkeeper-arm64.exe
+          '
 
       - name: Upload Windows executables
         env:
@@ -70,7 +92,8 @@ jobs:
             set -euo pipefail
             version="${TAG#v}"
             mkdir -p build/release
-            task build
+            MODKEEPER_BUILD_VERSION="$TAG" task build
+            sh scripts/check-release-notices.sh build/bin/modkeeper
             cp build/bin/modkeeper "build/release/Modkeeper_${version}_linux_x86_64"
           '
 

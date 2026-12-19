@@ -43,3 +43,8 @@ sudo apt install libgtk-4-1 xdg-utils
 MyGo uses Vulkan when a compatible driver is available and falls back to CPU rendering. `xdg-utils` provides `xdg-open`.
 
 Close the game and the server before you deploy or change mods. On Linux, Modkeeper cannot check whether they run.
+
+## Licenses
+
+Modkeeper is licensed under [GPL-3.0](LICENSE). See [third-party notices](internal/licenses/notices.txt) in the
+source or open **Settings → About → Open-source licenses** in the app.
