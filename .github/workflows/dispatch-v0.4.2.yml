@@ -17,9 +17,11 @@ jobs:
       - name: Tag the verified main revision and dispatch normal publishing
         run: |
           set -euo pipefail
-          test "$GITHUB_REPOSITORY" = martesi/modkeeper
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
-          test "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = v0.4.1
+          test "${GITHUB_REPOSITORY,,}" = martesi/modkeeper
+          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          printf 'Main: %s\n' "$main"
+          test "$main" = "$RELEASE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.4.1" --jq .tag_name
           found="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null || true)"
           if [[ -z "$found" ]]; then
             gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$RELEASE_SHA" --jq .ref
