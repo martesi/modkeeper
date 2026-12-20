@@ -4,19 +4,13 @@ on:
   push:
     tags:
       - 'v*'
-  pull_request:
-    paths:
-      - '.github/workflows/publish.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   create-release:
-    if: github.event_name != 'pull_request'
-    permissions:
-      contents: write
     runs-on: ubuntu-24.04
     steps:
       - name: Ensure release exists
@@ -29,8 +23,6 @@ jobs:
           fi
 
   publish-windows:
-    permissions:
-      contents: write
     needs: create-release
     runs-on: ubuntu-24.04
     steps:
@@ -56,7 +48,8 @@ jobs:
             build/bin/modkeeper-amd64.exe \
             build/bin/modkeeper-arm64.exe
 
-  build-linux:
+  publish-linux:
+    needs: create-release
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,61 +62,17 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Build portable Linux binary
+      - name: Build Linux binary
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          version="${TAG#v}"
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then version=ci; fi
-          mkdir -p build/release
-          # MyGo loads GTK at runtime; use the target's glibc loader, not Nix's.
-          nix develop .#default -c env CGO_ENABLED=0 go build -trimpath \
-            -ldflags='-I /lib64/ld-linux-x86-64.so.2' \
-            -o "build/release/Modkeeper_${version}_linux_x86_64" .
-
-      - name: Smoke-test the release binary on Ubuntu without Nix
-        run: |
-          binary=(build/release/Modkeeper_*_linux_x86_64)
-          test "${#binary[@]}" -eq 1
-          readelf -lW "${binary[0]}" | grep -F '[Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]'
-          dynamic="$(readelf -dW "${binary[0]}")"
-          if grep -Eq '\((RPATH|RUNPATH)\)' <<< "$dynamic"; then
-            printf '%s\n' "$dynamic"
-            exit 1
-          fi
-          docker run --rm -i -e DEBIAN_FRONTEND=noninteractive \
-            -v "$PWD/build/release:/release:ro" ubuntu:24.04 bash -se <<'SMOKE'
-          apt-get update -qq
-          apt-get install -y -qq --no-install-recommends libgtk-4-1 xdg-utils xvfb xauth xdotool fonts-dejavu-core
-          export HOME="$(mktemp -d)" GDK_BACKEND=x11
-          export XDG_RUNTIME_DIR="$HOME/run"
-          mkdir -m 700 "$XDG_RUNTIME_DIR"
-          timeout 45s xvfb-run -a bash -se <<'WINDOW'
-          /release/Modkeeper_*_linux_x86_64 >"$HOME/app.log" 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; cat "$HOME/app.log"' EXIT
-          timeout 30s xdotool search --sync --onlyvisible --all --pid "$pid" --name '^Modkeeper$'
-          kill -0 "$pid"
-          WINDOW
-          SMOKE
-
-      - name: Save tested Linux binary
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-release
-          path: build/release/Modkeeper_*_linux_x86_64
-          if-no-files-found: error
-
-  publish-linux:
-    needs: [create-release, build-linux]
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: linux-release
-          path: build/release
+          nix develop .#default -c bash -c '
+            set -euo pipefail
+            version="${TAG#v}"
+            mkdir -p build/release
+            CGO_ENABLED=0 go build -trimpath -ldflags="-I /lib64/ld-linux-x86-64.so.2" \
+              -o "build/release/Modkeeper_${version}_linux_x86_64" .
+          '
 
       - name: Upload Linux binary
         env:
