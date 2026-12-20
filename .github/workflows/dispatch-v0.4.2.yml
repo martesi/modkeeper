@@ -1,0 +1,29 @@
+name: Dispatch ModKeeper v0.4.2
+on:
+  push:
+    branches: ['release/dispatch-v0.4.2']
+    paths: ['.github/workflows/dispatch-v0.4.2.yml']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.4.2
+      RELEASE_SHA: 59c4afd746cfe02b7cc5624fcec9e46010c4f970
+    steps:
+      - name: Tag the verified main revision and dispatch normal publishing
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = martesi/modkeeper
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
+          test "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = v0.4.1
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null || true)"
+          if [[ -z "$found" ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$RELEASE_SHA" --jq .ref
+          else
+            test "$found" = "$RELEASE_SHA"
+          fi
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
