@@ -297,7 +297,7 @@ func TestWindowBackdropSettings(t *testing.T) {
 		canCompose.Set(true)
 		recoverChoice()
 		tt.SetWindowActive(false)
-		selected("Off")
+		recoverChoice()
 		tt.SetWindowActive(true)
 		recoverChoice()
 	}

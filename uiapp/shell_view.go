@@ -174,11 +174,16 @@ func MKShellView(options MKShellOptions) ui.Element {
 			})
 
 			main := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
-			// Keep all page content opaque; only the title and navigation use DWM.
 			if options.showBackdrop != nil {
+				// Keep the theme's contrast for text over the workspace
+				// without masking DWM. Controls and cards keep their own fills.
+				wash := color(theme.Background).Alpha(.82)
+				if theme.Dark {
+					wash = color(theme.Background).Alpha(.86)
+				}
 				main.Style(s.Dynamic(func() s.Attr {
 					if options.backdropVisible() {
-						return s.Background(color(theme.Background))
+						return s.Background(wash)
 					}
 					return s.Attr{}
 				}))

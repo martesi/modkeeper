@@ -25,10 +25,11 @@ func windowMaterial(choice config.WindowBackdrop) mygo.Vibrancy {
 // visibility and of the preference stored on disk.
 type WindowEffects func() bool
 
-// Available also accounts for temporary visual fallback. These are reactive
-// reads: changing Windows preferences or activating the window updates the row.
+// Available accounts for temporary visual fallback when composition is lost
+// or transparency is disallowed. Focus is not a fallback: DWM supplies its
+// own inactive appearance.
 func (canCompose WindowEffects) Available(c *ui.Context) bool {
-	return canCompose != nil && canCompose() && c.WindowActive().Get() && allowTransparency(c.Preferences())
+	return canCompose != nil && canCompose() && allowTransparency(c.Preferences())
 }
 
 func allowTransparency(p ui.Preferences) bool {
