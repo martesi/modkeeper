@@ -1,11 +1,20 @@
 const marker = "<!-- modkeeper:ui-screenshots:v1 -->";
 const rankPattern = /^<!-- ui-screenshot-run:(\d+)\.(\d+) -->$/m;
 const producerPath = ".github/workflows/ui-screenshots.yml";
-const scenes = {
+const legacyScenes = {
   "library": "Library",
   "manage-library-picker": "Manage Library picker",
 };
-const kinds = ["before", "after", "diff"];
+const reviewScenes = {
+  "library-review.png": "Library toolbar",
+  "library-sync-menu-review.png": "Sync → Purge",
+  "library-sync-menu-closed-base-review.png": "Sync → Purge (before: menu unavailable, Sync closed)",
+  "library-add-menu-review.png": "Add Mod → Add folder",
+  "manage-library-footer-review.png": "Manage Library footer",
+  "manage-library-remove-review.png": "Remove library confirmation",
+  "manage-library-picker-review.png": "New Library picker",
+};
+const legacyKinds = ["before", "after", "diff"];
 const positiveInt = (value) => Number.isSafeInteger(value) && value > 0;
 
 module.exports = async function report({ github, context, core }) {
@@ -51,13 +60,16 @@ module.exports = async function report({ github, context, core }) {
   // artifact-provided links, PR text and PR-provided scripts never enter it.
   const { data: results } = await github.rest.actions.listWorkflowRunArtifacts({ ...runQuery, per_page: 100 });
   if (results.total_count > 100) throw new Error("Too many screenshot artifacts");
-  const prefix = "modkeeper-ui-review-" + event.run_attempt + "-";
-  const suffixes = new Set(["complete.txt", ...Object.keys(scenes).flatMap((scene) => kinds.map((kind) => scene + "-" + kind + ".png"))]);
+  const v2Prefix = "modkeeper-ui-review-v2-" + event.run_attempt + "-";
+  const v2 = results.artifacts.some((artifact) => artifact.name.startsWith(v2Prefix));
+  const prefix = v2 ? v2Prefix : "modkeeper-ui-review-" + event.run_attempt + "-";
+  const suffixes = new Set(["complete.txt", ...(v2 ? ["full-frames", ...Object.keys(reviewScenes)] :
+    Object.keys(legacyScenes).flatMap((scene) => legacyKinds.map((kind) => scene + "-" + kind + ".png")))]);
   const ids = new Map();
   for (const artifact of results.artifacts) {
     if (!artifact.name.startsWith(prefix)) continue;
     const suffix = artifact.name.slice(prefix.length);
-    const limit = suffix === "complete.txt" ? 16 * 1024 : 8 * 1024 * 1024;
+    const limit = suffix === "complete.txt" ? 16 * 1024 : suffix === "full-frames" ? 150 * 1024 * 1024 : 8 * 1024 * 1024;
     if (
       !suffixes.has(suffix) || ids.has(suffix) || !positiveInt(artifact.id) ||
       artifact.expired || !positiveInt(artifact.size_in_bytes) || artifact.size_in_bytes > limit ||
@@ -69,14 +81,29 @@ module.exports = async function report({ github, context, core }) {
   }
   if (!ids.has("complete.txt")) return;
 
-  const rows = [];
   const artifactURL = "https://github.com/" + owner + "/" + repo + "/actions/runs/" + event.id + "/artifacts/";
-  for (const [scene, label] of Object.entries(scenes)) {
-    const sceneIds = kinds.map((kind) => ids.get(scene + "-" + kind + ".png"));
-    if (sceneIds.every((id) => id === undefined)) continue;
-    if (!sceneIds.every(positiveInt)) throw new Error("Incomplete screenshot artifact set");
-    const links = sceneIds.map((id, i) => "[" + kinds[i] + "](" + artifactURL + id + ")");
-    rows.push("- " + label + ": " + links.join(" · "));
+  const link = (label, id) => "[" + label + "](" + artifactURL + id + ")";
+  const rows = [];
+  let contextRows = [];
+  if (v2) {
+    if (ids.has("library-sync-menu-review.png") && ids.has("library-sync-menu-closed-base-review.png")) {
+      throw new Error("Conflicting Sync screenshot artifacts");
+    }
+    for (const [name, label] of Object.entries(reviewScenes)) {
+      if (ids.has(name)) rows.push("- " + label + ": " + link("close-up", ids.get(name)));
+    }
+    if (Boolean(rows.length) !== ids.has("full-frames")) throw new Error("Incomplete screenshot artifact set");
+    if (rows.length) {
+      contextRows = ["Close-ups: before, after, then pink diff (left to right or top to bottom). " +
+        link("Download all full frames", ids.get("full-frames")) + ".", ""];
+    }
+  } else {
+    for (const [scene, label] of Object.entries(legacyScenes)) {
+      const sceneIds = legacyKinds.map((kind) => ids.get(scene + "-" + kind + ".png"));
+      if (sceneIds.every((id) => id === undefined)) continue;
+      if (!sceneIds.every(positiveInt)) throw new Error("Incomplete screenshot artifact set");
+      rows.push("- " + label + ": " + sceneIds.map((id, i) => link(legacyKinds[i], id)).join(" · "));
+    }
   }
 
   const commentQuery = { ...query, issue_number: association.number };
@@ -97,7 +124,7 @@ module.exports = async function report({ github, context, core }) {
 
   const stamp = "<!-- ui-screenshot-run:" + event.run_number + "." + event.run_attempt + " -->";
   const body = [marker, stamp, "", "### UI screenshot review", "",
-    ...(rows.length ? rows : ["No screenshot changes."])].join("\n");
+    ...contextRows, ...(rows.length ? rows : ["No screenshot changes."])].join("\n");
   if (existing?.body === body) return;
   const { data: latest } = await github.rest.pulls.get(pullQuery);
   if (!currentPR(latest)) return;
