@@ -4329,13 +4329,13 @@ func (msgs Messages) SettingsBackdropAcrylic() string {
 	return Catalog.Format(msgs.locale, "settingsBackdropAcrylic", nil)
 }
 
-// SettingsBackdropDescription says "Background material for the title bar and navigation"
+// SettingsBackdropDescription says "Background material for the window, including the main content area"
 // in the language the app shows.
 func SettingsBackdropDescription() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsBackdropDescription() })
 }
 
-// SettingsBackdropDescription says "Background material for the title bar and navigation"
+// SettingsBackdropDescription says "Background material for the window, including the main content area"
 // in the language of msgs.
 func (msgs Messages) SettingsBackdropDescription() string {
 	return Catalog.Format(msgs.locale, "settingsBackdropDescription", nil)
