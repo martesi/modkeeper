@@ -12,7 +12,7 @@ using System;
 using System.Runtime.InteropServices;
 public static class Desktop {
   [StructLayout(LayoutKind.Sequential)] public struct Point { public int X,Y; public Point(int x,int y){X=x;Y=y;} }
-  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L,T,R,B; }
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L,T,R,B; public Rect(int zero){L=T=R=B=zero;} }
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
   [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr desktop);
@@ -43,7 +43,7 @@ function Move-Real([IntPtr]$h,[int]$x,[int]$y) {
     if (-not [Desktop]::ClientToScreen($h,[ref]$pt)) { throw 'ClientToScreen failed' }
     if (-not [Desktop]::SetCursorPos($pt.X,$pt.Y)) { throw 'SetCursorPos denied' }
     Pump 85
-    $actual = [Desktop+Point]::new()
+    $actual = [Desktop+Point]::new(0,0)
     if (-not [Desktop]::GetCursorPos([ref]$actual) -or $actual.X -ne $pt.X -or $actual.Y -ne $pt.Y) { throw "OS cursor not at target: $($pt.X),$($pt.Y)" }
     if ([Desktop]::GetAncestor([Desktop]::WindowFromPoint($pt),2) -ne $h) { throw "Target is covered at $($pt.X),$($pt.Y)" }
 }
@@ -55,7 +55,7 @@ function Click-Real([IntPtr]$h,[int]$x,[int]$y) {
     Write-Host "Native click activated HWND=$h client=$x,$y"
 }
 function Snap([IntPtr]$h,[string]$label) {
-    $pt = [Desktop+Point]::new(0,0); $r = [Desktop+Rect]::new()
+    $pt = [Desktop+Point]::new(0,0); $r = [Desktop+Rect]::new(0)
     if (-not [Desktop]::ClientToScreen($h,[ref]$pt) -or -not [Desktop]::GetClientRect($h,[ref]$r)) { throw 'Cannot resolve capture client' }
     $client = [Drawing.Rectangle]::new($pt.X,$pt.Y,$r.R,$r.B)
     if (-not $bounds.Contains($client)) { throw "Client not fully on primary screen: $client" }
@@ -195,7 +195,7 @@ if ($Phase -eq 'Probe') {
         Write-Host 'PASS: operating-system pointer, two actual Click handlers, foreground handoff, and known on-screen pixels.'
         'interactive=true' >> $env:GITHUB_OUTPUT
     } catch {
-        Write-Host "LIMITATION: interactive proof failed: $_"
+        Write-Host "LIMITATION: interactive proof failed: $_ at $($_.ScriptStackTrace)"
         'interactive=false' >> $env:GITHUB_OUTPUT
     } finally { if ($a) {$a.Dispose()}; if ($b) {$b.Dispose()} }
     return
