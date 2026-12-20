@@ -25,6 +25,9 @@ public static class Desktop {
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h,uint flags);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
+  [DllImport("user32.dll",SetLastError=true)] public static extern IntPtr GetDC(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hwnd,IntPtr dc);
+  [DllImport("gdi32.dll",SetLastError=true)] public static extern bool BitBlt(IntPtr dst,int x,int y,int w,int h,IntPtr src,int sx,int sy,uint rop);
   [DllImport("dwmapi.dll")] public static extern int DwmFlush();
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd,int attr,out int value,int size);
   [DllImport("dwmapi.dll")] public static extern int DwmIsCompositionEnabled([MarshalAs(UnmanagedType.Bool)]out bool enabled);
@@ -65,11 +68,22 @@ function Snap([IntPtr]$h,[string]$label) {
         if ([Desktop]::GetAncestor([Desktop]::WindowFromPoint($at),2) -ne $h) { throw "Client covered at ($($at.X),$($at.Y)); no capture made" }
     }}
     Pump 180
-    $bit = [Drawing.Bitmap]::new($r.R,$r.B)
+    $bit = [Drawing.Bitmap]::new($r.R,$r.B,[Drawing.Imaging.PixelFormat]::Format24bppRgb)
     try {
         $g = [Drawing.Graphics]::FromImage($bit)
-        try { $g.CopyFromScreen($client.Location,[Drawing.Point]::Empty,$client.Size,([Drawing.CopyPixelOperation]1073741824 -bor [Drawing.CopyPixelOperation]::SourceCopy)) }
-        finally { $g.Dispose() }
+        $src = $dst = [IntPtr]::Zero
+        try {
+            $src = [Desktop]::GetDC([IntPtr]::Zero)
+            if ($src -eq 0) { throw 'Cannot acquire on-screen DC' }
+            $dst = $g.GetHdc()
+            if (-not [Desktop]::BitBlt($dst,0,0,$r.R,$r.B,$src,$pt.X,$pt.Y,0x40CC0020)) {
+                throw "Screen BitBlt failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+            }
+        } finally {
+            if ($dst -ne 0) { $g.ReleaseHdc($dst) }
+            if ($src -ne 0) { [void][Desktop]::ReleaseDC([IntPtr]::Zero,$src) }
+            $g.Dispose()
+        }
         $bit.Save((Join-Path $Output "$label.png"), [Drawing.Imaging.ImageFormat]::Png)
     } finally { $bit.Dispose() }
     $v = 0; $hr = [Desktop]::DwmGetWindowAttribute($h,38,[ref]$v,4)
