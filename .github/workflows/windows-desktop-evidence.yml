@@ -1,4 +1,4 @@
-name: One-shot ModKeeper Windows desktop evidence
+name: ModKeeper Mica native DWM comparison
 on:
   push:
     branches: [evidence/windows-207-209]
@@ -22,28 +22,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: steps.probe.outputs.interactive == 'true'
         with:
-          ref: 457b8ad1c2246518dffed1ffd9f9173b48f6aa69
-          persist-credentials: false
-          path: baseline
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: steps.probe.outputs.interactive == 'true'
-        with:
           ref: 95eacd4e913a20d9bec324c6ab5180c63d4da27d
           persist-credentials: false
           path: pr207
       - uses: actions/setup-go@v6
         if: steps.probe.outputs.interactive == 'true'
         with:
-          go-version-file: baseline/go.mod
+          go-version-file: pr207/go.mod
           cache: false
-      - name: Build pinned baseline and #207, then exercise native focus and composition
+      - name: Measure Mica against Off in the app and native DWM control
         if: steps.probe.outputs.interactive == 'true'
         shell: pwsh
         run: ./harness/.github/evidence/windows-desktop-evidence.ps1 -Phase Product -Output "$env:RUNNER_TEMP/desktop-evidence"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: modkeeper-windows-desktop-evidence
+          name: modkeeper-mica-native-evidence
           path: ${{ runner.temp }}/desktop-evidence
           if-no-files-found: error
           retention-days: 7
