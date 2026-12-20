@@ -127,14 +127,8 @@ func MKPrimaryButton(theme MKTheme, label string, options MKButtonOptions) ui.El
 		Disabled(options.Disabled || options.Busy).
 		Busy(options.Busy)
 	if !options.Disabled && !options.Busy {
-		accent, text := color(theme.Primary), color(theme.PrimaryText)
-		// Move the accent away from its text color to preserve contrast.
-		shade := s.RGB(0, 0, 0)
-		if text.R < 128 {
-			shade = s.RGB(255, 255, 255)
-		}
-		e.Style(s.Hover(s.Background(accent.Mix(shade, .08))),
-			s.Pressed(s.Background(accent.Mix(shade, .15))), MKButtonColorMotion())
+		hover, pressed := primaryFeedback(color(theme.Primary), color(theme.PrimaryText))
+		e.Style(s.Hover(s.Background(hover)), s.Pressed(s.Background(pressed)), MKButtonColorMotion())
 	}
 	if options.Busy {
 		e.Children(func() {
@@ -144,6 +138,15 @@ func MKPrimaryButton(theme MKTheme, label string, options MKButtonOptions) ui.El
 		e.Description(locales.CommonActionInProgress())
 	}
 	return e
+}
+
+// MKDangerButtonStyle keeps a destructive primary action in its semantic
+// color even when the toolkit applies the hover or pressed style.
+func MKDangerButtonStyle(theme MKTheme) s.Attr {
+	fill := color(theme.Danger)
+	text := color(parseHexColor(logic.ContrastOn(hexString(theme.Danger))))
+	hover, pressed := primaryFeedback(fill, text)
+	return s.Of(s.Background(fill), s.TextColor(text), s.Hover(s.Background(hover)), s.Pressed(s.Background(pressed)))
 }
 
 // MKSecondaryButton builds a neutral action button.

@@ -149,9 +149,8 @@ func MKMyGoTheme(t MKTheme) *ui.Theme {
 	base.Text = color(t.Foreground)
 	base.TextMuted = color(t.MutedForeground)
 	base.Accent = color(t.Primary)
-	base.AccentHover = color(t.Primary)
-	base.AccentPressed = color(t.Primary)
 	base.AccentText = color(t.PrimaryText)
+	base.AccentHover, base.AccentPressed = primaryFeedback(base.Accent, base.AccentText)
 	base.InactiveAccent = color(t.Primary)
 	base.Danger = color(t.Danger)
 	base.Warning = color(t.Warning)
@@ -164,6 +163,15 @@ func MKMyGoTheme(t MKTheme) *ui.Theme {
 	base.Inverse = color(t.Foreground)
 	base.InverseText = color(t.Background)
 	return base
+}
+
+// primaryFeedback moves the fill away from the text color to keep contrast.
+func primaryFeedback(fill, text s.Color) (hover, pressed s.Color) {
+	shade := s.RGB(0, 0, 0)
+	if text.R < 128 {
+		shade = s.RGB(255, 255, 255)
+	}
+	return fill.Mix(shade, .08), fill.Mix(shade, .15)
 }
 
 // SurfaceColor returns the panel and control surface token.
