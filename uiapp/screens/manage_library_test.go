@@ -392,10 +392,16 @@ func TestManageDialogWideGeometryMatchesStitchWidth(t *testing.T) {
 		}
 		bottom = label.Y + label.H
 	}
-	rebuild, ok := tester.AccessByRole(ui.RoleButton, "Rescan")
-	if !ok || rebuild.Bounds.W != 140 || rebuild.Bounds.H != 32 ||
-		rebuild.Bounds.Y < bottom || rebuild.Bounds.Y+rebuild.Bounds.H > dialog.Y+dialog.H {
-		t.Fatalf("rebuild target = %+v; want visible 140×32 footer action below the settings", rebuild.Bounds)
+	remove, removeOK := tester.AccessByRole(ui.RoleButton, "Remove Main")
+	rescan, rescanOK := tester.AccessByRole(ui.RoleButton, "Rescan")
+	save, saveOK := tester.AccessByRole(ui.RoleButton, "Save")
+	if !removeOK || !rescanOK || !saveOK || rescan.Bounds.W < 64 ||
+		remove.Bounds.H != 32 || rescan.Bounds.H != 32 || save.Bounds.H != 32 ||
+		remove.Bounds.Y != rescan.Bounds.Y || rescan.Bounds.Y != save.Bounds.Y ||
+		rescan.Bounds.Y < bottom || rescan.Bounds.Y+rescan.Bounds.H > dialog.Y+dialog.H ||
+		remove.Bounds.X+remove.Bounds.W >= rescan.Bounds.X ||
+		rescan.Bounds.X+rescan.Bounds.W >= save.Bounds.X {
+		t.Fatalf("footer must retain aligned Remove, Rescan, and Save targets: remove=%+v rescan=%+v save=%+v", remove.Bounds, rescan.Bounds, save.Bounds)
 	}
 	assertManageDialogCloseTarget(t, tester)
 }
