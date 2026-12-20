@@ -43,7 +43,7 @@ func TestWindowBackdropComposition(t *testing.T) {
 			}
 			pixels := tt.Image()
 			title, rail, content := pixels.RGBAAt(550, 20).A, pixels.RGBAAt(110, 300).A, pixels.RGBAAt(550, 300).A
-			contentOK := (!visible && content == 255) || (visible && content > 0 && content < 255)
+			contentOK := (!visible && content == 255) || (visible && content == 0)
 			if (title < 255) != visible || (rail < 255) != visible || !contentOK {
 				t.Errorf("dark=%t, material=%q visible=%t: title/rail/content alpha=%d/%d/%d", theme.Dark, want, visible, title, rail, content)
 			}
