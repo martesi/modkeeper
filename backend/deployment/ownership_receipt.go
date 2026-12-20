@@ -10,15 +10,26 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 	"github.com/martes/modkeeper/backend/linker"
+	"github.com/martes/modkeeper/backend/models"
 )
 
 const ownershipKeyName = ".deployment-ownership-key"
 
-func sealDeploymentState(l Layout, state *DeploymentState) error {
+func sealDeploymentState(l Layout, state *DeploymentState, previous DeploymentState) error {
+	var carry map[string]DeploymentArtifact
+	if state.Method == models.DeploymentMethodLink {
+		carry = make(map[string]DeploymentArtifact, len(previous.Artifacts))
+		for _, a := range previous.Artifacts {
+			if a.FileID != "" && a.Receipt != "" && (a.Kind == linker.Symlink || a.Kind == linker.Hardlink) {
+				carry[pathKey(a.Target)] = a
+			}
+		}
+	}
 	for i := range state.Artifacts {
 		artifact := &state.Artifacts[i]
 		if filepath.IsAbs(artifact.Target) {
@@ -34,6 +45,13 @@ func sealDeploymentState(l Layout, state *DeploymentState) error {
 				return collision(artifact.Source)
 			}
 			artifact.Source = rel
+		}
+		// An identical record from the authenticated previous state keeps
+		// its receipt; never re-issue one without checking the live object.
+		// Destructive operations still verify that the recorded file exists
+		// and matches its receipt before using it as proof of ownership.
+		if old, ok := carry[pathKey(artifact.Target)]; ok && reflect.DeepEqual(old, *artifact) {
+			continue
 		}
 		if !contained(l.GameRoot, artifact.Target, false) {
 			return collision(artifact.Target)

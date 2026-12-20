@@ -1437,13 +1437,13 @@ func (msgs Messages) LibraryManageLoadingLibrary() string {
 	return Catalog.Format(msgs.locale, "libraryManageLoadingLibrary", nil)
 }
 
-// LibraryManageLinkMethod says "Symbolic link"
+// LibraryManageLinkMethod says "Link"
 // in the language the app shows.
 func LibraryManageLinkMethod() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryManageLinkMethod() })
 }
 
-// LibraryManageLinkMethod says "Symbolic link"
+// LibraryManageLinkMethod says "Link"
 // in the language of msgs.
 func (msgs Messages) LibraryManageLinkMethod() string {
 	return Catalog.Format(msgs.locale, "libraryManageLinkMethod", nil)

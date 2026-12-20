@@ -5,79 +5,88 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/martes/modkeeper/backend/linker"
 	"github.com/martes/modkeeper/backend/models"
 )
 
-func TestLinkProbeSeparatesUnsupportedFromPermissionErrors(t *testing.T) {
-	l := fixture(t)
-	unsupported := probeSymlinkConsumerWithLinker(l, func(string, string, linker.ArtifactKind) error {
-		return syscall.EOPNOTSUPP
-	})
-	var unsupportedErr unsupportedLinkError
-	if !errors.As(unsupported, &unsupportedErr) {
-		t.Fatalf("unsupported link probe error = %v", unsupported)
-	}
-	permission := probeSymlinkConsumerWithLinker(l, func(string, string, linker.ArtifactKind) error {
-		return os.ErrPermission
-	})
-	if errors.As(permission, &unsupportedErr) || !errors.Is(permission, os.ErrPermission) {
-		t.Fatalf("permission error was misclassified: %v", permission)
-	}
-}
-
-func TestLinkProbeCleanupFailureTakesPrecedenceOverUnsupported(t *testing.T) {
-	l := fixture(t)
-	cleanupErr := os.ErrPermission
-	err := probeSymlinkConsumerWithLinkerAndCleanup(
-		l,
-		func(string, string, linker.ArtifactKind) error { return syscall.EOPNOTSUPP },
-		func(string) error { return cleanupErr },
-	)
-	_, planningErr := planWithMethod(nil, l, models.DeploymentMethodLink, func(Layout) error { return err })
-	if planningErr == nil || !strings.Contains(planningErr.Error(), "cleanup link probe") || !strings.Contains(planningErr.Error(), cleanupErr.Error()) {
-		t.Fatalf("planning error = %v, want cleanup I/O failure with details", planningErr)
-	}
-}
-
-func TestLinkProbeReportsConsumerReadFailure(t *testing.T) {
-	l := fixture(t)
-	err := probeSymlinkConsumerWithLinker(l, func(_, target string, _ linker.ArtifactKind) error {
-		return os.Symlink(filepath.Join(filepath.Dir(target), "missing"), target)
-	})
-	var unsupported unsupportedLinkError
-	if err == nil || errors.As(err, &unsupported) || !strings.Contains(err.Error(), "read selected link as game consumer") {
-		t.Fatalf("consumer read failure = %v", err)
+func TestExplicitLinkProbeFailureDoesNotCopyOrMutateDeployment(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		code string
+	}{
+		{name: "no link support", code: models.ParseError},
+		{name: "consumer error", err: errors.New("consumer read failed"), code: models.IOError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := fixture(t)
+			m := mod(t, l, "enabled", map[string]string{"SPT/user/mods/Sentinel/file.txt": "original"})
+			_, err := Sync(context.Background(), l, []models.Mod{m}, nil)
+			must(t, err)
+			target := filepath.Join(l.GameRoot, "SPT/user/mods/Sentinel/file.txt")
+			before, err := os.ReadFile(l.Paths().Deployment)
+			must(t, err)
+			_, err = syncWithPolicy(context.Background(), l, []models.Mod{m}, models.DeploymentPolicy{
+				TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodLink,
+			}, nil, func(Layout) (linker.Capabilities, error) { return linker.Capabilities{}, tc.err })
+			code(t, err, tc.code)
+			after, err := os.ReadFile(l.Paths().Deployment)
+			must(t, err)
+			if string(before) != string(after) {
+				t.Fatal("deployment state changed after Link probe failure")
+			}
+			content(t, target, "original")
+		})
 	}
 }
 
-func TestExplicitLinkFailureDoesNotFallBackOrMutateDeployment(t *testing.T) {
+func TestExplicitLinkPublishesHardlinkWhenProbeFindsNoSymlinkSupport(t *testing.T) {
 	l := fixture(t)
-	m := mod(t, l, "enabled", map[string]string{"SPT/user/mods/Sentinel/file.txt": "original"})
-	if _, err := Sync(context.Background(), l, []models.Mod{m}, nil); err != nil {
-		t.Fatal(err)
+	const rel = "SPT/user/mods/Sentinel/file.txt"
+	m := mod(t, l, "enabled", map[string]string{rel: "payload"})
+	policy := models.DeploymentPolicy{TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodLink}
+	syncHardlink := func() {
+		t.Helper()
+		_, err := syncWithPolicy(context.Background(), l, []models.Mod{m}, policy, nil, func(Layout) (linker.Capabilities, error) {
+			return linker.Capabilities{File: linker.Hardlink}, nil
+		})
+		must(t, err)
 	}
-	target := filepath.Join(l.GameRoot, "SPT/user/mods/Sentinel/file.txt")
-	content(t, target, "original")
-	stateBefore, err := os.ReadFile(l.Paths().Deployment)
+	syncHardlink()
+	state, err := LoadState(l)
 	must(t, err)
-	unrelated := filepath.Join(l.GameRoot, "unrelated-user-file.txt")
-	write(t, unrelated, "keep")
-
-	_, err = syncWithPolicy(
-		context.Background(), l, []models.Mod{m}, models.DeploymentPolicy{TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodLink}, nil,
-		func(Layout) error { return unsupportedLinkError{cause: syscall.EOPNOTSUPP} },
-	)
-	code(t, err, models.ParseError)
-	stateAfter, readErr := os.ReadFile(l.Paths().Deployment)
-	must(t, readErr)
-	if string(stateAfter) != string(stateBefore) {
-		t.Fatal("deployment state changed after selected Link probe failed")
+	if len(state.Artifacts) != 1 || state.Artifacts[0].Kind != linker.Hardlink {
+		t.Fatalf("Link recorded %+v, want one hardlink", state.Artifacts)
 	}
-	content(t, target, "original")
-	content(t, unrelated, "keep")
+	sourcePath := filepath.Join(l.Paths().Mods, m.ID, rel)
+	targetPath := filepath.Join(l.GameRoot, rel)
+	source, err := os.Stat(sourcePath)
+	must(t, err)
+	target, err := os.Lstat(targetPath)
+	must(t, err)
+	if !os.SameFile(source, target) || target.Mode()&os.ModeSymlink != 0 {
+		t.Fatal("fallback did not hardlink the actual file")
+	}
+
+	must(t, ReleaseLibraryPins(l))
+	syncHardlink()
+	again, err := os.Lstat(targetPath)
+	must(t, err)
+	if !os.SameFile(target, again) {
+		t.Fatal("unchanged Sync recreated a verified hardlink")
+	}
+
+	must(t, ReleaseLibraryPins(l))
+	must(t, os.Remove(sourcePath))
+	write(t, sourcePath, "payload") // Same bytes but a different file object.
+	syncHardlink()
+	source, err = os.Stat(sourcePath)
+	must(t, err)
+	target, err = os.Lstat(targetPath)
+	must(t, err)
+	if !os.SameFile(source, target) {
+		t.Fatal("changed source identity did not refresh the hardlink")
+	}
 }

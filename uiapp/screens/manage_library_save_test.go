@@ -161,7 +161,7 @@ func TestManageLibraryRefreshPreservesOnlyEditedSettings(t *testing.T) {
 	}{
 		{ui.RoleTextField, "Rename External edit", "External edit"},
 		{ui.RolePopUpButton, "Target runtime", "Windows"},
-		{ui.RolePopUpButton, "Deployment method", "Symbolic link"},
+		{ui.RolePopUpButton, "Deployment method", "Link"},
 	} {
 		if control, ok := tester.AccessByRole(field.role, field.name); !ok || control.Value != field.value {
 			t.Fatalf("Untouched %q must follow the saved snapshot: %+v", field.name, control)

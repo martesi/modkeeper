@@ -218,6 +218,14 @@ func current(l Layout, a DeploymentArtifact) (bool, error) {
 	if a.Kind == linker.Symlink || a.Kind == linker.Junction {
 		return true, nil
 	}
+	if a.Kind == linker.Hardlink {
+		from, err := os.Stat(source)
+		if err != nil {
+			return false, err
+		}
+		to, err := os.Lstat(filepath.Join(l.GameRoot, a.Target))
+		return err == nil && os.SameFile(from, to), err
+	}
 	sourceFingerprint, err := fingerprint(source)
 	if err != nil {
 		return false, err

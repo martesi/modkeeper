@@ -237,6 +237,40 @@ func (s *Service) CancelTask(taskID, libraryID string) error {
 	return s.Registry.CancelTask(taskID, libraryID)
 }
 
+// PurgeDeployment is an explicit undeploy, not part of ordinary Sync.
+func (s *Service) PurgeDeployment(libraryID string) error {
+	if err := s.tryBeginLibraryTransition(); err != nil {
+		return err
+	}
+	defer s.libraryMu.Unlock()
+	if s.active == nil {
+		return models.Fail(models.NoActiveLibrary)
+	}
+	if s.active.manifest.ID != libraryID {
+		return models.Fail(models.InvalidLibrary, libraryID, "not the active library")
+	}
+	if s.active.PolicyUncertain {
+		return policyRecoveryRequired()
+	}
+	if err := s.assertGameOrServerStopped(); err != nil {
+		return err
+	}
+	rules, err := spt.Discover(s.active.GameRoot)
+	if err != nil {
+		return err
+	}
+	if !s.active.manifest.IsDirty {
+		s.active.manifest.IsDirty = true
+		if err := s.active.persist(false); err != nil {
+			// Purge has not touched the game. Preserve the conservative dirty
+			// flag in memory because persistence may have reached disk.
+			return fmt.Errorf("save dirty state before purge: %w", err)
+		}
+	}
+	layout := deployment.Layout{LibraryRoot: s.active.Root, GameRoot: s.active.GameRoot, Rules: rules}
+	return deployment.PurgeDeployment(layout)
+}
+
 func (s *Service) SyncMods(in models.SyncModsInput, progress func(models.TaskProgressEvent) error) (*models.OperationAccepted, error) {
 	if progress != nil {
 		s.sendProgress = progress

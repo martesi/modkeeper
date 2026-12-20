@@ -197,6 +197,7 @@ func writeDeploymentStateWithFileOps(l Layout, state DeploymentState, persist fu
 	liveDeploymentStates.Lock()
 	defer liveDeploymentStates.Unlock()
 	current := liveDeploymentStates.byPath[key]
+	var previous DeploymentState
 	created := false
 	if current != nil {
 		owned, err := current.object.matches(path)
@@ -206,7 +207,7 @@ func writeDeploymentStateWithFileOps(l Layout, state DeploymentState, persist fu
 		if !owned {
 			return collision(path)
 		}
-		previous, err := LoadState(l)
+		previous, err = LoadState(l)
 		if err != nil {
 			return err
 		}
@@ -218,15 +219,15 @@ func writeDeploymentStateWithFileOps(l Layout, state DeploymentState, persist fu
 			if !info.Mode().IsRegular() {
 				return collision(path)
 			}
-			oldState, loadErr := LoadState(l)
-			if loadErr != nil {
-				return loadErr
+			previous, err = LoadState(l)
+			if err != nil {
+				return err
 			}
 			identity, identityErr := fileIdentity(path)
 			if identityErr != nil {
 				return ioError(identityErr)
 			}
-			if oldState.FileID == "" || oldState.FileID != identity || !verifyDeploymentStateReceipt(l, oldState) {
+			if previous.FileID == "" || previous.FileID != identity {
 				return collision(path)
 			}
 			file, err = os.OpenFile(path, os.O_RDWR, 0)
@@ -268,7 +269,7 @@ func writeDeploymentStateWithFileOps(l Layout, state DeploymentState, persist fu
 		state.FileID = identity
 		current = &liveDeploymentState{file: file, object: object}
 	}
-	if err := sealDeploymentState(l, &state); err != nil {
+	if err := sealDeploymentState(l, &state, previous); err != nil {
 		return err
 	}
 	data, err := encodeDeploymentState(state)

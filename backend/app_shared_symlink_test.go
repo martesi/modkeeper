@@ -201,6 +201,10 @@ func testSharedDirectorySymlinkAppSync(t *testing.T) {
 
 	sync(app, "sync-shared")
 	assertTree(true)
+	stateBefore, err := os.ReadFile(layout.Paths().Deployment)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sync(app, "resync-shared")
 	assertTree(true)
 
@@ -211,6 +215,16 @@ func testSharedDirectorySymlinkAppSync(t *testing.T) {
 	}
 	reopened := open()
 	sync(reopened, "reopen-sync-shared")
+	assertTree(true)
+	stateAfter, err := os.ReadFile(layout.Paths().Deployment)
+	if err != nil || string(stateBefore) != string(stateAfter) {
+		t.Fatalf("unchanged Sync rewrote the recorded deployment: %v", err)
+	}
+	if _, err := reopened.PurgeDeployment(id); err != nil {
+		t.Fatal(err)
+	}
+	assertTree(false)
+	sync(reopened, "rebuild-shared-after-purge")
 	assertTree(true)
 
 	if _, err := reopened.BulkUpdateMods(models.BulkUpdateModsInput{LibraryID: id, ModIDs: modIDs, Action: models.BulkActionDisable}); err != nil {
