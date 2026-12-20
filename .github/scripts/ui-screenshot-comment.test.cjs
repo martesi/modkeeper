@@ -106,3 +106,45 @@ test("rejects incomplete sets, mismatched run IDs and unrecognized names", async
     assert.equal(f.writes.length, 0);
   }
 });
+
+function v2Artifacts(f, suffixes) {
+  const original = f.artifacts[0];
+  f.artifacts.splice(0, f.artifacts.length, ...suffixes.map((suffix, i) => ({
+    ...original, id: 1100 + i, name: "modkeeper-ui-review-v2-2-" + suffix,
+  })));
+}
+
+test("v2 reports compact reviews and the full frames, and marks a closed base", async () => {
+  const f = fixture([]);
+  v2Artifacts(f, ["complete.txt", "full-frames", "library-sync-menu-closed-base-review.png", "library-add-menu-review.png"]);
+  f.artifacts.push({ name: "modkeeper-ui-review-v2-1-manage-library-footer-review.png" });
+  await f.invoke();
+  assert.equal(f.writes.length, 1);
+  assert.match(f.writes[0].body, /Sync → Purge \(before: menu unavailable, Sync closed\).*close-up/);
+  assert.match(f.writes[0].body, /Add Mod → Add folder.*close-up/);
+  assert.match(f.writes[0].body, /Download all full frames.*artifacts\/1101/);
+  assert.doesNotMatch(f.writes[0].body, /Manage Library footer/);
+});
+
+test("v2 unchanged comparison replaces an old v1 comment", async () => {
+  const f = fixture([]);
+  v2Artifacts(f, ["complete.txt"]);
+  f.comments.push({ id: 94, user: bot, body: marker + "<!-- ui-screenshot-run:49.1 -->\nOld links" });
+  await f.invoke();
+  assert.equal(f.writes[0].action, "update");
+  assert.match(f.writes[0].body, /No screenshot changes\./);
+});
+
+test("v2 rejects unknown suffixes, incomplete sets and conflicting Sync states", async () => {
+  for (const suffixes of [
+    ["full-frames"],
+    ["manage-library-remove-review.png"],
+    ["full-frames", "manage-library-picker-review.png", "untrusted-review.png"],
+    ["full-frames", "library-sync-menu-review.png", "library-sync-menu-closed-base-review.png"],
+  ]) {
+    const f = fixture([]);
+    v2Artifacts(f, ["complete.txt", ...suffixes]);
+    await assert.rejects(f.invoke(), /screenshot artifact/);
+    assert.equal(f.writes.length, 0);
+  }
+});

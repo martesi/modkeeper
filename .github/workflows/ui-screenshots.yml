@@ -73,74 +73,81 @@ jobs:
           unset DISPLAY WAYLAND_DISPLAY
           (
             cd ../base
-            MODKEEPER_UI_REVIEW_OUTPUT="$root/before" go test ./uiapp -run '^TestCaptureUIReviewScreenshots$' -count=1 -timeout 30s
+            MODKEEPER_UI_REVIEW_BASE=1 MODKEEPER_UI_REVIEW_OUTPUT="$root/before" go test ./uiapp -run '^TestCaptureUIReviewScreenshots$' -count=1 -timeout 30s
           )
           MODKEEPER_UI_REVIEW_OUTPUT="$root/after" go test ./uiapp -run '^TestCaptureUIReviewScreenshots$' -count=1 -timeout 30s
           go test ./scripts/ui-review-diff -count=1
           go run ./scripts/ui-review-diff "$root/before" "$root/after" "$root/diff" >> "$GITHUB_OUTPUT"
 
-          prefix="$root/upload/modkeeper-ui-review-$REVIEW_ATTEMPT"
-          for scene in library manage-library-picker; do
-            if [ -f "$root/diff/$scene.png" ]; then
-              for kind in before after diff; do
-                cp "$root/$kind/$scene.png" "$prefix-$scene-$kind.png"
-              done
+          prefix="$root/upload/modkeeper-ui-review-v2-$REVIEW_ATTEMPT"
+          for file in "$root"/diff/reviews/*.png; do
+            if [ -f "$file" ]; then
+              cp "$file" "$prefix-${file##*/}"
             fi
           done
           cp "$root/diff/complete.txt" "$prefix-complete.txt"
           CAPTURE
 
-      - name: Upload library before
+      - name: Upload Library toolbar review
         if: steps.compare.outputs.library == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-before.png
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-v2-${{ github.run_attempt }}-library-review.png
           archive: false
           retention-days: 14
           if-no-files-found: error
 
-      - name: Upload library after
-        if: steps.compare.outputs.library == 'true'
+      - name: Upload Sync menu review
+        if: steps.compare.outputs.library_sync_menu == 'true' || steps.compare.outputs.library_sync_menu == 'closed-base'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-after.png
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-v2-${{ github.run_attempt }}-library-sync-menu${{ steps.compare.outputs.library_sync_menu == 'closed-base' && '-closed-base' || '' }}-review.png
           archive: false
           retention-days: 14
           if-no-files-found: error
 
-      - name: Upload library diff
-        if: steps.compare.outputs.library == 'true'
+      - name: Upload Add Mod menu review
+        if: steps.compare.outputs.library_add_menu == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-library-diff.png
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-v2-${{ github.run_attempt }}-library-add-menu-review.png
           archive: false
           retention-days: 14
           if-no-files-found: error
 
-      - name: Upload manage-library-picker before
+      - name: Upload Manage Library footer review
+        if: steps.compare.outputs.manage_library_footer == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-v2-${{ github.run_attempt }}-manage-library-footer-review.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload Remove library confirmation review
+        if: steps.compare.outputs.manage_library_remove == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-v2-${{ github.run_attempt }}-manage-library-remove-review.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload New Library picker review
         if: steps.compare.outputs.manage_library_picker == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-manage-library-picker-before.png
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-v2-${{ github.run_attempt }}-manage-library-picker-review.png
           archive: false
           retention-days: 14
           if-no-files-found: error
 
-      - name: Upload manage-library-picker after
-        if: steps.compare.outputs.manage_library_picker == 'true'
+      - name: Upload full before, after, and diff frames
+        if: steps.compare.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-manage-library-picker-after.png
-          archive: false
-          retention-days: 14
-          if-no-files-found: error
-
-      - name: Upload manage-library-picker diff
-        if: steps.compare.outputs.manage_library_picker == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-manage-library-picker-diff.png
-          archive: false
+          name: modkeeper-ui-review-v2-${{ github.run_attempt }}-full-frames
+          path: ${{ runner.temp }}/modkeeper-ui-review/diff/frames/
           retention-days: 14
           if-no-files-found: error
 
@@ -148,7 +155,7 @@ jobs:
         if: steps.compatible.outputs.mygo == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-${{ github.run_attempt }}-complete.txt
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-v2-${{ github.run_attempt }}-complete.txt
           archive: false
           retention-days: 14
           if-no-files-found: error
