@@ -81,6 +81,22 @@ jobs:
             -ldflags='-I /lib64/ld-linux-x86-64.so.2' \
             -o "build/release/Modkeeper_${version}_linux_x86_64" .
 
+      - name: Save Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: build/release/Modkeeper_*_linux_x86_64
+          if-no-files-found: error
+
+  smoke-linux:
+    needs: build-linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release
+          path: build/release
+
       - name: Smoke-test the release binary on Ubuntu without Nix
         run: |
           binary=(build/release/Modkeeper_*_linux_x86_64)
@@ -91,31 +107,25 @@ jobs:
             printf '%s\n' "$dynamic"
             exit 1
           fi
-          docker run --rm -i -e DEBIAN_FRONTEND=noninteractive \
-            -v "$PWD/build/release:/release:ro" ubuntu:24.04 bash -se <<'SMOKE'
-          apt-get update -qq
-          apt-get install -y -qq --no-install-recommends libgtk-4-1 xdg-utils xvfb xauth xdotool fonts-dejavu-core
+          test ! -e /nix/store
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgtk-4-1 xdg-utils xvfb xauth xdotool fonts-dejavu-core
+          chmod +x "${binary[0]}"
+          unset LD_LIBRARY_PATH
           export HOME="$(mktemp -d)" GDK_BACKEND=x11
+          export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache" XDG_DATA_HOME="$HOME/data"
           export XDG_RUNTIME_DIR="$HOME/run"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
-          timeout 45s xvfb-run -a bash -se <<'WINDOW'
-          /release/Modkeeper_*_linux_x86_64 >"$HOME/app.log" 2>&1 &
+          timeout 45s xvfb-run -a bash -se -- "${binary[0]}" <<'WINDOW'
+          "$1" >"$HOME/app.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat "$HOME/app.log"' EXIT
           timeout 30s xdotool search --sync --onlyvisible --all --pid "$pid" --name '^Modkeeper$'
           kill -0 "$pid"
           WINDOW
-          SMOKE
-
-      - name: Save tested Linux binary
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-release
-          path: build/release/Modkeeper_*_linux_x86_64
-          if-no-files-found: error
 
   publish-linux:
-    needs: [create-release, build-linux]
+    needs: [create-release, smoke-linux]
     permissions:
       contents: write
     runs-on: ubuntu-24.04
