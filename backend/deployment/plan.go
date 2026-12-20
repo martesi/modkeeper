@@ -383,24 +383,38 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 				if meta.IsDir() {
 					kind = dirKind
 				}
-				if kind == linker.Copy && meta.IsDir() {
+				if meta.IsDir() && (kind == linker.Copy || kind == linker.Symlink) {
+					// Inspect an existing shared directory without following
+					// redirects in any ancestor. The leaf itself may be a
+					// valid, previously recorded directory link.
+					if kind == linker.Symlink && !contained(l.GameRoot, target, false) {
+						return DeploymentPlan{}, collision(target)
+					}
 					dest := filepath.Join(l.GameRoot, target)
 					dm, err := os.Lstat(dest)
 					if err != nil && !os.IsNotExist(err) {
 						return DeploymentPlan{}, ioError(err)
 					}
 					if err == nil && !ownedDir(target) {
-						protected := false
-						for _, r := range ProtectedPaths(l.Rules) {
-							if within(r, target) {
-								protected = true
+						if !dm.IsDir() {
+							return DeploymentPlan{}, collision(target)
+						}
+						if kind == linker.Copy {
+							// Keep Copy's existing rules for protected trees.
+							for _, r := range ProtectedPaths(l.Rules) {
+								if within(r, target) {
+									return DeploymentPlan{}, collision(target)
+								}
 							}
+						} else if dm.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+							return DeploymentPlan{}, collision(target)
 						}
-						if dm.IsDir() && !protected {
-							continue
-						}
-						return DeploymentPlan{}, collision(target)
+						// A real directory already in the game is not evidence
+						// of ownership. Leave it in place and plan its children.
+						continue
 					}
+				}
+				if kind == linker.Copy && meta.IsDir() {
 					err = filepath.WalkDir(source, func(path string, d fs.DirEntry, err error) error {
 						if err != nil {
 							return err
