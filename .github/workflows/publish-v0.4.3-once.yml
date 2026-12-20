@@ -1,0 +1,110 @@
+name: Publish ModKeeper v0.4.3
+
+on:
+  push:
+    branches: [release/publish-v0.4.3]
+    paths: [.github/workflows/publish-v0.4.3-once.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: modkeeper-publish-v0.4.3
+
+jobs:
+  publish:
+    if: github.repository == 'martesi/modkeeper'
+    runs-on: ubuntu-24.04
+    env:
+      TAG: v0.4.3
+      SOURCE_SHA: 'c187c3d91671c0893683601a61ec624e5af513d0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+
+      - name: Verify release checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          grep -Fx "  version: ${TAG#v}" build/config.yml
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32
+        with:
+          extra_nix_config: experimental-features = nix-command flakes
+
+      - name: Build and check standalone assets
+        shell: bash
+        run: |
+          nix develop .#default -c task windows:build
+          mkdir -p build/release
+          cp build/bin/modkeeper-{amd64,arm64}.exe build/release/
+          linux="build/release/Modkeeper_${TAG#v}_linux_x86_64"
+          nix develop .#default -c env CGO_ENABLED=0 go build -trimpath \
+            -ldflags="-I /lib64/ld-linux-x86-64.so.2" -o "$linux" .
+          readelf -lW "$linux" | grep -F '[Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]'
+          dynamic="$(readelf -dW "$linux")"
+          if grep -Eq '\((RPATH|RUNPATH)\)' <<< "$dynamic"; then
+            printf '%s\n' "$dynamic"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os
+          import struct
+          from pathlib import Path
+
+          folder = Path("build/release")
+          version = os.environ["TAG"].removeprefix("v")
+          for arch, machine in {"amd64": 0x8664, "arm64": 0xAA64}.items():
+              image = (folder / f"modkeeper-{arch}.exe").read_bytes()
+              assert image[:2] == b"MZ"
+              pe = struct.unpack_from("<I", image, 0x3C)[0]
+              assert image[pe:pe+4] == b"PE\0\0"
+              assert struct.unpack_from("<H", image, pe+4)[0] == machine
+              assert f'version="{version}.0"'.encode() in image
+              for notice in ("LICENSE", "third_party_licenses/MyGo.txt"):
+                  assert Path(notice).read_bytes() in image, (arch, notice)
+          linux = (folder / f"Modkeeper_{version}_linux_x86_64").read_bytes()
+          assert linux[:6] == b"\x7fELF\x02\x01"
+          assert struct.unpack_from("<H", linux, 18)[0] == 62
+          PY
+
+      - name: Upload and verify draft, then publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd build/release
+          assets=(modkeeper-amd64.exe modkeeper-arm64.exe "Modkeeper_${TAG#v}_linux_x86_64")
+          if git ls-remote --exit-code origin "refs/tags/$TAG"; then
+            echo "Refusing to overwrite $TAG" >&2
+            exit 1
+          else
+            test "$?" -eq 2
+          fi
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          test -z "$existing"
+          gh release create "$TAG" "${assets[@]}" --draft --target "$SOURCE_SHA" \
+            --title "Modkeeper $TAG" --notes-file - <<'NOTES'
+          - Link Sync keeps unchanged links in place. Deployment settings offer Copy or Link.
+          - The Windows backdrop shows through the workspace; foreground surfaces keep their own fills.
+
+          Windows: run the x64 or ARM64 EXE directly.
+          Linux x86-64: requires GTK 4.14+ and xdg-utils.
+
+          Upgrading from 0.3.2? See the [settings migration instructions](https://github.com/martesi/modkeeper/releases/tag/v0.4.0).
+          NOTES
+          release_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id")
+          test -n "$release_id"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > release.json
+          jq -e --arg sha "$SOURCE_SHA" '.draft and .target_commitish == $sha and (.assets | length == 3)' release.json
+          for asset in "${assets[@]}"; do
+            digest=$(sha256sum "$asset" | cut -d ' ' -f 1)
+            size=$(wc -c < "$asset")
+            jq -e --arg name "$asset" --arg digest "sha256:$digest" --argjson size "$size" \
+              '.assets | any(.name == $name and .digest == $digest and .size == $size and .state == "uploaded")' release.json
+          done
+          gh release edit "$TAG" --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha | grep -Fx "$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name | grep -Fx "$TAG"
