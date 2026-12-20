@@ -2,6 +2,7 @@ package screens
 
 import (
 	"fmt"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -22,6 +23,10 @@ type libraryMutator interface {
 	libraryReader
 	BulkUpdateMods(models.BulkUpdateModsInput) (*models.LibraryWorkspace, error)
 	SyncMods(models.SyncModsInput) (*models.OperationAccepted, error)
+}
+
+type libraryPurger interface {
+	PurgeDeployment(string) (*models.LibraryWorkspace, error)
 }
 
 type libraryScrollFilter struct{ search, status, kind string }
@@ -46,6 +51,7 @@ type LibraryState struct {
 	scroll                           *ui.ScrollState
 	scrollFilter                     libraryScrollFilter
 	lastError                        error
+	purgingLibrary, purgedLibrary    string
 	searchInput                      *ui.Signal[string]
 	refreshRevision                  *ui.Signal[uint64]
 	refresh                          func()
@@ -165,6 +171,38 @@ func LibraryViewWithActions(backend libraryMutator, theme uiapp.Theme, state *Li
 	})
 }
 
+func (s *LibraryState) purgeFeedback(libraryID string) (pending, done bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.purgingLibrary == libraryID, s.purgedLibrary == libraryID
+}
+
+func (s *LibraryState) purge(backend libraryPurger, libraryID string) {
+	s.mu.Lock()
+	if s.purgingLibrary != "" {
+		s.mu.Unlock()
+		return
+	}
+	s.purgingLibrary, s.purgedLibrary, s.lastError = libraryID, "", nil
+	s.mu.Unlock()
+	s.Refresh()
+	failure := locales.LibraryActionsPurgeFailed()
+	go func() {
+		_, err := backend.PurgeDeployment(libraryID)
+		s.mu.Lock()
+		s.purgingLibrary = ""
+		if err == nil {
+			s.purgedLibrary = libraryID
+		} else {
+			log.Printf("library purge failed: %v", err)
+			s.lastError = fmt.Errorf("%s: %w", failure, err)
+		}
+		s.mu.Unlock()
+		s.Refresh()
+		s.notifyAsyncCompletionForTesting("purge", err)
+	}()
+}
+
 func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibraryState, compactToolbar, compactCards bool, onManage, onImport, onSync func(), restore librarySelectionFocus) {
 	if state.View != "list" {
 		state.View = "grid"
@@ -210,6 +248,13 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 		return
 	}
 	lid := *w.ActiveLibraryID
+	purging, purged := state.purgeFeedback(lid)
+	busy := purging
+	if b, ok := backend.(interface{ SessionState() *uiapp.SessionState }); ok {
+		if session := b.SessionState(); session != nil {
+			busy = busy || session.BusyLibraries()[lid]
+		}
+	}
 	mods := w.ModsByLibraryID[lid]
 	if state.LibraryID != lid || len(mods) == 0 {
 		state.scroll = nil
@@ -223,6 +268,11 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			if version := activeSPTVersion(w); version != "" {
 				summary = locales.LibraryHeaderSummaryVersion(activeLibraryName(w, lid), len(mods), version)
 			}
+			if purging {
+				summary = locales.LibraryActionsPurging()
+			} else if purged {
+				summary = locales.LibraryActionsPurgeSuccess()
+			}
 			ui.Text(summary).Style(style.FontSize(theme.FontSmall), style.TextColor(style.Palette.TextMuted))
 		})
 		ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -230,8 +280,14 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 			manage.OnClick(func() {
 				openManage()
 			})
-			sync := libraryHeaderAction(locales.LibraryActionsSync(), librarySyncIcon, false, false)
-			sync.OnClick(func() {
+			sync := func() {
+				state.mu.Lock()
+				hadFeedback := state.purgedLibrary != ""
+				state.purgedLibrary = ""
+				state.mu.Unlock()
+				if hadFeedback {
+					state.Refresh()
+				}
 				if onSync != nil {
 					onSync()
 				} else {
@@ -240,8 +296,21 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 						return err
 					})
 				}
-			})
-			libraryAddActions(onImport, state.PickModFolder)
+			}
+			if busy {
+				sync = nil
+			}
+			if p, ok := backend.(libraryPurger); ok {
+				var purge func()
+				if !busy {
+					purge = func() { state.purge(p, lid) }
+				}
+				librarySplitAction(locales.LibraryActionsSync(), librarySyncIcon, false, locales.LibraryActionsMoreSync(),
+					locales.LibraryActionsPurge(), libraryPurgeIcon, true, sync, purge)
+			} else {
+				libraryHeaderAction(locales.LibraryActionsSync(), librarySyncIcon, false, busy).OnClick(sync)
+			}
+			libraryAddActions(onImport, state.PickModFolder, busy)
 		})
 	})
 	if len(mods) == 0 {

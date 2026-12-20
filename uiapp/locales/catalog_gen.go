@@ -333,13 +333,13 @@ func (msgs Messages) ErrorLibraryBusy() string {
 	return Catalog.Format(msgs.locale, "errorLibraryBusy", nil)
 }
 
-// LibraryActionsAddFolder says "Add Folder"
+// LibraryActionsAddFolder says "Add folder"
 // in the language the app shows.
 func LibraryActionsAddFolder() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryActionsAddFolder() })
 }
 
-// LibraryActionsAddFolder says "Add Folder"
+// LibraryActionsAddFolder says "Add folder"
 // in the language of msgs.
 func (msgs Messages) LibraryActionsAddFolder() string {
 	return Catalog.Format(msgs.locale, "libraryActionsAddFolder", nil)
@@ -367,6 +367,78 @@ func LibraryActionsManageLibraries() string {
 // in the language of msgs.
 func (msgs Messages) LibraryActionsManageLibraries() string {
 	return Catalog.Format(msgs.locale, "libraryActionsManageLibraries", nil)
+}
+
+// LibraryActionsMoreAdd says "More add mod actions"
+// in the language the app shows.
+func LibraryActionsMoreAdd() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsMoreAdd() })
+}
+
+// LibraryActionsMoreAdd says "More add mod actions"
+// in the language of msgs.
+func (msgs Messages) LibraryActionsMoreAdd() string {
+	return Catalog.Format(msgs.locale, "libraryActionsMoreAdd", nil)
+}
+
+// LibraryActionsMoreSync says "More sync actions"
+// in the language the app shows.
+func LibraryActionsMoreSync() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsMoreSync() })
+}
+
+// LibraryActionsMoreSync says "More sync actions"
+// in the language of msgs.
+func (msgs Messages) LibraryActionsMoreSync() string {
+	return Catalog.Format(msgs.locale, "libraryActionsMoreSync", nil)
+}
+
+// LibraryActionsPurge says "Purge"
+// in the language the app shows.
+func LibraryActionsPurge() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsPurge() })
+}
+
+// LibraryActionsPurge says "Purge"
+// in the language of msgs.
+func (msgs Messages) LibraryActionsPurge() string {
+	return Catalog.Format(msgs.locale, "libraryActionsPurge", nil)
+}
+
+// LibraryActionsPurgeFailed says "Couldn’t purge deployment"
+// in the language the app shows.
+func LibraryActionsPurgeFailed() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsPurgeFailed() })
+}
+
+// LibraryActionsPurgeFailed says "Couldn’t purge deployment"
+// in the language of msgs.
+func (msgs Messages) LibraryActionsPurgeFailed() string {
+	return Catalog.Format(msgs.locale, "libraryActionsPurgeFailed", nil)
+}
+
+// LibraryActionsPurgeSuccess says "Deployed files removed · Sync redeploys"
+// in the language the app shows.
+func LibraryActionsPurgeSuccess() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsPurgeSuccess() })
+}
+
+// LibraryActionsPurgeSuccess says "Deployed files removed · Sync redeploys"
+// in the language of msgs.
+func (msgs Messages) LibraryActionsPurgeSuccess() string {
+	return Catalog.Format(msgs.locale, "libraryActionsPurgeSuccess", nil)
+}
+
+// LibraryActionsPurging says "Purging deployment…"
+// in the language the app shows.
+func LibraryActionsPurging() string {
+	return i18n.Say(func(l string) string { return In(l).LibraryActionsPurging() })
+}
+
+// LibraryActionsPurging says "Purging deployment…"
+// in the language of msgs.
+func (msgs Messages) LibraryActionsPurging() string {
+	return Catalog.Format(msgs.locale, "libraryActionsPurging", nil)
 }
 
 // LibraryActionsSync says "Sync"
@@ -1209,13 +1281,13 @@ func (msgs Messages) LibraryManageDeletingLibrary() string {
 	return Catalog.Format(msgs.locale, "libraryManageDeletingLibrary", nil)
 }
 
-// LibraryManageDeleteLibrary says "Delete Library"
+// LibraryManageDeleteLibrary says "Remove"
 // in the language the app shows.
 func LibraryManageDeleteLibrary() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteLibrary() })
 }
 
-// LibraryManageDeleteLibrary says "Delete Library"
+// LibraryManageDeleteLibrary says "Remove"
 // in the language of msgs.
 func (msgs Messages) LibraryManageDeleteLibrary() string {
 	return Catalog.Format(msgs.locale, "libraryManageDeleteLibrary", nil)
@@ -1245,13 +1317,13 @@ func (msgs Messages) LibraryManageDeleteLibraryFiles() string {
 	return Catalog.Format(msgs.locale, "libraryManageDeleteLibraryFiles", nil)
 }
 
-// LibraryManageDeleteLibraryNamed says "Delete Library {name}"
+// LibraryManageDeleteLibraryNamed says "Remove {name}"
 // in the language the app shows.
 func LibraryManageDeleteLibraryNamed(name string) string {
 	return i18n.Say(func(l string) string { return In(l).LibraryManageDeleteLibraryNamed(name) })
 }
 
-// LibraryManageDeleteLibraryNamed says "Delete Library {name}"
+// LibraryManageDeleteLibraryNamed says "Remove {name}"
 // in the language of msgs.
 func (msgs Messages) LibraryManageDeleteLibraryNamed(name string) string {
 	return Catalog.Format(msgs.locale, "libraryManageDeleteLibraryNamed", map[string]any{"name": name})
@@ -1557,25 +1629,25 @@ func (msgs Messages) LibraryManagePolicyUnavailable() string {
 	return Catalog.Format(msgs.locale, "libraryManagePolicyUnavailable", nil)
 }
 
-// LibraryManageRebuildCache says "Rebuild Cache"
+// LibraryManageRebuildCache says "Rescan"
 // in the language the app shows.
 func LibraryManageRebuildCache() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryManageRebuildCache() })
 }
 
-// LibraryManageRebuildCache says "Rebuild Cache"
+// LibraryManageRebuildCache says "Rescan"
 // in the language of msgs.
 func (msgs Messages) LibraryManageRebuildCache() string {
 	return Catalog.Format(msgs.locale, "libraryManageRebuildCache", nil)
 }
 
-// LibraryManageRebuildCacheTooltip says "Rebuild cache"
+// LibraryManageRebuildCacheTooltip says "Rescan library mod folders"
 // in the language the app shows.
 func LibraryManageRebuildCacheTooltip() string {
 	return i18n.Say(func(l string) string { return In(l).LibraryManageRebuildCacheTooltip() })
 }
 
-// LibraryManageRebuildCacheTooltip says "Rebuild cache"
+// LibraryManageRebuildCacheTooltip says "Rescan library mod folders"
 // in the language of msgs.
 func (msgs Messages) LibraryManageRebuildCacheTooltip() string {
 	return Catalog.Format(msgs.locale, "libraryManageRebuildCacheTooltip", nil)

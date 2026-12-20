@@ -60,9 +60,19 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 	})
 	libraryModalFooter().Style(style.Justify(style.SpaceBetween)).Children(func() {
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+			remove := ui.ButtonBase().Label(messages.LibraryManageDeleteLibraryNamed(l.Name)).
+				Style(style.Height(32), style.Padding(0, 10), style.Radius(6), style.BorderWidth(1),
+					style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface),
+					style.Align(style.Center), style.Justify(style.Center), style.TextColor(style.Palette.Danger),
+					style.Hover(style.Background(style.Palette.Danger.Alpha(.08)))).
+				Disabled(s.saving || s.activating)
+			remove.Children(func() {
+				ui.Text(messages.LibraryManageDeleteLibrary()).Style(style.FontSize(12), style.SingleLine(true))
+			})
+			manageLibraryDeletePopover(b, s, l, remove, confirmingDelete)
 			rebuildDisabled := !active || !idle || busy || s.saving || s.activating
 			rebuild := ui.ButtonBase().Label(messages.LibraryManageRebuildCache()).Tooltip(messages.LibraryManageRebuildCacheTooltip()).
-				Disabled(func() bool { return rebuildDisabled || confirmingDelete.Get() }).Style(style.Height(32), style.Width(140), style.Padding(6, 10), style.Radius(4), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.
+				Disabled(func() bool { return rebuildDisabled || confirmingDelete.Get() }).Style(style.Height(32), style.Padding(0, 10), style.Align(style.Center), style.Justify(style.Center), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.
 				Surface), style.TextColor(style.Palette.
 				Text))
 			if !rebuildDisabled {
@@ -78,15 +88,13 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 				input := models.RebuildLibraryCacheInput{LibraryID: l.ID, TaskID: fmt.Sprintf("rebuild-%d", time.Now().UnixNano())}
 				asyncManageLibraryAction(s, "rebuild", func() error { _, err := b.RebuildLibraryCache(input); return err })
 			})
-			deleteButton := ui.Button(messages.LibraryManageDeleteLibrary()).Label(messages.LibraryManageDeleteLibraryNamed(l.Name)).Style(style.Height(32), style.TextColor(style.Palette.Danger)).Disabled(s.saving || s.activating)
-			manageLibraryDeletePopover(b, s, l, deleteButton, confirmingDelete)
 		})
 		draft := func() string { return strings.TrimSpace(draftName.Get()) }
 		policyDirty := active && s.policyChanged(l)
 		policyChanged := policyDirty && idle && !busy
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 			if !active {
-				activate := ui.Button(messages.LibraryManageActivateLibrary()).Style(style.Height(32), style.NoShrink(true)).
+				activate := ui.Button(messages.LibraryManageActivateLibrary()).Style(style.Height(32), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
 					Disabled(func() bool { return s.activating || s.saving || unsaved || confirmingDelete.Get() })
 				if unsaved {
 					activate.Tooltip(messages.LibraryManageSaveBeforeActivation())
@@ -99,7 +107,7 @@ func manageLibraryDetails(b libraryManager, s *ManageLibraryState, l *models.Lib
 			if s.saving {
 				saveLabel = messages.LibraryManageSavingSettings()
 			}
-			save := ui.PrimaryButton(saveLabel).Style(style.Height(32)).Disabled(func() bool {
+			save := ui.PrimaryButton(saveLabel).Style(style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Disabled(func() bool {
 				name := draft()
 				return s.saving || s.activating || confirmingDelete.Get() || name == "" ||
 					(policyDirty && !policyChanged) || (name == l.Name && !policyChanged)

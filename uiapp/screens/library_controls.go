@@ -14,6 +14,7 @@ import (
 var (
 	libraryManageIcon = icons.MaterialFolderOpen
 	librarySyncIcon   = icons.MaterialSync
+	libraryPurgeIcon  = libraryIcon(`<path d="m14 3-3 7m-3 0 6 3m-7-1-3 6 8 3 3-7"/><path d="m8 15-2 4m5-3-2 4"/>`)
 	libraryFolderIcon = icons.MaterialCreateFolder
 	libraryAddIcon    = icons.MaterialAdd
 	libraryTypeIcon   = libraryIcon(`<path d="M20 13l-7-7H5v8l7 7zM8 9h.1m6-5 8 8"/>`)
@@ -71,63 +72,179 @@ func libraryHeaderAction(label string, icon *ui.SVG, primary, disabled bool) ui.
 	return button
 }
 
-func libraryAddActions(pickArchive, pickFolder func()) {
+func libraryAddActions(pickArchive, pickFolder func(), disabled ...bool) {
+	busy := len(disabled) > 0 && disabled[0]
 	if pickFolder == nil {
-		libraryHeaderAction(locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil).OnClick(pickArchive)
+		libraryHeaderAction(locales.LibraryActionsAddMod(), libraryAddIcon, true, busy || pickArchive == nil).OnClick(pickArchive)
 		return
 	}
+	if busy {
+		pickArchive, pickFolder = nil, nil
+	}
+	librarySplitAction(locales.LibraryActionsAddMod(), libraryAddIcon, true,
+		locales.LibraryActionsMoreAdd(), locales.LibraryActionsAddFolder(), libraryFolderIcon, false, pickArchive, pickFolder)
+}
+
+func librarySplitAction(label string, icon *ui.SVG, primary bool, moreLabel, itemLabel string, itemIcon *ui.SVG, danger bool, run, secondary func()) {
 	c := ui.Current()
 	shown := ui.NewSignal(false)
-	var cancel func()
+	group := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.ZIndex(2))
+	width := c.Size()
+	wide := func() bool { return width.Get().Width >= 650 }
+	var overGroup, overMenu, dismissed bool
+	var leave func()
 	ui.OnCleanup(func() {
-		if cancel != nil {
-			cancel()
+		if leave != nil {
+			leave()
 		}
 	})
-	group := ui.Row().Style(s.NoShrink(true), s.ZIndex(2))
-	group.Children(func() {
-		add := libraryHeaderAction(locales.LibraryActionsAddMod(), libraryAddIcon, true, pickArchive == nil).OnClick(pickArchive)
-		const menuWidth = 148
-		anchorSize := add.Size()
-		windowSize := c.Size()
-		right := func() float32 {
-			_ = anchorSize.Get()
-			_ = windowSize.Get()
-			anchor := add.Bounds()
-			return min(0, anchor.X+anchor.W-menuWidth)
+	update := func() {
+		if leave != nil {
+			leave()
+			leave = nil
 		}
-		menu := ui.Column().Style(s.Position(s.Absolute), s.Right(right), s.Top(32), s.Width(menuWidth),
-			s.Padding(4), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).
+		if dismissed || secondary == nil {
+			return
+		}
+		if overGroup || overMenu || group.FocusWithin() {
+			shown.Set(true)
+			return
+		}
+		// Crossing the small gap below the trigger must not hide the menu.
+		leave = c.After(150*time.Millisecond, func() {
+			if !overGroup && !overMenu && !group.FocusWithin() {
+				shown.Set(false)
+			}
+		})
+	}
+	group.OnHover(func(in bool) {
+		overGroup = in
+		if in {
+			dismissed = false
+		}
+		update()
+	}).OnFocusLeave(func() {
+		dismissed = false
+		shown.Set(false)
+	})
+	group.Children(func() {
+		ink, iconInk, fill := s.Palette.Text, s.Palette.TextMuted, s.Palette.Surface
+		hover, pressed, divider := s.Palette.SurfaceHover, s.Palette.SurfacePressed, s.Palette.Border
+		if primary {
+			ink, iconInk, fill = s.Palette.AccentText, s.Palette.AccentText, s.Palette.Accent
+			hover, pressed, divider = s.Palette.AccentHover, s.Palette.AccentPressed, s.Palette.AccentText.Alpha(.24)
+		}
+		segment := func(name string, disabled bool, radii s.Attr) ui.Element {
+			btn := ui.ButtonBase().Label(name).Disabled(disabled).Style(s.Height(32), radii,
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Background(fill), s.TextColor(ink),
+				s.BorderWidth(1), s.BorderColor(divider), s.FontSize(12), uiapp.MKButtonColorMotion())
+			if !disabled {
+				btn.Style(s.Hover(s.Background(hover)), s.Pressed(s.Background(pressed)))
+			} else {
+				btn.Style(s.Opacity(.55))
+			}
+			return btn
+		}
+		closeMenu := func() {
+			dismissed = true
+			shown.Set(false)
+		}
+		main := segment(label, run == nil, s.Radius(6, 0, 0, 6)).
+			Style(s.Dynamic(func() s.Attr {
+				if wide() {
+					return s.Padding(0, 10)
+				}
+				return s.Width(32)
+			}))
+		main.OnClick(func() {
+			closeMenu()
+			if run != nil {
+				run()
+			}
+		}).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(iconInk)).AccessHidden(true)
+				ui.Show(wide, func() { ui.Text(label).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(ink)) })
+			})
+		})
+		more := segment(moreLabel, secondary == nil, s.Radius(0, 6, 6, 0)).
+			Style(s.Width(27), s.BorderWidth(1, 1, 1, 0)).
+			HasPopup(ui.PopupMenu).Expanded(shown)
+		more.Children(func() {
+			ui.Icon(libraryBulkIcon).Style(s.Width(15), s.Height(15), s.TextColor(iconInk)).AccessHidden(true)
+		})
+		const menuWidth = 156
+		anchorSize := group.Size()
+		menu := ui.Column().Role(ui.RoleMenu).Label(moreLabel).
+			Style(s.Position(s.Absolute), s.Top(37), s.Right(func() float32 {
+				_ = width.Get()
+				_ = anchorSize.Get()
+				bounds := group.Bounds()
+				return min(0, bounds.X+bounds.W-menuWidth)
+			}), s.Width(menuWidth), s.Padding(4), s.Radius(8), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, .18)})).
 			Hidden(func() bool { return !shown.Get() })
-		var overGroup, overMenu bool
-		update := func() {
-			if cancel != nil {
-				cancel()
-				cancel = nil
-			}
-			if overGroup || overMenu || group.FocusWithin() {
-				shown.Set(true)
-				return
-			}
-			// The pointer can leave the Add button before reaching a wider menu.
-			cancel = c.After(150*time.Millisecond, func() {
-				if !overGroup && !overMenu && !group.FocusWithin() {
-					shown.Set(false)
+		menu.OnHover(func(in bool) { overMenu = in; update() })
+		itemInk := s.Palette.Text
+		if danger {
+			itemInk = s.Palette.Danger
+		}
+		var item ui.Element
+		menu.Children(func() {
+			item = ui.ButtonBase().Role(ui.RoleMenuItem).Label(itemLabel).Disabled(secondary == nil).
+				Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8), s.Gap(7), s.Align(s.Center),
+					s.Justify(s.Start), s.Radius(4), s.TextColor(itemInk),
+					s.Hover(s.Background(itemInk.Alpha(.08))), s.Focused(s.Background(itemInk.Alpha(.10))))
+			item.Children(func() {
+				ui.Icon(itemIcon).Style(s.Width(15), s.Height(15)).AccessHidden(true)
+				ui.Text(itemLabel).Style(s.FontSize(12), s.SingleLine(true))
+			})
+			item.OnClick(func() {
+				closeMenu()
+				more.Focus()
+				if secondary != nil {
+					secondary()
 				}
 			})
+		})
+		openMenu := func() {
+			if secondary != nil {
+				dismissed = false
+				shown.Set(true)
+				c.Post(func() {
+					if shown.Peek() {
+						item.Focus()
+					}
+				})
+			}
 		}
-		group.OnHover(func(in bool) { overGroup = in; update() }).OnFocusLeave(update)
-		add.OnFocus(func(bool) { update() })
-		menu.OnHover(func(in bool) { overMenu = in; update() })
-		menu.Children(func() {
-			label := locales.LibraryActionsAddFolder()
-			folder := ui.ButtonBase().Label(label).Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 8),
-				s.Align(s.Center), s.Justify(s.Start), s.Gap(6), s.Radius(4), s.Hover(s.Background(s.Palette.SurfaceHover))).
-				OnClick(pickFolder)
-			folder.Children(func() {
-				ui.Icon(libraryFolderIcon).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.TextMuted))
-				ui.Text(label).Style(s.FontSize(12))
-			})
+		more.OnClick(openMenu)
+		more.OnFocus(func(in bool) {
+			if in {
+				update()
+			}
+		})
+		main.OnFocus(func(in bool) {
+			if in {
+				update()
+			}
+		})
+		group.OnKey(func(k ui.KeyEvent) bool {
+			switch k.Key {
+			case ui.KeyEscape:
+				if shown.Peek() {
+					closeMenu()
+					more.Focus()
+					return true
+				}
+			case ui.KeyDown:
+				if secondary != nil {
+					openMenu()
+					return true
+				}
+			}
+			return false
 		})
 	})
 }

@@ -24,7 +24,7 @@ func TestManageLibraryShortDialogKeepsFooterOutsideFormScroll(t *testing.T) {
 	body, bodyOK := tester.Find("Library form")
 	title, titleOK := tester.Find("Manage Library")
 	tabs, tabsOK := tester.Find("Libraries")
-	rebuild, rebuildOK := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
+	rebuild, rebuildOK := tester.AccessByRole(ui.RoleButton, "Rescan")
 	policyBefore, policyBeforeOK := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
 	if !bodyOK || !titleOK || !tabsOK || !rebuildOK || !policyBeforeOK ||
 		title.Y+title.H > tabs.Y || tabs.Y+tabs.H > body.Y || rebuild.Bounds.Y < body.Y+body.H {
@@ -33,7 +33,7 @@ func TestManageLibraryShortDialogKeepsFooterOutsideFormScroll(t *testing.T) {
 	tester.Scroll(ui.Point{X: body.X + body.W/2, Y: body.Y + body.H/2}, 0, 610)
 	titleAfter, _ := tester.Find("Manage Library")
 	tabsAfter, _ := tester.Find("Libraries")
-	rebuildAfter, _ := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
+	rebuildAfter, _ := tester.AccessByRole(ui.RoleButton, "Rescan")
 	policyAfter, found := tester.AccessByRole(ui.RolePopUpButton, "Deployment method")
 	if !found || policyAfter.Bounds.Y >= policyBefore.Bounds.Y || titleAfter != title || tabsAfter != tabs || rebuildAfter.Bounds != rebuild.Bounds {
 		t.Fatalf("only the form must scroll: policy before=%+v after=%+v; rebuild before=%+v after=%+v", policyBefore.Bounds, policyAfter.Bounds, rebuild.Bounds, rebuildAfter.Bounds)

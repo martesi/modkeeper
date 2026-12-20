@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -467,6 +468,28 @@ func TestLibraryHiddenSelectionBulkScopeAndDeleteConfirmation(t *testing.T) {
 	s.Selection["m1"] = true
 	s.Selection["m2"] = true
 	s.Search = "Mod 2"
+	completed := make(chan error, 2)
+	s.SetAsyncCompletionHookForTesting(func(operation string, err error) {
+		if operation == "bulk" {
+			completed <- err
+		}
+	})
+	waitForBulk := func() {
+		t.Helper()
+		select {
+		case err := <-completed:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("bulk action did not complete")
+		}
+	}
+	recorded := func() []models.BulkUpdateModsInput {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return slices.Clone(b.actions)
+	}
 	tester := ui.NewTester(func() { LibraryViewWithState(b, uiapp.Light(), s, nil, nil) }, 900, 700)
 	if !tester.HasText("1 hidden selection remains included in bulk actions") {
 		t.Fatalf("hidden selection indication missing: %q", tester.Texts())
@@ -477,26 +500,29 @@ func TestLibraryHiddenSelectionBulkScopeAndDeleteConfirmation(t *testing.T) {
 	if err := tester.Click("Disable selected"); err != nil {
 		t.Fatal(err)
 	}
-	waitForLibrary(t, func() bool { return len(b.actions) == 1 })
-	if len(b.actions) != 1 || len(b.actions[0].ModIDs) != 2 {
-		t.Fatalf("bulk action did not include hidden IDs: %+v", b.actions)
+	waitForBulk()
+	tester.Frame() // Consume the completed Disable action's workspace refresh before opening a new dialog.
+	if actions := recorded(); len(actions) != 1 || actions[0].Action != models.BulkActionDisable || len(actions[0].ModIDs) != 2 {
+		t.Fatalf("bulk disable did not include hidden IDs: %+v", actions)
 	}
-	b.actions = nil
 	if err := tester.Click("Bulk actions"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Delete selected"); err != nil {
 		t.Fatal(err)
 	}
-	if len(b.actions) != 0 || !tester.HasText("Remove 2 mods?") || !tester.HasText("Mod 10") {
-		t.Fatal("delete ran without confirmation")
+	if actions := recorded(); len(actions) != 1 {
+		t.Fatalf("unexpected action before confirmation: %+v", actions)
+	}
+	if _, ok := tester.AccessByRole(ui.RoleDialog, "Remove 2 mods?"); !ok || !tester.HasText("Mod 10") {
+		t.Fatalf("confirmation did not show both selected mods: %q", tester.Texts())
 	}
 	if err := tester.Click("Remove 2 mods"); err != nil {
 		t.Fatal(err)
 	}
-	waitForLibrary(t, func() bool { return len(b.actions) == 1 })
-	if len(b.actions) != 1 || b.actions[0].Action != models.BulkActionDelete {
-		t.Fatalf("confirmed delete missing: %+v", b.actions)
+	waitForBulk()
+	if actions := recorded(); len(actions) != 2 || actions[1].Action != models.BulkActionDelete || !slices.Equal(actions[1].ModIDs, []string{"m1", "m2"}) {
+		t.Fatalf("confirmed delete did not include both selected mods: %+v", actions)
 	}
 }
 

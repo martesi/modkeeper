@@ -149,6 +149,37 @@ func (b *rootScreenBackend) DeleteLibrary(input models.DeleteLibraryInput) (*mod
 func (b *rootScreenBackend) BulkUpdateMods(input models.BulkUpdateModsInput) (*models.LibraryWorkspace, error) {
 	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.BulkUpdateMods(input) })
 }
+func (b *rootScreenBackend) PurgeDeployment(libraryID string) (*models.LibraryWorkspace, error) {
+	purge, ok := b.Backend.(interface {
+		PurgeDeployment(string) (*models.LibraryWorkspace, error)
+	})
+	if !ok {
+		return nil, models.Fail(models.Unexpected)
+	}
+	generation := b.state.Generation()
+	var workspace *models.LibraryWorkspace
+	err := b.state.WithTaskDispatch(func() error {
+		if b.state.BusyLibraries()[libraryID] {
+			return models.Fail(models.LibraryBusy)
+		}
+		var err error
+		workspace, err = purge.PurgeDeployment(libraryID)
+		return err
+	})
+	if err != nil {
+		// A failed purge may have persisted dirty state before finding a
+		// conflict. Refresh without swallowing the original failure.
+		var coded *models.Error
+		if !errors.As(err, &coded) || coded.Code != models.LibraryBusy {
+			if current, readErr := b.Backend.GetLibraryWorkspace(); readErr == nil {
+				b.applyWorkspace(generation, current)
+			}
+		}
+		return nil, err
+	}
+	return b.applyWorkspace(generation, workspace), nil
+}
+
 func (b *rootScreenBackend) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) (*models.LibraryWorkspace, error) {
 	return b.mutateWorkspace(func() (*models.LibraryWorkspace, error) { return b.Backend.SetDeploymentPolicy(input) })
 }

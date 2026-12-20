@@ -242,7 +242,7 @@ func TestManageLibraryPolicyUsesAuthoritativeSessionIdleState(t *testing.T) {
 			if runtime, ok := tester.AccessByRole(ui.RolePopUpButton, "Target runtime"); !ok || runtime.Disabled == tc.wantIdle {
 				t.Fatalf("runtime control = %+v, found=%t, want idle=%t", runtime, ok, tc.wantIdle)
 			}
-			err := tester.Click("Rebuild Cache")
+			err := tester.Click("Rescan")
 			if tc.wantIdle {
 				if err != nil {
 					t.Fatal(err)
@@ -325,7 +325,7 @@ func TestManageLibraryProfilesShowOneDetailWithinModal(t *testing.T) {
 	if err := tester.Click("Unreadable library"); err != nil {
 		t.Fatal(err)
 	}
-	if !tester.HasText("Path unreachable") || !tester.HasText("/missing") || tester.HasText("Delete Library Second") {
+	if !tester.HasText("Path unreachable") || !tester.HasText("/missing") || tester.HasText("Remove Second") {
 		t.Fatalf("unreadable profile must show only its remove-only detail: %q", tester.Texts())
 	}
 }
@@ -392,10 +392,16 @@ func TestManageDialogWideGeometryMatchesStitchWidth(t *testing.T) {
 		}
 		bottom = label.Y + label.H
 	}
-	rebuild, ok := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
-	if !ok || rebuild.Bounds.W != 140 || rebuild.Bounds.H != 32 ||
-		rebuild.Bounds.Y < bottom || rebuild.Bounds.Y+rebuild.Bounds.H > dialog.Y+dialog.H {
-		t.Fatalf("rebuild target = %+v; want visible 140×32 footer action below the settings", rebuild.Bounds)
+	remove, removeOK := tester.AccessByRole(ui.RoleButton, "Remove Main")
+	rescan, rescanOK := tester.AccessByRole(ui.RoleButton, "Rescan")
+	save, saveOK := tester.AccessByRole(ui.RoleButton, "Save")
+	if !removeOK || !rescanOK || !saveOK || rescan.Bounds.W < 64 ||
+		remove.Bounds.H != 32 || rescan.Bounds.H != 32 || save.Bounds.H != 32 ||
+		remove.Bounds.Y != rescan.Bounds.Y || rescan.Bounds.Y != save.Bounds.Y ||
+		rescan.Bounds.Y < bottom || rescan.Bounds.Y+rescan.Bounds.H > dialog.Y+dialog.H ||
+		remove.Bounds.X+remove.Bounds.W >= rescan.Bounds.X ||
+		rescan.Bounds.X+rescan.Bounds.W >= save.Bounds.X {
+		t.Fatalf("footer must retain aligned Remove, Rescan, and Save targets: remove=%+v rescan=%+v save=%+v", remove.Bounds, rescan.Bounds, save.Bounds)
 	}
 	assertManageDialogCloseTarget(t, tester)
 }
