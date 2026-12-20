@@ -44,6 +44,8 @@ func TestWindowsLinkConsumerProof(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve native temp root before fixture creation: %v", err)
 	}
+	t.Run("preexisting_shared_directories", testSharedDirectorySymlinkAppSync)
+
 	proof := make([]byte, 24)
 	if _, err := rand.Read(proof); err != nil {
 		t.Fatalf("generate fixture ownership nonce before creation: %v", err)
