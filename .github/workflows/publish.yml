@@ -70,8 +70,8 @@ jobs:
             set -euo pipefail
             version="${TAG#v}"
             mkdir -p build/release
-            task build:linux-release
-            cp build/bin/modkeeper "build/release/Modkeeper_${version}_linux_x86_64"
+            CGO_ENABLED=0 go build -trimpath -ldflags="-I /lib64/ld-linux-x86-64.so.2" \
+              -o "build/release/Modkeeper_${version}_linux_x86_64" .
           '
 
       - name: Upload Linux binary

@@ -124,8 +124,8 @@ jobs:
       - name: Tagged test-network policy tests
         run: nix develop .#default -c go test -tags modkeeper_test_network -count=1 ./internal/testnetwork
 
-      - name: Build and check the Linux release binary
-        run: nix develop .#default -c task build:linux-release
+      - name: Build native desktop
+        run: nix develop .#default -c task build
 
       - name: Native-window shell journey (Linux/Xvfb)
         run: |
