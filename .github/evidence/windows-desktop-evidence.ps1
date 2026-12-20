@@ -185,39 +185,6 @@ if ($Phase -eq 'Probe') {
     } finally { if ($a) {$a.Dispose()}; if ($b) {$b.Dispose()} }
     return
 }
-$expected = '95eacd4e913a20d9bec324c6ab5180c63d4da27d'
-$bins = @{}
-Push-Location (Join-Path $env:GITHUB_WORKSPACE 'pr207')
-try {
-    $sha = (git rev-parse HEAD)
-    if ($LASTEXITCODE -or $sha -ne $expected) { throw "Unexpected checkout $sha" }
-    Write-Host "Build PR #207 $sha tree=$(git rev-parse 'HEAD^{tree}')"
-    $archive = Join-Path $env:RUNNER_TEMP 'mica-product-source.zip'
-    git archive --format=zip "--output=$archive" HEAD
-    if ($LASTEXITCODE) { throw 'git archive failed' }
-    foreach ($kind in 'product','unwashed') {
-        $srcDir = Join-Path $env:RUNNER_TEMP "mica-source-$kind"
-        Expand-Archive -LiteralPath $archive -DestinationPath $srcDir
-        if ($kind -eq 'unwashed') {
-            $file = Join-Path $srcDir 'uiapp/shell_view.go'
-            $src = Get-Content -LiteralPath $file -Raw
-            $needle = 'return s.Background(wash)'
-            if ([regex]::Matches($src,[regex]::Escape($needle)).Count -ne 1) { throw 'Expected exactly one workspace wash expression' }
-            $changed = $src.Replace($needle,'return s.Background(wash.Alpha(0))')
-            [IO.File]::WriteAllText($file,$changed,[Text.UTF8Encoding]::new($false))
-            Write-Host 'Diagnostic build only: workspace wash alpha 0 instead of .82/.86; root, off branch, settings, window material and chrome unchanged.'
-            'uiapp/shell_view.go: return s.Background(wash) -> return s.Background(wash.Alpha(0))' | Set-Content (Join-Path $Output 'diagnostic-build.txt')
-        }
-        $exe = Join-Path $env:RUNNER_TEMP "mica-$kind.exe"
-        Push-Location $srcDir
-        try {
-            go build -tags modkeeper_test_network -ldflags '-H=windowsgui' -o $exe .
-            if ($LASTEXITCODE) { throw "go build failed for $kind" }
-        } finally { Pop-Location }
-        $bins[$kind] = $exe
-    }
-} finally { Pop-Location }
-
 function Current-Wallpaper {
     $buf = [Text.StringBuilder]::new(32768)
     if (-not [Desktop]::GetWallpaper(0x73,32768,$buf,0)) { throw 'SPI_GETDESKWALLPAPER failed' }
@@ -239,16 +206,23 @@ function New-Wallpaper([Drawing.Color]$color,[string]$name) {
 }
 function Confirm-Wallpaper([string]$id,[string]$path,[Drawing.Color]$target) {
     $confirmed = (Current-Wallpaper) -ieq $path
-    $raw = 0xffffffff
+    $expected = [uint32]($target.R + 256*$target.G + 65536*$target.B)
+    $near = 0; $samples=0
     $dc = [Desktop]::GetDC([IntPtr]::Zero)
     if ($dc -ne 0) {
-        try { $raw = [Desktop]::GetPixel($dc,$bounds.Right-105,[int]($screen.Height*.72)) }
-        finally { [void][Desktop]::ReleaseDC([IntPtr]::Zero,$dc) }
+        try {
+            for ($i=1; $i -le 9; $i++) { for ($j=1; $j -le 7; $j++) {
+                $got = [Desktop]::GetPixel($dc,[int]($bounds.Width*$i/10),[int]($screen.Height*$j/8))
+                $samples++
+                if ($got -eq $expected -or (
+                    [Math]::Abs(([int]($got -band 255))-$target.R) -le 4 -and
+                    [Math]::Abs(([int](($got -shr 8) -band 255))-$target.G) -le 4 -and
+                    [Math]::Abs(([int](($got -shr 16) -band 255))-$target.B) -le 4)) { $near++ }
+            }}
+        } finally { [void][Desktop]::ReleaseDC([IntPtr]::Zero,$dc) }
     }
-    # Only log an on-screen color if it matches the synthetic wallpaper.
-    $expected = [uint32]($target.R + 256*$target.G + 65536*$target.B)
-    $match = $raw -eq $expected
-    Write-Host "Wallpaper $id SPI path matches=$confirmed visible synthetic swatch matches=$match"
+    Write-Host "Wallpaper $id SPI path matches=$confirmed on-screen synthetic swatch matches=$near/$samples"
+
 }
 function Run-DwmControl([string]$theme,[int]$requested,[string]$label) {
     $f = [System.Windows.Forms.Form]::new()
@@ -257,6 +231,7 @@ function Run-DwmControl([string]$theme,[int]$requested,[string]$label) {
         $f.StartPosition = 'Manual'
         $f.Bounds = [Drawing.Rectangle]::new($wx,$wy,$ww,$wh)
         $f.BackColor = [Drawing.Color]::Black
+        $f.TopMost = $true
         $h = $f.Handle
         $dark = if ($theme -eq 'dark') { 1 } else { 0 }
         $td = [Desktop]::DwmSetWindowAttribute($h,20,[ref]$dark,4)
@@ -265,7 +240,8 @@ function Run-DwmControl([string]$theme,[int]$requested,[string]$label) {
         $hr = [Desktop]::DwmSetWindowAttribute($h,38,[ref]$requested,4)
         Write-Host "$label DwmSet material=$requested HR=$hr darkHR=$td extendHR=$fr"
         $f.Show()
-        Pump 400
+        if (-not [Desktop]::SetWindowPos($h,[IntPtr](-1),$wx,$wy,$ww,$wh,0x40)) { throw 'Could not place native DWM comparator above runner windows' }
+        Pump 500
         Click-Real $h 135 88
         Snap $h $label
     } finally { $f.Dispose(); Pump 100 }
@@ -294,18 +270,6 @@ try {
             $tag = "dwm-$id-$theme-$mode"
             try { Run-DwmControl $theme $modes[$mode] $tag }
             catch { $failures.Add("$tag $_"); Write-Host "Case failed: $tag $_" }
-            foreach ($kind in 'product','unwashed') {
-                # The diagnostic build has the identical Off branch, so only repeat material captures.
-                if ($kind -eq 'unwashed' -and $mode -eq 'off') { continue }
-                $tag = "$kind-$id-$theme-$mode"; $p = $null
-                try {
-                    $p = Start-Case $bins[$kind] $tag $theme $mode
-                    $h = $p.MainWindowHandle
-                    Click-Real $h 135 88
-                    Snap $h $tag
-                } catch { $failures.Add("$tag $_"); Write-Host "Case failed: $tag $_" }
-                finally { if ($p) { Stop-Case $p } }
-            }
         }}
     }
 } finally {
