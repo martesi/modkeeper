@@ -87,6 +87,16 @@ func (a *App) SyncMods(input models.SyncModsInput) (*models.OperationAccepted, e
 	}
 	return a.Library.SyncMods(input, nil)
 }
+func (a *App) PurgeDeployment(libraryID string) (*models.LibraryWorkspace, error) {
+	if a.Library == nil {
+		return nil, a.initFailure()
+	}
+	if err := a.Library.PurgeDeployment(libraryID); err != nil {
+		return nil, err
+	}
+	return a.Library.Workspace(), nil
+}
+
 func (a *App) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) (*models.LibraryWorkspace, error) {
 	if a.Library == nil {
 		return nil, a.initFailure()

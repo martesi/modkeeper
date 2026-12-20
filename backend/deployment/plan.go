@@ -1,7 +1,6 @@
 package deployment
 
 import (
-	"errors"
 	"fmt"
 	"github.com/martes/modkeeper/backend/linker"
 	"github.com/martes/modkeeper/backend/models"
@@ -65,44 +64,41 @@ func PlanWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod)
 	if method != models.DeploymentMethodCopyFirst {
 		target = models.TargetLinux
 	}
-	return planWithMethod(mods, l, method, probeSymlinkConsumer, target)
+	return planWithMethod(mods, l, method, probeLinkConsumer, target)
 }
 
-func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod, probeLink func(Layout) error, targets ...models.TargetRuntime) (DeploymentPlan, error) {
+func planWithMethod(mods []models.Mod, l Layout, method models.DeploymentMethod, probeLink func(Layout) (linker.Capabilities, error), targets ...models.TargetRuntime) (DeploymentPlan, error) {
 	var target models.TargetRuntime
 	if len(targets) > 0 {
 		target = targets[0]
 	}
+	file, dir, err := deploymentKinds(l, method, probeLink)
+	if err != nil {
+		return DeploymentPlan{}, err
+	}
+	plan, err := planWithKindsTarget(mods, l, file, dir, target)
+	plan.Method = method
+	return plan, err
+}
+
+func deploymentKinds(l Layout, method models.DeploymentMethod, probeLink func(Layout) (linker.Capabilities, error)) (linker.ArtifactKind, linker.ArtifactKind, error) {
 	switch method {
 	case models.DeploymentMethodCopy:
-		plan, err := planWithKindsTarget(mods, l, linker.Copy, linker.Copy, target)
-		plan.Method = method
-		return plan, err
+		return linker.Copy, linker.Copy, nil
 	case models.DeploymentMethodLink:
-		if err := probeLink(l); err != nil {
-			var cleanupErr probeCleanupError
-			if errors.As(err, &cleanupErr) {
-				return DeploymentPlan{}, ioError(err)
-			}
-			var unsupported unsupportedLinkError
-			if errors.As(err, &unsupported) {
-				return DeploymentPlan{}, models.Fail(models.ParseError, "symbolic links are not supported by the selected library and game filesystems")
-			}
-			return DeploymentPlan{}, ioError(err)
-		}
-		plan, err := planWithKindsTarget(mods, l, linker.Symlink, linker.Symlink, target)
-		plan.Method = method
-		return plan, err
-	case models.DeploymentMethodCopyFirst:
-		file, directory, err := probeMethods(l)
+		kinds, err := probeLink(l)
 		if err != nil {
-			return DeploymentPlan{}, ioError(err)
+			return "", "", ioError(err)
 		}
-		plan, err := planWithKindsTarget(mods, l, file, directory, target)
-		plan.Method = models.DeploymentMethodCopyFirst
-		return plan, err
+		if kinds.File == "" {
+			return "", "", models.Fail(models.ParseError, "links are not supported by the selected library and game filesystems")
+		}
+		return kinds.File, kinds.Directory, nil
+	case models.DeploymentMethodCopyFirst:
+		file, dir, err := probeMethods(l)
+		return file, dir, ioError(err)
 	default:
-		return DeploymentPlan{}, invalid(l, fmt.Sprintf("unknown deployment method %q", method))
+		return "", "", invalid(l, fmt.Sprintf("unknown deployment method %q", method))
 	}
 }
 
@@ -330,6 +326,30 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 	if e != nil {
 		return DeploymentPlan{}, e
 	}
+	return planWithRecordedState(mods, l, fileKind, dirKind, target, indexDeployment(state), false)
+}
+
+type deploymentIndex struct {
+	targets map[string]DeploymentArtifact
+	dirs    map[string]bool
+}
+
+func indexDeployment(state DeploymentState) deploymentIndex {
+	index := deploymentIndex{
+		targets: make(map[string]DeploymentArtifact, len(state.Artifacts)),
+		dirs:    make(map[string]bool, len(state.CreatedDirs)),
+	}
+	for _, a := range state.Artifacts {
+		key := pathKey(a.Target)
+		index.targets[key] = a
+	}
+	for _, dir := range state.CreatedDirs {
+		index.dirs[pathKey(dir)] = true
+	}
+	return index
+}
+
+func planWithRecordedState(mods []models.Mod, l Layout, fileKind, dirKind linker.ArtifactKind, target models.TargetRuntime, index deploymentIndex, preserveLinks bool) (DeploymentPlan, error) {
 	claims, owners, files, e := discoverClaims(mods, l)
 	if e != nil {
 		return DeploymentPlan{}, e
@@ -346,24 +366,25 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 		sort.Strings(paths)
 		return DeploymentPlan{}, collision(paths[0])
 	}
+	return planFromClaims(l, fileKind, dirKind, index, owners, files, preserveLinks)
+}
+
+func planFromClaims(l Layout, fileKind, dirKind linker.ArtifactKind, index deploymentIndex, owners map[string]map[string]bool, files map[string][]string, preserveLinks bool) (DeploymentPlan, error) {
 	selected := map[string]DeploymentArtifact{}
 	dirs := map[string]bool{}
 	ownedDir := func(p string) bool {
-		for _, d := range state.CreatedDirs {
-			if pathKey(d) == pathKey(p) {
-				return true
-			}
+		if index.dirs[p] {
+			return true
 		}
-		for _, a := range state.Artifacts {
-			if pathKey(a.Target) == pathKey(p) {
-				ok, _ := recorded(l, a)
-				if ok {
-					return true
-				}
-			}
+		if a, ok := index.targets[p]; ok {
+			owned, _ := recorded(l, a)
+			return owned
 		}
 		return false
 	}
+	kept := map[string]bool{}
+	expand := map[string]bool{}
+
 	for _, id := range sortedKeys(files) {
 		for _, file := range files[id] {
 			parts := strings.Split(file, "/")
@@ -371,8 +392,11 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 			for _, part := range parts {
 				p = pathKey(filepath.Join(p, part))
 				target := targetPath(l, p)
-				if len(owners[target]) != 1 {
+				if len(owners[target]) != 1 || expand[target] {
 					continue
+				}
+				if _, planned := selected[target]; planned {
+					break
 				}
 				source := filepath.Join(l.Paths().Mods, id, p)
 				meta, err := os.Stat(source)
@@ -381,7 +405,31 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 				}
 				kind := fileKind
 				if meta.IsDir() {
+					// A hardlink-only deployment keeps real directories.
+					if dirKind == "" {
+						expand[target] = true
+						continue
+					}
 					kind = dirKind
+				}
+				if old, ok := index.targets[target]; preserveLinks && ok && old.Kind == kind &&
+					(old.Fingerprint == nil) == meta.IsDir() &&
+					pathKey(old.Source) == pathKey(filepath.Join("mods", id, p)) {
+					// Symlinks follow changes at the same source path. Hardlinks
+					// only do so while the library source remains the same file.
+					sameSource := kind == linker.Symlink
+					if kind == linker.Hardlink && old.FileID != "" {
+						id, err := fileIdentity(source)
+						sameSource = err == nil && id == old.FileID
+					}
+					if sameSource {
+						selected[target] = old
+						kept[target] = true
+						for _, d := range ancestors(filepath.Dir(target)) {
+							dirs[d] = true
+						}
+						break
+					}
 				}
 				if meta.IsDir() && (kind == linker.Copy || kind == linker.Symlink) {
 					// Inspect an existing shared directory without following
@@ -411,6 +459,7 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 						}
 						// A real directory already in the game is not evidence
 						// of ownership. Leave it in place and plan its children.
+						expand[target] = true
 						continue
 					}
 				}
@@ -470,19 +519,26 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 	plan := DeploymentPlan{Artifacts: []DeploymentArtifact{}, Directories: sortedKeys(dirs)}
 	for _, t := range sortedKeys(selected) {
 		a := selected[t]
+		if kept[t] {
+			plan.Artifacts = append(plan.Artifacts, a)
+			continue
+		}
 		if !contained(l.GameRoot, t, false) {
 			return plan, collision(t)
 		}
 		_, err := os.Lstat(filepath.Join(l.GameRoot, t))
 		if err == nil {
 			owned := ownedDir(t)
-			for _, old := range state.Artifacts {
-				if within(old.Target, t) {
-					ok, e := recorded(l, old)
+			for _, parent := range ancestors(filepath.Dir(t)) {
+				if owned {
+					break
+				}
+				if old, ok := index.targets[parent]; ok {
+					var e error
+					owned, e = recorded(l, old)
 					if e != nil {
 						return plan, ioError(e)
 					}
-					owned = owned || ok
 				}
 			}
 			if !owned {

@@ -31,20 +31,27 @@ type purgeRecovery struct {
 
 func token() (string, error)  { var b [16]byte; _, e := rand.Read(b[:]); return fmt.Sprintf("%x", b), e }
 func journal(l Layout) string { return filepath.Join(l.LibraryRoot, ".modkeeper-purge-recovery.toml") }
-func planPurge(l Layout) ([]purgeLink, error) {
+func checkPurgeRecovery(l Layout) error {
 	// An orphaned quarantine in the library root means a previous purge did not
 	// finish; refuse before walking anything.
 	if entries, e := os.ReadDir(l.LibraryRoot); e == nil {
 		for _, entry := range entries {
 			if strings.HasPrefix(entry.Name(), ".mkp-") {
-				return nil, invalid(l, "Orphaned quarantine requires explicit recovery: "+filepath.Join(l.LibraryRoot, entry.Name()))
+				return invalid(l, "Orphaned quarantine requires explicit recovery: "+filepath.Join(l.LibraryRoot, entry.Name()))
 			}
 		}
 	}
 	if _, e := os.Lstat(journal(l)); e == nil {
-		return nil, invalid(l, "Purge recovery is pending; explicit recovery is required before retrying")
+		return invalid(l, "Purge recovery is pending; explicit recovery is required before retrying")
 	} else if !os.IsNotExist(e) {
-		return nil, ioError(e)
+		return ioError(e)
+	}
+	return nil
+}
+
+func planPurge(l Layout) ([]purgeLink, error) {
+	if err := checkPurgeRecovery(l); err != nil {
+		return nil, err
 	}
 	roots := ProtectedPaths(l.Rules)
 	if pathKey(l.Rules.ServerMods) != "SPT/user/mods" {
@@ -162,6 +169,39 @@ func Purge(l Layout, _ []models.Mod) error {
 		return err
 	}
 	return purge(l, nil)
+}
+
+// PurgeDeployment explicitly clears this library's recorded game deployment.
+// Legacy metadata does not prove ownership; leave it to the existing migration
+// guard. Refuse before mutation if a recorded path now holds a foreign object.
+func PurgeDeployment(l Layout) error {
+	release, err := acquireMutationLock(l)
+	if err != nil {
+		return ioError(fmt.Errorf("lock purge mutations: %w", err))
+	}
+	defer release()
+	if err := CheckNoPendingSync(l); err != nil {
+		return err
+	}
+	if err := checkPurgeRecovery(l); err != nil {
+		return err
+	}
+	state, err := LoadState(l)
+	if err != nil || len(state.Artifacts) == 0 && len(state.CreatedDirs) == 0 {
+		return err
+	}
+	plan := DeploymentPlan{Artifacts: []DeploymentArtifact{}, Method: state.Method, TargetRuntime: state.TargetRuntime}
+	if _, err := preflightState(l, plan, state); err != nil {
+		return err
+	}
+	token, err := saveSyncIntent(l, plan, state, nil)
+	if err != nil {
+		return err
+	}
+	if err := deployWithBoundary(l, plan, nil, nil, nil, token); err != nil {
+		return err
+	}
+	return clearSyncIntent(l, token)
 }
 
 // PurgeWithProgress exposes the quarantine boundary to process-level recovery

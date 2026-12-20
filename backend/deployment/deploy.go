@@ -46,24 +46,25 @@ func preflightState(l Layout, plan DeploymentPlan, state DeploymentState) ([]Dep
 			return nil, collision(d)
 		}
 	}
+	desired := make(map[string]DeploymentArtifact, len(plan.Artifacts))
+	for _, want := range plan.Artifacts {
+		desired[pathKey(want.Target)] = want
+	}
+	recordedTargets := make(map[string]DeploymentArtifact, len(state.Artifacts))
 	var remove []DeploymentArtifact
 	for _, a := range state.Artifacts {
+		recordedTargets[pathKey(a.Target)] = a
 		if !contained(l.GameRoot, a.Target, false) {
 			return nil, collision(a.Target)
 		}
-		keep := false
-		for _, want := range plan.Artifacts {
-			if equal(a, want) {
-				ok, e := current(l, a)
-				if e != nil {
-					return nil, ioError(e)
-				}
-				keep = ok
-				break
+		if want, ok := desired[pathKey(a.Target)]; ok && equal(a, want) {
+			keep, err := current(l, a)
+			if err != nil {
+				return nil, ioError(err)
 			}
-		}
-		if keep {
-			continue
+			if keep {
+				continue
+			}
 		}
 		_, e := os.Lstat(filepath.Join(l.GameRoot, a.Target))
 		if os.IsNotExist(e) {
@@ -95,13 +96,11 @@ func preflightState(l Layout, plan DeploymentPlan, state DeploymentState) ([]Dep
 		_, err := os.Lstat(filepath.Join(l.GameRoot, a.Target))
 		if err == nil {
 			owned := false
-			for _, old := range state.Artifacts {
-				if pathKey(old.Target) == pathKey(a.Target) {
-					ok, e := recorded(l, old)
-					if e != nil {
-						return nil, ioError(e)
-					}
-					owned = owned || ok
+			if old, exists := recordedTargets[pathKey(a.Target)]; exists {
+				var e error
+				owned, e = recorded(l, old)
+				if e != nil {
+					return nil, ioError(e)
 				}
 			}
 			if !owned {
@@ -232,23 +231,49 @@ func deployWithBoundary(l Layout, plan DeploymentPlan, beforePersist, afterPubli
 	return deployWithBoundaryAndStateWriter(l, plan, beforePersist, afterPublication, afterStateSave, syncToken, writeDeploymentState, nil)
 }
 
+// linkDelta retains only artifacts Sync may mutate in its preflight and journal.
+func linkDelta(plan DeploymentPlan, state DeploymentState) (DeploymentPlan, DeploymentState, map[string]DeploymentArtifact) {
+	kept := map[string]DeploymentArtifact{}
+	if plan.Method != models.DeploymentMethodLink {
+		return plan, state, kept
+	}
+	old := make(map[string]DeploymentArtifact, len(state.Artifacts))
+	for _, a := range state.Artifacts {
+		old[pathKey(a.Target)] = a
+	}
+	changes := plan
+	changes.Artifacts = make([]DeploymentArtifact, 0, len(plan.Artifacts))
+	for _, a := range plan.Artifacts {
+		key := pathKey(a.Target)
+		if previous, ok := old[key]; ok && equal(previous, a) {
+			// A carried hardlink record preserves its FileID. A freshly
+			// planned hardlink may have identical bytes but a new source.
+			if a.Kind == linker.Symlink || a.Kind == linker.Hardlink && a.FileID != "" && a.FileID == previous.FileID {
+				kept[key] = previous
+				continue
+			}
+		}
+		changes.Artifacts = append(changes.Artifacts, a)
+	}
+	previous := state
+	previous.Artifacts = make([]DeploymentArtifact, 0, len(state.Artifacts)-len(kept))
+	for _, a := range state.Artifacts {
+		if _, keep := kept[pathKey(a.Target)]; !keep {
+			previous.Artifacts = append(previous.Artifacts, a)
+		}
+	}
+	return changes, previous, kept
+}
+
 func deployWithBoundaryAndStateWriter(l Layout, plan DeploymentPlan, beforePersist, afterPublication, afterStateSave func() error, syncToken string, stateWriter func(Layout, DeploymentState) error, duringStaging func() error) error {
 	state, e := LoadState(l)
 	if e != nil {
 		return e
 	}
-	remove, e := preflightState(l, plan, state)
+	changes, previous, kept := linkDelta(plan, state)
+	// Recheck the intended mutations immediately before touching the game tree.
+	remove, e := preflightState(l, changes, previous)
 	if e != nil {
-		return e
-	}
-	// Validate compatibility roots and all walks before any recorded unlink.
-	if _, e = planPurge(l); e != nil {
-		return e
-	}
-	// Do the last foreign-target check before removing old owned artifacts or
-	// pruning their directories. Sync assumes no external mutation while it
-	// runs; the later check before link creation remains defense in depth.
-	if _, e := preflightState(l, plan, state); e != nil {
 		return e
 	}
 	mutatedDirs := map[string]bool{}
@@ -312,6 +337,10 @@ func deployWithBoundaryAndStateWriter(l Layout, plan DeploymentPlan, beforePersi
 	}
 	for i := range plan.Artifacts {
 		a := plan.Artifacts[i]
+		if old, keep := kept[pathKey(a.Target)]; keep {
+			plan.Artifacts[i] = old
+			continue
+		}
 		target := filepath.Join(l.GameRoot, a.Target)
 		if !contained(l.GameRoot, a.Target, false) {
 			return collision(a.Target)
@@ -451,10 +480,10 @@ func SyncWithMethod(ctx context.Context, l Layout, mods []models.Mod, method mod
 }
 
 func SyncWithPolicy(ctx context.Context, l Layout, mods []models.Mod, policy models.DeploymentPolicy, progress Reporter) (Report, error) {
-	return syncWithPolicyAndHooks(ctx, l, mods, policy, progress, probeSymlinkConsumer, nil, e2eSyncBoundary(ctx), writeDeploymentState)
+	return syncWithPolicyAndHooks(ctx, l, mods, policy, progress, probeLinkConsumer, nil, e2eSyncBoundary(ctx), writeDeploymentState)
 }
 
-func syncWithPolicy(ctx context.Context, l Layout, mods []models.Mod, policy models.DeploymentPolicy, progress Reporter, probeLink func(Layout) error) (Report, error) {
+func syncWithPolicy(ctx context.Context, l Layout, mods []models.Mod, policy models.DeploymentPolicy, progress Reporter, probeLink func(Layout) (linker.Capabilities, error)) (Report, error) {
 	return syncWithPolicyAndHooks(ctx, l, mods, policy, progress, probeLink, nil, nil, writeDeploymentState)
 }
 
@@ -469,10 +498,10 @@ func syncWithHooks(ctx context.Context, l Layout, mods []models.Mod, progress Re
 func syncWithHooksAndStateWriter(ctx context.Context, l Layout, mods []models.Mod, progress Reporter, beforeTargetCheck func(string) error, boundary func(string) error, stateWriter func(Layout, DeploymentState) error) (Report, error) {
 	return syncWithPolicyAndHooks(ctx, l, mods, models.DeploymentPolicy{
 		TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopyFirst,
-	}, progress, probeSymlinkConsumer, beforeTargetCheck, boundary, stateWriter)
+	}, progress, probeLinkConsumer, beforeTargetCheck, boundary, stateWriter)
 }
 
-func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, policy models.DeploymentPolicy, progress Reporter, probeLink func(Layout) error, beforeTargetCheck func(string) error, boundary func(string) error, stateWriter func(Layout, DeploymentState) error) (Report, error) {
+func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, policy models.DeploymentPolicy, progress Reporter, probeLink func(Layout) (linker.Capabilities, error), beforeTargetCheck func(string) error, boundary func(string) error, stateWriter func(Layout, DeploymentState) error) (Report, error) {
 	release, err := acquireMutationLock(l)
 	if err != nil {
 		return Report{}, ioError(fmt.Errorf("lock sync mutations: %w", err))
@@ -496,8 +525,21 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 	if !policy.Valid() {
 		return Report{}, models.Fail(models.ParseError, "invalid deployment policy")
 	}
+	if err := checkPurgeRecovery(l); err != nil {
+		return Report{}, err
+	}
+	state, e := LoadState(l)
+	if e != nil {
+		return Report{}, e
+	}
+	file, dir, e := deploymentKinds(l, policy.DeploymentMethod, probeLink)
+	if e != nil {
+		return Report{}, e
+	}
+	index := indexDeployment(state)
 	planFor := func(candidate []models.Mod) (DeploymentPlan, error) {
-		plan, err := planWithMethod(candidate, l, policy.DeploymentMethod, probeLink, policy.TargetRuntime)
+		plan, err := planWithRecordedState(candidate, l, file, dir, policy.TargetRuntime, index, policy.DeploymentMethod == models.DeploymentMethodLink)
+		plan.Method = policy.DeploymentMethod
 		plan.TargetRuntime = policy.TargetRuntime
 		return plan, err
 	}
@@ -507,7 +549,7 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 			enabled = append(enabled, mod)
 		}
 	}
-	claims, _, _, e := discoverClaims(enabled, l)
+	claims, owners, files, e := discoverClaims(enabled, l)
 	if e != nil {
 		return Report{}, e
 	}
@@ -519,25 +561,52 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 	for id, target := range conflicted {
 		failuresByID[id] = ModFailure{ModID: id, Error: codedCollision(target)}
 	}
-	var deployable []models.Mod
+	deployable := make([]models.Mod, 0, len(enabled))
 	for _, mod := range enabled {
-		if _, excluded := conflicted[mod.ID]; excluded {
-			continue
+		if _, excluded := conflicted[mod.ID]; !excluded {
+			deployable = append(deployable, mod)
 		}
-		modPlan, planErr := planFor([]models.Mod{mod})
-		if planErr == nil {
-			planErr = Preflight(l, modPlan)
-		}
-		if planErr != nil {
-			var coded *models.Error
-			if errors.As(planErr, &coded) && coded.Code == models.FileCollision {
-				copyOfError := *coded
-				failuresByID[mod.ID] = ModFailure{ModID: mod.ID, Error: &copyOfError}
-				continue
-			}
+	}
+	var plan DeploymentPlan
+	var planErr error
+	if len(conflicted) == 0 {
+		plan, planErr = planFromClaims(l, file, dir, index, owners, files, policy.DeploymentMethod == models.DeploymentMethodLink)
+		plan.Method = policy.DeploymentMethod
+		plan.TargetRuntime = policy.TargetRuntime
+	} else {
+		plan, planErr = planFor(deployable)
+	}
+	if planErr != nil {
+		var coded *models.Error
+		if !errors.As(planErr, &coded) || coded.Code != models.FileCollision || len(deployable) < 2 {
 			return Report{}, planErr
 		}
-		deployable = append(deployable, mod)
+		// Only actual target collisions need per-mod attribution. Inspect each
+		// candidate plan, not the entire prior deployment and purge roots.
+		remaining := make([]models.Mod, 0, len(deployable))
+		for _, mod := range deployable {
+			if err := ctx.Err(); err != nil {
+				return Report{}, err
+			}
+			_, err := planFor([]models.Mod{mod})
+			if err == nil {
+				remaining = append(remaining, mod)
+				continue
+			}
+			var modErr *models.Error
+			if !errors.As(err, &modErr) || modErr.Code != models.FileCollision {
+				return Report{}, err
+			}
+			failuresByID[mod.ID] = ModFailure{ModID: mod.ID, Error: modErr}
+		}
+		if len(remaining) == len(deployable) {
+			return Report{}, planErr
+		}
+		deployable = remaining
+		plan, planErr = planFor(deployable)
+		if planErr != nil {
+			return Report{}, planErr
+		}
 	}
 	failures := make([]ModFailure, 0, len(failuresByID))
 	for _, id := range sortedKeys(failuresByID) {
@@ -547,84 +616,43 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 		return Report{}, failures[0].Error
 	}
 	if len(failures) > 0 {
-		if e := guardExcludedArtifacts(l, failures); e != nil {
+		if e := guardExcludedArtifacts(state, failures); e != nil {
 			return Report{}, e
 		}
-	}
-	plan, e := planFor(deployable)
-	if e != nil {
-		return Report{}, e
 	}
 	if e = stage(models.TaskStageSyncPreflight); e != nil {
 		return Report{}, e
 	}
-	state, e := LoadState(l)
-	if e != nil {
-		return Report{}, e
-	}
-	if e = preflight(l, plan, state); e != nil {
-		return Report{}, e
-	}
-	if len(plan.Artifacts) == 0 && len(plan.Directories) == 0 && len(state.Artifacts) == 0 && len(state.CreatedDirs) == 0 && hasCompletedUnpinnedSyncJournal(l) {
-		if e := stage(models.TaskStageSyncCleanup); e != nil {
+	changes, previous, _ := linkDelta(plan, state)
+	if plan.Method == models.DeploymentMethodLink && len(plan.Artifacts) > 0 &&
+		len(changes.Artifacts) == 0 && len(previous.Artifacts) == 0 && plan.Method == state.Method && plan.TargetRuntime == state.TargetRuntime {
+		if e = stage(models.TaskStageSyncPersist); e != nil {
 			return Report{}, e
 		}
-		purgeLinks, purgeErr := planPurge(l)
-		if purgeErr != nil {
-			return Report{}, purgeErr
-		}
-		if len(purgeLinks) == 0 {
-			// No target or state mutation is needed. Leave restart-unproven
-			// deployment and Sync records untouched.
-			if e := stage(models.TaskStageSyncPersist); e != nil {
-				return Report{}, e
-			}
-			return Report{Failures: []ModFailure{}, Deployed: 0}, nil
-		}
+		return Report{Failures: failures, Deployed: len(plan.Artifacts)}, nil
 	}
-	if len(plan.Artifacts) == 0 && len(plan.Directories) == 0 && len(state.Artifacts) == 0 && len(state.CreatedDirs) == 0 {
-		if _, stateErr := os.Lstat(l.Paths().Deployment); os.IsNotExist(stateErr) {
-			purgeLinks, purgeErr := planPurge(l)
-			if purgeErr != nil {
-				return Report{}, purgeErr
-			}
-			if len(purgeLinks) == 0 {
-				if e := stage(models.TaskStageSyncCleanup); e != nil {
-					return Report{}, e
-				}
-				// Record that the empty transaction completed without creating an
-				// ownership file. A later process can safely begin a distinct Sync.
-				token, intentErr := saveSyncIntent(l, plan, state, purgeLinks)
-				if intentErr != nil {
-					return Report{}, intentErr
-				}
-				if err := clearSyncIntent(l, token); err != nil {
-					return Report{}, err
-				}
-				if e := stage(models.TaskStageSyncPersist); e != nil {
-					return Report{}, e
-				}
-				return Report{Failures: []ModFailure{}, Deployed: 0}, nil
-			}
-		} else if !os.IsNotExist(stateErr) && stateErr != nil {
-			return Report{}, ioError(fmt.Errorf("inspect deployment state after empty Sync plan: %w", stateErr))
-		}
+	if _, e = preflightState(l, changes, previous); e != nil {
+		return Report{}, e
 	}
-	if beforeTargetCheck != nil && len(plan.Artifacts) > 0 {
-		if e = beforeTargetCheck(filepath.Join(l.GameRoot, plan.Artifacts[0].Target)); e != nil {
+	if beforeTargetCheck != nil && len(changes.Artifacts) > 0 {
+		if e = beforeTargetCheck(filepath.Join(l.GameRoot, changes.Artifacts[0].Target)); e != nil {
+			return Report{}, e
+		}
+		if _, e = preflightState(l, changes, previous); e != nil {
 			return Report{}, e
 		}
 	}
-	// Recheck targets after preflight and before the recorded purge/deploy
-	// operations can remove any existing artifacts or directories.
-	if _, e = preflightState(l, plan, state); e != nil {
-		return Report{}, e
+	empty := len(plan.Artifacts) == 0 && len(plan.Directories) == 0 && len(state.Artifacts) == 0 && len(state.CreatedDirs) == 0
+	if empty && hasCompletedUnpinnedSyncJournal(l) {
+		if e = stage(models.TaskStageSyncCleanup); e != nil {
+			return Report{}, e
+		}
+		if e = stage(models.TaskStageSyncPersist); e != nil {
+			return Report{}, e
+		}
+		return Report{Failures: failures}, nil
 	}
-	purgeLinks, e := planPurge(l)
-	if e != nil {
-		return Report{}, e
-	}
-	intentToken, intentErr := saveSyncIntent(l, plan, state, purgeLinks)
+	intentToken, intentErr := saveSyncIntent(l, changes, previous, nil)
 	if intentErr != nil {
 		return Report{}, intentErr
 	}
@@ -636,8 +664,18 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 	if e = stage(models.TaskStageSyncCleanup); e != nil {
 		return Report{}, e
 	}
-	if e = purge(l, nil); e != nil {
-		return Report{}, e
+	if empty {
+		if _, err := os.Lstat(l.Paths().Deployment); os.IsNotExist(err) {
+			if e = clearSyncIntent(l, intentToken); e != nil {
+				return Report{}, e
+			}
+			if e = stage(models.TaskStageSyncPersist); e != nil {
+				return Report{}, e
+			}
+			return Report{Failures: failures}, nil
+		} else if err != nil {
+			return Report{}, ioError(err)
+		}
 	}
 	if e = stage(models.TaskStageSyncDeploy); e != nil {
 		return Report{}, e
@@ -684,7 +722,7 @@ func codedCollision(path string) *models.Error {
 	return coded
 }
 
-func guardExcludedArtifacts(l Layout, failures []ModFailure) error {
+func guardExcludedArtifacts(state DeploymentState, failures []ModFailure) error {
 	excluded := make(map[string]bool, len(failures))
 	for _, failure := range failures {
 		excluded[failure.ModID] = true
@@ -693,35 +731,9 @@ func guardExcludedArtifacts(l Layout, failures []ModFailure) error {
 		parts := strings.Split(filepath.ToSlash(rel), "/")
 		return len(parts) > 1 && parts[0] == "mods" && excluded[parts[1]]
 	}
-	state, err := LoadState(l)
-	if err != nil {
-		return err
-	}
 	for _, artifact := range state.Artifacts {
 		if belongsToExcluded(artifact.Source) {
 			return collision(artifact.Target)
-		}
-	}
-	links, err := planPurge(l)
-	if err != nil {
-		return err
-	}
-	base, err := filepath.EvalSymlinks(l.LibraryRoot)
-	if err != nil {
-		return ioError(err)
-	}
-	for _, link := range links {
-		target := link.raw
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(link.path), target)
-		}
-		resolved, err := filepath.EvalSymlinks(target)
-		if err != nil || !within(base, resolved) {
-			continue
-		}
-		rel, err := filepath.Rel(base, resolved)
-		if err == nil && belongsToExcluded(rel) {
-			return collision(link.path)
 		}
 	}
 	return nil

@@ -664,7 +664,7 @@
   "libraryManageLibraryName": "Name",
   "libraryManageLibraryRootLabel": "Library root",
   "libraryManageLoadingLibrary": "Loading library…",
-  "libraryManageLinkMethod": "Symbolic link",
+  "libraryManageLinkMethod": "Link",
   "libraryManageLinuxRuntime": "Linux",
   "libraryManageNativeBrowseFailed": "Could not open the directory chooser. Enter the game path or try Browse again.",
   "libraryManageNewTab": "+ New",
