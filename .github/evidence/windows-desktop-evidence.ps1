@@ -48,7 +48,8 @@ function Move-Real([IntPtr]$h,[int]$x,[int]$y) {
     Pump 85
     $actual = [Desktop+Point]::new(0,0)
     if (-not [Desktop]::GetCursorPos([ref]$actual) -or $actual.X -ne $pt.X -or $actual.Y -ne $pt.Y) { throw "OS cursor not at target: $($pt.X),$($pt.Y)" }
-    if ([Desktop]::GetAncestor([Desktop]::WindowFromPoint($pt),2) -ne $h) { throw "Target is covered at $($pt.X),$($pt.Y)" }
+    $over = [Desktop]::GetAncestor([Desktop]::WindowFromPoint($pt),2)
+    if ($over -ne $h) { throw "Target HWND=$h is covered by HWND=$over at $($pt.X),$($pt.Y)" }
 }
 function Click-Real([IntPtr]$h,[int]$x,[int]$y) {
     Move-Real $h $x $y
@@ -136,47 +137,6 @@ function Stop-Case($p) {
     }
     $p.Dispose()
 }
-function Find-Accent([string]$label,[string]$theme,[string]$kind) {
-    $p = [Drawing.Bitmap]::new((Join-Path $Output "$label.png"))
-    try {
-        # The empty Registry has one solid blue action in the central pane.
-        # The Create dialog has one in the right half, below the center.
-        $y0 = if ($kind -eq 'create') { [int]($p.Height*.58) } else { [int]($p.Height*.44) }
-        $x0 = if ($kind -eq 'create') { [int]($p.Width*.53) } else { [int]($p.Width*.37) }
-        $endX = [int]($p.Width*.86); $endY = [int]($p.Height*.86)
-        $counts = @{}; $points = @{}
-        for ($y=$y0; $y -lt $endY; $y+=2) {
-            for ($x=$x0; $x -lt $endX; $x+=2) {
-                $c = $p.GetPixel($x,$y)
-                $match = if ($theme -eq 'dark') { $c.B -gt 232 -and $c.G -gt 165 -and $c.G -lt 220 -and $c.R -lt 113 }
-                    else { $c.B -gt 164 -and $c.G -gt 79 -and $c.G -lt 125 -and $c.R -lt 30 }
-                if ($match) {
-                    $key = $c.ToArgb()
-                    $counts[$key] = 1+[int]$counts[$key]
-                    if (-not $points.ContainsKey($key)) { $points[$key] = [Collections.Generic.List[Drawing.Point]]::new() }
-                    $points[$key].Add([Drawing.Point]::new($x,$y))
-                }
-            }
-        }
-        $best = $counts.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1
-        if (-not $best -or $best.Value -lt 110) { throw "No solid $theme accent button found: $label" }
-        $group = $points[$best.Key]
-        $xmin = ($group | Measure-Object X -Minimum).Minimum; $xmax = ($group | Measure-Object X -Maximum).Maximum
-        $ymin = ($group | Measure-Object Y -Minimum).Minimum; $ymax = ($group | Measure-Object Y -Maximum).Maximum
-        if (($xmax-$xmin) -lt 55 -or ($ymax-$ymin) -lt 17 -or ($ymax-$ymin) -gt 48) { throw "Ambiguous accent shape in $label" }
-        [Drawing.Point]::new([int](($xmin+$xmax)/2),[int](($ymin+$ymax)/2))
-    } finally { $p.Dispose() }
-}
-function Colors([string]$tag,[Drawing.Point]$at) {
-    $result = foreach ($suffix in 'rest','hover','leave','pressed','released') {
-        $bmp = [Drawing.Bitmap]::new((Join-Path $Output "$tag-$suffix.png"))
-        try {
-            $c = $bmp.GetPixel($at.X-34,$at.Y+8)
-            '#{0:x2}{1:x2}{2:x2}' -f $c.R,$c.G,$c.B
-        } finally { $bmp.Dispose() }
-    }
-    "$tag," + ($result -join ',') | Add-Content (Join-Path $Output 'button-samples.csv')
-}
 Write-Host "OS=$((Get-CimInstance Win32_OperatingSystem).Caption) build=$([Environment]::OSVersion.Version) session=$((Get-Process -Id $PID).SessionId) interactive=$([Environment]::UserInteractive) screen=$bounds work=$screen"
 $composition = $false; $hr = [Desktop]::DwmIsCompositionEnabled([ref]$composition)
 Write-Host "DwmIsCompositionEnabled=$composition HRESULT=$hr"
@@ -217,7 +177,6 @@ if ($Phase -eq 'Probe') {
 $expected = [ordered]@{
     baseline = '457b8ad1c2246518dffed1ffd9f9173b48f6aa69'
     pr207 = '95eacd4e913a20d9bec324c6ab5180c63d4da27d'
-    pr209 = 'cd435cac51d3d9a5c1cc5bafa773df0d7046f689'
 }
 $bins = @{}
 foreach ($ref in $expected.Keys) {
@@ -251,6 +210,8 @@ if ($composition) {
     try {
         $back = New-Swatch 'Synthetic backdrop source' 'OrangeRed' $wx $wy $ww $wh
         $sentinel = New-Swatch 'Synthetic focus target' 'RoyalBlue' ($wx+$ww+12) ($wy+100) 60 90
+        $sentinel.TopMost = $true
+        Pump 350
         foreach ($ref in 'baseline','pr207') { foreach ($mode in 'off','mica-alt','acrylic') {
             $tag = "$ref-backdrop-$mode"
             $p = $null
@@ -258,6 +219,13 @@ if ($composition) {
                 $p = Start-Case $bins[$ref] $tag 'dark' $mode; $h = $p.MainWindowHandle
                 Click-Real $h 135 88
                 Snap $h "$tag-focused"
+                $back.BackColor = [Drawing.Color]::LimeGreen
+                $back.Refresh()
+                Pump 450
+                Snap $h "$tag-background-swapped"
+                $back.BackColor = [Drawing.Color]::OrangeRed
+                $back.Refresh()
+                Pump 350
                 Click-Real $sentinel.Handle 25 35
                 Snap $h "$tag-unfocused"
                 Click-Real $h 135 88
@@ -268,35 +236,5 @@ if ($composition) {
     } finally { if ($sentinel) {$sentinel.Dispose()}; if ($back) {$back.Dispose()} }
 } else { Write-Host 'LIMITATION: Desktop capture works, but DWM composition reports disabled.' }
 
-'case,rest,hover,leave,pressed,released' | Set-Content (Join-Path $Output 'button-samples.csv')
-foreach ($ref in 'baseline','pr209') { foreach ($theme in 'light','dark') {
-    $tag = "$ref-create-$theme"; $p = $null
-    try {
-        $p = Start-Case $bins[$ref] $tag $theme 'off'; $h = $p.MainWindowHandle
-        Click-Real $h 24 144
-        Move-Real $h 68 205
-        Snap $h "$tag-registry"
-        $action = Find-Accent "$tag-registry" $theme 'registry'
-        Click-Real $h $action.X $action.Y
-        Move-Real $h 68 205
-        Snap $h "$tag-rest"
-        $button = Find-Accent "$tag-rest" $theme 'create'
-        Write-Host "Create Library target ${tag}: $button"
-        Move-Real $h $button.X $button.Y
-        Snap $h "$tag-hover"
-        Move-Real $h 68 205
-        Snap $h "$tag-leave"
-        Move-Real $h $button.X $button.Y
-        try {
-            [Desktop]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-            Snap $h "$tag-pressed"
-            Move-Real $h 68 205
-        } finally { [Desktop]::mouse_event(4,0,0,0,[UIntPtr]::Zero) }
-        Snap $h "$tag-released"
-        Colors $tag $button
-    } catch { $failures.Add("$tag $_"); Write-Host "Case failed: $tag $_" }
-    finally { if ($p) { Stop-Case $p } }
-}}
-Get-Content (Join-Path $Output 'button-samples.csv') | Write-Host
 if ($failures.Count) { throw ($failures -join '; ') }
 } finally { Stop-Transcript }

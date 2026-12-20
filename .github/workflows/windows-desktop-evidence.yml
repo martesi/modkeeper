@@ -31,18 +31,12 @@ jobs:
           ref: 95eacd4e913a20d9bec324c6ab5180c63d4da27d
           persist-credentials: false
           path: pr207
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: steps.probe.outputs.interactive == 'true'
-        with:
-          ref: cd435cac51d3d9a5c1cc5bafa773df0d7046f689
-          persist-credentials: false
-          path: pr209
       - uses: actions/setup-go@v6
         if: steps.probe.outputs.interactive == 'true'
         with:
           go-version-file: baseline/go.mod
           cache: false
-      - name: Build exact trees and exercise native Windows interactions
+      - name: Build pinned baseline and #207, then exercise native focus and composition
         if: steps.probe.outputs.interactive == 'true'
         shell: pwsh
         run: ./harness/.github/evidence/windows-desktop-evidence.ps1 -Phase Product -Output "$env:RUNNER_TEMP/desktop-evidence"
