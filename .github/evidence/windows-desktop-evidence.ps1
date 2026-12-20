@@ -224,11 +224,21 @@ foreach ($ref in $expected.Keys) {
     Push-Location (Join-Path $env:GITHUB_WORKSPACE $ref)
     try {
         $sha = (git rev-parse HEAD)
-        if ($sha -ne $expected[$ref] -or (git status --porcelain)) { throw "Unexpected checkout $ref $sha" }
+        if ($LASTEXITCODE -or $sha -ne $expected[$ref]) { throw "Unexpected checkout $ref $sha" }
         Write-Host "Build $ref $sha tree=$(git rev-parse 'HEAD^{tree}')"
+        # Build directly from archived Git objects; checkout filters (including LFS)
+        # and Windows worktree newline normalization must not change build inputs.
+        $archive = Join-Path $env:RUNNER_TEMP "modkeeper-source-$ref.zip"
+        $srcDir = Join-Path $env:RUNNER_TEMP "modkeeper-source-$ref"
+        git archive --format=zip "--output=$archive" HEAD
+        if ($LASTEXITCODE) { throw "git archive failed for $ref" }
+        Expand-Archive -LiteralPath $archive -DestinationPath $srcDir
         $exe = Join-Path $env:RUNNER_TEMP "modkeeper-$ref.exe"
-        go build -tags modkeeper_test_network -ldflags '-H=windowsgui' -o $exe .
-        if ($LASTEXITCODE) { throw "go build failed for $ref" }
+        Push-Location $srcDir
+        try {
+            go build -tags modkeeper_test_network -ldflags '-H=windowsgui' -o $exe .
+            if ($LASTEXITCODE) { throw "go build failed for $ref" }
+        } finally { Pop-Location }
         $bins[$ref] = $exe
     } finally { Pop-Location }
 }
