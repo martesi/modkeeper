@@ -22,7 +22,7 @@ jobs:
           printf 'Main: %s\n' "$main"
           test "$main" = "$RELEASE_SHA"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.4.1" --jq .tag_name
-          found="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null || true)"
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref == "refs/tags/v0.4.2") | .object.sha')"
           if [[ -z "$found" ]]; then
             gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$RELEASE_SHA" --jq .ref
           else
