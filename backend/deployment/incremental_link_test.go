@@ -140,3 +140,33 @@ func TestLinkSyncProbesOnceForMultipleMods(t *testing.T) {
 		t.Fatalf("Sync used %d probes, result %+v; want one probe and two deployments", probes, report)
 	}
 }
+
+func TestMixedLinkSyncLeavesMissingRecordedParentForExplicitRebuild(t *testing.T) {
+	l := fixture(t)
+	const root = "BepInEx/plugins/Shared"
+	const file = root + "/first.dll"
+	write(t, filepath.Join(l.GameRoot, root, "local.ini"), "synthetic local settings")
+	m := mod(t, l, "first", map[string]string{file: "first"})
+	ctx := context.Background()
+	_, err := SyncWithMethod(ctx, l, []models.Mod{m}, models.DeploymentMethodLink, nil)
+	must(t, err)
+	state, err := LoadState(l)
+	must(t, err)
+	if len(state.Artifacts) != 1 || state.Artifacts[0].Target != file || state.Artifacts[0].Kind != linker.Symlink {
+		t.Skip("fixture requires deployment as a file symlink within an existing real parent")
+	}
+
+	must(t, ReleaseLibraryPins(l))
+	must(t, os.RemoveAll(filepath.Join(l.GameRoot, root)))
+	const other = "BepInEx/plugins/Independent/other.dll"
+	next := mod(t, l, "next", map[string]string{other: "other"})
+	_, err = SyncWithMethod(ctx, l, []models.Mod{m, next}, models.DeploymentMethodLink, nil)
+	must(t, err)
+	absent(t, filepath.Join(l.GameRoot, root))
+	content(t, filepath.Join(l.GameRoot, other), "other")
+
+	must(t, PurgeDeployment(l))
+	_, err = SyncWithMethod(ctx, l, []models.Mod{m, next}, models.DeploymentMethodLink, nil)
+	must(t, err)
+	content(t, filepath.Join(l.GameRoot, file), "first")
+}

@@ -262,6 +262,27 @@ func linkDelta(plan DeploymentPlan, state DeploymentState) (DeploymentPlan, Depl
 			previous.Artifacts = append(previous.Artifacts, a)
 		}
 	}
+	needed := map[string]bool{}
+	for _, a := range changes.Artifacts {
+		for _, dir := range ancestors(filepath.Dir(a.Target)) {
+			needed[dir] = true
+		}
+	}
+	wanted := make(map[string]bool, len(plan.Directories))
+	changes.Directories = nil
+	for _, dir := range plan.Directories {
+		key := pathKey(dir)
+		wanted[key] = true
+		if needed[key] {
+			changes.Directories = append(changes.Directories, dir)
+		}
+	}
+	previous.CreatedDirs = nil
+	for _, dir := range state.CreatedDirs {
+		if !wanted[pathKey(dir)] {
+			previous.CreatedDirs = append(previous.CreatedDirs, dir)
+		}
+	}
 	return changes, previous, kept
 }
 
@@ -314,7 +335,7 @@ func deployWithBoundaryAndStateWriter(l Layout, plan DeploymentPlan, beforePersi
 			mutatedDirs[filepath.Dir(filepath.Join(l.GameRoot, dir))] = true
 		}
 	}
-	for _, d := range plan.Directories {
+	for _, d := range changes.Directories {
 		if !contained(l.GameRoot, d, true) {
 			return collision(d)
 		}
@@ -625,7 +646,7 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 	}
 	changes, previous, _ := linkDelta(plan, state)
 	if plan.Method == models.DeploymentMethodLink && len(plan.Artifacts) > 0 &&
-		len(changes.Artifacts) == 0 && len(previous.Artifacts) == 0 && plan.Method == state.Method && plan.TargetRuntime == state.TargetRuntime {
+		len(changes.Artifacts) == 0 && len(previous.Artifacts) == 0 && len(previous.CreatedDirs) == 0 && plan.Method == state.Method && plan.TargetRuntime == state.TargetRuntime {
 		if e = stage(models.TaskStageSyncPersist); e != nil {
 			return Report{}, e
 		}

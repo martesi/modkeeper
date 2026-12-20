@@ -330,18 +330,29 @@ func planWithKindsTarget(mods []models.Mod, l Layout, fileKind, dirKind linker.A
 }
 
 type deploymentIndex struct {
-	targets map[string]DeploymentArtifact
-	dirs    map[string]bool
+	targets     map[string]DeploymentArtifact
+	dirs        map[string]bool
+	linkParents map[string]bool
 }
 
 func indexDeployment(state DeploymentState) deploymentIndex {
 	index := deploymentIndex{
-		targets: make(map[string]DeploymentArtifact, len(state.Artifacts)),
-		dirs:    make(map[string]bool, len(state.CreatedDirs)),
+		targets:     make(map[string]DeploymentArtifact, len(state.Artifacts)),
+		dirs:        make(map[string]bool, len(state.CreatedDirs)),
+		linkParents: map[string]bool{},
 	}
 	for _, a := range state.Artifacts {
 		key := pathKey(a.Target)
 		index.targets[key] = a
+		if state.Method != models.DeploymentMethodLink || a.Kind != linker.Symlink && a.Kind != linker.Hardlink {
+			continue
+		}
+		parts := strings.SplitN(pathKey(a.Source), "/", 3)
+		if len(parts) == 3 && parts[0] == "mods" {
+			for _, parent := range ancestors(filepath.Dir(key)) {
+				index.linkParents[parent+"\x00"+parts[1]] = true
+			}
+		}
 	}
 	for _, dir := range state.CreatedDirs {
 		index.dirs[pathKey(dir)] = true
@@ -406,7 +417,9 @@ func planFromClaims(l Layout, fileKind, dirKind linker.ArtifactKind, index deplo
 				kind := fileKind
 				if meta.IsDir() {
 					// A hardlink-only deployment keeps real directories.
-					if dirKind == "" {
+					if dirKind == "" || preserveLinks && index.linkParents[target+"\x00"+id] {
+						// Keep the prior file-link topology even if its shared
+						// parent vanished; only an explicit purge rebuilds it.
 						expand[target] = true
 						continue
 					}
