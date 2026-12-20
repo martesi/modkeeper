@@ -318,7 +318,7 @@ func libraryResults(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 	hidden := len(state.SelectedIDs()) - visibleCount
 	count := ui.NewSignal(visibleCount + hidden)
 	checkVisible := ui.NewSignal(libraryCheckState(visibleCount, len(visible)))
-	requestDelete := libraryDeleteDialog(mods, func(ids []string) {
+	requestDelete := libraryDeleteDialog(theme, mods, func(ids []string) {
 		runLibraryBulk(state, backend, lid, models.BulkActionDelete, ids)
 	})
 	uiapp.MKPanel(theme, func() {

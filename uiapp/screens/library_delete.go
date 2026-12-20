@@ -4,13 +4,14 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/icons"
 	"github.com/martes/modkeeper/uiapp/locales"
 )
 
 // Own the request on this mount. A workspace change discards the pending
 // operation instead of silently retargeting it to a changed selection.
-func libraryDeleteDialog(mods []models.ModSummary, remove func([]string)) func(ui.Element, []string) {
+func libraryDeleteDialog(theme uiapp.Theme, mods []models.ModSummary, remove func([]string)) func(ui.Element, []string) {
 	var targets []models.ModSummary
 	open := ui.NewSignal(false)
 	cancel := func() { open.Set(false) }
@@ -43,7 +44,7 @@ func libraryDeleteDialog(mods []models.ModSummary, remove func([]string)) func(u
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(locales.LibraryBulkCancelDelete()).AutoFocus().OnClick(cancel)
-			ui.PrimaryButton(action).Style(s.Background(s.Palette.Danger)).OnClick(func() {
+			ui.PrimaryButton(action).Style(uiapp.MKDangerButtonStyle(theme)).OnClick(func() {
 				if !open.Peek() {
 					return
 				}
