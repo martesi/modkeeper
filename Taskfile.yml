@@ -29,6 +29,22 @@ tasks:
       - mkdir -p build/bin
       - go build -trimpath -o build/bin/modkeeper .
 
+  build:linux-release:
+    desc: Builds the Linux x86-64 release binary with the system loader
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - mkdir -p build/bin
+      - go build -trimpath -ldflags='-I /lib64/ld-linux-x86-64.so.2' -o build/bin/modkeeper .
+      - |
+        set -eu
+        readelf -lW build/bin/modkeeper | grep -F '[Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]'
+        dynamic="$(readelf -dW build/bin/modkeeper)"
+        if printf '%s\n' "$dynamic" | grep -E '\((RPATH|RUNPATH)\)'; then
+          echo 'Unexpected embedded Linux library search path' >&2
+          exit 1
+        fi
+
   build:native-e2e:
     desc: Builds the MyGo automation CLI; the native app is built from source by the E2E harness
     cmds:
