@@ -343,6 +343,10 @@ func (b *desktopBackend) BulkUpdateMods(input models.BulkUpdateModsInput) (*mode
 func (b *desktopBackend) SyncMods(input models.SyncModsInput) (*models.OperationAccepted, error) {
 	return b.app.SyncMods(input)
 }
+func (b *desktopBackend) PurgeDeployment(libraryID string) (*models.LibraryWorkspace, error) {
+	return b.app.PurgeDeployment(libraryID)
+}
+
 func (b *desktopBackend) SetDeploymentPolicy(input models.SetDeploymentPolicyInput) (*models.LibraryWorkspace, error) {
 	return b.app.SetDeploymentPolicy(input)
 }

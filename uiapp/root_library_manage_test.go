@@ -140,7 +140,7 @@ func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
 	}
 
 	click("Manage Library")
-	deletion := "Delete Library " + library.Name
+	deletion := "Remove " + library.Name
 	assertVisibleFooter(deletion)
 	focusRootControl(t, tester, deletion)
 	tester.Key(0, ui.KeyEnter)
@@ -150,7 +150,7 @@ func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
 	if !found || confirm.Offscreen || confirm.Bounds.Y < body.Y || confirm.Bounds.Y+confirm.Bounds.H > body.Y+body.H {
 		t.Fatalf("Delete confirmation must open visibly within the form body: body=%+v button=%+v found=%t", body, confirm, found)
 	}
-	rebuild, hasRebuild := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
+	rebuild, hasRebuild := tester.AccessByRole(ui.RoleButton, "Rescan")
 	if !hasRebuild || !rebuild.Disabled || !tester.Focused("Cancel library deletion") {
 		t.Fatalf("confirmation must disable Rebuild and focus Cancel: rebuild=%+v present=%t", rebuild, hasRebuild)
 	}
@@ -165,8 +165,8 @@ func TestRootManageShortDialogRebuildsAndShowsHistory(t *testing.T) {
 	click("Add library")
 	assertVisibleFooter("Create library")
 	click(library.Name)
-	assertVisibleFooter("Rebuild Cache")
-	click("Rebuild Cache")
+	assertVisibleFooter("Rescan")
+	click("Rescan")
 	// Leave the Rebuild hover target before testing the dialog shortcut; a
 	// visible tooltip owns the first Escape independently of the dialog.
 	tester.MoveTo(ui.Point{X: 0, Y: 0})
@@ -231,7 +231,7 @@ func TestRootManageLibraryDeleteFailureUsesTopmostToast(t *testing.T) {
 		}
 	}
 	click("Manage Library")
-	click("Delete Library " + library.Name)
+	click("Remove " + library.Name)
 	click("Confirm library deletion")
 	waitForRootText(t, tt, "Couldn’t remove library")
 	waitForRootText(t, tt, "Files are open. Close them before deleting this library.")
@@ -243,7 +243,7 @@ func TestRootManageLibraryDeleteFailureUsesTopmostToast(t *testing.T) {
 		t.Fatal("failure must keep Manage Library open and close confirmation")
 	}
 	click("Dismiss error notification")
-	if tt.HasText("Couldn’t remove library") || !tt.Focused("Delete Library "+library.Name) {
+	if tt.HasText("Couldn’t remove library") || !tt.Focused("Remove "+library.Name) {
 		t.Fatal("dismissal did not clear the toast and restore focus")
 	}
 }

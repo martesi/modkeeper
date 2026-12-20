@@ -52,7 +52,7 @@ func TestManageLibraryDeletePopover(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 		}
-		const trigger = "Delete Library Main"
+		const trigger = "Remove Main"
 		const submit = "Confirm library deletion"
 		const files = "Delete library files"
 		click(trigger)

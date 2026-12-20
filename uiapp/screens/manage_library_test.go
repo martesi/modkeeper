@@ -242,7 +242,7 @@ func TestManageLibraryPolicyUsesAuthoritativeSessionIdleState(t *testing.T) {
 			if runtime, ok := tester.AccessByRole(ui.RolePopUpButton, "Target runtime"); !ok || runtime.Disabled == tc.wantIdle {
 				t.Fatalf("runtime control = %+v, found=%t, want idle=%t", runtime, ok, tc.wantIdle)
 			}
-			err := tester.Click("Rebuild Cache")
+			err := tester.Click("Rescan")
 			if tc.wantIdle {
 				if err != nil {
 					t.Fatal(err)
@@ -325,7 +325,7 @@ func TestManageLibraryProfilesShowOneDetailWithinModal(t *testing.T) {
 	if err := tester.Click("Unreadable library"); err != nil {
 		t.Fatal(err)
 	}
-	if !tester.HasText("Path unreachable") || !tester.HasText("/missing") || tester.HasText("Delete Library Second") {
+	if !tester.HasText("Path unreachable") || !tester.HasText("/missing") || tester.HasText("Remove Second") {
 		t.Fatalf("unreadable profile must show only its remove-only detail: %q", tester.Texts())
 	}
 }
@@ -392,7 +392,7 @@ func TestManageDialogWideGeometryMatchesStitchWidth(t *testing.T) {
 		}
 		bottom = label.Y + label.H
 	}
-	rebuild, ok := tester.AccessByRole(ui.RoleButton, "Rebuild Cache")
+	rebuild, ok := tester.AccessByRole(ui.RoleButton, "Rescan")
 	if !ok || rebuild.Bounds.W != 140 || rebuild.Bounds.H != 32 ||
 		rebuild.Bounds.Y < bottom || rebuild.Bounds.Y+rebuild.Bounds.H > dialog.Y+dialog.H {
 		t.Fatalf("rebuild target = %+v; want visible 140×32 footer action below the settings", rebuild.Bounds)

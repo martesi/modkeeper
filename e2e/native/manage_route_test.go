@@ -193,7 +193,7 @@ func TestShellManageDialogRoutesFromEmptyLibraryAndRegistry(t *testing.T) {
 		t.Fatalf("persisted libraries = %+v, want one registration for %q", cfg.KnownLibraries, wantRoot)
 	}
 
-	deleteLabel := fmt.Sprintf(`[button] "Delete Library %s"`, libraryName)
+	deleteLabel := fmt.Sprintf(`[button] "Remove %s"`, libraryName)
 	clickSemantic(t, xserver, app.Process.Pid, windowID, tree, deleteLabel)
 	tree = waitManageRouteTree(t, cli, root, "open delete popover over unchanged details", func(tree string) bool {
 		return strings.Contains(tree, `[button] "Cancel library deletion"`) && strings.Contains(tree, `[button] "Confirm library deletion"`) && strings.Contains(tree, `"Rename `+libraryName+`"`)

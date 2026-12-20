@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -31,15 +32,19 @@ func TestLibraryAddFolderHoverKeepsArchiveAction(t *testing.T) {
 					LibraryViewWithState(b, uiapp.Light(), state, func() { archives++ }, nil)
 				})
 			}, float32(tc.width), 700)
-			if _, visible := tester.AccessByRole(ui.RoleButton, "Add Folder"); visible {
+			if _, visible := tester.AccessByRole(ui.RoleMenuItem, "Add folder"); visible {
 				t.Fatal("folder action visible before hovering")
 			}
 			add, ok := tester.AccessByRole(ui.RoleButton, "Add Mod")
 			if !ok {
 				t.Fatal("Add Mod not visible")
 			}
+			_, hasChevron := tester.AccessByRole(ui.RoleButton, "More add mod actions")
+			if hasChevron != tc.native {
+				t.Fatalf("visible chevron=%t, want %t", hasChevron, tc.native)
+			}
 			tester.MoveTo(ui.Point{X: add.Bounds.X + add.Bounds.W/2, Y: add.Bounds.Y + add.Bounds.H/2})
-			folder, visible := tester.AccessByRole(ui.RoleButton, "Add Folder")
+			folder, visible := tester.AccessByRole(ui.RoleMenuItem, "Add folder")
 			if visible != tc.native {
 				t.Fatalf("hover shows folder action=%t; want %t", visible, tc.native)
 			}
@@ -53,18 +58,18 @@ func TestLibraryAddFolderHoverKeepsArchiveAction(t *testing.T) {
 					fraction := float32(step) / 8
 					tester.MoveTo(ui.Point{X: fromX + (toX-fromX)*fraction, Y: fromY + (toY-fromY)*fraction})
 					tester.Advance(10 * time.Millisecond)
-					if _, visible := tester.AccessByRole(ui.RoleButton, "Add Folder"); !visible {
+					if _, visible := tester.AccessByRole(ui.RoleMenuItem, "Add folder"); !visible {
 						t.Fatalf("folder action hid during pointer transit at step %d", step)
 					}
 				}
 				tester.MoveTo(ui.Point{X: 8, Y: 600})
 				tester.Advance(200 * time.Millisecond)
-				if _, visible := tester.AccessByRole(ui.RoleButton, "Add Folder"); visible {
+				if _, visible := tester.AccessByRole(ui.RoleMenuItem, "Add folder"); visible {
 					t.Fatal("folder action remains after pointer leaves")
 				}
 				tester.MoveTo(ui.Point{X: fromX, Y: fromY})
 				tester.MoveTo(ui.Point{X: toX, Y: toY})
-				clickLibraryActions(t, tester, "Add Folder")
+				clickLibraryActions(t, tester, "Add folder")
 				if folders != 1 || archives != 0 {
 					t.Fatalf("folder click: folders=%d archives=%d", folders, archives)
 				}
@@ -87,12 +92,93 @@ func TestLibraryAddFolderKeyboard(t *testing.T) {
 		t.Fatal("Tab did not focus Add Mod")
 	}
 	tester.Key(0, ui.KeyTab)
-	if !tester.Focused("Add Folder") {
-		t.Fatal("Tab from Add Mod did not focus Add Folder")
+	if !tester.Focused("More add mod actions") {
+		t.Fatal("Tab from Add Mod did not focus its chevron")
+	}
+	tester.Key(0, ui.KeyDown)
+	if !tester.Focused("Add folder") {
+		t.Fatal("Down from the chevron did not focus Add folder")
+	}
+	tester.Key(0, ui.KeyEscape)
+	if _, open := tester.AccessByRole(ui.RoleMenuItem, "Add folder"); open || !tester.Focused("More add mod actions") {
+		t.Fatal("Escape did not dismiss the flyout and restore the chevron")
+	}
+	tester.Key(0, ui.KeyEnter)
+	tester.Frame()
+	if !tester.Focused("Add folder") {
+		t.Fatal("Enter did not reopen the flyout")
 	}
 	tester.Key(0, ui.KeyEnter)
 	if folders != 1 {
 		t.Fatalf("folder callback count = %d", folders)
+	}
+}
+
+type heldPurgeBackend struct {
+	*libraryBackend
+	called chan string
+	finish chan error
+}
+
+func (b heldPurgeBackend) PurgeDeployment(id string) (*models.LibraryWorkspace, error) {
+	b.called <- id
+	return nil, <-b.finish
+}
+
+func TestLibraryPurgeHoverDismissBusyAndFailure(t *testing.T) {
+	b := heldPurgeBackend{populatedBackend(), make(chan string, 1), make(chan error, 1)}
+	state := NewLibraryState()
+	tester := ui.NewTester(func() {
+		LibraryViewWithState(b, uiapp.Light(), state, nil, nil)
+	}, 950, 650)
+	syncBtn, found := tester.AccessByRole(ui.RoleButton, "Sync")
+	if !found {
+		t.Fatal("Sync button missing")
+	}
+	if _, found := tester.AccessByRole(ui.RoleButton, "More sync actions"); !found {
+		t.Fatal("Sync chevron missing")
+	}
+	hover := func() {
+		tester.MoveTo(ui.Point{X: syncBtn.Bounds.X + syncBtn.Bounds.W/2, Y: syncBtn.Bounds.Y + syncBtn.Bounds.H/2})
+	}
+	hover()
+	if _, open := tester.AccessByRole(ui.RoleMenuItem, "Purge"); !open {
+		t.Fatal("hover did not open Sync actions")
+	}
+	tester.MoveTo(ui.Point{X: 8, Y: 520})
+	tester.ClickAt(ui.Point{X: 8, Y: 520})
+	tester.Advance(200 * time.Millisecond)
+	if _, open := tester.AccessByRole(ui.RoleMenuItem, "Purge"); open {
+		t.Fatal("outside press did not dismiss Sync actions")
+	}
+	hover()
+	clickLibraryActions(t, tester, "Purge")
+	select {
+	case id := <-b.called:
+		if id != state.LibraryID {
+			t.Fatalf("Purge requested for %q, current library %q", id, state.LibraryID)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Purge did not dispatch directly")
+	}
+	tester.Frame()
+	chevron, found := tester.AccessByRole(ui.RoleButton, "More sync actions")
+	if !found || !chevron.Disabled {
+		t.Fatal("Purge can be triggered again while running")
+	}
+	b.finish <- models.Fail(models.FileCollision, []string{"fixture"})
+	for deadline := time.Now().Add(time.Second); ; tester.Frame() {
+		if strings.Contains(strings.Join(tester.Texts(), " "), "Couldn’t purge deployment") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Purge error not rendered: %v", tester.Texts())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	chevron, found = tester.AccessByRole(ui.RoleButton, "More sync actions")
+	if !found || chevron.Disabled {
+		t.Fatal("Purge failure left Sync disabled")
 	}
 }
 

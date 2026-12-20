@@ -332,7 +332,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	if err := tester.Click("Beta"); err != nil {
 		t.Fatal(err)
 	}
-	if !tester.HasText("Rename Beta") || !tester.HasText("Delete Library Beta") {
+	if !tester.HasText("Rename Beta") || !tester.HasText("Remove Beta") {
 		t.Fatalf("Manage did not show inactive Beta lifecycle actions: %q", tester.Texts())
 	}
 	if err := tester.Click("Rename Beta"); err != nil {
@@ -395,7 +395,7 @@ func exerciseManageLibraryLifecycle(t *testing.T, root string) {
 	if err := tester.Click("Alpha"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.Click("Delete Library Alpha"); err != nil {
+	if err := tester.Click("Remove Alpha"); err != nil {
 		t.Fatal(err)
 	}
 	if !tester.HasText("Delete Alpha?") {
