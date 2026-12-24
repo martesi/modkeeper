@@ -145,8 +145,8 @@ func policySaveJourneyChild(t *testing.T, root string) {
 	if library.PolicyUncertain || library.TargetRuntime == "" || !library.DeploymentMethod.Valid() {
 		t.Fatalf("fixture policy state is invalid, so host eligibility cannot be distinguished: %+v", library)
 	}
-	if library.TargetRuntime != models.TargetWindows || library.DeploymentMethod != models.DeploymentMethodCopyFirst {
-		t.Fatalf("policy regression must start from Windows/copy-first, got %s/%s", library.TargetRuntime, library.DeploymentMethod)
+	if library.TargetRuntime != models.TargetWindows || library.DeploymentMethod != models.DeploymentMethodLink {
+		t.Fatalf("policy regression must start from Windows/link, got %s/%s", library.TargetRuntime, library.DeploymentMethod)
 	}
 	bus := uiapp.NewEventBus()
 	recorder := &recordingPolicyBackend{Backend: uiapp.NewDesktopBackend(fixture.App, bus), results: make(chan policyBackendResult, 1)}
@@ -204,7 +204,7 @@ func selectLinuxCopyPolicy(t *testing.T, tester *ui.Tester) {
 	}
 	focusRootControl(t, tester, "Deployment method")
 	tester.Key(0, ui.KeyDown)
-	assertPolicySelectOption(t, tester, "Deployment method", "Legacy copy-first (existing library)", true)
+	assertPolicySelectOption(t, tester, "Deployment method", "Link", true)
 	tester.Key(0, ui.KeyHome)
 	assertPolicySelectOption(t, tester, "Deployment method", "Copy", true)
 	tester.Key(0, ui.KeyEnter)

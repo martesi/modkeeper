@@ -15,7 +15,7 @@ import (
 	"github.com/martes/modkeeper/backend/testenv"
 )
 
-func TestDeploymentPolicyLegacyDefaultsAndRoundTripsPerLibrary(t *testing.T) {
+func TestDeploymentPolicyLinkDefaultsAndRoundTripsPerLibrary(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("native Linux policy fixture")
 	}
@@ -31,8 +31,12 @@ func TestDeploymentPolicyLegacyDefaultsAndRoundTripsPerLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := service.active.manifest.ID
-	if got := service.active.manifest; got.TargetRuntime != models.TargetWindows || got.DeploymentMethod != models.DeploymentMethodCopyFirst {
-		t.Fatalf("legacy/default policy = %s/%s", got.TargetRuntime, got.DeploymentMethod)
+	if got := service.active.manifest; got.TargetRuntime != models.TargetWindows || got.DeploymentMethod != models.DeploymentMethodLink {
+		t.Fatalf("new-library default policy = %s/%s", got.TargetRuntime, got.DeploymentMethod)
+	}
+	restarted, err := Load(env.LibraryRoot)
+	if err != nil || restarted.manifest.DeploymentMethod != models.DeploymentMethodLink {
+		t.Fatalf("new library reopen = %+v, %v", restarted, err)
 	}
 	if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
 		LibraryID: id, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy,
@@ -49,6 +53,12 @@ func TestDeploymentPolicyLegacyDefaultsAndRoundTripsPerLibrary(t *testing.T) {
 	if reloaded.manifest.TargetRuntime != models.TargetLinux || reloaded.manifest.DeploymentMethod != models.DeploymentMethodCopy {
 		t.Fatalf("persisted policy = %s/%s", reloaded.manifest.TargetRuntime, reloaded.manifest.DeploymentMethod)
 	}
+	if err := service.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &env.LibraryRoot}); err != nil {
+		t.Fatal(err)
+	}
+	if service.active.manifest.DeploymentMethod != models.DeploymentMethodCopy {
+		t.Fatal("reopening an existing Copy library changed its policy")
+	}
 	secondRoot := filepath.Join(env.Root, "second-library")
 	if err := service.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &secondRoot}); err != nil {
 		t.Fatal(err)
@@ -57,7 +67,7 @@ func TestDeploymentPolicyLegacyDefaultsAndRoundTripsPerLibrary(t *testing.T) {
 	if err != nil || firstReload.manifest.TargetRuntime != models.TargetLinux || firstReload.manifest.DeploymentMethod != models.DeploymentMethodCopy {
 		t.Fatalf("first library policy changed when switching: %+v, %v", firstReload, err)
 	}
-	if service.active.manifest.TargetRuntime != models.TargetWindows || service.active.manifest.DeploymentMethod != models.DeploymentMethodCopyFirst {
+	if service.active.manifest.TargetRuntime != models.TargetWindows || service.active.manifest.DeploymentMethod != models.DeploymentMethodLink {
 		t.Fatal("second library inherited the first library's policy")
 	}
 }
@@ -65,6 +75,14 @@ func TestDeploymentPolicyLegacyDefaultsAndRoundTripsPerLibrary(t *testing.T) {
 func TestTargetOnlyPolicyChangeRetainsLegacyCopyFirst(t *testing.T) {
 	env := testenv.New(t)
 	service := createPolicyService(t, env)
+	// Simulate an existing library created before Link became the default.
+	service.active.manifest.DeploymentMethod = models.DeploymentMethodCopyFirst
+	if err := service.active.Persist(); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.CreateLibrary(models.CreateLibraryInput{GameRoot: env.GameRoot, LibraryRoot: &env.LibraryRoot}); err != nil {
+		t.Fatal(err)
+	}
 	id := service.active.manifest.ID
 	if err := service.SetDeploymentPolicy(models.SetDeploymentPolicyInput{
 		LibraryID: id, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopyFirst,
@@ -96,7 +114,7 @@ func TestLegacyManifestDefaultsAndRejectsUnknownPolicyValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacy := strings.ReplaceAll(string(data), "targetRuntime = \"windows\"\n", "")
-	legacy = strings.ReplaceAll(legacy, "deploymentMethod = \"copy-first\"\n", "")
+	legacy = strings.ReplaceAll(legacy, "deploymentMethod = \"link\"\n", "")
 	if err := os.WriteFile(filepath.Join(env.LibraryRoot, "manifest.toml"), []byte(legacy), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +212,7 @@ func TestDeploymentPolicySaveFailureBeforeReplacementRetainsOldPolicy(t *testing
 	if readErr != nil || string(gotManifest) != string(oldManifest) {
 		t.Fatalf("manifest changed on failed pre-replacement save: %v", readErr)
 	}
-	if service.active.manifest.TargetRuntime != models.TargetWindows || service.active.manifest.DeploymentMethod != models.DeploymentMethodCopyFirst {
+	if service.active.manifest.TargetRuntime != models.TargetWindows || service.active.manifest.DeploymentMethod != models.DeploymentMethodLink {
 		t.Fatal("in-memory policy changed before replacement")
 	}
 }

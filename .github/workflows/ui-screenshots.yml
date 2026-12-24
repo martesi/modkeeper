@@ -82,7 +82,11 @@ jobs:
           prefix="$root/upload/modkeeper-ui-review-v2-$REVIEW_ATTEMPT"
           for file in "$root"/diff/reviews/*.png; do
             if [ -f "$file" ]; then
-              cp "$file" "$prefix-${file##*/}"
+              if [ "${file##*/}" = library-empty-review.png ]; then
+                cp "$file" "$root/upload/modkeeper-library-empty-$REVIEW_ATTEMPT-review.png"
+              else
+                cp "$file" "$prefix-${file##*/}"
+              fi
             fi
           done
           cp "$root/diff/complete.txt" "$prefix-complete.txt"
@@ -93,6 +97,16 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-ui-review-v2-${{ github.run_attempt }}-library-review.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload empty Library review
+        if: steps.compare.outputs.library_empty == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          # Standalone name keeps the current base revision's fixed artifact allowlist valid.
+          path: ${{ runner.temp }}/modkeeper-ui-review/upload/modkeeper-library-empty-${{ github.run_attempt }}-review.png
           archive: false
           retention-days: 14
           if-no-files-found: error

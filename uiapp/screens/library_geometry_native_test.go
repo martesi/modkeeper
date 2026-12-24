@@ -4,6 +4,7 @@ package screens
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -146,6 +147,23 @@ func TestNativeHeadlessActiveEmptyLibraryFitsResponsiveWidths(t *testing.T) {
 					if !found || box.W <= 0 || box.H <= 0 || box.X < float32(size.left) || box.X+box.W > float32(size.width-16)+1 {
 						t.Errorf("%q does not fit the Library pane: found=%v bounds=%+v", label, found, box)
 					}
+				}
+				title, _ := tester.Find("No mods installed")
+				helper, _ := tester.Find("Add an archive or mod folder to get started.")
+				headerBottom := float32(0)
+				for _, label := range []string{"Manage Library", "Sync", "Add Mod"} {
+					box, _ := tester.Find(label)
+					headerBottom = max(headerBottom, box.Y+box.H)
+				}
+				wantX := float32(size.left+size.width-16) / 2
+				wantY := (headerBottom + 16 + float32(size.height)) / 2
+				if math.Abs(float64(title.X+title.W/2-wantX)) > 1 || math.Abs(float64(helper.X+helper.W/2-wantX)) > 1 || math.Abs(float64((title.Y+helper.Y+helper.H)/2-wantY)) > 8 {
+					t.Fatalf("empty text not centered in Library: title=%+v helper=%+v center=(%.1f, %.1f)", title, helper, wantX, wantY)
+				}
+				frame := tester.Image()
+				// Sample the text group's clear side and the surrounding app below it.
+				if near, surrounding := frame.RGBAAt(size.left+8, int(title.Y+title.H/2)), frame.RGBAAt(size.left+8, size.height-8); near != surrounding {
+					t.Fatalf("empty placeholder paints a different background: %v vs %v", near, surrounding)
 				}
 				if _, found := tester.Find("mod-list-header"); found {
 					t.Error("empty Library rendered a row header")
