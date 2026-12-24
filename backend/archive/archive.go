@@ -4,6 +4,7 @@ package archive
 import (
 	"archive/zip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -45,11 +46,32 @@ func ExtractFileContext(ctx context.Context, f *os.File, name, destination strin
 		return fail("UnhandledCompression", err)
 	}
 	ext := strings.ToLower(filepath.Ext(name))
+	if ext != ".zip" && ext != ".7z" {
+		return fail("UnhandledCompression", fmt.Errorf("unsupported archive extension: %s", ext))
+	}
+	reader := contextReaderAt{ctx, f}
+	var magic [6]byte
+	n, err := reader.ReadAt(magic[:], 0)
+	if err != nil && err != io.EOF {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fail("UnhandledCompression", err)
+	}
+	// Downloads sometimes carry the wrong supported extension.
+	switch {
+	case n >= 4 && (string(magic[:4]) == "PK\x03\x04" || string(magic[:4]) == "PK\x05\x06"):
+		ext = ".zip"
+	case n == len(magic) && string(magic[:]) == "7z\xbc\xaf\x27\x1c":
+		ext = ".7z"
+	}
 	var entries []entry
 	switch ext {
 	case ".zip":
-		r, err := zip.NewReader(contextReaderAt{ctx, f}, info.Size())
-		if err != nil {
+		r, err := zip.NewReader(reader, info.Size())
+		// ZIP flags backslash names as insecure. Normalize them, then validate
+		// every entry before writing it to our extraction directory.
+		if err != nil && !(r != nil && errors.Is(err, zip.ErrInsecurePath)) {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -60,10 +82,14 @@ func ExtractFileContext(ctx context.Context, f *os.File, name, destination strin
 				return err
 			}
 			f := f
-			entries = append(entries, entry{f.Name, f.FileInfo().IsDir(), f.Mode(), f.Open})
+			name := strings.ReplaceAll(f.Name, `\`, "/")
+			if strings.HasSuffix(f.Name, `\`) && f.UncompressedSize64 != 0 {
+				return fail("UnhandledCompression", fmt.Errorf("nonempty archive directory: %s", name))
+			}
+			entries = append(entries, entry{name, f.FileInfo().IsDir() || strings.HasSuffix(name, "/"), f.Mode(), f.Open})
 		}
 	case ".7z":
-		r, err := sevenzip.NewReader(contextReaderAt{ctx, f}, info.Size())
+		r, err := sevenzip.NewReader(reader, info.Size())
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -77,8 +103,6 @@ func ExtractFileContext(ctx context.Context, f *os.File, name, destination strin
 			f := f
 			entries = append(entries, entry{f.Name, f.FileInfo().IsDir(), f.Mode(), f.Open})
 		}
-	default:
-		return fail("UnhandledCompression", fmt.Errorf("unsupported archive extension: %s", ext))
 	}
 	parent := filepath.Dir(filepath.Clean(destination))
 	tmp, err := os.MkdirTemp(parent, ".extract-*")
@@ -92,7 +116,7 @@ func ExtractFileContext(ctx context.Context, f *os.File, name, destination strin
 		}
 		name := filepath.ToSlash(e.name)
 		clean := filepath.Clean(filepath.FromSlash(name))
-		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || strings.Contains(name, `\`) {
+		if !filepath.IsLocal(clean) || strings.Contains(name, `\`) || (len(name) >= 2 && name[1] == ':') {
 			return fail("UnhandledCompression", fmt.Errorf("unsafe archive path: %s", name))
 		}
 		if e.mode&os.ModeSymlink != 0 {
