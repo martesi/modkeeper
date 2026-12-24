@@ -83,7 +83,7 @@ func TestOperationAcceptedWireIncludesCancellationCapability(t *testing.T) {
 
 func TestExistingCompletionEventPayloadsKeepTheirWireShapes(t *testing.T) {
 	workspace := LibraryWorkspace{ServerEpoch: "epoch", WorkspaceRevision: 1, Libraries: []LibraryEntry{}, ModsByLibraryID: map[string][]ModSummary{}, ToolsByLibraryID: map[string][]ToolSummary{}, Settings: config.DefaultSettings()}
-	const wire = `{"serverEpoch":"epoch","workspaceRevision":1,"libraries":[],"modsByLibraryId":{},"toolsByLibraryId":{},"settings":{"theme":"system","accentColor":"default","language":"en-US","enableModsOnInstall":true,"warnIncompatibleForgeInstall":true,"forgeEndpoint":""}}`
+	const wire = `{"serverEpoch":"epoch","workspaceRevision":1,"libraries":[],"modsByLibraryId":{},"toolsByLibraryId":{},"settings":{"theme":"system","accentColor":"default","language":"en-US","enableModsOnInstall":true,"warnIncompatibleForgeInstall":true,"ignoredFiles":"README\nREADME.md\nREADME.txt\nLICENSE\nLICENSE.md\nLICENSE.txt","forgeEndpoint":""}}`
 	for _, kind := range []string{WorkspaceEventSyncCompleted, WorkspaceEventModInstallCompleted, WorkspaceEventCacheRebuildCompleted} {
 		event := WorkspaceEvent{Type: kind, TaskID: "task", LibraryID: "library", Workspace: workspace}
 		middle := `"failures":[],`

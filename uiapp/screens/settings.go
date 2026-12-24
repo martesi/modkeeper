@@ -23,26 +23,30 @@ type settingsLocaleApp interface {
 // Settings presents the persisted app preferences. Writes are serialized and
 // each patch is applied to the newest backend snapshot, not a stale view copy.
 type Settings struct {
-	backend            uiapp.Backend
-	localeApp          settingsLocaleApp
-	mu                 sync.Mutex
-	saveMu             sync.Mutex
-	settings           config.AppSettings
-	endpoint           string
-	endpointSaving     bool
-	endpointRevision   uint64
-	err                settingsSaveMessage
-	endpointErr        settingsSaveMessage
-	OnSettingsChanged  func(config.AppSettings)
-	WindowEffects      uiapp.WindowEffects
-	completionHook     func(error)
-	revision           *ui.Signal[uint64]
-	switchRevision     *ui.Signal[uint64]
-	scroll             *ui.ScrollState
-	installSwitch      settingsSwitch
-	warningSwitch      settingsSwitch
-	pendingAppearance  config.AppearancePatch
-	appearanceRevision uint64
+	backend             uiapp.Backend
+	localeApp           settingsLocaleApp
+	mu                  sync.Mutex
+	saveMu              sync.Mutex
+	settings            config.AppSettings
+	endpoint            string
+	endpointSaving      bool
+	ignoredFilesDraft   string
+	ignoredFilesPending *string
+	ignoredFilesDone    chan struct{}
+	ignoredFilesFailed  bool
+	endpointRevision    uint64
+	err                 settingsSaveMessage
+	endpointErr         settingsSaveMessage
+	OnSettingsChanged   func(config.AppSettings)
+	WindowEffects       uiapp.WindowEffects
+	completionHook      func(error)
+	revision            *ui.Signal[uint64]
+	switchRevision      *ui.Signal[uint64]
+	scroll              *ui.ScrollState
+	installSwitch       settingsSwitch
+	warningSwitch       settingsSwitch
+	pendingAppearance   config.AppearancePatch
+	appearanceRevision  uint64
 }
 
 func NewSettings(backend uiapp.Backend) (*Settings, error) {
@@ -55,6 +59,7 @@ func NewSettings(backend uiapp.Backend) (*Settings, error) {
 		return nil, err
 	}
 	s.settings, s.endpoint = settings, settings.ForgeEndpoint
+	s.ignoredFilesDraft = settings.IgnoredFiles
 	return s, nil
 }
 
@@ -102,7 +107,7 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 				panel := ui.Column().Style(style.Width(style.Fill), style.Radius(mkTheme.Radius), style.Background(asColor(mkTheme.Surface)), style.BorderWidth(1), style.BorderColor(asColor(mkTheme.Border))).Label(locales.SettingsA11yPanel())
 				panel.Children(func() {
 					hasPreviousRow := false
-					row := func(label, helper string, control func()) {
+					row := func(label, helper string, column bool, control func()) {
 						if hasPreviousRow {
 							ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(asColor(mkTheme.Border)))
 						}
@@ -110,7 +115,7 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 						content := func() {
 							text := ui.Column().Style(style.MinWidth(0), style.Gap(2))
 							text.Style(style.Dynamic(func() style.Attr {
-								if !stacked() {
+								if !stacked() && !column {
 									return style.Grow(1)
 								}
 								return style.Grow(0)
@@ -122,22 +127,22 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 							control()
 						}
 						ui.Box().Style(style.Width(style.Fill), style.Dynamic(func() style.Attr {
-							if stacked() {
+							if stacked() || column {
 								return style.Of(style.Direction(style.Vertical), style.Gap(8), style.Padding(12, 16))
 							}
 							return style.Of(style.Direction(style.Horizontal), style.Gap(16), style.Align(style.Center),
 								style.Justify(style.SpaceBetween), style.Padding(16))
 						})).Children(content)
 					}
-					row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), func() {
+					row(locales.SettingsInstallEnableLabel(), locales.SettingsInstallEnableDescription(), false, func() {
 						s.switchControl(locales.SettingsInstallEnableLabel(), &s.installSwitch, settings.EnableModsOnInstall,
 							func(x *config.AppSettings) *bool { return &x.EnableModsOnInstall })
 					})
-					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), func() {
+					row(locales.SettingsRegistryWarnIncompatibleLabel(), locales.SettingsRegistryWarnIncompatibleDescription(), false, func() {
 						s.switchControl(locales.SettingsRegistryWarnIncompatibleLabel(), &s.warningSwitch, settings.WarnIncompatibleForgeInstall,
 							func(x *config.AppSettings) *bool { return &x.WarnIncompatibleForgeInstall })
 					})
-					row(locales.SettingsAppearanceLabel(), locales.SettingsAppearanceDescription(), func() {
+					row(locales.SettingsAppearanceLabel(), locales.SettingsAppearanceDescription(), false, func() {
 						modes := [...]config.ThemeMode{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
 						selected := 0
 						for i, mode := range modes {
@@ -159,7 +164,7 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 							if !enabled {
 								helper = locales.SettingsBackdropFallback()
 							}
-							row(locales.SettingsBackdropLabel(), helper, func() {
+							row(locales.SettingsBackdropLabel(), helper, false, func() {
 								modes := [...]config.WindowBackdrop{config.BackdropOff, config.BackdropMica, config.BackdropMicaAlt, config.BackdropAcrylic}
 								selected := 0
 								for i, mode := range modes {
@@ -180,14 +185,17 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 							})
 						})
 					}
-					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), func() {
+					row(locales.SettingsAccentLabel(), locales.SettingsAccentDescription(), false, func() {
 						uiapp.MKAccentSwatches(mkTheme, settings.AccentColor, func(value string) {
 							s.previewAppearance(refresh, config.AppearancePatch{AccentColor: value})
 						})
 					})
 
-					row(locales.SettingsLanguageLabel(), locales.SettingsLanguageDescription(), func() {
+					row(locales.SettingsLanguageLabel(), locales.SettingsLanguageDescription(), false, func() {
 						s.languagePicker()
+					})
+					row(locales.SettingsIgnoredFilesLabel(), locales.SettingsIgnoredFilesDescription(), true, func() {
+						s.ignoredFilesControl(mkTheme)
 					})
 					ui.Dynamic(func() {
 						_ = s.switchRevision.Get()
@@ -202,6 +210,100 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 			})
 		})
 	})
+}
+
+func (s *Settings) ignoredFilesControl(theme uiapp.MKTheme) {
+	c := ui.Current()
+	s.mu.Lock()
+	draft := s.ignoredFilesDraft
+	s.mu.Unlock()
+	value := ui.NewSignal(draft)
+	invalidate := func() {
+		c.Post(func() { s.switchRevision.Set(s.switchRevision.Peek() + 1) })
+	}
+	submit := func() {
+		s.mu.Lock()
+		draft := s.ignoredFilesDraft
+		pending := s.ignoredFilesPending
+		if (pending == nil && draft == s.settings.IgnoredFiles) || (pending != nil && *pending == draft) {
+			s.mu.Unlock()
+			return
+		}
+		s.ignoredFilesPending = &draft
+		if pending == nil {
+			s.ignoredFilesDone = make(chan struct{})
+		}
+		s.ignoredFilesFailed = false
+		s.mu.Unlock()
+		if pending == nil {
+			go s.persistIgnoredFiles(invalidate)
+		}
+	}
+	ui.TextArea(value).Lines(3, 6).Label(locales.SettingsIgnoredFilesLabel()).Style(style.Width(style.Fill), style.MinWidth(0),
+		style.TextColor(asColor(theme.Foreground)), style.Background(asColor(theme.Surface)), style.BorderColor(asColor(theme.Border))).OnChange(func() {
+		s.mu.Lock()
+		s.ignoredFilesDraft = value.Peek()
+		s.mu.Unlock()
+	}).OnFocusLeave(submit)
+	ui.Dynamic(func() {
+		if err := config.ValidateIgnoredFiles(value.Get()); err != nil {
+			ui.Text(locales.SettingsIgnoredFilesInvalid(err.Error())).Style(style.Width(style.Fill),
+				style.FontSize(theme.FontSmall), style.TextColor(asColor(theme.Danger)))
+		}
+	})
+	ui.Dynamic(func() {
+		_ = s.switchRevision.Get()
+		s.mu.Lock()
+		failed := s.ignoredFilesFailed && s.ignoredFilesDraft != s.settings.IgnoredFiles
+		s.mu.Unlock()
+		if failed {
+			ui.Button(locales.CommonActionRetry()).Style(style.Height(32), style.NoShrink(true)).OnClick(submit)
+		}
+	})
+}
+
+// Save only drafts submitted by a focus loss; a newer edit still in focus is
+// not persisted by completion of an earlier save.
+func (s *Settings) persistIgnoredFiles(invalidate func()) {
+	for {
+		s.mu.Lock()
+		choice := s.ignoredFilesPending
+		s.mu.Unlock()
+
+		err := s.saveAsync(func(settings *config.AppSettings) { settings.IgnoredFiles = *choice })
+		s.mu.Lock()
+		finished := choice == s.ignoredFilesPending || (err == nil && *choice == *s.ignoredFilesPending)
+		if finished {
+			s.ignoredFilesPending = nil
+			close(s.ignoredFilesDone)
+			s.ignoredFilesDone = nil
+			s.ignoredFilesFailed = err != nil && s.settings.IgnoredFiles != *choice
+		}
+		s.mu.Unlock()
+		if finished {
+			invalidate()
+			s.notifyAsyncCompletionForTesting(err)
+			return
+		}
+	}
+}
+
+// WaitForIgnoredFilesSave orders Sync after a pending focus-loss save.
+func (s *Settings) WaitForIgnoredFilesSave() error {
+	for {
+		s.mu.Lock()
+		done := s.ignoredFilesDone
+		failed := s.ignoredFilesFailed && s.ignoredFilesDraft != s.settings.IgnoredFiles
+		s.mu.Unlock()
+		if done != nil {
+			<-done
+			continue
+		}
+		if failed {
+			return errors.New(locales.SettingsIgnoredFilesUnsaved())
+		}
+		return nil
+	}
 }
 
 func (s *Settings) languagePicker() {
@@ -401,6 +503,9 @@ func (s *Settings) acceptSavedSettingsLocked(saved config.AppSettings, endpointR
 		}
 	} else if !s.endpointSaving && s.endpoint == s.settings.ForgeEndpoint {
 		s.endpoint = saved.ForgeEndpoint
+	}
+	if s.ignoredFilesPending == nil && s.ignoredFilesDraft == s.settings.IgnoredFiles {
+		s.ignoredFilesDraft = saved.IgnoredFiles
 	}
 	s.settings = saved
 }

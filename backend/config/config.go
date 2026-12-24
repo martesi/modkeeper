@@ -4,7 +4,11 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"path/filepath"
+	"regexp"
+	"strings"
 )
 
 type AppConfig struct {
@@ -29,6 +33,7 @@ type AppSettings struct {
 	Language                     string         `toml:"language" json:"language"`
 	EnableModsOnInstall          bool           `toml:"enableModsOnInstall" json:"enableModsOnInstall"`
 	WarnIncompatibleForgeInstall bool           `toml:"warnIncompatibleForgeInstall" json:"warnIncompatibleForgeInstall"`
+	IgnoredFiles                 string         `toml:"ignoredFiles" json:"ignoredFiles"`
 	ForgeEndpoint                string         `toml:"forgeEndpoint" json:"forgeEndpoint"`
 }
 
@@ -70,8 +75,67 @@ func (p AppearancePatch) Apply(settings *AppSettings) {
 	}
 }
 
+// IgnoredFiles accepts case-insensitive literal package-root filenames and
+// re: patterns, one per line. Literal lines also accept comma-separated names.
+const DefaultIgnoredFiles = "README\nREADME.md\nREADME.txt\nLICENSE\nLICENSE.md\nLICENSE.txt"
+
+func ValidateIgnoredFiles(value string) error {
+	_, err := CompileIgnoredFiles(value)
+	return err
+}
+
+// CompileIgnoredFiles returns the valid entries and errors for any skipped entries.
+func CompileIgnoredFiles(value string) (func(string) bool, error) {
+	var names []string
+	var patterns []*regexp.Regexp
+	var invalid []error
+	for i, line := range strings.Split(value, "\n") {
+		line = strings.TrimSpace(line)
+		if pattern, ok := strings.CutPrefix(line, "re:"); ok {
+			if pattern == "" {
+				invalid = append(invalid, fmt.Errorf("Line %d: empty regular expression", i+1))
+				continue
+			}
+			re, err := regexp.Compile(pattern)
+			if err != nil {
+				invalid = append(invalid, fmt.Errorf("Line %d: %w", i+1, err))
+				continue
+			}
+			patterns = append(patterns, re)
+			continue
+		}
+		for _, name := range strings.Split(line, ",") {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			if name == "." || name == ".." || strings.ContainsAny(name, "/\\:*?\x00\r\n") {
+				invalid = append(invalid, fmt.Errorf("Line %d: expected a package-root filename: %q", i+1, name))
+				continue
+			}
+			names = append(names, name)
+		}
+	}
+	return func(name string) bool {
+		if strings.Contains(name, "/") {
+			return false
+		}
+		for _, literal := range names {
+			if strings.EqualFold(literal, name) {
+				return true
+			}
+		}
+		for _, pattern := range patterns {
+			if pattern.MatchString(name) {
+				return true
+			}
+		}
+		return false
+	}, errors.Join(invalid...)
+}
+
 func DefaultSettings() AppSettings {
-	return AppSettings{Theme: ThemeSystem, AccentColor: "default", Language: "en-US", EnableModsOnInstall: true, WarnIncompatibleForgeInstall: true}
+	return AppSettings{IgnoredFiles: DefaultIgnoredFiles, Theme: ThemeSystem, AccentColor: "default", Language: "en-US", EnableModsOnInstall: true, WarnIncompatibleForgeInstall: true}
 }
 
 func Default() AppConfig {

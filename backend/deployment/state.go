@@ -3,6 +3,7 @@ package deployment
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/BurntSushi/toml"
@@ -19,6 +20,7 @@ import (
 type Layout struct {
 	LibraryRoot, GameRoot string
 	Rules                 spt.Rules
+	IgnoredFiles          string
 }
 type Paths struct{ Mods, Staging, Backups, Manifest, Cache, Deployment, SyncIntent string }
 
@@ -51,8 +53,17 @@ type DeploymentPlan struct {
 }
 
 // The helpers below preserve the error-code/data contract on the wire.
+type collisionError struct {
+	inner *models.Error
+	path  string
+}
+
+func (e *collisionError) Error() string                { return e.inner.Error() }
+func (e *collisionError) Unwrap() error                { return e.inner }
+func (e *collisionError) MarshalJSON() ([]byte, error) { return json.Marshal(e.inner) }
+
 func collision(path string) error {
-	return models.Fail(models.FileCollision, []string{fmt.Sprintf("Deployment target already exists or cannot be safely removed: '%s'.", path)})
+	return &collisionError{inner: models.Fail(models.FileCollision, []string{fmt.Sprintf("Deployment target already exists or cannot be safely removed: '%s'.", path)}), path: path}
 }
 func invalid(l Layout, detail string) error {
 	return models.Fail(models.InvalidLibrary, l.LibraryRoot, detail)

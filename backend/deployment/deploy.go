@@ -18,8 +18,9 @@ type Reporter interface {
 
 // ModFailure is kept local until the foundation's shared error records land.
 type ModFailure struct {
-	ModID string        `json:"modId"`
-	Error *models.Error `json:"error"`
+	ModID        string `json:"modId"`
+	RelativePath string
+	Error        *models.Error `json:"error"`
 }
 type Report struct {
 	Failures []ModFailure
@@ -580,7 +581,22 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 	}
 	failuresByID := map[string]ModFailure{}
 	for id, target := range conflicted {
-		failuresByID[id] = ModFailure{ModID: id, Error: codedCollision(target)}
+		failuresByID[id] = ModFailure{ModID: id, Error: codedCollision(target), RelativePath: target}
+	}
+	collectFailures := func() []ModFailure {
+		failures := make([]ModFailure, 0, len(failuresByID))
+		for _, id := range sortedKeys(failuresByID) {
+			failures = append(failures, failuresByID[id])
+		}
+		return failures
+	}
+	recordCollision := func(id string, err error, coded *models.Error) {
+		failure := ModFailure{ModID: id, Error: coded}
+		var conflict *collisionError
+		if errors.As(err, &conflict) {
+			failure.RelativePath = conflict.path
+		}
+		failuresByID[id] = failure
 	}
 	deployable := make([]models.Mod, 0, len(enabled))
 	for _, mod := range enabled {
@@ -599,8 +615,14 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 	}
 	if planErr != nil {
 		var coded *models.Error
-		if !errors.As(planErr, &coded) || coded.Code != models.FileCollision || len(deployable) < 2 {
-			return Report{}, planErr
+		if !errors.As(planErr, &coded) || coded.Code != models.FileCollision {
+			return Report{Failures: collectFailures()}, planErr
+		}
+		if len(deployable) < 2 {
+			if len(deployable) == 1 {
+				recordCollision(deployable[0].ID, planErr, coded)
+			}
+			return Report{Failures: collectFailures()}, planErr
 		}
 		// Only actual target collisions need per-mod attribution. Inspect each
 		// candidate plan, not the entire prior deployment and purge roots.
@@ -618,7 +640,7 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 			if !errors.As(err, &modErr) || modErr.Code != models.FileCollision {
 				return Report{}, err
 			}
-			failuresByID[mod.ID] = ModFailure{ModID: mod.ID, Error: modErr}
+			recordCollision(mod.ID, err, modErr)
 		}
 		if len(remaining) == len(deployable) {
 			return Report{}, planErr
@@ -629,16 +651,13 @@ func syncWithPolicyAndHooks(ctx context.Context, l Layout, mods []models.Mod, po
 			return Report{}, planErr
 		}
 	}
-	failures := make([]ModFailure, 0, len(failuresByID))
-	for _, id := range sortedKeys(failuresByID) {
-		failures = append(failures, failuresByID[id])
-	}
+	failures := collectFailures()
 	if len(deployable) == 0 && len(failures) > 0 {
-		return Report{}, failures[0].Error
+		return Report{Failures: failures}, failures[0].Error
 	}
 	if len(failures) > 0 {
 		if e := guardExcludedArtifacts(state, failures); e != nil {
-			return Report{}, e
+			return Report{Failures: failures}, e
 		}
 	}
 	if e = stage(models.TaskStageSyncPreflight); e != nil {

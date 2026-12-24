@@ -2,6 +2,7 @@ package deployment
 
 import (
 	"fmt"
+	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/linker"
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/backend/spt"
@@ -119,6 +120,10 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 	}
 	ids := map[string]bool{}
 	var claims []sourceClaim
+	// Root-only matching avoids accidentally excluding payloads inside a
+	// directory that is deployed as one link.
+	// Invalid entries are displayed in Settings and never match a file.
+	ignored, _ := config.CompileIgnoredFiles(l.IgnoredFiles)
 	for _, mod := range mods {
 		if !mod.Enabled {
 			continue
@@ -150,6 +155,9 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 				return err
 			}
 			rel = pathKey(rel)
+			if ignored(rel) {
+				return nil
+			}
 			if strings.SplitN(rel, "/", 2)[0] == "SPT_Runtime" && !strings.HasPrefix(rel, spt.RuntimeServerMods+"/") {
 				return collision(rel)
 			}

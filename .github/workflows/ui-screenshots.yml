@@ -90,6 +90,12 @@ jobs:
             fi
           done
           cp "$root/diff/complete.txt" "$prefix-complete.txt"
+          if ! cmp -s "$root/before/settings.png" "$root/after/settings.png"; then
+            echo "settings=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -f "$root/after/settings-invalid.png" ] && ! cmp -s "$root/before/settings-invalid.png" "$root/after/settings-invalid.png"; then
+            echo "settings_invalid=true" >> "$GITHUB_OUTPUT"
+          fi
           CAPTURE
 
       - name: Upload Library toolbar review
@@ -162,6 +168,24 @@ jobs:
         with:
           name: modkeeper-ui-review-v2-${{ github.run_attempt }}-full-frames
           path: ${{ runner.temp }}/modkeeper-ui-review/diff/frames/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload Settings review
+        if: steps.compare.outputs.settings == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/after/settings.png
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload invalid Settings rule review
+        if: steps.compare.outputs.settings_invalid == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/modkeeper-ui-review/after/settings-invalid.png
+          archive: false
           retention-days: 14
           if-no-files-found: error
 

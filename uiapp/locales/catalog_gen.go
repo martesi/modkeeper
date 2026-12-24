@@ -4557,6 +4557,78 @@ func (msgs Messages) SettingsHeaderTitle() string {
 	return Catalog.Format(msgs.locale, "settingsHeaderTitle", nil)
 }
 
+// SettingsIgnoredFilesLabel says "Ignored files"
+// in the language the app shows.
+func SettingsIgnoredFilesLabel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsIgnoredFilesLabel() })
+}
+
+// SettingsIgnoredFilesLabel says "Ignored files"
+// in the language of msgs.
+func (msgs Messages) SettingsIgnoredFilesLabel() string {
+	return Catalog.Format(msgs.locale, "settingsIgnoredFilesLabel", nil)
+}
+
+// SettingsIgnoredFilesDescription says "One package-root filename or re:pattern per line. Kept in the library, excluded from Sync."
+// in the language the app shows.
+func SettingsIgnoredFilesDescription() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsIgnoredFilesDescription() })
+}
+
+// SettingsIgnoredFilesDescription says "One package-root filename or re:pattern per line. Kept in the library, excluded from Sync."
+// in the language of msgs.
+func (msgs Messages) SettingsIgnoredFilesDescription() string {
+	return Catalog.Format(msgs.locale, "settingsIgnoredFilesDescription", nil)
+}
+
+// SettingsIgnoredFilesUnsaved says "Ignored files were not saved. Retry in Settings."
+// in the language the app shows.
+func SettingsIgnoredFilesUnsaved() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsIgnoredFilesUnsaved() })
+}
+
+// SettingsIgnoredFilesUnsaved says "Ignored files were not saved. Retry in Settings."
+// in the language of msgs.
+func (msgs Messages) SettingsIgnoredFilesUnsaved() string {
+	return Catalog.Format(msgs.locale, "settingsIgnoredFilesUnsaved", nil)
+}
+
+// SettingsIgnoredFilesInvalid says "Invalid entries skipped: {detail}"
+// in the language the app shows.
+func SettingsIgnoredFilesInvalid(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsIgnoredFilesInvalid(detail) })
+}
+
+// SettingsIgnoredFilesInvalid says "Invalid entries skipped: {detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsIgnoredFilesInvalid(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsIgnoredFilesInvalid", map[string]any{"detail": detail})
+}
+
+// TaskCenterModConflict says "{mod}: deployment conflict"
+// in the language the app shows.
+func TaskCenterModConflict(mod string) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterModConflict(mod) })
+}
+
+// TaskCenterModConflict says "{mod}: deployment conflict"
+// in the language of msgs.
+func (msgs Messages) TaskCenterModConflict(mod string) string {
+	return Catalog.Format(msgs.locale, "taskCenterModConflict", map[string]any{"mod": mod})
+}
+
+// TaskCenterModConflictPath says "{mod}: conflict at {path}"
+// in the language the app shows.
+func TaskCenterModConflictPath(mod string, path string) string {
+	return i18n.Say(func(l string) string { return In(l).TaskCenterModConflictPath(mod, path) })
+}
+
+// TaskCenterModConflictPath says "{mod}: conflict at {path}"
+// in the language of msgs.
+func (msgs Messages) TaskCenterModConflictPath(mod string, path string) string {
+	return Catalog.Format(msgs.locale, "taskCenterModConflictPath", map[string]any{"mod": mod, "path": path})
+}
+
 // SettingsInstallEnableDescription says "Newly installed mods are enabled automatically. Sync the library to deploy them."
 // in the language the app shows.
 func SettingsInstallEnableDescription() string {

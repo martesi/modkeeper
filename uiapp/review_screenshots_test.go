@@ -202,6 +202,30 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 	}
 	clear()
 	take("manage-library-picker", "Manage Library dialog")
+
+	settingsScreen, err := screens.NewSettings(uiapp.NewDesktopBackend(fixture.App, bus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsTester := ui.NewTester(settingsScreen.View, 1200, 900)
+	requirePaintedReviewText(t, settingsTester, "Interface Language")
+	saveReviewScreenshot(t, settingsTester, out, "settings")
+	if field, ok := settingsTester.AccessByRole(ui.RoleTextField, "Ignored files"); ok {
+		settingsTester.ClickAt(field.Bounds.Center())
+		settingsTester.Key(ui.Cmd, ui.KeyA)
+		settingsTester.Type("LICENSE\nre:[\nre:^README(\\..*)?$")
+		settingsTester.SetFocused(false)
+		switch saver := any(settingsScreen).(type) {
+		case interface{ WaitForIgnoredFilesSave() error }:
+			if err := saver.WaitForIgnoredFilesSave(); err != nil {
+				t.Fatal(err)
+			}
+		case interface{ WaitForIgnoredFilesSave() }:
+			saver.WaitForIgnoredFilesSave()
+		}
+		settingsTester.Frame()
+		saveReviewScreenshot(t, settingsTester, out, "settings-invalid")
+	}
 }
 
 func moveReviewPointer(t *testing.T, tt *ui.Tester, point ui.Point) {

@@ -2,6 +2,7 @@ package screens
 
 import (
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/backend/security"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
@@ -23,13 +24,14 @@ func historyKey(entry logic.TaskHistoryEntry) taskHistoryKey {
 }
 
 type taskWorkspaceOutcome struct {
-	archives []taskArchiveFailure
-	cause    string
+	archives  []taskArchiveFailure
+	conflicts []taskConflict
+	cause     string
 }
 
 func (t *TaskCenter) recordWorkspaceOutcome(outcome models.WorkspaceEvent) {
 	record := workspaceTaskOutcome(outcome)
-	if len(record.archives) == 0 && record.cause == "" {
+	if len(record.archives) == 0 && len(record.conflicts) == 0 && record.cause == "" {
 		return
 	}
 	attemptID := outcomeAttemptID(t.state.TaskAttempts(), outcome)
@@ -46,7 +48,7 @@ func (t *TaskCenter) recordWorkspaceOutcome(outcome models.WorkspaceEvent) {
 		return // Retransmissions cannot rewrite a completion's details.
 	}
 	t.outcomes[attemptID] = record
-	if cause == "" {
+	if cause == "" && len(record.conflicts) == 0 {
 		return
 	}
 	for i, entry := range t.history {
@@ -91,6 +93,8 @@ func outcomeAttemptID(attempts []uiapp.TaskAttempt, outcome models.WorkspaceEven
 	return matchingID
 }
 
+type taskConflict struct{ name, path string }
+
 type taskArchiveFailure struct {
 	name string
 	code string
@@ -108,6 +112,19 @@ func workspaceTaskOutcome(outcome models.WorkspaceEvent) taskWorkspaceOutcome {
 		}
 	case models.WorkspaceEventSyncCompleted:
 		record.cause = safeSyncCause(outcome.Cause)
+		failures, _ := outcome.Failures.([]models.ModFailure)
+		for _, failure := range failures {
+			if failure.Error.Code == models.SyncConflict && security.ValidateModID(failure.ModID) == nil {
+				name := failure.ModID
+				for _, mod := range outcome.Workspace.ModsByLibraryID[outcome.LibraryID] {
+					if mod.ID == failure.ModID && mod.Name != "" {
+						name = mod.Name
+						break
+					}
+				}
+				record.conflicts = append(record.conflicts, taskConflict{name: name, path: security.SafeConflictPath(failure.RelativePath)})
+			}
+		}
 	}
 	return record
 }
@@ -116,6 +133,13 @@ func (record taskWorkspaceOutcome) texts(messages locales.Messages, showCause bo
 	var details []string
 	if showCause && record.cause != "" {
 		details = append(details, taskCauseText(messages, record.cause))
+	}
+	for _, conflict := range record.conflicts {
+		if conflict.path == "" {
+			details = append(details, messages.TaskCenterModConflict(conflict.name))
+		} else {
+			details = append(details, messages.TaskCenterModConflictPath(conflict.name, conflict.path))
+		}
 	}
 	for _, failure := range record.archives {
 		name := failure.name
