@@ -202,6 +202,17 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 	settingsTester := ui.NewTester(settingsScreen.View, 1200, 900)
 	requirePaintedReviewText(t, settingsTester, "Interface Language")
 	saveReviewScreenshot(t, settingsTester, out, "settings")
+	if field, ok := settingsTester.AccessByRole(ui.RoleTextField, "Ignored files"); ok {
+		settingsTester.ClickAt(field.Bounds.Center())
+		settingsTester.Key(ui.Cmd, ui.KeyA)
+		settingsTester.Type("LICENSE\nre:[\nre:^README(\\..*)?$")
+		settingsTester.SetFocused(false)
+		if saver, ok := any(settingsScreen).(interface{ WaitForIgnoredFilesSave() }); ok {
+			saver.WaitForIgnoredFilesSave()
+		}
+		settingsTester.Frame()
+		saveReviewScreenshot(t, settingsTester, out, "settings-invalid")
+	}
 }
 
 func moveReviewPointer(t *testing.T, tt *ui.Tester, point ui.Point) {

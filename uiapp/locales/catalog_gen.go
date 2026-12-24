@@ -4581,6 +4581,18 @@ func (msgs Messages) SettingsIgnoredFilesDescription() string {
 	return Catalog.Format(msgs.locale, "settingsIgnoredFilesDescription", nil)
 }
 
+// SettingsIgnoredFilesInvalid says "Invalid entries skipped: {detail}"
+// in the language the app shows.
+func SettingsIgnoredFilesInvalid(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsIgnoredFilesInvalid(detail) })
+}
+
+// SettingsIgnoredFilesInvalid says "Invalid entries skipped: {detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsIgnoredFilesInvalid(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsIgnoredFilesInvalid", map[string]any{"detail": detail})
+}
+
 // TaskCenterModConflict says "{mod}: deployment conflict"
 // in the language the app shows.
 func TaskCenterModConflict(mod string) string {

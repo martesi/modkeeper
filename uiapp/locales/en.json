@@ -926,6 +926,7 @@
   "settingsHeaderTitle": "Settings",
   "settingsIgnoredFilesLabel": "Ignored files",
   "settingsIgnoredFilesDescription": "One package-root filename or re:pattern per line. Kept in the library, excluded from Sync.",
+  "settingsIgnoredFilesInvalid": "Invalid entries skipped: {detail}",
   "@taskCenterModConflict": {"placeholders":{"mod":{"type":"String"}}},
   "@taskCenterModConflictPath": {"placeholders":{"mod":{"type":"String"},"path":{"type":"String"}}},
   "taskCenterModConflict": "{mod}: deployment conflict",

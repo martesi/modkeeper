@@ -917,11 +917,6 @@ func (s *Service) SaveAppearance(patch config.AppearancePatch) (config.AppSettin
 
 func (s *Service) saveSettingsLocked(v config.AppSettings) (config.AppSettings, error) {
 	old := s.Store.Config.Settings
-	if old.IgnoredFiles != v.IgnoredFiles {
-		if err := config.ValidateIgnoredFiles(v.IgnoredFiles); err != nil {
-			return config.AppSettings{}, err
-		}
-	}
 	s.Store.Config.Settings = v
 	if e := s.Store.Save(); e != nil {
 		s.Store.Config.Settings = old

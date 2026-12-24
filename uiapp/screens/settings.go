@@ -246,6 +246,12 @@ func (s *Settings) ignoredFilesControl(theme uiapp.MKTheme) {
 		s.mu.Unlock()
 	}).OnFocusLeave(submit)
 	ui.Dynamic(func() {
+		if err := config.ValidateIgnoredFiles(value.Get()); err != nil {
+			ui.Text(locales.SettingsIgnoredFilesInvalid(err.Error())).Style(style.Width(style.Fill),
+				style.FontSize(theme.FontSmall), style.TextColor(asColor(theme.Danger)))
+		}
+	})
+	ui.Dynamic(func() {
 		_ = s.switchRevision.Get()
 		s.mu.Lock()
 		failed := s.ignoredFilesFailed && s.ignoredFilesDraft != s.settings.IgnoredFiles

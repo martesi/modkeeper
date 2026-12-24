@@ -122,10 +122,8 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 	var claims []sourceClaim
 	// Root-only matching avoids accidentally excluding payloads inside a
 	// directory that is deployed as one link.
-	ignored, err := config.CompileIgnoredFiles(l.IgnoredFiles)
-	if err != nil {
-		return nil, nil, nil, err
-	}
+	// Invalid entries are displayed in Settings and never match a file.
+	ignored, _ := config.CompileIgnoredFiles(l.IgnoredFiles)
 	for _, mod := range mods {
 		if !mod.Enabled {
 			continue

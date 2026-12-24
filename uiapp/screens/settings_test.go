@@ -12,7 +12,9 @@ import (
 	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/backend/config"
 	"github.com/martes/modkeeper/backend/models"
+	"github.com/martes/modkeeper/backend/store"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 	"github.com/martes/modkeeper/uiapp/testkit"
 )
@@ -803,7 +805,7 @@ func TestSettingsIgnoredFilesSaveOnLeavingPage(t *testing.T) {
 	}
 }
 
-func TestSettingsIgnoredFilesRegexInvalidBlurRetainsLastSaved(t *testing.T) {
+func TestSettingsIgnoredFilesRegexInvalidBlurPersistsAndShowsError(t *testing.T) {
 	f := testkit.NewFixture(t)
 	b := uiapp.NewDesktopBackend(f.App, nil)
 	screen, err := NewSettings(b)
@@ -834,26 +836,38 @@ func TestSettingsIgnoredFilesRegexInvalidBlurRetainsLastSaved(t *testing.T) {
 			return nil
 		}
 	}
-	const valid = "re:^doc[0-9]{1,3}\\.txt$"
-	edit(valid)
+	const invalid = "LICENSE\nre:[\nre:^doc[0-9]{1,3}\\.txt$"
+	edit(invalid)
 	if err := await(); err != nil {
-		t.Fatal(err)
-	}
-	edit("re:[")
-	if err := await(); err == nil {
-		t.Fatal("invalid regexp was saved")
+		t.Fatalf("invalid rule text must be persisted: %v", err)
 	}
 	saved, err := b.GetSettings()
 	field, _ := tester.AccessByRole(ui.RoleTextField, "Ignored files")
-	if err != nil || saved.IgnoredFiles != valid || field.Value != "re:[" || !tester.HasText("Retry") {
-		t.Fatalf("last saved or draft lost: saved=%+v field=%+v err=%v", saved, field, err)
+	errorText := locales.SettingsIgnoredFilesInvalid(config.ValidateIgnoredFiles(invalid).Error())
+	bounds, visible := tester.Find(errorText)
+	if err != nil || saved.IgnoredFiles != invalid || field.Value != invalid || !visible ||
+		bounds.Y < field.Bounds.Y+field.Bounds.H || tester.HasText("Retry") {
+		t.Fatalf("persisted error below field: saved=%+v field=%+v error=%+v visible=%v err=%v", saved, field, bounds, visible, err)
+	}
+	persisted, err := store.LoadFrom(f.ConfigPath)
+	if err != nil || persisted.Settings.IgnoredFiles != invalid {
+		t.Fatalf("invalid rule text not persisted to disk: %+v, %v", persisted, err)
+	}
+	reopened, err := NewSettings(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := ui.NewTester(reopened.View, 1200, 900)
+	input, ok := other.AccessByRole(ui.RoleTextField, "Ignored files")
+	if !ok || input.Value != invalid || !other.HasText(errorText) {
+		t.Fatal("invalid text or message lost on reopen")
 	}
 	edit("re:^[a-z]+\\.txt$")
 	if err := await(); err != nil {
 		t.Fatal(err)
 	}
 	saved, err = b.GetSettings()
-	if err != nil || saved.IgnoredFiles != "re:^[a-z]+\\.txt$" || tester.HasText("Retry") {
+	if err != nil || saved.IgnoredFiles != "re:^[a-z]+\\.txt$" || tester.HasText(errorText) || tester.HasText("Retry") {
 		t.Fatalf("fixed regexp did not save: %+v, %v", saved, err)
 	}
 }

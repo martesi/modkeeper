@@ -4,6 +4,7 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -83,19 +84,22 @@ func ValidateIgnoredFiles(value string) error {
 	return err
 }
 
-// CompileIgnoredFiles parses and validates the list once per deployment plan.
+// CompileIgnoredFiles returns the valid entries and errors for any skipped entries.
 func CompileIgnoredFiles(value string) (func(string) bool, error) {
 	var names []string
 	var patterns []*regexp.Regexp
+	var invalid []error
 	for i, line := range strings.Split(value, "\n") {
 		line = strings.TrimSpace(line)
 		if pattern, ok := strings.CutPrefix(line, "re:"); ok {
 			if pattern == "" {
-				return nil, fmt.Errorf("ignored files line %d: empty regular expression", i+1)
+				invalid = append(invalid, fmt.Errorf("Line %d: empty regular expression", i+1))
+				continue
 			}
 			re, err := regexp.Compile(pattern)
 			if err != nil {
-				return nil, fmt.Errorf("ignored files line %d: %w", i+1, err)
+				invalid = append(invalid, fmt.Errorf("Line %d: %w", i+1, err))
+				continue
 			}
 			patterns = append(patterns, re)
 			continue
@@ -106,7 +110,8 @@ func CompileIgnoredFiles(value string) (func(string) bool, error) {
 				continue
 			}
 			if name == "." || name == ".." || strings.ContainsAny(name, "/\\:*?\x00\r\n") {
-				return nil, fmt.Errorf("ignored files must be package-root filenames: %q", name)
+				invalid = append(invalid, fmt.Errorf("Line %d: expected a package-root filename: %q", i+1, name))
+				continue
 			}
 			names = append(names, name)
 		}
@@ -126,7 +131,7 @@ func CompileIgnoredFiles(value string) (func(string) bool, error) {
 			}
 		}
 		return false
-	}, nil
+	}, errors.Join(invalid...)
 }
 
 func DefaultSettings() AppSettings {

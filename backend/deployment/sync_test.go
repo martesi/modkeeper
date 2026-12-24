@@ -1252,10 +1252,13 @@ func TestSyncIgnoresRegexRootFiles(t *testing.T) {
 				content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/A/README.html"), "nested")
 				content(t, filepath.Join(l.Paths().Mods, "a", "README.html"), "ignored")
 			}
-			l.IgnoredFiles = "re:["
-			if _, err := SyncWithPolicy(context.Background(), l, []models.Mod{a, b}, policy, nil); err == nil {
-				t.Fatal("invalid regex must fail Sync")
+			l.IgnoredFiles += "\nre:[\nre:"
+			if report, err := SyncWithPolicy(context.Background(), l, []models.Mod{a, b}, policy, nil); err != nil || len(report.Failures) != 0 {
+				t.Fatalf("invalid rules interrupted valid rules: report=%+v, error=%v", report, err)
 			}
+			absent(t, filepath.Join(l.GameRoot, "doc123.txt"))
+			absent(t, filepath.Join(l.GameRoot, "LICENSE"))
+			content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/A/README.html"), "nested")
 			content(t, filepath.Join(l.GameRoot, "doc1234.txt"), "keep")
 			content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/A/a.dll"), "a")
 			content(t, filepath.Join(l.GameRoot, "README.html"), "unmanaged")

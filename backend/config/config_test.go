@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -49,6 +50,18 @@ func TestCompileIgnoredFiles(t *testing.T) {
 	empty, err := CompileIgnoredFiles("")
 	if err != nil || empty("README.md") {
 		t.Fatalf("empty list: %v", err)
+	}
+	mixed, err := CompileIgnoredFiles("README.md, bad/path, LICENSE\nre:[\nre:^doc[0-9]{1,3}\\.txt$\nre:")
+	if err == nil || !strings.Contains(err.Error(), "Line 1:") || !strings.Contains(err.Error(), "Line 2:") || !strings.Contains(err.Error(), "Line 4:") {
+		t.Fatalf("missing per-rule errors: %v", err)
+	}
+	for _, name := range []string{"README.MD", "LICENSE", "doc123.txt"} {
+		if !mixed(name) {
+			t.Fatalf("invalid rule disabled valid rule %q", name)
+		}
+	}
+	if mixed("bad/path") || mixed("other.txt") || mixed("doc1234.txt") {
+		t.Fatal("invalid rule matched unrelated files")
 	}
 	for _, invalid := range []string{"re:", "re:[", "doc/README.md", "a*", "README.md\nre:(?=a)"} {
 		if err := ValidateIgnoredFiles(invalid); err == nil {
