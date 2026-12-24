@@ -15,7 +15,7 @@ import (
 )
 
 var scenes = []string{
-	"library", "library-sync-menu", "library-add-menu",
+	"library", "library-empty", "library-sync-menu", "library-add-menu",
 	"manage-library-footer", "manage-library-remove", "manage-library-picker",
 }
 

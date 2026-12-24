@@ -58,7 +58,7 @@ func TestSyncPersistenceFailuresEmitCompletion(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/dirty=%v", phase, initiallyDirty), func(t *testing.T) {
 				env, svc, layout, _ := deployedFixture(t)
 				svc.Inspector = process.Fake{}
-				if err := deployment.Purge(layout, nil); err != nil {
+				if err := deployment.PurgeDeployment(layout); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := svc.SyncMods(models.SyncModsInput{TaskID: "setup", LibraryID: svc.active.manifest.ID}, nil); err != nil {

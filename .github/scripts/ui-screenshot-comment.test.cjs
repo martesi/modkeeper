@@ -126,6 +126,17 @@ test("v2 reports compact reviews and the full frames, and marks a closed base", 
   assert.doesNotMatch(f.writes[0].body, /Manage Library footer/);
 });
 
+test("v2 reports an empty Library-only change and ignores prior attempts", async () => {
+  const f = fixture([]);
+  v2Artifacts(f, ["complete.txt", "full-frames", "library-empty-review.png"]);
+  f.artifacts[2].name = "modkeeper-library-empty-2-review.png";
+  f.artifacts.push({ name: "modkeeper-library-empty-1-review.png" });
+  await f.invoke();
+  assert.equal(f.writes.length, 1);
+  assert.match(f.writes[0].body, /Empty Library.*artifacts\/1102/);
+  assert.match(f.writes[0].body, /Download all full frames/);
+});
+
 test("v2 unchanged comparison replaces an old v1 comment", async () => {
   const f = fixture([]);
   v2Artifacts(f, ["complete.txt"]);

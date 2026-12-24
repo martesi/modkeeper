@@ -39,7 +39,7 @@ type RootScreens struct {
 	LocateMod               func(string)
 	RegisterTask            func(string, string, models.TaskOperation)
 	SetSettingsChanged      func(func(config.AppSettings))
-	WaitForIgnoredFilesSave func()
+	WaitForIgnoredFilesSave func() error
 	SetWindowEffects        func(WindowEffects)
 	HandleFileDrop          func([]string) error
 	SyncSessionState        func(*SessionState)

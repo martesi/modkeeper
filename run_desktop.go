@@ -113,7 +113,11 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 					})
 					install(paths, libraryID, err)
 				})
-			}, func() { go syncActiveLibrary(b, tasks) })
+			}, func() {
+				go func() {
+					libraryState.SetError(syncActiveLibrary(b, tasks))
+				}()
+			})
 		},
 		Registry: func(theme uiapp.Theme, origin uiapp.ShellContentOrigin) {
 			registryMu.Lock()
@@ -152,10 +156,11 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				settings.WindowEffects = available
 			}
 		},
-		WaitForIgnoredFilesSave: func() {
+		WaitForIgnoredFilesSave: func() error {
 			if settings != nil {
-				settings.WaitForIgnoredFilesSave()
+				return settings.WaitForIgnoredFilesSave()
 			}
+			return nil
 		},
 		SetSettingsChanged: func(changed func(config.AppSettings)) {
 			if settings != nil {
@@ -206,19 +211,19 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 	}
 }
 
-func syncActiveLibrary(b uiapp.Backend, tasks *screens.TaskCenter) {
+func syncActiveLibrary(b uiapp.Backend, tasks *screens.TaskCenter) error {
 	workspace, err := b.GetLibraryWorkspace()
 	if err != nil {
 		log.Printf("modkeeper: load library for sync: %v", err)
-		return
+		return err
 	}
 	if workspace == nil || workspace.ActiveLibraryID == nil {
-		return
+		return nil
 	}
 	var id [12]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		log.Printf("modkeeper: create sync task ID: %v", err)
-		return
+		return err
 	}
 	taskID := "sync-" + hex.EncodeToString(id[:])
 	if tasks != nil {
@@ -226,7 +231,9 @@ func syncActiveLibrary(b uiapp.Backend, tasks *screens.TaskCenter) {
 	}
 	if _, err := b.SyncMods(models.SyncModsInput{LibraryID: *workspace.ActiveLibraryID, TaskID: taskID}); err != nil {
 		log.Printf("modkeeper: sync library: %v", err)
+		return err
 	}
+	return nil
 }
 
 func runDesktop(appBackend *backend.App) {

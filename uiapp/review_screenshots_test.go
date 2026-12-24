@@ -52,10 +52,6 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 		}
 	})
 	fixture := testkit.NewFixtureAt(t, fixturePath)
-	fixture.InstallArchives(
-		fixture.WriteArchive("Quest Tracker", "entry.dll"),
-		fixture.WriteArchive("Better Spawns", "entry.dll"),
-	)
 	settings, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +90,18 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 		}
 	})
 	t.Cleanup(func() { uiapp.RegisterRootScreens(nil) })
+	// Capture the actual active-library empty state before importing the fixtures.
+	empty := ui.NewTester(uiapp.NewRootViewWithSystemPreference(uiapp.NewDesktopBackend(fixture.App, nil), nil, false), 1200, 800)
+	waitForRoot(t, empty)
+	requirePaintedReviewText(t, empty, locales.LibraryEmptyNoMods())
+	requirePaintedReviewText(t, empty, locales.LibraryEmptyInstallBody())
+	// Keep the whole pane in view to show vertical centering.
+	saveReviewScreenshot(t, empty, out, "library-empty")
+	empty.Close()
+	fixture.InstallArchives(
+		fixture.WriteArchive("Quest Tracker", "entry.dll"),
+		fixture.WriteArchive("Better Spawns", "entry.dll"),
+	)
 	view := uiapp.NewRootViewWithSystemPreference(uiapp.NewDesktopBackend(fixture.App, bus), bus, false)
 	tt := ui.NewTester(view, 1200, 800)
 	waitForRoot(t, tt)
@@ -166,7 +174,7 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 
 	click("Manage Library")
 	removeTitle := locales.LibraryManageDeleteLibraryNamed(libraryName)
-	take("manage-library-footer", removeTitle, locales.LibraryManageRebuildCache(), locales.LibraryManageSaveName())
+	take("manage-library-footer", removeTitle, locales.LibraryManageRebuildCache(), locales.LibraryManageSaveName(), locales.LibraryManageDeploymentMethodLabel())
 
 	click(removeTitle)
 	files := reviewControl(t, tt, "Delete library files")
@@ -207,7 +215,12 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 		settingsTester.Key(ui.Cmd, ui.KeyA)
 		settingsTester.Type("LICENSE\nre:[\nre:^README(\\..*)?$")
 		settingsTester.SetFocused(false)
-		if saver, ok := any(settingsScreen).(interface{ WaitForIgnoredFilesSave() }); ok {
+		switch saver := any(settingsScreen).(type) {
+		case interface{ WaitForIgnoredFilesSave() error }:
+			if err := saver.WaitForIgnoredFilesSave(); err != nil {
+				t.Fatal(err)
+			}
+		case interface{ WaitForIgnoredFilesSave() }:
 			saver.WaitForIgnoredFilesSave()
 		}
 		settingsTester.Frame()

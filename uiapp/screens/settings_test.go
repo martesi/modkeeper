@@ -874,15 +874,21 @@ func TestSettingsIgnoredFilesRegexInvalidBlurPersistsAndShowsError(t *testing.T)
 
 type delayedIgnoredSettingsBackend struct {
 	uiapp.Backend
-	entered  chan struct{}
-	release  chan struct{}
-	syncSeen chan string
+	entered       chan struct{}
+	release       chan struct{}
+	syncSeen      chan string
+	saveErr       error
+	commitOnError bool
 }
 
 func (b *delayedIgnoredSettingsBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
 	close(b.entered)
 	<-b.release
-	return b.Backend.SaveSettings(settings)
+	if b.saveErr != nil && !b.commitOnError {
+		return config.AppSettings{}, b.saveErr
+	}
+	saved, err := b.Backend.SaveSettings(settings)
+	return saved, errors.Join(err, b.saveErr)
 }
 
 func (b *delayedIgnoredSettingsBackend) SyncMods(input models.SyncModsInput) (*models.OperationAccepted, error) {
@@ -896,12 +902,21 @@ func (b *delayedIgnoredSettingsBackend) SyncMods(input models.SyncModsInput) (*m
 }
 
 func TestSettingsIgnoredFilesImmediateSyncWaitsForBlurSave(t *testing.T) {
+	for _, mode := range []string{"success", "rejected", "committed-error"} {
+		t.Run(mode, func(t *testing.T) { testImmediateSyncAfterBlur(t, mode) })
+	}
+}
+func testImmediateSyncAfterBlur(t *testing.T, mode string) {
 	f := testkit.NewFixture(t)
 	f.InstallArchives(f.WriteArchive("example", "entry.dll"))
 	b := &delayedIgnoredSettingsBackend{
 		Backend: uiapp.NewDesktopBackend(f.App, nil),
 		entered: make(chan struct{}), release: make(chan struct{}), syncSeen: make(chan string, 1),
 	}
+	if mode != "success" {
+		b.saveErr = errors.New("fixture write error")
+	}
+	b.commitOnError = mode == "committed-error"
 	var releaseOnce sync.Once
 	unblock := func() { releaseOnce.Do(func() { close(b.release) }) }
 	defer unblock()
@@ -957,6 +972,22 @@ func TestSettingsIgnoredFilesImmediateSyncWaitsForBlurSave(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	unblock()
+	if mode == "rejected" {
+		deadline := time.Now().Add(3 * time.Second)
+		for !tester.HasText("The library operation failed: Ignored files were not saved. Retry in Settings.") && time.Now().Before(deadline) {
+			select {
+			case got := <-b.syncSeen:
+				t.Fatalf("Sync ran after rejected save with %q", got)
+			default:
+			}
+			tester.Frame()
+			time.Sleep(time.Millisecond)
+		}
+		if !tester.HasText("The library operation failed: Ignored files were not saved. Retry in Settings.") {
+			t.Fatalf("Missing save failure: %v", tester.Texts())
+		}
+		return
+	}
 	select {
 	case got := <-b.syncSeen:
 		if got != want {

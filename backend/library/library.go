@@ -109,7 +109,7 @@ func Create(game, root, name string) (*Library, error) {
 			return nil, err
 		}
 	}
-	l := &Library{manifest: manifest{ID: config.NewID(), Name: name, GameRoot: game, RepoRoot: root, SPTVersion: v, Mods: map[string]models.Mod{}, TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopyFirst}, Root: root, GameRoot: game, ModsDir: filepath.Join(base, "mods"), StagingDir: filepath.Join(base, "staging"), BackupsDir: filepath.Join(base, "backups")}
+	l := &Library{manifest: manifest{ID: config.NewID(), Name: name, GameRoot: game, RepoRoot: root, SPTVersion: v, Mods: map[string]models.Mod{}, TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodLink}, Root: root, GameRoot: game, ModsDir: filepath.Join(base, "mods"), StagingDir: filepath.Join(base, "staging"), BackupsDir: filepath.Join(base, "backups")}
 	return l, l.Persist()
 }
 func Load(root string) (*Library, error) {

@@ -289,12 +289,20 @@ func (s *Settings) persistIgnoredFiles(invalidate func()) {
 }
 
 // WaitForIgnoredFilesSave orders Sync after a pending focus-loss save.
-func (s *Settings) WaitForIgnoredFilesSave() {
-	s.mu.Lock()
-	done := s.ignoredFilesDone
-	s.mu.Unlock()
-	if done != nil {
-		<-done
+func (s *Settings) WaitForIgnoredFilesSave() error {
+	for {
+		s.mu.Lock()
+		done := s.ignoredFilesDone
+		failed := s.ignoredFilesFailed && s.ignoredFilesDraft != s.settings.IgnoredFiles
+		s.mu.Unlock()
+		if done != nil {
+			<-done
+			continue
+		}
+		if failed {
+			return errors.New(locales.SettingsIgnoredFilesUnsaved())
+		}
+		return nil
 	}
 }
 

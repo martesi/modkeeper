@@ -4581,6 +4581,18 @@ func (msgs Messages) SettingsIgnoredFilesDescription() string {
 	return Catalog.Format(msgs.locale, "settingsIgnoredFilesDescription", nil)
 }
 
+// SettingsIgnoredFilesUnsaved says "Ignored files were not saved. Retry in Settings."
+// in the language the app shows.
+func SettingsIgnoredFilesUnsaved() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsIgnoredFilesUnsaved() })
+}
+
+// SettingsIgnoredFilesUnsaved says "Ignored files were not saved. Retry in Settings."
+// in the language of msgs.
+func (msgs Messages) SettingsIgnoredFilesUnsaved() string {
+	return Catalog.Format(msgs.locale, "settingsIgnoredFilesUnsaved", nil)
+}
+
 // SettingsIgnoredFilesInvalid says "Invalid entries skipped: {detail}"
 // in the language the app shows.
 func SettingsIgnoredFilesInvalid(detail string) string {

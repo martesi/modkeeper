@@ -15,7 +15,7 @@ type rootScreenBackend struct {
 	Backend
 	state                   *SessionState
 	bus                     *EventBus
-	waitForIgnoredFilesSave func()
+	waitForIgnoredFilesSave func() error
 }
 
 func (b *rootScreenBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
@@ -300,7 +300,15 @@ func (s *SessionState) MarkTaskAttemptUnknown(attemptID string) bool {
 
 func (b *rootScreenBackend) SyncMods(input models.SyncModsInput) (*models.OperationAccepted, error) {
 	if b.waitForIgnoredFilesSave != nil {
-		b.waitForIgnoredFilesSave()
+		if err := b.waitForIgnoredFilesSave(); err != nil {
+			// Drop only this pre-registered, undispatched attempt. A rejected save must
+			// not leave the library blocked by a task that never reached the backend.
+			attempt := b.taskAttempt(input.TaskID)
+			if attempt.LibraryID == input.LibraryID && attempt.Operation == models.TaskOperationSync && !attempt.Unknown && !attempt.ReceiptAdopted && attempt.ExecutionID == "" && attempt.Sequence == 0 && (input.ClientAttemptID == "" || input.ClientAttemptID == attempt.ClientAttemptID) {
+				b.state.ForgetTaskAttempt(attempt.ClientAttemptID)
+			}
+			return nil, err
+		}
 	}
 	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationSync, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
 		input.ClientAttemptID = id
