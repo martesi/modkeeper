@@ -4,7 +4,9 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"path/filepath"
+	"strings"
 )
 
 type AppConfig struct {
@@ -29,6 +31,7 @@ type AppSettings struct {
 	Language                     string         `toml:"language" json:"language"`
 	EnableModsOnInstall          bool           `toml:"enableModsOnInstall" json:"enableModsOnInstall"`
 	WarnIncompatibleForgeInstall bool           `toml:"warnIncompatibleForgeInstall" json:"warnIncompatibleForgeInstall"`
+	IgnoredFiles                 string         `toml:"ignoredFiles" json:"ignoredFiles"`
 	ForgeEndpoint                string         `toml:"forgeEndpoint" json:"forgeEndpoint"`
 }
 
@@ -70,8 +73,25 @@ func (p AppearancePatch) Apply(settings *AppSettings) {
 	}
 }
 
+// IgnoredFiles contains newline- or comma-separated package-root filenames. Explicitly
+// saving an empty list disables exclusions.
+const DefaultIgnoredFiles = "README\nREADME.md\nREADME.txt\nLICENSE\nLICENSE.md\nLICENSE.txt"
+
+func ValidateIgnoredFiles(value string) error {
+	for _, name := range strings.FieldsFunc(value, func(r rune) bool { return r == '\n' || r == ',' }) {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if name == "." || name == ".." || strings.ContainsAny(name, "/\\:*?\x00\r\n") {
+			return fmt.Errorf("ignored files must be package-root filenames: %q", name)
+		}
+	}
+	return nil
+}
+
 func DefaultSettings() AppSettings {
-	return AppSettings{Theme: ThemeSystem, AccentColor: "default", Language: "en-US", EnableModsOnInstall: true, WarnIncompatibleForgeInstall: true}
+	return AppSettings{IgnoredFiles: DefaultIgnoredFiles, Theme: ThemeSystem, AccentColor: "default", Language: "en-US", EnableModsOnInstall: true, WarnIncompatibleForgeInstall: true}
 }
 
 func Default() AppConfig {

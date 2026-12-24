@@ -30,6 +30,8 @@ type Settings struct {
 	settings           config.AppSettings
 	endpoint           string
 	endpointSaving     bool
+	ignoredFilesDraft  string
+	ignoredFilesSaving bool
 	endpointRevision   uint64
 	err                settingsSaveMessage
 	endpointErr        settingsSaveMessage
@@ -55,6 +57,7 @@ func NewSettings(backend uiapp.Backend) (*Settings, error) {
 		return nil, err
 	}
 	s.settings, s.endpoint = settings, settings.ForgeEndpoint
+	s.ignoredFilesDraft = settings.IgnoredFiles
 	return s, nil
 }
 
@@ -189,6 +192,9 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 					row(locales.SettingsLanguageLabel(), locales.SettingsLanguageDescription(), func() {
 						s.languagePicker()
 					})
+					row(locales.SettingsIgnoredFilesLabel(), locales.SettingsIgnoredFilesDescription(), func() {
+						s.ignoredFilesControl(mkTheme, refresh)
+					})
 					ui.Dynamic(func() {
 						_ = s.switchRevision.Get()
 						s.mu.Lock()
@@ -201,6 +207,41 @@ func (s *Settings) viewContent(theme uiapp.Theme, refresh func()) {
 				})
 			})
 		})
+	})
+}
+
+func (s *Settings) ignoredFilesControl(theme uiapp.MKTheme, refresh func()) {
+	s.mu.Lock()
+	draft, saving, saved := s.ignoredFilesDraft, s.ignoredFilesSaving, s.settings.IgnoredFiles
+	s.mu.Unlock()
+	value := ui.NewSignal(draft)
+	submit := func() {
+		s.mu.Lock()
+		if s.ignoredFilesSaving || s.ignoredFilesDraft == s.settings.IgnoredFiles {
+			s.mu.Unlock()
+			return
+		}
+		s.ignoredFilesSaving = true
+		draft := s.ignoredFilesDraft
+		s.mu.Unlock()
+		refresh()
+		go func() {
+			err := s.saveAsync(func(settings *config.AppSettings) { settings.IgnoredFiles = draft })
+			s.mu.Lock()
+			s.ignoredFilesSaving = false
+			s.mu.Unlock()
+			refresh()
+			s.notifyAsyncCompletionForTesting(err)
+		}()
+	}
+	ui.Column().Style(style.Width(288), style.MaxWidth(style.Percent(100)), style.Gap(8), style.Align(style.End)).Children(func() {
+		ui.TextArea(value).Lines(3, 6).OnSubmit(submit).Label(locales.SettingsIgnoredFilesLabel()).Style(style.Width(style.Fill), style.MinWidth(0),
+			style.TextColor(asColor(theme.Foreground)), style.Background(asColor(theme.Surface)), style.BorderColor(asColor(theme.Border))).Disabled(saving).OnChange(func() {
+			s.mu.Lock()
+			s.ignoredFilesDraft = value.Peek()
+			s.mu.Unlock()
+		})
+		ui.Button(locales.SettingsIgnoredFilesSave()).Style(style.Height(32), style.NoShrink(true)).Disabled(func() bool { return saving || value.Get() == saved }).OnClick(submit)
 	})
 }
 
@@ -401,6 +442,9 @@ func (s *Settings) acceptSavedSettingsLocked(saved config.AppSettings, endpointR
 		}
 	} else if !s.endpointSaving && s.endpoint == s.settings.ForgeEndpoint {
 		s.endpoint = saved.ForgeEndpoint
+	}
+	if !s.ignoredFilesSaving && s.ignoredFilesDraft == s.settings.IgnoredFiles {
+		s.ignoredFilesDraft = saved.IgnoredFiles
 	}
 	s.settings = saved
 }

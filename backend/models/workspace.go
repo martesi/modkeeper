@@ -37,8 +37,9 @@ type ArchiveFailure struct {
 	Error       Error  `json:"error"`
 }
 type ModFailure struct {
-	ModID string `json:"modId"`
-	Error Error  `json:"error"`
+	ModID        string `json:"modId"`
+	RelativePath string `json:"relativePath,omitempty"`
+	Error        Error  `json:"error"`
 }
 type SyncStatus string
 type SyncCause string

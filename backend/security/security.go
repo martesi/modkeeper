@@ -3,9 +3,11 @@ package security
 
 import (
 	"github.com/martes/modkeeper/backend/models"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 func ValidateModID(id string) error {
@@ -13,6 +15,15 @@ func ValidateModID(id string) error {
 		return models.Fail(models.ModNotFound, id)
 	}
 	return nil
+}
+
+// SafeConflictPath exposes only an explicit portable relative claim, never
+// arbitrary error text or a host filesystem path.
+func SafeConflictPath(path string) string {
+	if path == "." || !fs.ValidPath(path) || strings.ContainsAny(path, "\\:") || strings.IndexFunc(path, unicode.IsControl) >= 0 {
+		return ""
+	}
+	return path
 }
 
 // SafeJoin rejects existing links that escape the mods root. Callers must still

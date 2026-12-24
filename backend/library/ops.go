@@ -282,6 +282,7 @@ func (s *Service) SyncMods(in models.SyncModsInput, progress func(models.TaskPro
 	if !created {
 		return &receipt, nil
 	}
+	ignoredFiles := s.GetSettings().IgnoredFiles
 	policy := models.DeploymentPolicy{
 		TargetRuntime:    s.active.manifest.TargetRuntime,
 		DeploymentMethod: s.active.manifest.DeploymentMethod,
@@ -302,7 +303,7 @@ func (s *Service) SyncMods(in models.SyncModsInput, progress func(models.TaskPro
 			e.Failed(fmt.Errorf("discover game layout: %w", err))
 			return err
 		}
-		layout := deployment.Layout{LibraryRoot: s.active.Root, GameRoot: s.active.GameRoot, Rules: rules}
+		layout := deployment.Layout{LibraryRoot: s.active.Root, GameRoot: s.active.GameRoot, Rules: rules, IgnoredFiles: ignoredFiles}
 		// An interrupted sync must not leave a clean manifest while the game tree
 		// may have been changed. Persist this before entering deployment.
 		s.active.manifest.IsDirty = true
@@ -318,7 +319,7 @@ func (s *Service) SyncMods(in models.SyncModsInput, progress func(models.TaskPro
 		}
 		failures = make([]models.ModFailure, 0, len(report.Failures))
 		for _, failure := range report.Failures {
-			modFailure := models.ModFailure{ModID: failure.ModID}
+			modFailure := models.ModFailure{ModID: failure.ModID, RelativePath: failure.RelativePath}
 			if failure.Error != nil {
 				modFailure.Error = models.Error{Code: failure.Error.Code, Data: failure.Error.Data}
 			}
@@ -371,12 +372,15 @@ func sanitizeSyncFailures(failures []models.ModFailure) []models.ModFailure {
 			modID = "unknown"
 		}
 		code := models.Unexpected
+		path := ""
 		if failure.Error.Code == models.FileCollision {
 			code = models.SyncConflict
+			path = security.SafeConflictPath(failure.RelativePath)
 		}
 		safe = append(safe, models.ModFailure{
-			ModID: modID,
-			Error: models.Error{Code: code},
+			ModID:        modID,
+			RelativePath: path,
+			Error:        models.Error{Code: code},
 		})
 	}
 	return safe

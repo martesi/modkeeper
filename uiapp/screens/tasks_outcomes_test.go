@@ -6,6 +6,7 @@ import (
 
 	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
+	"github.com/martes/modkeeper/uiapp/locales"
 	"github.com/martes/modkeeper/uiapp/logic"
 )
 
@@ -114,5 +115,16 @@ func TestTaskArchiveOutcomeKeepsFailuresWithoutPrivatePaths(t *testing.T) {
 		failures[0] != (taskArchiveFailure{name: "failure.zip", code: models.ParseError}) ||
 		failures[1] != (taskArchiveFailure{name: "failure.zip", code: models.IOError}) {
 		t.Fatalf("archive failures = %+v", failures)
+	}
+}
+
+func TestTaskSyncOutcomeShowsSafeConflictDetails(t *testing.T) {
+	outcome := models.WorkspaceEvent{Type: models.WorkspaceEventSyncCompleted, LibraryID: "library", Failures: []models.ModFailure{
+		{ModID: "a", RelativePath: "BepInEx/plugins/shared.dll", Error: models.Error{Code: models.SyncConflict}},
+		{ModID: "b", RelativePath: "/private/game.dll", Error: models.Error{Code: models.SyncConflict}},
+	}, Workspace: models.LibraryWorkspace{ModsByLibraryID: map[string][]models.ModSummary{"library": {{ID: "a", Name: "Mod A"}}}}}
+	got := workspaceTaskOutcome(outcome).texts(locales.In("en"), true)
+	if len(got) != 2 || got[0] != "Mod A: conflict at BepInEx/plugins/shared.dll" || got[1] != "b: deployment conflict" {
+		t.Fatalf("details=%q", got)
 	}
 }

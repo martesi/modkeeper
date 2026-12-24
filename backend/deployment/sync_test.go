@@ -1142,3 +1142,79 @@ func TestReloadingALibraryRefreshesDeployStale(t *testing.T) {
 		t.Fatal("expected deployment to be stale after the source tree changed")
 	}
 }
+
+func TestSyncIgnoredPackageRootFiles(t *testing.T) {
+	for _, method := range []models.DeploymentMethod{models.DeploymentMethodCopy, models.DeploymentMethodLink} {
+		t.Run(string(method), func(t *testing.T) {
+			l := fixture(t)
+			l.IgnoredFiles = "README.md, LICENSE, custom.txt"
+			a := mod(t, l, "a", map[string]string{"README.md": "a", "LICENSE": "a", "custom.txt": "a", "BepInEx/plugins/A/a.dll": "a", "BepInEx/plugins/A/README.md": "nested"})
+			b := mod(t, l, "b", map[string]string{"readme.md": "b", "LICENSE": "b", "custom.txt": "b", "BepInEx/plugins/B/b.dll": "b"})
+			write(t, filepath.Join(l.GameRoot, "README.md"), "user's original")
+			policy := models.DeploymentPolicy{DeploymentMethod: method, TargetRuntime: models.TargetLinux}
+			if method == models.DeploymentMethodLink {
+				kinds, err := probeLinkConsumer(l)
+				if err != nil || kinds.File == "" {
+					t.Skip("file links unavailable")
+				}
+			}
+			for range 2 {
+				report, err := SyncWithPolicy(context.Background(), l, []models.Mod{a, b}, policy, nil)
+				if err != nil || len(report.Failures) != 0 {
+					t.Fatalf("report=%+v error=%v", report, err)
+				}
+				content(t, filepath.Join(l.GameRoot, "README.md"), "user's original")
+				content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/A/README.md"), "nested")
+				content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/A/a.dll"), "a")
+				content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/B/b.dll"), "b")
+				absent(t, filepath.Join(l.GameRoot, "LICENSE"))
+				absent(t, filepath.Join(l.GameRoot, "custom.txt"))
+				content(t, filepath.Join(l.Paths().Mods, "a", "README.md"), "a")
+			}
+		})
+	}
+}
+
+func TestSyncRemovesNewlyIgnoredOwnedFileAndPreservesSource(t *testing.T) {
+	l := fixture(t)
+	m := mod(t, l, "m", map[string]string{"README.md": "mod readme", "BepInEx/plugins/M/m.dll": "mod"})
+	policy := models.DeploymentPolicy{DeploymentMethod: models.DeploymentMethodCopy, TargetRuntime: models.TargetLinux}
+	if _, err := SyncWithPolicy(context.Background(), l, []models.Mod{m}, policy, nil); err != nil {
+		t.Fatal(err)
+	}
+	content(t, filepath.Join(l.GameRoot, "README.md"), "mod readme")
+	l.IgnoredFiles = "README.md"
+	if _, err := SyncWithPolicy(context.Background(), l, []models.Mod{m}, policy, nil); err != nil {
+		t.Fatal(err)
+	}
+	absent(t, filepath.Join(l.GameRoot, "README.md"))
+	content(t, filepath.Join(l.Paths().Mods, "m", "README.md"), "mod readme")
+}
+func TestSyncSingleUnownedConflictReportsModAndPath(t *testing.T) {
+	l := fixture(t)
+	path := "BepInEx/plugins/Shared.dll"
+	m := mod(t, l, "m", map[string]string{path: "mod"})
+	write(t, filepath.Join(l.GameRoot, path), "existing")
+	report, err := SyncWithPolicy(context.Background(), l, []models.Mod{m}, models.DeploymentPolicy{DeploymentMethod: models.DeploymentMethodCopy, TargetRuntime: models.TargetLinux}, nil)
+	if err == nil || len(report.Failures) != 1 || report.Failures[0].ModID != "m" || report.Failures[0].RelativePath != path {
+		t.Fatalf("report=%+v error=%v", report, err)
+	}
+	content(t, filepath.Join(l.GameRoot, path), "existing")
+}
+
+func TestSyncIgnoreDoesNotDeleteChangedGameFile(t *testing.T) {
+	l := fixture(t)
+	m := mod(t, l, "m", map[string]string{"README.md": "mod readme", "BepInEx/plugins/M/m.dll": "mod"})
+	policy := models.DeploymentPolicy{DeploymentMethod: models.DeploymentMethodCopy, TargetRuntime: models.TargetLinux}
+	if _, err := SyncWithPolicy(context.Background(), l, []models.Mod{m}, policy, nil); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(l.GameRoot, "README.md")
+	write(t, path, "changed by user")
+	l.IgnoredFiles = "README.md"
+	if _, err := SyncWithPolicy(context.Background(), l, []models.Mod{m}, policy, nil); err == nil {
+		t.Fatal("expected ownership conflict")
+	}
+	content(t, path, "changed by user")
+	content(t, filepath.Join(l.Paths().Mods, "m", "README.md"), "mod readme")
+}

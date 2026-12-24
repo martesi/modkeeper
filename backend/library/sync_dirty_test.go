@@ -257,7 +257,7 @@ func TestSyncReportsUncertainDiskStateWhenDirtyRestoreFails(t *testing.T) {
 func TestSyncCompletionSanitizesPathBearingFailureData(t *testing.T) {
 	privatePath := filepath.Join(t.TempDir(), "private", "game.dll")
 	failures := sanitizeSyncFailures([]models.ModFailure{{
-		ModID: "fixture-mod",
+		ModID: "fixture-mod", RelativePath: privatePath,
 		Error: models.Error{Code: models.FileCollision, Data: []string{privatePath}},
 	}})
 	payload, err := json.Marshal(models.WorkspaceEvent{
@@ -275,7 +275,7 @@ func TestSyncCompletionSanitizesPathBearingFailureData(t *testing.T) {
 	}
 }
 
-func TestSyncCompletionSanitizesCollisionFromProductionSync(t *testing.T) {
+func TestSyncCompletionReportsRelativeCollisionFromProductionSync(t *testing.T) {
 	_, svc := deleteFixture(t)
 	svc.Inspector = process.Fake{}
 	privateTarget := "BepInEx/plugins/PrivateLeakToken/private.dll"
@@ -315,7 +315,7 @@ func TestSyncCompletionSanitizesCollisionFromProductionSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	serialized := string(payload)
-	for _, private := range []string{privateTarget, "PrivateLeakToken", "FileCollision"} {
+	for _, private := range []string{"Deployment target already exists", "FileCollision"} {
 		if strings.Contains(serialized, private) {
 			t.Fatalf("completion leaked %q: %s", private, serialized)
 		}
@@ -324,7 +324,7 @@ func TestSyncCompletionSanitizesCollisionFromProductionSync(t *testing.T) {
 		t.Fatalf("completion = %+v, want correlated partial failure", events[0])
 	}
 	failures, ok := events[0].Failures.([]models.ModFailure)
-	if !ok || len(failures) != 2 || failures[0].ModID != "fixture-a" || failures[1].ModID != "fixture-b" || failures[0].Error.Code != models.SyncConflict {
+	if !ok || len(failures) != 2 || failures[0].ModID != "fixture-a" || failures[1].ModID != "fixture-b" || failures[0].Error.Code != models.SyncConflict || failures[0].RelativePath != privateTarget || failures[1].RelativePath != privateTarget {
 		t.Fatalf("sanitized failures = %#v, want both mod IDs and SyncConflict", events[0].Failures)
 	}
 	if payloadPath := os.Getenv("SYNC_COMPLETION_TEST_PAYLOAD"); payloadPath != "" {

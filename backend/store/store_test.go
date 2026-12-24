@@ -114,3 +114,24 @@ func TestDeleteLibraryEntryRejectsUnknownHandle(t *testing.T) {
 		t.Fatal("unknown handle found")
 	}
 }
+
+func TestIgnoredFilesDefaultAndExplicitEmptyRoundTrip(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "c.toml")
+	if err := os.WriteFile(p, []byte("[settings]\ntheme='system'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadFrom(p)
+	if err != nil || c.Settings.IgnoredFiles != config.DefaultIgnoredFiles {
+		t.Fatalf("settings=%+v error=%v", c.Settings, err)
+	}
+	for _, value := range []string{"custom.txt, README.md", ""} {
+		c.Settings.IgnoredFiles = value
+		if err = SaveTo(p, c); err != nil {
+			t.Fatal(err)
+		}
+		c, err = LoadFrom(p)
+		if err != nil || c.Settings.IgnoredFiles != value {
+			t.Fatalf("ignored=%q error=%v", c.Settings.IgnoredFiles, err)
+		}
+	}
+}

@@ -119,6 +119,15 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 	}
 	ids := map[string]bool{}
 	var claims []sourceClaim
+	// Root-only matching avoids accidentally excluding payloads inside a
+	// directory that is deployed as one link.
+	ignored := map[string]bool{}
+	for _, name := range strings.FieldsFunc(l.IgnoredFiles, func(r rune) bool { return r == '\n' || r == ',' }) {
+		name = strings.TrimSpace(name)
+		if name != "" && !strings.Contains(name, "/") {
+			ignored[simpleFold(name)] = true
+		}
+	}
 	for _, mod := range mods {
 		if !mod.Enabled {
 			continue
@@ -150,6 +159,9 @@ func discoverClaims(mods []models.Mod, l Layout) ([]sourceClaim, map[string]map[
 				return err
 			}
 			rel = pathKey(rel)
+			if !strings.Contains(rel, "/") && ignored[simpleFold(rel)] {
+				return nil
+			}
 			if strings.SplitN(rel, "/", 2)[0] == "SPT_Runtime" && !strings.HasPrefix(rel, spt.RuntimeServerMods+"/") {
 				return collision(rel)
 			}

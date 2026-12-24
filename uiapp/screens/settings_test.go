@@ -158,8 +158,8 @@ func TestSettingsDrawsDividersBetweenRowsOnly(t *testing.T) {
 			dividers++
 		}
 	}
-	if dividers != 4 {
-		t.Fatalf("settings panel has %d interior dividers; want 4 between the 5 rows", dividers)
+	if dividers != 5 {
+		t.Fatalf("settings panel has %d interior dividers; want 5 between the 6 rows", dividers)
 	}
 }
 
@@ -544,5 +544,46 @@ func TestSettingsSwitchSaveKeepsOpenLanguagePicker(t *testing.T) {
 				t.Fatal("open menu lost working keyboard navigation")
 			}
 		})
+	}
+}
+
+func TestSettingsIgnoredFilesSaveAndReopen(t *testing.T) {
+	f := testkit.NewFixture(t)
+	backend := uiapp.NewDesktopBackend(f.App, nil)
+	screen, err := NewSettings(backend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tester := ui.NewTester(screen.View, 1200, 900)
+	input, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	if !ok || input.Value != config.DefaultIgnoredFiles {
+		t.Fatalf("ignored files: %+v", input)
+	}
+	tester.ClickAt(input.Bounds.Center())
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("custom.txt, README.md")
+	if err := tester.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		settings, err := backend.GetSettings()
+		if err == nil && settings.IgnoredFiles == "custom.txt, README.md" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("settings=%+v err=%v", settings, err)
+		}
+		tester.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	reopened, err := NewSettings(backend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := ui.NewTester(reopened.View, 1200, 900)
+	input, ok = other.AccessByRole(ui.RoleTextField, "Ignored files")
+	if !ok || input.Value != "custom.txt, README.md" {
+		t.Fatalf("reopened ignored files: %+v", input)
 	}
 }
