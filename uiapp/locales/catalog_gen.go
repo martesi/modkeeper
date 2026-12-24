@@ -4569,13 +4569,13 @@ func (msgs Messages) SettingsIgnoredFilesLabel() string {
 	return Catalog.Format(msgs.locale, "settingsIgnoredFilesLabel", nil)
 }
 
-// SettingsIgnoredFilesDescription says "One package-root file name per line. Kept in the library, excluded from Sync."
+// SettingsIgnoredFilesDescription says "One package-root filename or re:pattern per line. Kept in the library, excluded from Sync."
 // in the language the app shows.
 func SettingsIgnoredFilesDescription() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsIgnoredFilesDescription() })
 }
 
-// SettingsIgnoredFilesDescription says "One package-root file name per line. Kept in the library, excluded from Sync."
+// SettingsIgnoredFilesDescription says "One package-root filename or re:pattern per line. Kept in the library, excluded from Sync."
 // in the language of msgs.
 func (msgs Messages) SettingsIgnoredFilesDescription() string {
 	return Catalog.Format(msgs.locale, "settingsIgnoredFilesDescription", nil)

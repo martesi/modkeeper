@@ -1218,3 +1218,47 @@ func TestSyncIgnoreDoesNotDeleteChangedGameFile(t *testing.T) {
 	content(t, path, "changed by user")
 	content(t, filepath.Join(l.Paths().Mods, "m", "README.md"), "mod readme")
 }
+
+func TestSyncIgnoresRegexRootFiles(t *testing.T) {
+	for _, method := range []models.DeploymentMethod{models.DeploymentMethodCopy, models.DeploymentMethodLink} {
+		t.Run(string(method), func(t *testing.T) {
+			l := fixture(t)
+			policy := models.DeploymentPolicy{DeploymentMethod: method, TargetRuntime: models.TargetLinux}
+			if method == models.DeploymentMethodLink {
+				kinds, err := probeLinkConsumer(l)
+				if err != nil || kinds.File == "" {
+					t.Skip("file links unavailable")
+				}
+			}
+			l.IgnoredFiles = "LICENSE\nre:(?i)^readme(\\..*)?$\nre:^doc[0-9]{1,3}\\.txt$"
+			a := mod(t, l, "a", map[string]string{
+				"README.html": "ignored", "doc123.txt": "ignored", "LICENSE": "ignored",
+				"BepInEx/plugins/A/README.html": "nested", "BepInEx/plugins/A/a.dll": "a",
+			})
+			b := mod(t, l, "b", map[string]string{
+				"README.html": "ignored", "doc123.txt": "ignored", "LICENSE": "ignored",
+				"doc1234.txt": "keep", "BepInEx/plugins/B/b.dll": "b",
+			})
+			write(t, filepath.Join(l.GameRoot, "README.html"), "unmanaged")
+			for range 2 {
+				report, err := SyncWithPolicy(context.Background(), l, []models.Mod{a, b}, policy, nil)
+				if err != nil || len(report.Failures) != 0 {
+					t.Fatalf("report=%+v error=%v", report, err)
+				}
+				content(t, filepath.Join(l.GameRoot, "README.html"), "unmanaged")
+				absent(t, filepath.Join(l.GameRoot, "doc123.txt"))
+				absent(t, filepath.Join(l.GameRoot, "LICENSE"))
+				content(t, filepath.Join(l.GameRoot, "doc1234.txt"), "keep")
+				content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/A/README.html"), "nested")
+				content(t, filepath.Join(l.Paths().Mods, "a", "README.html"), "ignored")
+			}
+			l.IgnoredFiles = "re:["
+			if _, err := SyncWithPolicy(context.Background(), l, []models.Mod{a, b}, policy, nil); err == nil {
+				t.Fatal("invalid regex must fail Sync")
+			}
+			content(t, filepath.Join(l.GameRoot, "doc1234.txt"), "keep")
+			content(t, filepath.Join(l.GameRoot, "BepInEx/plugins/A/a.dll"), "a")
+			content(t, filepath.Join(l.GameRoot, "README.html"), "unmanaged")
+		})
+	}
+}

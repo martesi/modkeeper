@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/martes/modkeeper/backend"
 	"github.com/martes/modkeeper/backend/config"
+	"github.com/martes/modkeeper/backend/models"
 	"github.com/martes/modkeeper/uiapp"
 	"github.com/martes/modkeeper/uiapp/logic"
 	"github.com/martes/modkeeper/uiapp/testkit"
@@ -558,7 +559,7 @@ func TestSettingsIgnoredFilesSaveAndReopen(t *testing.T) {
 		tester := ui.NewTester(screen.View, float32(width), 900)
 		input, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
 		label, labelOK := tester.Find("Ignored files")
-		helper, helperOK := tester.Find("One package-root file name per line. Kept in the library, excluded from Sync.")
+		helper, helperOK := tester.Find("One package-root filename or re:pattern per line. Kept in the library, excluded from Sync.")
 		panel, panelOK := tester.Find("Settings panel")
 		if !ok || !labelOK || !helperOK || !panelOK || input.Bounds.Y < helper.Y+helper.H || input.Bounds.X != label.X ||
 			input.Bounds.W < panel.W-40 || tester.HasText("Save") {
@@ -800,4 +801,155 @@ func TestSettingsIgnoredFilesSaveOnLeavingPage(t *testing.T) {
 	if !ok || field.Value != "on-navigation.txt" {
 		t.Fatalf("returned field: %+v", field)
 	}
+}
+
+func TestSettingsIgnoredFilesRegexInvalidBlurRetainsLastSaved(t *testing.T) {
+	f := testkit.NewFixture(t)
+	b := uiapp.NewDesktopBackend(f.App, nil)
+	screen, err := NewSettings(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 2)
+	screen.SetAsyncCompletionHookForTesting(func(err error) { done <- err })
+	tester := ui.NewTester(screen.View, 1200, 900)
+	edit := func(value string) {
+		field, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+		if !ok {
+			t.Fatal("missing ignored files field")
+		}
+		tester.ClickAt(field.Bounds.Center())
+		tester.Key(ui.Cmd, ui.KeyA)
+		tester.Type(value)
+		tester.SetFocused(false)
+		tester.SetFocused(true)
+	}
+	await := func() error {
+		select {
+		case err := <-done:
+			tester.Frame()
+			return err
+		case <-time.After(3 * time.Second):
+			t.Fatal("focus-loss save did not complete")
+			return nil
+		}
+	}
+	const valid = "re:^doc[0-9]{1,3}\\.txt$"
+	edit(valid)
+	if err := await(); err != nil {
+		t.Fatal(err)
+	}
+	edit("re:[")
+	if err := await(); err == nil {
+		t.Fatal("invalid regexp was saved")
+	}
+	saved, err := b.GetSettings()
+	field, _ := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	if err != nil || saved.IgnoredFiles != valid || field.Value != "re:[" || !tester.HasText("Retry") {
+		t.Fatalf("last saved or draft lost: saved=%+v field=%+v err=%v", saved, field, err)
+	}
+	edit("re:^[a-z]+\\.txt$")
+	if err := await(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err = b.GetSettings()
+	if err != nil || saved.IgnoredFiles != "re:^[a-z]+\\.txt$" || tester.HasText("Retry") {
+		t.Fatalf("fixed regexp did not save: %+v, %v", saved, err)
+	}
+}
+
+type delayedIgnoredSettingsBackend struct {
+	uiapp.Backend
+	entered  chan struct{}
+	release  chan struct{}
+	syncSeen chan string
+}
+
+func (b *delayedIgnoredSettingsBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
+	close(b.entered)
+	<-b.release
+	return b.Backend.SaveSettings(settings)
+}
+
+func (b *delayedIgnoredSettingsBackend) SyncMods(input models.SyncModsInput) (*models.OperationAccepted, error) {
+	settings, err := b.Backend.GetSettings()
+	if err != nil {
+		return nil, err
+	}
+	result, err := b.Backend.SyncMods(input)
+	b.syncSeen <- settings.IgnoredFiles
+	return result, err
+}
+
+func TestSettingsIgnoredFilesImmediateSyncWaitsForBlurSave(t *testing.T) {
+	f := testkit.NewFixture(t)
+	f.InstallArchives(f.WriteArchive("example", "entry.dll"))
+	b := &delayedIgnoredSettingsBackend{
+		Backend: uiapp.NewDesktopBackend(f.App, nil),
+		entered: make(chan struct{}), release: make(chan struct{}), syncSeen: make(chan string, 1),
+	}
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(b.release) }) }
+	defer unblock()
+	uiapp.RegisterRootScreens(func(backend uiapp.Backend, _ *uiapp.EventBus, manage func()) uiapp.RootScreens {
+		screen, err := NewSettings(backend)
+		if err != nil {
+			t.Fatal(err)
+		}
+		library := NewLibraryState()
+		return uiapp.RootScreens{
+			Library:                 func(theme uiapp.Theme) { LibraryViewWithActions(backend, theme, library, manage, nil, nil) },
+			Settings:                screen.ViewWithTheme,
+			WaitForIgnoredFilesSave: screen.WaitForIgnoredFilesSave,
+			SetSettingsChanged:      func(changed func(config.AppSettings)) { screen.OnSettingsChanged = changed },
+			SyncSessionState:        func(*uiapp.SessionState) { library.Refresh() },
+		}
+	})
+	t.Cleanup(func() { uiapp.RegisterRootScreens(nil) })
+	tester := ui.NewTester(uiapp.NewRootView(b, nil), 1200, 900)
+	deadline := time.Now().Add(3 * time.Second)
+	for tester.HasText("Connecting…") {
+		if time.Now().After(deadline) {
+			t.Fatal("root did not connect")
+		}
+		tester.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	if err := tester.Click("Settings"); err != nil {
+		t.Fatal(err)
+	}
+	field, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	if !ok {
+		t.Fatal("missing ignored files")
+	}
+	tester.ClickAt(field.Bounds.Center())
+	tester.Key(ui.Cmd, ui.KeyA)
+	const want = "re:^NOTICE(\\..*)?$"
+	tester.Type(want)
+	if err := tester.Click("Library"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-b.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("blur save did not start")
+	}
+	if err := tester.Click("Sync"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case old := <-b.syncSeen:
+		t.Fatalf("Sync ran before the blur save: %q", old)
+	case <-time.After(100 * time.Millisecond):
+	}
+	unblock()
+	select {
+	case got := <-b.syncSeen:
+		if got != want {
+			t.Fatalf("Sync received %q, want %q", got, want)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Sync did not start after blur save")
+	}
+	f.App.Library.Wait()
 }

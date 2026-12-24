@@ -13,8 +13,9 @@ import (
 // return snapshots install them there before exposing the current workspace.
 type rootScreenBackend struct {
 	Backend
-	state *SessionState
-	bus   *EventBus
+	state                   *SessionState
+	bus                     *EventBus
+	waitForIgnoredFilesSave func()
 }
 
 func (b *rootScreenBackend) SaveSettings(settings config.AppSettings) (config.AppSettings, error) {
@@ -298,6 +299,9 @@ func (s *SessionState) MarkTaskAttemptUnknown(attemptID string) bool {
 }
 
 func (b *rootScreenBackend) SyncMods(input models.SyncModsInput) (*models.OperationAccepted, error) {
+	if b.waitForIgnoredFilesSave != nil {
+		b.waitForIgnoredFilesSave()
+	}
 	return b.submitTask(input.TaskID, input.LibraryID, models.TaskOperationSync, input.ClientAttemptID, func(id string) (*models.OperationAccepted, error) {
 		input.ClientAttemptID = id
 		return b.Backend.SyncMods(input)

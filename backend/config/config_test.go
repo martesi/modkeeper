@@ -30,3 +30,29 @@ func TestWarnIncompatibleForgeInstallDefaultsAndPersists(t *testing.T) {
 		t.Fatalf("Forge endpoint %q was not persisted", decoded.ForgeEndpoint)
 	}
 }
+
+func TestCompileIgnoredFiles(t *testing.T) {
+	match, err := CompileIgnoredFiles("README.md, LICENSE\r\nre:(?i)^notice(\\..*)?$\nre:^doc[0-9]{1,3}\\.txt$\nre:^Exact$")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"readme.MD", "license", "NOTICE", "notice.html", "doc1.txt", "doc123.txt", "Exact"} {
+		if !match(name) {
+			t.Errorf("should ignore %q", name)
+		}
+	}
+	for _, name := range []string{"README.md.bak", "doc1234.txt", "DOC1.txt", "exact", "BepInEx/plugins/A/README.md", "nested/notice.html", "nested/doc1.txt"} {
+		if match(name) {
+			t.Errorf("must keep %q", name)
+		}
+	}
+	empty, err := CompileIgnoredFiles("")
+	if err != nil || empty("README.md") {
+		t.Fatalf("empty list: %v", err)
+	}
+	for _, invalid := range []string{"re:", "re:[", "doc/README.md", "a*", "README.md\nre:(?=a)"} {
+		if err := ValidateIgnoredFiles(invalid); err == nil {
+			t.Errorf("invalid entry accepted: %q", invalid)
+		}
+	}
+}

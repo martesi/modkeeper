@@ -24,24 +24,25 @@ import (
 // RootScreens are supplied by each entrypoint so the portable uiapp package
 // does not import its screens subpackage (which itself uses uiapp contracts).
 type RootScreens struct {
-	Library                func(Theme)
-	Registry               func(Theme, ShellContentOrigin)
-	Settings               func(Theme)
-	ManageLibrary          func(Theme)
-	ManageActivationStatus func()
-	OnManageOpen           func()
-	OnManageClose          func()
-	TaskCenter             func()
-	SetSearchQuery         func(string)
-	SetRegistrySearchQuery func(string)
-	SubmitRegistrySearch   func(string)
-	LibrarySearchQuery     func() string
-	LocateMod              func(string)
-	RegisterTask           func(string, string, models.TaskOperation)
-	SetSettingsChanged     func(func(config.AppSettings))
-	SetWindowEffects       func(WindowEffects)
-	HandleFileDrop         func([]string) error
-	SyncSessionState       func(*SessionState)
+	Library                 func(Theme)
+	Registry                func(Theme, ShellContentOrigin)
+	Settings                func(Theme)
+	ManageLibrary           func(Theme)
+	ManageActivationStatus  func()
+	OnManageOpen            func()
+	OnManageClose           func()
+	TaskCenter              func()
+	SetSearchQuery          func(string)
+	SetRegistrySearchQuery  func(string)
+	SubmitRegistrySearch    func(string)
+	LibrarySearchQuery      func() string
+	LocateMod               func(string)
+	RegisterTask            func(string, string, models.TaskOperation)
+	SetSettingsChanged      func(func(config.AppSettings))
+	WaitForIgnoredFilesSave func()
+	SetWindowEffects        func(WindowEffects)
+	HandleFileDrop          func([]string) error
+	SyncSessionState        func(*SessionState)
 }
 
 type RootScreensFactory func(Backend, *EventBus, func()) RootScreens
@@ -325,6 +326,7 @@ func (m *rootModel) initialize(factory RootScreensFactory) {
 		m.screenBackend = cached
 		m.mu.Unlock()
 		m.screens = factory(cached, m.bus, m.openManageLibrary)
+		cached.waitForIgnoredFilesSave = m.screens.WaitForIgnoredFilesSave
 		if m.screens.HandleFileDrop != nil && m.state != nil {
 			fileDropHandlers.Store(m.state, fileDropHandler{
 				handle: m.screens.HandleFileDrop,

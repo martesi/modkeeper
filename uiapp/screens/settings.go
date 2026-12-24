@@ -32,6 +32,7 @@ type Settings struct {
 	endpointSaving      bool
 	ignoredFilesDraft   string
 	ignoredFilesPending *string
+	ignoredFilesDone    chan struct{}
 	ignoredFilesFailed  bool
 	endpointRevision    uint64
 	err                 settingsSaveMessage
@@ -229,6 +230,9 @@ func (s *Settings) ignoredFilesControl(theme uiapp.MKTheme) {
 			return
 		}
 		s.ignoredFilesPending = &draft
+		if pending == nil {
+			s.ignoredFilesDone = make(chan struct{})
+		}
 		s.ignoredFilesFailed = false
 		s.mu.Unlock()
 		if pending == nil {
@@ -265,6 +269,8 @@ func (s *Settings) persistIgnoredFiles(invalidate func()) {
 		finished := choice == s.ignoredFilesPending || (err == nil && *choice == *s.ignoredFilesPending)
 		if finished {
 			s.ignoredFilesPending = nil
+			close(s.ignoredFilesDone)
+			s.ignoredFilesDone = nil
 			s.ignoredFilesFailed = err != nil && s.settings.IgnoredFiles != *choice
 		}
 		s.mu.Unlock()
@@ -273,6 +279,16 @@ func (s *Settings) persistIgnoredFiles(invalidate func()) {
 			s.notifyAsyncCompletionForTesting(err)
 			return
 		}
+	}
+}
+
+// WaitForIgnoredFilesSave orders Sync after a pending focus-loss save.
+func (s *Settings) WaitForIgnoredFilesSave() {
+	s.mu.Lock()
+	done := s.ignoredFilesDone
+	s.mu.Unlock()
+	if done != nil {
+		<-done
 	}
 }
 

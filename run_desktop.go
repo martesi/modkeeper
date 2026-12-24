@@ -152,6 +152,11 @@ func desktopRootScreensWithHooks(b uiapp.Backend, bus *uiapp.EventBus, manage fu
 				settings.WindowEffects = available
 			}
 		},
+		WaitForIgnoredFilesSave: func() {
+			if settings != nil {
+				settings.WaitForIgnoredFilesSave()
+			}
+		},
 		SetSettingsChanged: func(changed func(config.AppSettings)) {
 			if settings != nil {
 				settings.OnSettingsChanged = changed

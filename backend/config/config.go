@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -73,21 +74,59 @@ func (p AppearancePatch) Apply(settings *AppSettings) {
 	}
 }
 
-// IgnoredFiles contains newline- or comma-separated package-root filenames. Explicitly
-// saving an empty list disables exclusions.
+// IgnoredFiles accepts case-insensitive literal package-root filenames and
+// re: patterns, one per line. Literal lines also accept comma-separated names.
 const DefaultIgnoredFiles = "README\nREADME.md\nREADME.txt\nLICENSE\nLICENSE.md\nLICENSE.txt"
 
 func ValidateIgnoredFiles(value string) error {
-	for _, name := range strings.FieldsFunc(value, func(r rune) bool { return r == '\n' || r == ',' }) {
-		name = strings.TrimSpace(name)
-		if name == "" {
+	_, err := CompileIgnoredFiles(value)
+	return err
+}
+
+// CompileIgnoredFiles parses and validates the list once per deployment plan.
+func CompileIgnoredFiles(value string) (func(string) bool, error) {
+	var names []string
+	var patterns []*regexp.Regexp
+	for i, line := range strings.Split(value, "\n") {
+		line = strings.TrimSpace(line)
+		if pattern, ok := strings.CutPrefix(line, "re:"); ok {
+			if pattern == "" {
+				return nil, fmt.Errorf("ignored files line %d: empty regular expression", i+1)
+			}
+			re, err := regexp.Compile(pattern)
+			if err != nil {
+				return nil, fmt.Errorf("ignored files line %d: %w", i+1, err)
+			}
+			patterns = append(patterns, re)
 			continue
 		}
-		if name == "." || name == ".." || strings.ContainsAny(name, "/\\:*?\x00\r\n") {
-			return fmt.Errorf("ignored files must be package-root filenames: %q", name)
+		for _, name := range strings.Split(line, ",") {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			if name == "." || name == ".." || strings.ContainsAny(name, "/\\:*?\x00\r\n") {
+				return nil, fmt.Errorf("ignored files must be package-root filenames: %q", name)
+			}
+			names = append(names, name)
 		}
 	}
-	return nil
+	return func(name string) bool {
+		if strings.Contains(name, "/") {
+			return false
+		}
+		for _, literal := range names {
+			if strings.EqualFold(literal, name) {
+				return true
+			}
+		}
+		for _, pattern := range patterns {
+			if pattern.MatchString(name) {
+				return true
+			}
+		}
+		return false
+	}, nil
 }
 
 func DefaultSettings() AppSettings {
