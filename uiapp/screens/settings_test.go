@@ -554,6 +554,18 @@ func TestSettingsIgnoredFilesSaveAndReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, width := range []int{1200, 600} {
+		tester := ui.NewTester(screen.View, float32(width), 900)
+		input, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+		label, labelOK := tester.Find("Ignored files")
+		helper, helperOK := tester.Find("One package-root file name per line. Kept in the library, excluded from Sync.")
+		panel, panelOK := tester.Find("Settings panel")
+		if !ok || !labelOK || !helperOK || !panelOK || input.Bounds.Y < helper.Y+helper.H || input.Bounds.X != label.X ||
+			input.Bounds.W < panel.W-40 || tester.HasText("Save") {
+			t.Fatalf("width %d: textarea=%+v label=%+v helper=%+v panel=%+v", width, input.Bounds, label, helper, panel)
+		}
+	}
+
 	tester := ui.NewTester(screen.View, 1200, 900)
 	input, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
 	if !ok || input.Value != config.DefaultIgnoredFiles {
@@ -561,18 +573,27 @@ func TestSettingsIgnoredFilesSaveAndReopen(t *testing.T) {
 	}
 	tester.ClickAt(input.Bounds.Center())
 	tester.Key(ui.Cmd, ui.KeyA)
-	tester.Type("custom.txt, README.md")
-	if err := tester.Click("Save"); err != nil {
-		t.Fatal(err)
+	tester.Type("custom.txt")
+	tester.Key(0, ui.KeyEnter)
+	tester.Type("README.md")
+	const want = "custom.txt\nREADME.md"
+	field, _ := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	if field.Value != want || !tester.Focused("Ignored files") {
+		t.Fatalf("editing multiline field: %+v", field)
 	}
+	if saved, err := backend.GetSettings(); err != nil || saved.IgnoredFiles != config.DefaultIgnoredFiles {
+		t.Fatalf("saved while focused: %+v, %v", saved, err)
+	}
+	warning, _ := tester.AccessByRole(ui.RoleSwitch, "Warn before installing incompatible Forge versions")
+	tester.ClickAt(warning.Bounds.Center())
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		settings, err := backend.GetSettings()
-		if err == nil && settings.IgnoredFiles == "custom.txt, README.md" {
+		if err == nil && settings.IgnoredFiles == want && !settings.WarnIncompatibleForgeInstall {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("settings=%+v err=%v", settings, err)
+			t.Fatalf("focus loss / adjacent click: settings=%+v err=%v", settings, err)
 		}
 		tester.Frame()
 		time.Sleep(time.Millisecond)
@@ -583,7 +604,200 @@ func TestSettingsIgnoredFilesSaveAndReopen(t *testing.T) {
 	}
 	other := ui.NewTester(reopened.View, 1200, 900)
 	input, ok = other.AccessByRole(ui.RoleTextField, "Ignored files")
-	if !ok || input.Value != "custom.txt, README.md" {
+	if !ok || input.Value != want {
 		t.Fatalf("reopened ignored files: %+v", input)
+	}
+	other.ClickAt(input.Bounds.Center())
+	other.Key(ui.Cmd, ui.KeyA)
+	other.Key(0, ui.KeyBackspace)
+	other.SetFocused(false)
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		settings, err := backend.GetSettings()
+		if err == nil && settings.IgnoredFiles == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("window focus loss did not persist empty list: %+v, %v", settings, err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestSettingsIgnoredFilesPendingBlurKeepsNewestDraft(t *testing.T) {
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+	b := &blockingSettingsBackend{
+		Backend: &settingsCompletionBackend{settings: config.DefaultSettings()},
+		entered: make(chan struct{}, 1),
+		release: release,
+	}
+	screen, err := NewSettings(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.mu.Lock()
+	b.block = true
+	b.mu.Unlock()
+	done := make(chan error, 2)
+	screen.SetAsyncCompletionHookForTesting(func(err error) { done <- err })
+	tester := ui.NewTester(screen.View, 1200, 900)
+	edit := func(value string) {
+		t.Helper()
+		field, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+		if !ok {
+			t.Fatal("missing ignored files")
+		}
+		tester.ClickAt(field.Bounds.Center())
+		tester.Key(ui.Cmd, ui.KeyA)
+		tester.Type(value)
+	}
+	blur := func() {
+		t.Helper()
+		tester.SetFocused(false)
+		tester.SetFocused(true)
+	}
+	await := func(want string) {
+		t.Helper()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("save did not complete")
+		}
+		tester.Frame()
+		settings, _ := b.GetSettings()
+		if settings.IgnoredFiles != want {
+			t.Fatalf("saved %q, want %q", settings.IgnoredFiles, want)
+		}
+	}
+
+	edit("first.txt")
+	blur()
+	select {
+	case <-b.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first save did not start")
+	}
+	edit("second.txt")
+	blur()
+	edit("still-editing.txt")
+	unblock()
+	await("second.txt")
+	field, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	if !ok || field.Value != "still-editing.txt" || !tester.Focused("Ignored files") {
+		t.Fatalf("pending save displaced focused edit: %+v", field)
+	}
+	blur()
+	await("still-editing.txt")
+}
+
+func TestSettingsIgnoredFilesFailedSaveRetainsDraftAndRetry(t *testing.T) {
+	rejected := errors.New("fixture write rejected")
+	b := &settingsCompletionBackend{settings: config.DefaultSettings(), saveErr: rejected}
+	screen, err := NewSettings(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 2)
+	screen.SetAsyncCompletionHookForTesting(func(err error) { done <- err })
+	tester := ui.NewTester(screen.View, 1200, 900)
+	field, _ := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	tester.ClickAt(field.Bounds.Center())
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("retry.txt")
+	tester.SetFocused(false)
+	tester.SetFocused(true)
+	select {
+	case err := <-done:
+		if !errors.Is(err, rejected) {
+			t.Fatalf("save failure: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("save did not fail")
+	}
+	tester.Frame()
+	field, _ = tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	settings, _ := b.GetSettings()
+	if field.Value != "retry.txt" || settings.IgnoredFiles != config.DefaultIgnoredFiles || !tester.HasText("Could not save settings: fixture write rejected") {
+		t.Fatalf("failed save lost draft or error: field=%+v settings=%+v", field, settings)
+	}
+	b.saveErr = nil
+	if err := tester.Click("Retry"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("retry did not complete")
+	}
+	tester.Frame()
+	settings, _ = b.GetSettings()
+	if settings.IgnoredFiles != "retry.txt" || tester.HasText("Retry") {
+		t.Fatalf("retry did not persist: %+v", settings)
+	}
+}
+
+func TestSettingsIgnoredFilesSaveOnLeavingPage(t *testing.T) {
+	f := testkit.NewFixture(t)
+	backend := uiapp.NewDesktopBackend(f.App, nil)
+	uiapp.RegisterRootScreens(func(b uiapp.Backend, _ *uiapp.EventBus, _ func()) uiapp.RootScreens {
+		screen, err := NewSettings(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return uiapp.RootScreens{
+			Settings:           screen.ViewWithTheme,
+			SetSettingsChanged: func(changed func(config.AppSettings)) { screen.OnSettingsChanged = changed },
+		}
+	})
+	t.Cleanup(func() { uiapp.RegisterRootScreens(nil) })
+	tester := ui.NewTester(uiapp.NewRootView(backend, nil), 1200, 900)
+	deadline := time.Now().Add(3 * time.Second)
+	for tester.HasText("Connecting…") {
+		if time.Now().After(deadline) {
+			t.Fatal("root did not connect")
+		}
+		tester.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	if err := tester.Click("Settings"); err != nil {
+		t.Fatal(err)
+	}
+	field, ok := tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	if !ok {
+		t.Fatal("missing ignored files")
+	}
+	tester.ClickAt(field.Bounds.Center())
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("on-navigation.txt")
+	if err := tester.Click("Library"); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		saved, err := backend.GetSettings()
+		if err == nil && saved.IgnoredFiles == "on-navigation.txt" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("navigating away lost draft: %+v, %v", saved, err)
+		}
+		tester.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	if err := tester.Click("Settings"); err != nil {
+		t.Fatal(err)
+	}
+	field, ok = tester.AccessByRole(ui.RoleTextField, "Ignored files")
+	if !ok || field.Value != "on-navigation.txt" {
+		t.Fatalf("returned field: %+v", field)
 	}
 }

@@ -926,7 +926,6 @@
   "settingsHeaderTitle": "Settings",
   "settingsIgnoredFilesLabel": "Ignored files",
   "settingsIgnoredFilesDescription": "One package-root file name per line. Kept in the library, excluded from Sync.",
-  "settingsIgnoredFilesSave": "Save",
   "@taskCenterModConflict": {"placeholders":{"mod":{"type":"String"}}},
   "@taskCenterModConflictPath": {"placeholders":{"mod":{"type":"String"},"path":{"type":"String"}}},
   "taskCenterModConflict": "{mod}: deployment conflict",

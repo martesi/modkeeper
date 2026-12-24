@@ -4581,18 +4581,6 @@ func (msgs Messages) SettingsIgnoredFilesDescription() string {
 	return Catalog.Format(msgs.locale, "settingsIgnoredFilesDescription", nil)
 }
 
-// SettingsIgnoredFilesSave says "Save"
-// in the language the app shows.
-func SettingsIgnoredFilesSave() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsIgnoredFilesSave() })
-}
-
-// SettingsIgnoredFilesSave says "Save"
-// in the language of msgs.
-func (msgs Messages) SettingsIgnoredFilesSave() string {
-	return Catalog.Format(msgs.locale, "settingsIgnoredFilesSave", nil)
-}
-
 // TaskCenterModConflict says "{mod}: deployment conflict"
 // in the language the app shows.
 func TaskCenterModConflict(mod string) string {
