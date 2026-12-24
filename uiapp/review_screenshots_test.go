@@ -194,6 +194,14 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 	}
 	clear()
 	take("manage-library-picker", "Manage Library dialog")
+
+	settingsScreen, err := screens.NewSettings(uiapp.NewDesktopBackend(fixture.App, bus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsTester := ui.NewTester(settingsScreen.View, 1200, 900)
+	requirePaintedReviewText(t, settingsTester, "Interface Language")
+	saveReviewScreenshot(t, settingsTester, out, "settings")
 }
 
 func moveReviewPointer(t *testing.T, tt *ui.Tester, point ui.Point) {
@@ -246,7 +254,11 @@ func saveReviewScreenshot(t *testing.T, tt *ui.Tester, out, name string, labels 
 		region = region.Union(image.Rect(int(math.Floor(float64(b.X))), int(math.Floor(float64(b.Y))),
 			int(math.Ceil(float64(b.X+b.W))), int(math.Ceil(float64(b.Y+b.H)))))
 	}
-	region = region.Inset(-14).Intersect(frame.Bounds())
+	if len(labels) == 0 {
+		region = frame.Bounds()
+	} else {
+		region = region.Inset(-14).Intersect(frame.Bounds())
+	}
 	data, err := json.Marshal(region)
 	if err != nil {
 		t.Fatal(err)
