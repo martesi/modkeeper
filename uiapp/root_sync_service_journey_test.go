@@ -214,7 +214,9 @@ func assertCancelledSyncRecoveryState(t *testing.T, fixture *testkit.Fixture, li
 			t.Fatalf("canceled sync recovery record has no planned targets: %+v", record)
 		}
 		for _, target := range record.Targets {
-			if strings.Contains(filepath.ToSlash(target.Path), "/cancel-sync/") {
+			path := filepath.ToSlash(target.Path)
+			const targetDir = "SPT/user/mods/cancel-sync"
+			if path == targetDir || strings.HasPrefix(path, targetDir+"/") {
 				foundCanceledTarget = true
 				cancelledToken = record.Token
 			}

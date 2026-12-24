@@ -314,11 +314,9 @@ func libraryContent(backend libraryMutator, theme uiapp.Theme, state *LibrarySta
 		})
 	})
 	if len(mods) == 0 {
-		uiapp.MKPanel(theme, func() {
-			ui.Column().Style(style.Width(style.Fill), style.MinHeight(220), style.Align(style.Center), style.Justify(style.Center), style.Gap(theme.SpaceUnit*2)).Children(func() {
-				ui.Text(locales.LibraryEmptyNoMods()).Style(style.FontSize(theme.FontHeading), style.FontWeight(style.Bold))
-				ui.Text(locales.LibraryEmptyInstallBody()).Style(style.Width(style.Fill), style.MinWidth(0), style.TextAlign(style.Center), style.TextColor(asColor(theme.MutedForeground)))
-			})
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(theme.SpaceUnit*2)).Children(func() {
+			ui.Text(locales.LibraryEmptyNoMods()).Style(style.Width(style.Fill), style.MinWidth(0), style.TextAlign(style.Center), style.FontSize(theme.FontHeading), style.FontWeight(style.Bold), style.TextColor(asColor(theme.Foreground)))
+			ui.Text(locales.LibraryEmptyInstallBody()).Style(style.Width(style.Fill), style.MinWidth(0), style.TextAlign(style.Center), style.TextColor(asColor(theme.MutedForeground)))
 		})
 		if state.ManageOpen {
 			if manager, ok := backend.(libraryManager); ok {

@@ -7,6 +7,7 @@ const legacyScenes = {
 };
 const reviewScenes = {
   "library-review.png": "Library toolbar",
+  "library-empty-review.png": "Empty Library",
   "library-sync-menu-review.png": "Sync → Purge",
   "library-sync-menu-closed-base-review.png": "Sync → Purge (before: menu unavailable, Sync closed)",
   "library-add-menu-review.png": "Add Mod → Add folder",
@@ -67,8 +68,9 @@ module.exports = async function report({ github, context, core }) {
     Object.keys(legacyScenes).flatMap((scene) => legacyKinds.map((kind) => scene + "-" + kind + ".png")))]);
   const ids = new Map();
   for (const artifact of results.artifacts) {
-    if (!artifact.name.startsWith(prefix)) continue;
-    const suffix = artifact.name.slice(prefix.length);
+    const standaloneEmpty = v2 && artifact.name === "modkeeper-library-empty-" + event.run_attempt + "-review.png";
+    if (!standaloneEmpty && !artifact.name.startsWith(prefix)) continue;
+    const suffix = standaloneEmpty ? "library-empty-review.png" : artifact.name.slice(prefix.length);
     const limit = suffix === "complete.txt" ? 16 * 1024 : suffix === "full-frames" ? 150 * 1024 * 1024 : 8 * 1024 * 1024;
     if (
       !suffixes.has(suffix) || ids.has(suffix) || !positiveInt(artifact.id) ||

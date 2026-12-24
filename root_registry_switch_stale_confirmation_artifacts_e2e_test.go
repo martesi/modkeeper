@@ -292,7 +292,7 @@ func assertRegistrySwitchStaleManifest(t *testing.T, fixtureRoot, libraryRoot, n
 	if _, err := toml.DecodeFile(manifestPath, &manifest); err != nil {
 		t.Fatalf("decode persisted %s manifest: %v", name, err)
 	}
-	if manifest.ID != libraryID || manifest.Name != name || filepath.Clean(manifest.GameRoot) != filepath.Clean(gameRoot) || filepath.Clean(manifest.RepoRoot) != filepath.Clean(libraryRoot) || manifest.SPTVersion != registrySwitchStaleSPT || len(manifest.Mods) != 0 || manifest.IsDirty || manifest.TargetRuntime != models.TargetWindows || manifest.DeploymentMethod != models.DeploymentMethodCopyFirst {
+	if manifest.ID != libraryID || manifest.Name != name || filepath.Clean(manifest.GameRoot) != filepath.Clean(gameRoot) || filepath.Clean(manifest.RepoRoot) != filepath.Clean(libraryRoot) || manifest.SPTVersion != registrySwitchStaleSPT || len(manifest.Mods) != 0 || manifest.IsDirty || manifest.TargetRuntime != models.TargetWindows || manifest.DeploymentMethod != models.DeploymentMethodLink {
 		t.Fatalf("persisted %s exact manifest identity/content=%+v; want empty library %q at %q for SPT %s", name, manifest, libraryID, gameRoot, registrySwitchStaleSPT)
 	}
 	cachePath := filepath.Join(libraryRoot, "cache.toml")

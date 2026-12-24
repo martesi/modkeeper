@@ -23,8 +23,8 @@ func TestTargetRuntimeDeploymentMethodAppWorkspaceContract(t *testing.T) {
 		t.Fatalf("created workspace = %+v", workspace)
 	}
 	initial := workspace.Libraries[0].Summary
-	if initial.TargetRuntime != models.TargetWindows || initial.DeploymentMethod != models.DeploymentMethodCopyFirst {
-		t.Fatalf("legacy-compatible defaults = %s/%s", initial.TargetRuntime, initial.DeploymentMethod)
+	if initial.TargetRuntime != models.TargetWindows || initial.DeploymentMethod != models.DeploymentMethodLink {
+		t.Fatalf("new-library defaults = %s/%s", initial.TargetRuntime, initial.DeploymentMethod)
 	}
 	input := models.SetDeploymentPolicyInput{
 		LibraryID: *workspace.ActiveLibraryID, TargetRuntime: models.TargetLinux, DeploymentMethod: models.DeploymentMethodCopy,

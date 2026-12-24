@@ -120,6 +120,11 @@ func activationSelectionJourneyChild(t *testing.T, root, nonce string) {
 	}
 	workspace = fixture.Workspace()
 	alphaID := requireActivationSelectionLibrary(t, workspace, "Alpha")
+	// The parent validates a regular-file deployment inside its disposable
+	// game root. Select Copy explicitly for this activation/selection journey.
+	if _, err := fixture.App.SetDeploymentPolicy(models.SetDeploymentPolicyInput{LibraryID: alphaID, TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopy}); err != nil {
+		t.Fatalf("select Copy for Alpha: %v", err)
+	}
 	alphaInstallTaskID := activationSelectionInstallArchive(t, fixture, fixtureRoot, betaGameRoot, alphaRoot, activationSelectionAlphaName)
 	if err := createActivationSelectionBetaGame(t, fixtureRoot, betaGameRoot); err != nil {
 		t.Fatalf("create confined Beta game fixture: %v", err)

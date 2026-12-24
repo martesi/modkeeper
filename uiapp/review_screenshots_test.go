@@ -52,10 +52,6 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 		}
 	})
 	fixture := testkit.NewFixtureAt(t, fixturePath)
-	fixture.InstallArchives(
-		fixture.WriteArchive("Quest Tracker", "entry.dll"),
-		fixture.WriteArchive("Better Spawns", "entry.dll"),
-	)
 	settings, err := fixture.App.GetSettings()
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +90,18 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 		}
 	})
 	t.Cleanup(func() { uiapp.RegisterRootScreens(nil) })
+	// Capture the actual active-library empty state before importing the fixtures.
+	empty := ui.NewTester(uiapp.NewRootViewWithSystemPreference(uiapp.NewDesktopBackend(fixture.App, nil), nil, false), 1200, 800)
+	waitForRoot(t, empty)
+	requirePaintedReviewText(t, empty, locales.LibraryEmptyNoMods())
+	requirePaintedReviewText(t, empty, locales.LibraryEmptyInstallBody())
+	// Keep the whole pane in view to show vertical centering.
+	saveReviewScreenshot(t, empty, out, "library-empty")
+	empty.Close()
+	fixture.InstallArchives(
+		fixture.WriteArchive("Quest Tracker", "entry.dll"),
+		fixture.WriteArchive("Better Spawns", "entry.dll"),
+	)
 	view := uiapp.NewRootViewWithSystemPreference(uiapp.NewDesktopBackend(fixture.App, bus), bus, false)
 	tt := ui.NewTester(view, 1200, 800)
 	waitForRoot(t, tt)
@@ -166,7 +174,7 @@ func TestCaptureUIReviewScreenshots(t *testing.T) {
 
 	click("Manage Library")
 	removeTitle := locales.LibraryManageDeleteLibraryNamed(libraryName)
-	take("manage-library-footer", removeTitle, locales.LibraryManageRebuildCache(), locales.LibraryManageSaveName())
+	take("manage-library-footer", removeTitle, locales.LibraryManageRebuildCache(), locales.LibraryManageSaveName(), locales.LibraryManageDeploymentMethodLabel())
 
 	click(removeTitle)
 	files := reviewControl(t, tt, "Delete library files")
@@ -246,7 +254,11 @@ func saveReviewScreenshot(t *testing.T, tt *ui.Tester, out, name string, labels 
 		region = region.Union(image.Rect(int(math.Floor(float64(b.X))), int(math.Floor(float64(b.Y))),
 			int(math.Ceil(float64(b.X+b.W))), int(math.Ceil(float64(b.Y+b.H)))))
 	}
-	region = region.Inset(-14).Intersect(frame.Bounds())
+	if len(labels) == 0 {
+		region = frame.Bounds()
+	} else {
+		region = region.Inset(-14).Intersect(frame.Bounds())
+	}
 	data, err := json.Marshal(region)
 	if err != nil {
 		t.Fatal(err)
