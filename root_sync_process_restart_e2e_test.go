@@ -78,6 +78,11 @@ func TestHeadlessProductionDesktopRootSyncRecoversAfterProcessKill(t *testing.T)
 		t.Fatal("fixture has no active library")
 	}
 	libraryID := *workspace.ActiveLibraryID
+	// This journey verifies the Copy staging journal before publication and
+	// after removal. Select Copy explicitly instead of relying on the default.
+	if _, err := fixture.App.SetDeploymentPolicy(models.SetDeploymentPolicyInput{LibraryID: libraryID, TargetRuntime: models.TargetWindows, DeploymentMethod: models.DeploymentMethodCopy}); err != nil {
+		t.Fatal(err)
+	}
 	var libraryRoot string
 	var gameRoot string
 	libraryMatches := 0

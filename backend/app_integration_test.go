@@ -457,9 +457,11 @@ func TestSyncProcessT2CrashAfterMutation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	deployed, _, exists := findNamedFile(t, env.GameRoot, "SyncCrash.dll")
-	if !exists {
-		t.Fatal("expected SyncCrash.dll to be deployed before crash")
+	// Link may deploy the entire mod directory; WalkDir intentionally does not
+	// descend through symlinks. Read the known fixture's deployed game path.
+	deployed := filepath.Join(env.GameRoot, "SPT", "user", "mods", "SyncCrash", "SyncCrash.dll")
+	if content, err := os.ReadFile(deployed); err != nil || string(content) != "owned" {
+		t.Fatalf("expected SyncCrash.dll before crash: %q, %v", content, err)
 	}
 
 	exe, err := os.Executable()
