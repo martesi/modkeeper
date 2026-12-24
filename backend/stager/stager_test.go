@@ -33,3 +33,34 @@ func TestCleanUpIdempotentAndNeverDeletesArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// These packages store empty backslash-terminated directory entries with no
+// directory attribute; zip.FileInfo alone reports them as regular files.
+func TestResolveZipWithBackslashEntries(t *testing.T) {
+	t.Setenv("GODEBUG", "zipinsecurepath=0")
+	for _, ext := range []string{".zip", ".7z"} {
+		t.Run(ext, func(t *testing.T) {
+			staging := t.TempDir()
+			input := filepath.Join(t.TempDir(), "example"+ext)
+			writeZip(t, input, map[string]string{
+				`BepInEx\plugins\`:                           "",
+				`BepInEx\plugins\example.dll`:                "plugin",
+				`SPT_Runtime\user\mods\`:                     "",
+				`SPT_Runtime\user\mods\example\package.json`: `{"name":"example","version":"1.0.0"}`,
+			})
+			staged, err := Resolve([]string{input}, staging, "SPT_Runtime/user/mods", "BepInEx/plugins", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(staged) != 1 || staged[0].Name != "example" {
+				t.Fatalf("unexpected staged mods: %+v", staged)
+			}
+			if got, err := os.ReadFile(filepath.Join(staged[0].Root, "BepInEx", "plugins", "example.dll")); err != nil || string(got) != "plugin" {
+				t.Fatalf("got %q, %v", got, err)
+			}
+			if got, err := os.ReadFile(filepath.Join(staged[0].Root, "SPT_Runtime", "user", "mods", "example", "package.json")); err != nil || len(got) == 0 {
+				t.Fatalf("got %q, %v", got, err)
+			}
+		})
+	}
+}
